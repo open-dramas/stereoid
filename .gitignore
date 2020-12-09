@@ -48,3 +48,12 @@ ipython_config.py
 
 # Emacs backup files
 *#
+
+# Images
+*.svg
+*.png
+*.jpg
+
+# Binary data
+*.dat
+*.nc
