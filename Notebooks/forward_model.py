@@ -49,8 +49,10 @@ modelstr = 'SSAlin'
 # In the following section we will show an example of how to constrtuct the forward model using data from the SSA model at an angle of incidence of 35° and along-track separation of 350 km.
 
 fwdm = FwdModel(data_dir, data_dir / fnameisv, dspd=2, duvec=0.25, model=modelstr)
-fwdm.at_distance = 350e3
-fwdm.inc = 35
+along_track_separation = 350e3
+incm = 35
+fwdm.at_distance = along_track_separation
+fwdm.inc = incm
 
 # ### A note on the coordinates
 # After instantiating the forward model we can access the NRCS for different satellites. The data from the model are in a polar coordinate basis. The wind is described in terms of speed magnitude and azimuth. To make the processing easier and on a regular grid we convert the LUT to a cartesian grid of cross and along-track wind velocities. The conversion is done by first creating a cartesian grid that fits all the points of the polar system and then by mapping values of NRCS and Doppler from polar to cartesian using cubic spline interpolation.
