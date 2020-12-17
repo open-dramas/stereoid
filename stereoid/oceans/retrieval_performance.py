@@ -85,10 +85,11 @@ class RetrievalPerformance(object):
         self.fstr_ati = strsarperf.sarperf_files(maindir, rx_ati_name, mode=mode, runid=run_id)
         self.fstr_s1 = strsarperf.sarperf_files(maindir, 'sentinel', is_bistatic=False,
                                                 mode=mode, runid=run_id)
-        self.calc(pol_ind=pol_ind)
+        self.pol_ind = pol_ind
+        self.calc(pol_ind)
         self.update = True
 
-    def calc(self, umag_err_max=1, udir_err_max=15, tscmag_err_max=0.5, tscdir_err_max=25, pol_ind=1):
+    def calc(self, pol_ind, umag_err_max=1, udir_err_max=15, tscmag_err_max=0.5, tscdir_err_max=25):
         """Calculate sensitivity histograms."""
         self.umag_err_max = umag_err_max
         self.udir_err_max = udir_err_max
@@ -206,7 +207,7 @@ class RetrievalPerformance(object):
         self.u_u = self.fwdm.w_u.reshape((1, self.fwdm.w_u.size))
         self.u_v = self.fwdm.w_v.reshape((self.fwdm.w_v.size, 1))
         if self.update:
-            self.calc()
+            self.calc(pol_ind=self.pol_ind)
 
     @property
     def nesz_ati(self):
@@ -222,7 +223,7 @@ class RetrievalPerformance(object):
             self.ati_nesz = NESZdata(self.__la_v, self.__inc_v, nesz, nesz,
                                      [0], self.conf, self.mode, 0)
         if self.update:
-            self.calc()
+            self.calc(pol_ind=self.pol_ind)
 
     @property
     def nesz_full(self):
@@ -238,7 +239,7 @@ class RetrievalPerformance(object):
             self.full_nesz = NESZdata(self.__la_v, self.__inc_v, nesz, nesz,
                                       [0], self.conf, self.mode, 0)
         if self.update:
-            self.calc()
+            self.calc(pol_ind=self.pol_ind)
 
     @property
     def inc_m(self):
@@ -249,7 +250,7 @@ class RetrievalPerformance(object):
         self.__inc_m = incm
         self.obsgeo = ObsGeo.from_swath_geo(incm, self.swth_bst, ascending=True)
         if self.update:
-            self.calc()
+            self.calc(pol_ind=self.pol_ind)
 
     @property
     def mode(self):
@@ -261,7 +262,7 @@ class RetrievalPerformance(object):
         az_res_dct = {"WM":5, "IWS":20}
         self.az_res = az_res_dct[mode]
         if self.update:
-            self.calc()
+            self.calc(pol_ind=self.pol_ind)
 
     def __pseudo_weighted_inverse(self, A, W):
         """ Returns weithed pseudo inverse matrix for a set of weights."""
