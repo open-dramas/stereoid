@@ -6,7 +6,7 @@
 #       extension: .py
 #       format_name: light
 #       format_version: '1.5'
-#       jupytext_version: 1.4.2
+#       jupytext_version: 1.7.1
 #   kernelspec:
 #     display_name: Python 3
 #     language: python
@@ -99,7 +99,7 @@ for i, nesz in enumerate(neszs):
         nesz_s1=None,
         nesz_full=nesz,
         nesz_ati=nesz + 3,
-        min_max_speed = None)
+        min_max_speed = (8, 20))
     incv, *cdfs = retrieval_perf.performance_vs_inc(ret_perf, ninc)
     percentiles_idx = percentile_cdf(cdfs, 0.75, 0)
     result[i] = percentiles_idx
@@ -130,7 +130,7 @@ u_fig, u_ax = plt.subplots()
 # ylabels = (r"$\sigma_{|U|} / \si{\m \per \s}$", r"$\sigma_{\angle U} / \si{\degree}$", r"$\sigma_{TSC_u} / \si{\m \per \s}$", r"$\sigma_{TSC_v} / \si{\m \per \s}$")
 cf = u_ax.contourf(incv, neszs, umag_p)
 xlabel = "Incident angle $/\si{\degree}$"
-ylabel = "NESZ $/\si{\decibel}$"
+ylabel = "NESZ $[\si{\decibel}]$"
 u_ax.set_xlabel(xlabel)
 u_ax.set_ylabel(ylabel)
 # ax.grid(True)
@@ -145,7 +145,7 @@ titles = (
     r"$\sigma_{TSC_v} / \si{\m \per \s}$",
 )
 ati = (False, False, True, True)
-ylabels = ["NESZ Harmony $/\si{\decibel}$"] * 2 + ["NESZ ATI $/\si{\decibel}$"] * 2
+ylabels = ["NESZ Harmony $[\si{\decibel}]$"] * 2 + ["NESZ ATI $[\si{\decibel}]$"] * 2
 for i, ax in enumerate(u_axs.flatten()):
     if ati[i]:
         neszs_to_plot = neszs + 3
@@ -156,4 +156,8 @@ for i, ax in enumerate(u_axs.flatten()):
     ax.set_ylabel(ylabels[i])
     ax.set_title(titles[i])
     u_fig.colorbar(cf, ax=ax)
-u_fig.suptitle("75th percentile")
+#u_fig.suptitle("75th percentile")
+
+u_fig.savefig("/home/andreas/Code/stereoid_public/wind_and_tsc_histogram_8_min_20_max.png")
+
+
