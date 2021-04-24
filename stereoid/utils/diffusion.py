@@ -210,17 +210,16 @@ def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=No
     """
     # define conduction gradients functions
     if option == 1:
-        def condgradient(delta, spacing, kap):
-            return numpy.exp(-(delta/kap)**2.)/float(spacing)
+        def condgradient(delta_kap2, spacing):
+            return numpy.exp(-delta_kap2)/float(spacing)
     elif option == 2:
-        def condgradient(delta, spacing, kap):
-            return 1./(1.+(delta/kap)**2.)/float(spacing)
+        def condgradient(delta_kap2, spacing):
+            return 1./(1.+delta_kap2)/float(spacing)
     elif option == 3:
 
-        def condgradient(delta, spacing, kap):
-            kappa_s = kap * (2**0.5)
-            top = 0.5*((1.-(delta/kappa_s)**2.)**2.)/float(spacing)
-            return numpy.where(numpy.abs(delta) <= kappa_s, top, 0)
+        def condgradient(delta_kap2, spacing):
+            top = 0.5 * (1. - delta_kap2/2)**2 / float(spacing)
+            return numpy.where(delta_kap2 <= 2, top, 0)
 
     # initialize output array
     out = numpy.array(data, dtype=numpy.float32, copy=True)
@@ -254,12 +253,10 @@ def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=No
         matrices = []
 
         for i in range(out.ndim - 1):
-            condgr = 0
+            delta_kap2 = 0
             for vnd in range(out.shape[-1]):
-                condgr = condgr + condgradient(grads[i, ..., vnd],
-                                               voxelspacing[i],
-                                               kappa_e[vnd]) ** 2
-            condgr = numpy.sqrt(condgr)
+                delta_kap2 = delta_kap2 + (grads[i, ..., vnd] / kappa_e[vnd])**2
+            condgr = condgradient(delta_kap2, voxelspacing[i])
             matrices.append(condgr[..., numpy.newaxis] * deltas[i])
 
         # subtract a copy that has been shifted ('Up/North/West' in 3D case) by one
