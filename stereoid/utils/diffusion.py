@@ -140,7 +140,8 @@ def anisotropic_diffusion(img, niter=1, kappa=50, gamma=0.1, voxelspacing=None, 
     return out
 
 
-def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=None, option=1, gf=None):
+def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=None, option=1,
+                             diagdiff=False, gf=None):
     r"""
     Edge-preserving, XD Anisotropic diffusion.
     Parameters
@@ -168,6 +169,7 @@ def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=No
         improves the automatic stopping of the diffusion. See [2]_ for details.
     gf: GradientFunction like object to compute gradients in a different way. This
         only works 2D.
+    diagdiff: Use also diagonal elements, implemented for 2-D.
     Returns
     -------
     anisotropic_diffusion : ndarray
@@ -216,10 +218,15 @@ def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=No
         def condgradient(delta_kap2, spacing):
             return 1./(1.+delta_kap2)/float(spacing)
     elif option == 3:
-
         def condgradient(delta_kap2, spacing):
             top = 0.5 * (1. - delta_kap2/2)**2 / float(spacing)
             return numpy.where(delta_kap2 <= 2, top, 0)
+
+    # kappa_s = kappa * (2**0.5)
+    #
+    # def condgradient(delta, spacing):
+    #     top = 0.5*((1.-(delta/kappa_s)**2.)**2.)/float(spacing)
+    #     return numpy.where(numpy.abs(delta) <= kappa_s, top, 0)
 
     # initialize output array
     out = numpy.array(data, dtype=numpy.float32, copy=True)
@@ -230,29 +237,42 @@ def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=No
         kappa_e = tuple([kappa] * (data.shape[-1]))
     # set default voxel spacing if not supplied
     if voxelspacing is None:
-        voxelspacing = tuple([1.] * (data.ndim - 1))
-
+        voxelspacing = [1.] * (data.ndim - 1)
+    if diagdiff:
+        voxelspacing_d = [numpy.sqrt(numpy.sum(numpy.array(voxelspacing)**2))] * (data.ndim - 1)
+        voxelspacing = voxelspacing + voxelspacing_d
+    voxelspacing = tuple(voxelspacing)
     # initialize some internal variables
     # deltas = [[numpy.zeros_like(out) for _ in range(out.ndim - 1)] for vnd in range(out.shape[-1])]
-    deltas = numpy.zeros((out.ndim - 1,) + out.shape)
-    grads = numpy.zeros((out.ndim - 1,) + out.shape)
+    if diagdiff:
+        deltas = numpy.zeros((int((out.ndim - 1)**2),) + out.shape)
+        grads = numpy.zeros((int((out.ndim - 1)**2),) + out.shape)
+    else:
+        deltas = numpy.zeros((out.ndim - 1,) + out.shape)
+        grads = numpy.zeros((out.ndim - 1,) + out.shape)
     for _ in range(niter):
 
         # calculate the diffs
-
-        for i in range(out.ndim - 1):
-            slicer = [slice(None, -1) if j == i else slice(None) for j in range(out.ndim)]
-            deltas[i][tuple(slicer)] = numpy.diff(out, axis=i)
-        if gf is None:
+        if diagdiff:
+            deltas[0][0:-1, :] = numpy.diff(out, axis=0)
+            deltas[1][:, :-1] = numpy.diff(out, axis=1)
+            deltas[2][0:-1, 0:-1] = (out[1:,1:] - out[:-1, :-1])
+            deltas[3][0:-1, 0:-1] = (out[0:-1, 1:] - out[1:, :-1])
             grads = deltas
         else:
-            for vnd in range(out.shape[-1]):
-                grads[0][..., vnd], grads[1][..., vnd] = gf.gradient(out[..., vnd])
+            for i in range(out.ndim - 1):
+                slicer = [slice(None, -1) if j == i else slice(None) for j in range(out.ndim)]
+                deltas[i][tuple(slicer)] = numpy.diff(out, axis=i)
+            if gf is None:
+                grads = deltas
+            else:
+                for vnd in range(out.shape[-1]):
+                    grads[0][..., vnd], grads[1][..., vnd] = gf.gradient(out[..., vnd])
 
         # update matrices
         matrices = []
 
-        for i in range(out.ndim - 1):
+        for i in range(grads.shape[0]):
             delta_kap2 = 0
             for vnd in range(out.shape[-1]):
                 delta_kap2 = delta_kap2 + (grads[i, ..., vnd] / kappa_e[vnd])**2
@@ -264,9 +284,15 @@ def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=No
         # for i in range(out.ndim - 1):
         #     slicer = [slice(1, None) if j == i else slice(None) for j in range(out.ndim)]
         #     matrices[i][tuple(slicer)] = numpy.diff(matrices[i], axis=i)
-        for i in range(out.ndim - 1):
-            slicer = [slice(1, None) if j == i else slice(None) for j in range(out.ndim)]
-            matrices[i][tuple(slicer)] = numpy.diff(matrices[i], axis=i)
+        if diagdiff:
+            matrices[0][1:, :] = numpy.diff(matrices[0], axis=0)
+            matrices[1][:, 1:] = numpy.diff(matrices[1], axis=1)
+            matrices[2][1:, 1:] = matrices[2][1:,1:] - matrices[2][:-1, :-1]
+            matrices[3][1:, 1:] = matrices[3][0:-1, 1:] - matrices[3][1:, :-1]
+        else:
+            for i in range(out.ndim - 1):
+                slicer = [slice(1, None) if j == i else slice(None) for j in range(out.ndim)]
+                matrices[i][tuple(slicer)] = numpy.diff(matrices[i], axis=i)
 
         # update the image
         out += gamma * (numpy.sum(matrices, axis=0))
@@ -277,5 +303,5 @@ def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=No
 #%%
 if __name__ == "__main__":
     dat = numpy.random.rand(1000,1000,3)
-    fdat = anisotropic_diffusion_mv(dat, 10)
+    fdat = anisotropic_diffusion_mv(dat, 10, diagdiff=True)
     isinstance(numpy.array([1,2]), (tuple, list, numpy.ndarray))
