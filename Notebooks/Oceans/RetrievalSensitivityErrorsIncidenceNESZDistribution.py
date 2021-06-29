@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # ---
 # jupyter:
 #   jupytext:
@@ -6,7 +7,7 @@
 #       extension: .py
 #       format_name: light
 #       format_version: '1.5'
-#       jupytext_version: 1.4.2
+#       jupytext_version: 1.7.1
 #   kernelspec:
 #     display_name: Python 3
 #     language: python
@@ -17,7 +18,7 @@
 # In this notebook we compute the performance using the probability density function of the velocity error.
 
 # +
-# %matplotlib inline
+# %matplotlib widget
 import concurrent.futures
 import time
 from itertools import repeat, product
@@ -177,6 +178,44 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
 end_time = time.time()
 print(f"ThreadPool method => {end_time-start_time} s")
 
+
+def plot_percentiles(percentiles, incv, neszs):
+    u_fig, u_axs = plt.subplots(1, 2, figsize=(10, 8), sharey=True)
+    xlabel = "Incident angle /°"
+    ylabel = "NESZ [db]"
+    titles = (
+        r"$1\sigma\, e_U\, / \, \mathrm{m \, s^{-1}}$",
+        r"$1\sigma\, e_V\, / \, \mathrm{m \, s^{-1}}$",
+    )
+    percentiles_u_step = (
+        np.unique(percentiles[..., 0])[1] - np.unique(percentiles[..., 0])[0]
+    )
+    percentiles_u_end = percentiles[..., 0].max() + percentiles_u_step
+    percentiles_v_step = (
+        np.unique(percentiles[..., 1])[1] - np.unique(percentiles[..., 1])[0]
+    )
+    percentiles_v_end = percentiles[..., 1].max() + percentiles_v_step
+    levels = [
+        np.arange(
+            percentiles[..., 0].min(),
+            percentiles_u_end,
+            percentiles_u_step,
+        ),
+        np.arange(
+            percentiles[..., 1].min(),
+            percentiles_v_end,
+            percentiles_v_step,
+        ),
+    ]
+    for i, (title, ax) in enumerate(zip(titles, u_axs.flatten())):
+        cf = ax.contourf(incv, neszs, percentiles[..., i], levels=levels[i])
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel(ylabel)
+        ax.set_title(title)
+        u_fig.colorbar(cf, ax=ax)
+    return u_fig
+
+
 u_fig, u_axs = plt.subplots(1, 2, figsize=(15, 8), sharey=True)
 xlabel = "Incident angle $/\si{\degree}$"
 ylabel = "NESZ $/\si{\decibel}$"
@@ -190,6 +229,10 @@ for i, (title, ax) in enumerate(zip(titles, u_axs.flatten())):
     ax.set_ylabel(ylabel)
     ax.set_title(title)
     u_fig.colorbar(cf, ax=ax)
+
+u = plot_percentiles(percentiles, incv, neszs)
+
+percentiles[..., 0]
 
 u_fig.savefig(
     Path(

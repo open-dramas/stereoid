@@ -25,6 +25,8 @@ setuptools.setup(
         "scipy",
         "numexpr>=2.7",
         "matplotlib",
+        "netcdf4",
+        "xarray",
         "drama",
     ],
     python_requires=">=3.7",
