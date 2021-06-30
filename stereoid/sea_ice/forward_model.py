@@ -7,9 +7,9 @@ from netCDF4 import Dataset
 from drama import constants as const
 import drama.utils as drtls
 from drama.io import cfg as cfg
-from matplotlib import pyplot as plt
-from stereoid.oceans import ObsGeo
-import xarray as xr
+#from matplotlib import pyplot as plt
+#from stereoid.oceans import ObsGeo
+#import xarray as xr
 
 
 class FwdModel(object):
@@ -54,7 +54,7 @@ class FwdModel(object):
     # compute velocities in the line-of-sight direction
     # in the Stereo formation it is assumed that the bistatic and incidence angles are the same
     # this is not necessarily the case, so we should adjust this later
-    def vel_los(self, u, v, inc_m, inc_b, bist_ang):
+    def vel_los(self, u, v, inc_m, inc_b, bist_ang): # we have to check this, it only gives an approximation, I think not used anymore
         vlosH1 = np.zeros((self.shp))  # vlos for Harmony flying ahead
         vlosH2 = np.zeros((self.shp))  # vlos for Harmony flying behind
         vlosS = np.zeros((self.shp))  # vlos for Sentinel
@@ -83,37 +83,107 @@ class FwdModel(object):
     # this is not necessarily the case, so we should adjust this later
     def fwd_ph_dca(self, u, v, inc_m, inc_b, bist_ang):
         # get some settings
-        cfgdata = cfg.ConfigFile(drtls.get_parFile(self.par_file))
+        cfgdata = cfg.ConfigFile(drtls.get_par_file(self.par_file))
 
         # call to get los velocities
-        vlosH1, vlosH2, vlosS = self.vel_los(u, v, inc_m, inc_b, bist_ang)
+        # FIXME: this should be updated (do not use)
+        vlosH1, vlosH2, vlosS = self.vel_los(u, v, inc_m, inc_b, bist_ang) # used for dca, but it should be updated
 
         # compute effective bistatic angle
         bist_eff = np.deg2rad(bist_ang / 2)
+        bist=np.deg2rad(bist_ang)
+        inc_sl=np.deg2rad(inc_b)
+        inc_ma=np.deg2rad(inc_m)
 
         # some equations to compute dca
         dca = np.zeros((self.shp[0], self.shp[1], 3))
         f = cfgdata.sar.f0
         c = const.c
-        # equation from chapter 25, Skolnik
+
+        # equation from chapter 25, Skolnik (approximation)
+        # FIXME: this should be updated (do not use)
         dca[:, :, 0] = 2 * vlosH1 * np.cos(bist_eff) * f / c
         dca[:, :, 1] = 2 * vlosS * f / c
         dca[:, :, 2] = 2 * vlosH2 * np.cos(bist_eff) * f / c
 
         # some equations to compute phase diff
         phase = np.zeros((self.shp[0], self.shp[1], 3))
-        az_ba = cfgdata.airbus_ati_rx.azimuth_spacing*2
+        #phase_approx = np.zeros((self.shp[0], self.shp[1], 3))
+        az_ba = cfgdata.airbus_ati_rx.azimuth_spacing
         V = np.sqrt(const.gm_earth / (cfgdata.orbit.Horb + const.r_earth))
-        dt = az_ba / V / 2
+        dt = az_ba / V / 2 # Kleinherenbrink et al. (2021)
 
         # two times the range difference to the midpoint between H and S,
         # multiplied with the cosine of half of the bistatic angle,
         # divided by the wavelength, multiplied by 2*pi
-        phase[:, :, 0] = 2 * vlosH1 * dt * np.cos(bist_eff) * 2 * np.pi * f / c
-        phase[:, :, 1] = 0#2 * vlosS * dt * np.pi * f / c
-        phase[:, :, 2] = 2 * vlosH2 * dt * np.cos(bist_eff) * 2 * np.pi * f / c
+        #phase_approx[:, :, 0] = 2 * vlosH1 * dt * np.cos(bist_eff) * 2 * np.pi * f / c # approximation
+        #phase_approx[:, :, 1] = 0
+        #phase_approx[:, :, 2] = 2 * vlosH2 * dt * np.cos(bist_eff) * 2 * np.pi * f / c # approximation
+
+        # exact (this is equation 3+4 in Kleinherenbrink et al. (2021))
+        # note that instead of the +/- the first term, we switch np.sin(+/-bist) and f/c=1/lambda_0
+        phase[:, :, 0] = 2*np.pi*(-np.sin(inc_sl)*np.sin(-bist)*u-(np.sin(inc_ma)+np.sin(inc_sl)*np.cos(-bist))*v)*f/c*dt
+        phase[:, :, 1] = 0
+        phase[:, :, 2] = 2*np.pi*(-np.sin(inc_sl)*np.sin(bist)*u-(np.sin(inc_ma)+np.sin(inc_sl)*np.cos(bist))*v)*f/c*dt
+
+        # leads to maximum phase differences <2E-4*pi
+        #print(np.max(np.absolute(phase_approx[phase==phase]-phase[phase==phase])))
 
         return dca, phase
+
+    # compute interferometric phase difference in xti mode
+    def fwd_ph_xti(self, h, inc_m, inc_b, bist_ang, b_cross):
+        # get some settings
+        cfgdata = cfg.ConfigFile(drtls.get_par_file(self.par_file))
+
+        # compute effective bistatic angle
+        bist=np.deg2rad(bist_ang)
+        inc_sl=np.deg2rad(inc_b)
+        inc_ma=np.deg2rad(inc_m)
+
+        # some equations to compute dca
+        f = cfgdata.sar.f0
+        c = const.c
+        la = c/f # wavelength
+
+        # some approximations, we compute everything relative to a flat surface
+        # this will not matter anyway, because we are interested in the relative change with respect to the surface
+        # everything is based on the presentation of Francesco de Zan, 2012 in Estonia
+        # only corrections for the bistatic geometry applied
+
+        # approximate satellite altitude
+        H=692E3 # approximate satellite altitude (remove hardcoded sometime)
+
+        # baseline roll angle cross-track
+        alpha=np.deg2rad(0)
+
+        # we use some local flat-surface ranges for the approximations (we also assume that h is small)
+        r1=H/np.cos(inc_sl)
+
+        # effective baseline is in the direction of the pixel (only the range towards the receivers matter)
+        B = b_cross #* np.cos(bist) + ....
+
+        # we compute the 'incidence' angle theta as if it were a flat surface with and without undulations
+        #theta=np.arccos((H-h)/r1)
+        #theta_f=np.arccos(H/r1)
+
+        # range difference
+        #dr=np.sqrt(r1**2+B**2-2*r1*B*np.cos(theta-alpha+np.pi/2))-r1
+        #dr_f = np.sqrt(r1 ** 2 + B ** 2 - 2 * r1 * B * np.cos(theta_f - alpha + np.pi / 2)) - r1
+
+        # phase difference (pay attention, we use 2*pi instead of 4*pi, so we capture here the fact that we only have one transmitter)
+        #phase=2*np.pi/la*dr
+        #phase_flat=2*np.pi/la*dr_f
+
+        # height of ambiguity (Eric Fielding, UNAVCO short course 2016)
+        ha = -la * r1 * np.sin(inc_sl) / (B * np.cos(inc_sl - alpha))
+
+        # height
+        phase = h / ha * 2 * np.pi
+
+        phase_flat=0
+
+        return phase,phase_flat
 
     # compute di-electric constants for two layer-model
     def CDC(self):
@@ -302,7 +372,7 @@ class FwdModel(object):
         return nrcs_hh, nrcs_vv, nrcs_hv, nrcs_vh
 
     # compute bistatic nrcs two-layer model (Komarov et al., 2014,2015)
-    def fwd_nrcs_bistatic(self, shp, inc_m, inc_b, bist_ang, f0=5.4e9):
+    def fwd_nrcs_bistatic(self, shp, inc_m, inc_b, bist_ang, f0=5.4e9): # the bistatic angle should be the ground-projected bistatic angle
         ### compute bistatic nrcs
         # some constants
         k_0 = 2 * np.pi * f0 / const.c  # wavenumber
@@ -431,7 +501,7 @@ class FwdModel(object):
 if __name__ == '__main__':
     import drama.utils as drtls
     import matplotlib.pyplot as plt
-    fwdm = FwdModel(1,'bla',[1.5, 0.0019, 0.007, 0.16], [3.6, 0.005, 0.01])
+    fwdm = FwdModel(1,'bla',[1.5, 0.0025, 0.019, 0.1], [3.6, 0.0025, 0.017])
     ampl = fwdm.fwd_nrcs_bistatic(1, 35, 35, 45, f0=5.4e9)
     print(drtls.db(ampl))
     #ampl = fwdm.fwd_nrcs_bistatic(1, 45, 0, 0, f0=5.4e9)
@@ -446,10 +516,10 @@ if __name__ == '__main__':
     ampl_vh = np.zeros(max_x)
     inc_m=35 # incidence angle Sentinel-1
     h=700 # satellite altitude
-    y=np.sin(inc_m)*h # distance ground track to center scene
+    y=np.tan(inc_m/180*np.pi)*h # distance ground track to center scene
     for i in range(0,len(x)):
         # compute approximate geometry
-        bist_ang=np.arctan(x[i]/y)*180/np.pi # bistatic angle
+        bist_ang=np.arctan(x[i]/y)*180/np.pi # bistatic angle projected on the ground
         gr=np.sqrt(y**2+x[i]**2) # ground range to receiving satellite
         inc_s=np.arctan(gr/h)*180/np.pi # incidence angle receiver
 
@@ -472,9 +542,9 @@ if __name__ == '__main__':
     plt.show()
 
     # check backscatter over incidence angle
-    fwdm = FwdModel(1, 'bla', [1.5, 0.0019, 0.007, 0.16], [3.8, 0.01, 0.010])
+    fwdm = FwdModel(1, 'bla', [1.5, 0.0025, 0.019, 0.1], [3.6, 0.0025, 0.017])
     i=0
-    for inc_m in range(20,61):
+    for inc_m in range(20,47):
         ampl = fwdm.fwd_nrcs_monostatic(1, inc_m, f0=5.4e9)
         ampl_hh[i] = ampl[0]
         ampl_vv[i] = ampl[1]
@@ -484,12 +554,12 @@ if __name__ == '__main__':
 
     ampl_hh=ampl_hh[0:i]; ampl_vv=ampl_vv[0:i]; ampl_hv=ampl_hv[0:i]; ampl_vh=ampl_vh[0:i];
 
-    plt.plot(range(20,61), drtls.db(ampl_hh))
-    plt.plot(range(20,61), drtls.db(ampl_vv))
-    plt.plot(range(20,61), drtls.db(ampl_hv))
-    plt.plot(range(20,61), drtls.db(ampl_vh))
+    plt.plot(range(20,47), drtls.db(ampl_hh))
+    plt.plot(range(20,47), drtls.db(ampl_vv))
+    plt.plot(range(20,47), drtls.db(ampl_hv))
+    plt.plot(range(20,47), drtls.db(ampl_vh))
     plt.xlabel('incidence angle [deg]')
     plt.ylabel('NRCS [dB]')
-    plt.axis([19, 61, -50, 0])
+    plt.axis([19, 48, -50, 0])
     plt.legend(['HH', 'VV', 'HV', 'VH'])
     plt.show()

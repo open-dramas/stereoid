@@ -8,8 +8,9 @@ from drama import constants as const
 import drama.utils as drtls
 from drama.io import cfg as cfg
 from matplotlib import pyplot as plt
-from stereoid.oceans import ObsGeo
-import xarray as xr
+#from stereoid.oceans import ObsGeo
+#import xarray as xr
+from pygeodesy.sphericalNvector import LatLon
 
 
 class RetrievalModel(object):
@@ -36,6 +37,30 @@ class RetrievalModel(object):
     def par_file(self, par_file):
         self.__par_file = par_file
 
+    # convert velocities to East - North
+    def convert2EastNorth(self, u_a, v_c, lon, lat):
+        # u and v are the along- and across-track velocities, respectively.
+        # lon and lat are grids
+
+        # this conversion should be the opposite to the one in the scene generator
+
+        # first compute bearing
+        # bearing (we just use a single bearing at the center of the grid, I don't think it will vary much)
+        # over 20 km along-track, we see variations of 3 degrees maximum, so 1.5 degrees maximum difference
+        shp_m = lon.shape
+        y_m = int(shp_m[0] / 2);
+        x_m = int(shp_m[1] / 2)
+        p1 = LatLon(lat[y_m, x_m], lon[y_m][x_m])
+        p2 = LatLon(lat[y_m + 1, x_m], lon[y_m + 1][x_m])
+        b = p1.initialBearingTo(p2)
+        b_r = np.deg2rad(b)
+
+        # compute velocity vector in North-East
+        v_n=np.cos(b_r)*u_a-np.sin(b_r)*v_c
+        v_e=np.sin(b_r)*u_a+np.cos(b_r)*v_c
+
+        return v_e,v_n # output is East and North velocity
+
     # multilook
     def multilook(self,phase,nos):
         # we say the phase, but it could be any other input (dca, amplitude, etc.)
@@ -51,7 +76,7 @@ class RetrievalModel(object):
                 # box-car filter)
                 for j in range(0,self.shp_mult[0]):
                     for k in range(0,self.shp_mult[1]): # loop through ground range
-                        mult_phase[j,k,i]=np.mean(phase[j*self.mult_x:(j+1)*self.mult_x, k*self.mult_y:(k+1)*self.mult_y,i])
+                        mult_phase[j,k,i]=np.median(phase[j*self.mult_x:(j+1)*self.mult_x, k*self.mult_y:(k+1)*self.mult_y,i])
 
         if nos == 1:
             # multilooked phase
@@ -61,7 +86,7 @@ class RetrievalModel(object):
             # box-car filter)
             for j in range(0,self.shp_mult[0]):
                 for k in range(0,self.shp_mult[1]): # loop through ground range
-                    mult_phase[j,k]=np.mean(phase[j*self.mult_x:(j+1)*self.mult_x, k*self.mult_y:(k+1)*self.mult_y])
+                    mult_phase[j,k]=np.median(phase[j*self.mult_x:(j+1)*self.mult_x, k*self.mult_y:(k+1)*self.mult_y])
 
 
         return mult_phase
@@ -77,7 +102,7 @@ class RetrievalModel(object):
     # this is not necessarily the case, so we should adjust this later
     def vel_ati(self,phase,inc_m,inc_b,bist_ang):
         # get some settings
-        cfgdata = cfg.ConfigFile(drtls.get_parFile(self.par_file))
+        cfgdata = cfg.ConfigFile(drtls.get_par_file(self.par_file))
 
         # effective angle
         bist_eff=np.deg2rad(bist_ang)/2
@@ -107,21 +132,36 @@ class RetrievalModel(object):
     # this is not necessarily the case, so we should adjust this later
     def vel_vec_ati(self,phase):
 
+        # constants
+        cfgdata = cfg.ConfigFile(drtls.get_par_file(self.par_file))
+        f = cfgdata.sar.f0
+        c = const.c
+        az_ba = cfgdata.airbus_ati_rx.azimuth_spacing
+        V = np.sqrt(const.gm_earth / (cfgdata.orbit.Horb + const.r_earth))
+
         # first get the ground velocities
-        v_gr=self.vel_ati(phase,self.obs_geo.inc_m,self.obs_geo.inc_b,self.obs_geo.bist_ang)
+        #v_gr=self.vel_ati(phase,self.obs_geo.inc_m,self.obs_geo.inc_b,self.obs_geo.bist_ang)
 
         # in a perfect stereo formation we will find very simple equations
-        bist_eff=np.deg2rad(self.obs_geo.bist_ang)/2
+        #bist_eff=np.deg2rad(self.obs_geo.bist_ang)/2
+        bist = np.deg2rad(self.obs_geo.bist_ang)
+        inc_sl=np.deg2rad(self.obs_geo.inc_b)
+        inc_ma=np.deg2rad(self.obs_geo.inc_m)
+        bist=np.arccos(np.sin(inc_ma)/(1/np.cos(bist)*np.sin(inc_sl))) # approximation of the ground projected bistatic angle
 
         # velocities
-        v=-(v_gr[:,:,0]+v_gr[:,:,2])/(2*np.cos(bist_eff))
-        u=(v_gr[:,:,0]-v_gr[:,:,2])/(2*np.sin(bist_eff))
+        #v=-(v_gr[:,:,0]+v_gr[:,:,2])/(2*np.cos(bist_eff)) # approximation
+        #u=(v_gr[:,:,0]-v_gr[:,:,2])/(2*np.sin(bist_eff)) # approximation
+        dt = az_ba / V / 2
+        v=-(phase[:,:,0]+phase[:,:,2])/(2*(np.sin(inc_ma)+np.sin(inc_sl)*np.cos(bist)))*c/f/(2*np.pi*dt)
+        u=(phase[:,:,0]-phase[:,:,2])/(2*(np.sin(inc_sl)*np.sin(bist)))*c/f/(2*np.pi*dt)
 
         return u,v # return surface velocity vector (azimuth, cross-track)
 
         # directional velocity ati (if in Stereo formation)
         # in the Stereo formation it is assumed that the bistatic and incidence angles are the same
         # this is not necessarily the case, so we should adjust this later
+    # this is old, it should be updated
     def vel_vec_dca(self, dca):
         # first get the ground velocities
         v_gr = self.vel_dca(dca, self.obs_geo.inc_m, self.obs_geo.inc_b, self.obs_geo.bist_ang)
@@ -134,3 +174,86 @@ class RetrievalModel(object):
         v = (v_gr[:, :, 0] - v_gr[:, :, 2]) / (2 * np.sin(bist_eff))
 
         return u, v  # return surface velocity vector (azimuth, cross-track)
+
+    # get height from single-pass xti phase
+    def height_xti(self, phase, inc_m, inc_b, bist_ang, b_cross):
+
+        # get some settings
+        cfgdata = cfg.ConfigFile(drtls.get_par_file(self.par_file))
+
+        # compute effective bistatic angle
+        bist = np.deg2rad(bist_ang)
+        inc_sl = np.deg2rad(inc_b)
+        inc_ma = np.deg2rad(inc_m)
+        bist=np.arccos(np.sin(inc_ma)/(1/np.cos(bist)*np.sin(inc_sl))) # approximation of the ground projected bistatic angle
+
+        # some equations to compute dca
+        f = cfgdata.sar.f0
+        c = const.c
+        la = c / f  # wavelength
+
+        # some approximations, we compute everything relative to a flat surface
+        # this will not matter anyway, because we are interested in the relative change with respect to the surface
+        # everything is based on the presentation of Francesco de Zan, 2012 in Estonia
+        # only corrections for the bistatic geometry applied
+
+        # approximate satellite altitude
+        H = 692E3  # approximate satellite altitude (remove hardcoded sometime)
+
+        # baseline roll angle cross-track
+        alpha = np.deg2rad(0)
+
+        # we use some local flat-surface ranges for the approximations (we also assume that h is small)
+        r1 = np.ones(phase.shape)*H / np.cos(inc_sl)
+
+        # effective baseline is in the direction of the pixel (only the range towards the receivers matter)
+        B = b_cross #* np.cos(bist) + ....
+
+        # compute range difference
+        dr=phase/2/np.pi*la
+
+        # compute the 'incidence angle' theta
+        theta=alpha-np.pi/2+np.arccos((r1**2+B**2-(r1+dr)**2)/(2*r1*B))
+
+        # compute height
+        h=H-r1*np.cos(theta)
+
+        return h
+
+    # get height from single-pass xti phase using height of ambiguity
+    def height_xti_hoa(self, phase, inc_m, inc_b, bist_ang, b_cross):
+        # get some settings
+        cfgdata = cfg.ConfigFile(drtls.get_par_file(self.par_file))
+
+        # compute effective bistatic angle
+        bist = np.deg2rad(bist_ang)
+        inc_sl = np.deg2rad(inc_b)
+        inc_ma = np.deg2rad(inc_m)
+        bist = np.arccos(np.sin(inc_ma) / (
+                    1 / np.cos(bist) * np.sin(inc_sl)))  # approximation of the ground projected bistatic angle
+
+        # some equations to compute dca
+        f = cfgdata.sar.f0
+        c = const.c
+        la = c / f  # wavelength
+
+        # effective cross-track baseline
+        B = b_cross
+
+        # baseline "roll angle cross-track"
+        alpha = np.deg2rad(0)
+
+        # approximate satellite altitude
+        H = 692E3  # approximate satellite altitude (remove hardcoded sometime)
+
+        # we use some local flat-surface ranges for the approximations (we also assume that h is small)
+        r1 = np.ones(phase.shape) * H / np.cos(inc_sl)
+
+        # height of ambiguity
+        ha=-la*r1*np.sin(inc_sl)/(B*np.cos(inc_sl-alpha))
+        print(ha)
+
+        # height
+        h=phase/(2*np.pi)*ha
+
+        return h

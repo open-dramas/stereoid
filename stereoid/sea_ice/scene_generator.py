@@ -9,11 +9,12 @@ from scipy.interpolate import interp2d
 from matplotlib import pyplot as plt
 import drama.utils as drtls
 from stereoid.sea_ice import read_nextsim as readsim
-
-
+from matplotlib import path
+from pygeodesy.sphericalNvector import LatLon
+from scipy import ndimage
 
 class SceneGenerator(object):
-    def __init__(self, fwdm, shp, x_res, y_res, floe_dia=1500, floe_dist=1800, theta=0.1, fspd=2, fdir=45):
+    def __init__(self, fwdm, shp, x_res, y_res, floe_dia=1500, floe_dist=1800, theta=0.1, fspd=2.0, fdir=45):
         self.shp = shp
         self.fwdm = fwdm
         self.x_res = x_res
@@ -150,7 +151,7 @@ class SceneGenerator(object):
 
         return u,v # output vectors are shape
 
-    # get velocity data from model output
+    # get velocity data from model output (just chops a piece out)
     def t3(self,datadir,fname,x_0,y_0): # input x_0 and y_0 are the bottom-left corner coordinates
 
         # as we do not known the precise coordinates of the model, we just assume the satellite is flying North-South
@@ -159,15 +160,16 @@ class SceneGenerator(object):
         x_e=x_0+self.shp[0]*self.x_res
         y_e=y_0+self.shp[1]*self.y_res
 
+
         # read model (u is here South-North velocity, v West-East)
         u_m,v_m,x_m,y_m=readsim.read_from_npz(datadir, fname) # the y-coordinate is East-West, the x-coordinate South-North
         x_m=max(x_m)-x_m # reverse sign of x_m
 
         # get data within boundaries
-        u_m=u_m[np.logical_and(x_m>=x_0, x_m<=x_e)]
-        v_m=v_m[np.logical_and(x_m>=x_0, x_m<=x_e)]
-        y_m=y_m[np.logical_and(x_m>=x_0, x_m<=x_e)]
-        x_m = x_m[np.logical_and(x_m >= x_0, x_m <= x_e)]
+        u_m=u_m[x_m>=x_0]
+        v_m=v_m[x_m>=x_0]
+        y_m=y_m[x_m>=x_0]
+        x_m = x_m[x_m >= x_0]
 
         u_m = u_m[np.logical_and(y_m >= y_0, y_m <= y_e)]
         v_m = v_m[np.logical_and(y_m >= y_0, y_m <= y_e)]
@@ -187,6 +189,165 @@ class SceneGenerator(object):
         v = griddata(p, v_m, (x, y), method='linear')
 
         return u,v
+
+    # get velocity data from model output (gets the actual location)
+    # it give the North-East velocity components
+    def t3b(self, datadir, fname, lon_swath, lat_swath):
+        # I think it is best to call this one directly and later do interpolations per 30 km swath
+        # to avoid any memory issues
+        # use bistatic swath to compute the longitude and latitudes of the swath
+        # you need the time of the over pass and the date the get the filename
+        # note that in constrast to other passes to output velocities are with respect the model orientation
+
+        # read data
+        n = readsim.read_neXtSIM_npz(datadir, fname)
+
+        # make a polygon to read the data of interest
+        shp = lon_swath.shape
+        lat_n = lat_swath[:, 0]; lat_f = lat_swath[:, shp[1] - 1]
+        lon_n = lon_swath[:, 0]; lon_f = lon_swath[:, shp[1] - 1]
+        lon_n = lon_n[lat_n > 68]; lat_n = lat_n[lat_n > 68] # the neXtSIM model only has data above 65 latitude
+        lon_f = lon_f[lat_f > 68]; lat_f = lat_f[lat_f > 68]
+        lon_fi = lon_f[::-1]; lat_fi=lat_f[::-1] # invert
+
+        # two polygons to avoid dateline issues
+        lon_p1 = np.concatenate((lon_n[np.absolute(lon_n) < 90], lon_fi[np.absolute(lon_fi) < 90]));
+        lat_p1 = np.concatenate((lat_n[np.absolute(lon_n) < 90], lat_fi[np.absolute(lon_fi) < 90]));
+        if len(lon_p1) > 0:
+            lon_p1 = np.append(lon_p1, lon_p1[0]);lat_p1 = np.append(lat_p1, lat_p1[0])
+        if len(lon_p1) == 0:
+            lon_p1=np.zeros(5); lat_p1=np.zeros(5)
+        lon_p2 = np.concatenate((lon_n[np.absolute(lon_n) > 90], lon_fi[np.absolute(lon_fi) > 90]));
+        lat_p2 = np.concatenate((lat_n[np.absolute(lon_n) > 90], lat_fi[np.absolute(lon_fi) > 90]));
+        if len(lon_p2) > 0:
+            lon_p2 = np.append(lon_p2, lon_p2[0]);lat_p2 = np.append(lat_p2, lat_p2[0])
+            lon_p2[lon_p2 < 0] = lon_p2[lon_p2 < 0] + 360
+        if len(lon_p2) == 0:
+            lon_p2=np.zeros(5); lat_p2=np.zeros(5)
+
+        # find interesting data
+        lon_m=n['lon']
+        lat_m=n['lat']
+        #lon_temp = n['lon'][n['i']]; lon_m = lon_temp.mean(axis=1)
+        #lat_temp = n['lat'][n['i']]; lat_m = lat_temp.mean(axis=1)
+        p1 = path.Path(np.column_stack((lon_p1, lat_p1)))
+        p2 = path.Path(np.column_stack((lon_p2, lat_p2)))
+        in_poly1 = p1.contains_points(np.column_stack((lon_m, lat_m)))
+        lon_m360 = np.zeros(len(lon_m));lon_m360[:] = lon_m[:];lon_m360[lon_m360 < 0] = lon_m360[lon_m360 < 0] + 360
+        in_poly2 = p2.contains_points(np.column_stack((lon_m360, lat_m)))
+
+        # get velocities (these are with respect the model orientation)
+        u=n['u']
+        v=n['v']
+        #u_temp = n['u'][n['i']]; u = u_temp.mean(axis=1)
+        #v_temp = n['v'][n['i']]; v = v_temp.mean(axis=1)
+
+        # they are either in one or the other polygon
+        I = np.logical_or(in_poly1, in_poly2)
+
+        # convert velocities to north and east (we still have to check if we should account for a latitude dependency)
+        v_e=u[I]*np.cos(np.deg2rad(lon_m[I]+45))+v[I]*np.sin(np.deg2rad(lon_m[I]+45))
+        v_n = -u[I] * np.sin(np.deg2rad(lon_m[I] + 45)) + v[I] * np.cos(np.deg2rad(lon_m[I] + 45))
+
+        return lon_m[I],lat_m[I],v_e,v_n # returns velocities in the swath
+
+    # to avoid memory issues we do the interpolation here per 30 km or so
+    # this is more-or-less the length of the swath
+    # North-East velocity components should be provided, but it outputs the along-/across-track components
+    def t3b_interp(self, lon, lat, lon_m, lat_m, u_m, v_m):
+        # because of some heritage issues, we work with u_m and v_m as the East and North velocities, respectively.
+
+        # if we pass 90 degrees longitude we unwrap to avoid dateline issues
+        if np.absolute(np.mean(lon)) > 90:
+            lon[lon < 0]=lon[lon < 0]+360
+            lon_m[lon_m < 0] = lon_m[lon_m < 0] + 360
+
+        # reduce size for interpolation
+        min_lon=min(np.ravel(lon))
+        max_lon=max(np.ravel(lon))
+        min_lat=min(np.ravel(lat))
+        max_lat=max(np.ravel(lat))
+        u_m=u_m[lon_m < max_lon];v_m=v_m[lon_m < max_lon]
+        lat_m=lat_m[lon_m< max_lon];lon_m=lon_m[lon_m < max_lon]
+        u_m = u_m[lon_m > min_lon];v_m = v_m[lon_m > min_lon]
+        lat_m = lat_m[lon_m > min_lon];lon_m = lon_m[lon_m > min_lon]
+        u_m = u_m[lat_m < max_lat];v_m = v_m[lat_m < max_lat]
+        lon_m = lon_m[lat_m < max_lat];lat_m = lat_m[lat_m < max_lat]
+        u_m = u_m[lat_m > min_lat];v_m = v_m[lat_m > min_lat]
+        lon_m = lon_m[lat_m > min_lat];lat_m = lat_m[lat_m > min_lat]
+
+        u=1; v=1
+        shp=u_m.shape
+        if shp[0] > 10:
+            # interpolate u and v (are with respect the model orientation)
+            #fu=interp2d(lon_m,lat_m,u_m,'cubic')
+            #fv=interp2d(lon_m,lat_m,v_m,'cubic')
+            #u=fu(np.ravel(lon),np.ravel(lat))
+            #v=fv(np.ravel(lon),np.ravel(lat))
+
+            #shp=lon.shape
+            #u=np.reshape(u,shp)
+            #v=np.reshape(v,shp)
+
+            # these are interpolated East (u) and North (v) velocities
+            u = griddata((lat_m, lon_m), u_m, (lat, lon), method='nearest')
+            v = griddata((lat_m, lon_m), v_m, (lat, lon), method='nearest')
+
+        ## convert to along-/across-track velocities
+        # this bearing computation doesn't like certain values, but is appears to be happy on -180 - 180 deg
+        if np.absolute(np.mean(lon)) > 90:
+            lon[lon > 180] = lon[lon > 180] - 360
+
+        # bearing (we just use a single bearing at the center of the grid, I don't think it will vary much)
+        # over 20 km along-track, we see variations of 3 degrees maximum, so 1.5 degrees maximum difference
+        shp_m=lon.shape
+        y_m=int(shp_m[0]/2);x_m=int(shp_m[1]/2)
+        p1=LatLon(lat[y_m,x_m],lon[y_m][x_m])
+        p2=LatLon(lat[y_m+1,x_m],lon[y_m+1][x_m])
+        b=p1.initialBearingTo(p2)
+        b_r=np.deg2rad(b)
+
+        # along-track is u_a, cross-track is v_c
+        u_a = np.sin(b_r)*u+np.cos(b_r)*v
+        v_c = np.cos(b_r)*u-np.sin(b_r)*v
+
+        return u_a, v_c, shp
+
+    # generate synthetic height data
+    def t4(self,rh,rw,ro):
+        # rh is ridge height (max height)
+        # rw is ridge width (half-width, we use a Gaussian to estimate the shape)
+        # ro is ridge orientation (degrees with respect to top of image)
+
+        # x is azimuth, y is cross-track
+        shp = self.shp
+
+
+        # pixels
+        x=np.arange(0,shp[0])*self.x_res
+        y=np.arange(0,shp[1])*self.y_res
+
+        # generate height data
+        h=np.zeros(shp)
+
+        # y0 and x0
+        y0=np.mean(y)
+        x0=np.mean(x)
+
+        # for each pixel we compute the radius from (y0,x0)
+        # then for each pixel we compute the distance with respect to the ridge
+        for i in range(0,shp[1]):
+            for j in range(0,shp[0]):
+                r=np.sqrt((y[i]-y0)**2+(x[j]-x0)**2)
+                phi=np.arctan2(x[j]-x0,y[i]-y0)-np.deg2rad(ro)
+                d=r*np.cos(phi)
+
+                # compute height at grid location
+                # technically we have to integrate the height over the grid cell,
+                # but we assume this is a good enough approximation
+                h[j][i]=rh*np.exp(-d**2/rw**2)
+
+        return h
 
     # calls forward model to compute dca, phase and nrcs (from t1, synthetic input)
     def l1(self, obs_geo,pol):
@@ -220,7 +381,7 @@ class SceneGenerator(object):
         # return observed quantities + noise
         return nrcs, dca, phase, u, v
 
-    # calls forward model to compute dca, phase and nrcs (from t3, modelled drift input)
+    # calls forward model to compute dca, phase and nrcs (from t2, modelled drift input)
     def l2(self, obs_geo,pol,datadir,fname,x_0):
 
         # get velocity field
@@ -258,7 +419,7 @@ class SceneGenerator(object):
 
         # get velocity field
         u, v = self.t3(datadir, fname, x_0, y_0)
-
+        print(u.shape)
         # set polarization (1=hh,2=vv,3=hv,4=vh)
         if pol == 'hh': x=0
         if pol == 'vv': x=1
@@ -270,21 +431,17 @@ class SceneGenerator(object):
         # get nrcs power (at the moment one per scene)
         nrcs_mono=self.fwdm.fwd_nrcs_monostatic(self.shp,obs_geo.inc_m)
         nrcs_bist = self.fwdm.fwd_nrcs_bistatic(self.shp, obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang)
-        nrcs_mono_db=drtls.db(nrcs_mono)
-        nrcs_bist_db = drtls.db(nrcs_bist)
+        #print(drtls.db(nrcs_bist[0]+nrcs_bist[2]))
 
-        # compute nrcs field based on two-layer fields
-        print(nrcs_mono_db)
-        print(nrcs_bist_db)
-        print(drtls.db(nrcs_bist[0]+nrcs_bist[2]))
+        # grid the nrcs
         nrcs = np.ones((self.shp[0],self.shp[1],3))
         if x < 4:
-            nrcs[:,:,0] = nrcs[:,:,0]*nrcs_bist_db[x] # Harmony in front of Sentinel-1
-            nrcs[:, :, 1] = nrcs[:, :, 1] * nrcs_mono_db[x] # Sentinel-1
-            nrcs[:, :, 2] = nrcs[:, :, 2] * nrcs_bist_db[x] # Harmony behind Sentinel-1
+            nrcs[:, :, 0] = nrcs[:,:,0] * drtls.db(nrcs_bist[x]) # Harmony in front of Sentinel-1
+            nrcs[:, :, 1] = nrcs[:, :, 1] * drtls.db(nrcs_mono[x]) # Sentinel-1
+            nrcs[:, :, 2] = nrcs[:, :, 2] * drtls.db(nrcs_bist[x]) # Harmony behind Sentinel-1
         if x == 4:
             nrcs[:, :, 0] = nrcs[:, :, 0] * drtls.db(nrcs_bist[0]+nrcs_bist[2])  # Harmony in front of Sentinel-1
-            nrcs[:, :, 1] = nrcs[:, :, 1] * nrcs_mono_db[0]   # Sentinel-1
+            nrcs[:, :, 1] = nrcs[:, :, 1] * drtls.db(nrcs_mono[0])   # Sentinel-1
             nrcs[:, :, 2] = nrcs[:, :, 2] * drtls.db(nrcs_bist[0]+nrcs_bist[2])   # Harmony behind Sentinel-1
 
         # forward model (input velocity field, incidence angles and bistatic angle)
@@ -294,3 +451,76 @@ class SceneGenerator(object):
         # return observed quantities + noise
         return nrcs, dca, phase, u, v
 
+        # calls forward model to compute dca, phase and nrcs (from t3, modelled drift input)
+    def l3b(self, obs_geo, pol, lon_m,lat_m,v_e,v_n,lon_g,lat_g):
+
+        # get velocity field
+        u, v, shp = self.t3b_interp(lon_g,lat_g,lon_m,lat_m,v_e,v_n) # enter East and North velocities and get back interpolated along and across
+        nrcs = 1; dca = 1; phase = 1; # do something in case we do not find any data
+        u = ndimage.median_filter( u, 7 ); # this is for cleaning the edges from the interpolation
+        v = ndimage.median_filter( v, 7 ); # only checked for 2 km x 2 km
+
+        # in case we have data, we will do some computations
+        if shp[0] != 0:
+
+            # set polarization (1=hh,2=vv,3=hv,4=vh)
+            if pol == 'hh': x = 0
+            if pol == 'vv': x = 1
+            if pol == 'hv': x = 2
+            if pol == 'vh': x = 3
+            if pol == 'hh+hv': x = 4
+
+            # get nrcs power (at the moment one per scene)
+            #nrcs_mono = self.fwdm.fwd_nrcs_monostatic(self.shp, obs_geo.inc_m)
+            nrcs_mono = self.fwdm.fwd_nrcs_bistatic(self.shp, obs_geo.inc_m, obs_geo.inc_m, 0)
+            nrcs_bist = self.fwdm.fwd_nrcs_bistatic(self.shp, obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang)
+
+            # grid the nrcs
+            nrcs = np.ones((self.shp[0], self.shp[1], 3))
+            if x < 4:
+                nrcs[:, :, 0] = nrcs[:, :, 0] * drtls.db(nrcs_bist[x])  # Harmony in front of Sentinel-1
+                nrcs[:, :, 1] = nrcs[:, :, 1] * drtls.db(nrcs_mono[x])  # Sentinel-1
+                nrcs[:, :, 2] = nrcs[:, :, 2] * drtls.db(nrcs_bist[x])  # Harmony behind Sentinel-1
+            if x == 4:
+                nrcs[:, :, 0] = nrcs[:, :, 0] * drtls.db(nrcs_bist[0] + nrcs_bist[2])  # Harmony in front of Sentinel-1
+                nrcs[:, :, 1] = nrcs[:, :, 1] * drtls.db(nrcs_mono[0])  # Sentinel-1
+                nrcs[:, :, 2] = nrcs[:, :, 2] * drtls.db(nrcs_bist[0] + nrcs_bist[2])  # Harmony behind Sentinel-1
+
+            # forward model (input velocity field, incidence angles and bistatic angle)
+            dca, phase = self.fwdm.fwd_ph_dca(u, v, obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang)
+
+        # return observed quantities + noise
+        return nrcs, dca, phase, u, v, shp
+
+    # calls forward model to compute nrcs and phase for height (from t4, synthetic input)
+    # note that height differences also cause changes in the ground-range location, but we do not take this into account
+    def l4(self, obs_geo,pol,rh,rw,ro,b_cross):
+
+        # get velocity field
+        h = self.t4(rh,rw,ro) # ridge height, width and direction (with respect to North)
+
+        # set polarization (1=hh,2=vv,3=hv,4=vh)
+        if pol == 'hh': x=0
+        if pol == 'vv': x=1
+        if pol == 'hv': x=2
+        if pol == 'vh': x=3
+        if pol == 'hh+hv': x = 4
+
+        # get nrcs power
+        # this assume a flat surface with small-scale roughness, which is probably not the best for ridges
+        #nrcs_mono=self.fwdm.fwd_nrcs_monostatic(self.shp,obs_geo.inc_m)
+        nrcs_bist = self.fwdm.fwd_nrcs_bistatic(self.shp, obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang)
+
+        # grid the nrcs
+        nrcs = np.ones((self.shp[0],self.shp[1]))
+        if x < 4:
+            nrcs = nrcs * drtls.db(nrcs_bist[x]) # Harmony in front of Sentinel-1
+
+        if x == 4:
+            nrcs = nrcs * drtls.db(nrcs_bist[0]+nrcs_bist[2])  # Harmony in front of Sentinel-1
+
+        # forward model
+        phase,phase_flat=self.fwdm.fwd_ph_xti(h, obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang, b_cross)
+
+        # return observed quantities + noise
+        return nrcs, phase, phase_flat, h
