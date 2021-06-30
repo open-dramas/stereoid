@@ -1,17 +1,15 @@
-import os
-
-import numpy as np
-import scipy.interpolate as interp
-
-import drama.utils as drtls
-from drama.performance.sar import NESZdata
-from drama.geo import QuickRadarGeometry
-from stereoid.oceans import ATIPerf, DCAPerf
-
-
-
 __author__ = "Paco Lopez Dekker"
 __email__ = "F.LopezDekker@tudeft.nl"
+
+import os
+import numpy as np
+from netCDF4 import Dataset
+from matplotlib import pyplot as plt
+import scipy.interpolate as interp
+import drama.utils as drtls
+from drama.performance.sar import calc_aasr, calc_nesz, RASR, pattern, AASRdata, NESZdata, SARModeFromCfg
+from drama.geo import QuickRadarGeometry
+from stereoid.oceans import ATIPerf, DCAPerf
 
 
 class ObsGeo(object):
@@ -158,7 +156,7 @@ class RadarModel(object):
                                    az_res=self.az_res, grg_res=self.grg_res,
                                    tx_name=self.txname, rx_name=self.txname)
 
-    def add_errors(self, nrcs_v, dca_v, isv_im_v, noise=True, best=True):
+    def add_errors(self, nrcs_v, dca_v, isv_im_v, noise=True):
         """Add instrument errors to input data."""
         shp = nrcs_v.shape
         nshp = nrcs_v[..., 0].shape
@@ -168,22 +166,10 @@ class RadarModel(object):
         if noise:
             s_dop = self.s1_dca_perf.sigma_dop(self.obs_geo.inc_m, drtls.db(nrcs_v[..., 0]))
             dca_o[..., 0] = dca_v[..., 0] + s_dop * np.random.randn(*nshp)
-            s_dop1 = self.ati_perf.sigma_dop(self.obs_geo.inc_m, drtls.db(nrcs_v[..., 1]))
-            s_dop2 = self.dca_perf.sigma_dop(self.obs_geo.inc_m, drtls.db(nrcs_v[..., 1]))
-            if best:
-                s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
-            else:
-                s_dop = s_dop1
+            s_dop = self.ati_perf.sigma_dop(self.obs_geo.inc_m, drtls.db(nrcs_v[..., 1]))
             dca_o[..., 1] = dca_v[..., 1] + s_dop * np.random.randn(*nshp)
             if shp[-1] == 3:
-                s_dop1 = self.ati_perf.sigma_dop(self.obs_geo.inc_m, drtls.db(nrcs_v[..., 2]))
-                s_dop2 = self.dca_perf.sigma_dop(self.obs_geo.inc_m, drtls.db(nrcs_v[..., 2]))
-                if best:
-                    s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
-                else:
-                    s_dop = s_dop1
-                # print("Debug...")
-                # print(s_dop.shape)
+                s_dop = self.ati_perf.sigma_dop(self.obs_geo.inc_m, drtls.db(nrcs_v[..., 2]))
                 dca_o[..., 2] = dca_v[..., 2] + s_dop * np.random.randn(*nshp)
             nrcs_o = nrcs_v + np.random.randn(*nrcs_v.shape) * self.sigma_nrcs(nrcs_v)
         else:

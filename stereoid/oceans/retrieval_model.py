@@ -16,7 +16,7 @@ __email__ = "F.LopezDekker@tudeft.nl"
 class RetrievalModel(object):
     def __init__(self, fwd_model, obs_geo,
                  grid_spacing=1e3, wave_doppler_corr_length=20e3,
-                 cartesian=True, pol=1):
+                 cartesian=True):
         self.f0 = 5.4e9
         self.fwdm = fwd_model
         self.obs_geo = obs_geo
@@ -49,7 +49,6 @@ class RetrievalModel(object):
         self.luts_ready = False
         self.grid_spacing = grid_spacing
         self.wave_doppler_corr_length = wave_doppler_corr_length
-        self.pol=pol
 
     def check_obs_geo(self):
         uptodate = (np.all(self.obs_geo.inc_m == self.__inc_m) and
@@ -347,7 +346,7 @@ class RetrievalModel(object):
     def retrieval_2(self, wspd_est, wdir_est, dca_v):
         print('Not implemented')
 
-    def tscv(self, dca_radar, dca_fwd, s1_weight=1):
+    def tscv(self, dca_radar, dca_fwd):
         """
 
         :param dca_radar: estimated geophysical Doppler
@@ -355,43 +354,30 @@ class RetrievalModel(object):
         :return: a tuple with the estimated tscv, and the forward and inverse matrices relating LoS Doppler with TSC
         """
         wl = cnst.c / self.f0
-        inc_m_r_ = np.radians(self.obs_geo.inc_m)
-        inc_b_r_ = np.radians(self.obs_geo.inc_b)
-        bist_ang_r_ = np.radians(self.obs_geo.bist_ang)
-        if type(inc_m_r_) is np.ndarray:
-            inc_m_r = inc_m_r_
-            inc_b_r = inc_b_r_
-            bist_ang_r = bist_ang_r_
-        else:
-            inc_m_r = np.array(inc_m_r_)
-            inc_b_r = np.array(inc_b_r_)
-            bist_ang_r = np.array(bist_ang_r_)
-            if dca_radar.ndmim == 2:
-                inc_m_r = inc_m_r.reshape((1, 1))
-                inc_b_r = inc_b_r.reshape((1, 1))
-                bist_ang_r = bist_ang_r.reshape((1, 1))
+        inc_m_r = np.radians(self.obs_geo.inc_m)
+        inc_b_r = np.radians(self.obs_geo.inc_b)
+        bist_ang_r = np.radians(self.obs_geo.bist_ang)
         if self.stereo:
-            a = np.zeros(inc_m_r.shape + (3, 2))
-            a[..., 2, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_r) * np.cos(bist_ang_r))
-            a[..., 2, 1] = - 1 / wl * np.sin(inc_b_r) * np.sin(bist_ang_r)
+            a = np.zeros((3, 2))
+            a[2, :] = 1 / wl * np.array([np.sin(inc_m_r) +
+                                         np.sin(inc_b_r) * np.cos(bist_ang_r),
+                                         -np.sin(inc_b_r) * np.sin(bist_ang_r)])
         else:
-            a = np.zeros(inc_m_r.shape + (2, 2))
-        a[..., 0, 0] = 1 / wl * 2 * np.sin(inc_m_r) * np.sqrt(s1_weight)
-        a[..., 0, 1] = 0
-        a[..., 1, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_r) * np.cos(bist_ang_r))
-        a[..., 1, 1] = 1 / wl * np.sin(inc_b_r) * np.sin(bist_ang_r)
-
+            a = np.zeros((2, 2))
+        a[0, :] = 1 / wl * np.array([2 * np.sin(inc_m_r), 0])
+        a[1, :] = 1 / wl * np.array([np.sin(inc_m_r) +
+                                     np.sin(inc_b_r) * np.cos(bist_ang_r),
+                                     np.sin(inc_b_r) * np.sin(bist_ang_r)])
         # Pseudo inverse of a
         b = np.linalg.pinv(a)
         shp = dca_fwd.shape
 
         d_dca = dca_radar - dca_fwd
-        d_dca[..., 0] = d_dca[..., 0] * np.sqrt(s1_weight)
         if d_dca.ndim > 1:
-            #d_dca_f = d_dca.reshape((int(d_dca.size/shp[-1]), shp[-1]))
-            tscv = np.einsum("...ij,...j->...i", b, d_dca   )
-            #shp = shp[0:-1] + (2,)
-            #tscv = tscv.reshape(shp)
+            d_dca_f = d_dca.reshape((int(d_dca.size/shp[-1]), shp[-1]))
+            tscv = np.einsum("ij,kj->ki", b, d_dca_f)
+            shp = shp[0:-1] + (2,)
+            tscv = tscv.reshape(shp)
         else:
             tscv = np.einsum("ij,j->i", b, d_dca)
         return tscv, a, b

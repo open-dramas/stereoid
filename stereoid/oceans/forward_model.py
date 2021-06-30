@@ -39,9 +39,9 @@ class FwdModel(object):
         sigma_nrcs_db=0.1,
         sigma_isv=0.025e-3,
         sigma_dca=1,
+        pol_hack=1,
         duvec=0.25,
         model="KAlin",
-        min_max_speed=None,
     ):
         """
 
@@ -60,10 +60,9 @@ class FwdModel(object):
             self.fwd_ds = merge_luts(nrcs_dop_data, model=model)
         self.stereo = stereo
         # dimensions
+        # shp = self.fwd_ds.WindSpeed.values.shape
+
         self.wspeedv = self.fwd_ds.wind_sp.values
-        if min_max_speed is not None:
-            speed_index = np.logical_and(self.wspeedv >= min_max_speed[0], self.wspeedv <= min_max_speed[1])
-            self.wspeedv = self.fwd_ds.wind_sp.values[speed_index]
         self.wdirv = self.fwd_ds.wind_dr.values
         self.incv = self.fwd_ds.inc_Tx.values
         self.wspd_min = self.wspeedv.min()
@@ -74,15 +73,16 @@ class FwdModel(object):
         self.inc_step = self.incv[1] - self.incv[0]
         self.waveagev = self.fwd_ds.iwa.values
         self.at_distance_v = self.fwd_ds.at_distance.values
+
         # data
-        if min_max_speed is not None:
-            self.nrcsm = getattr(self.fwd_ds, "nrcs_%s" % model).values[..., speed_index]
-            self.dcam = getattr(self.fwd_ds, "mean_doppler_%s" % model).values[..., speed_index]
-        else:
-            self.nrcsm = getattr(self.fwd_ds, "nrcs_%s" % model).values
-            self.dcam = getattr(self.fwd_ds, "mean_doppler_%s" % model).values
+        # self.nrcsm = self.fwd_ds.nrcs_KAlin.values * pol_hack
+        self.nrcsm = getattr(self.fwd_ds, "nrcs_%s" % model).values
+        # self.dcam = self.fwd_ds.mean_doppler_KAlin.values
+        self.dcam = getattr(self.fwd_ds, "mean_doppler_%s" % model).values
+        # self.dca_stdm = np.array(self.ncfile.variables["DCA_stdev"])
         # FIXME: since this is absent I just make it up, assuming 1 m/s std
         self.dca_stdm = np.zeros_like(self.dcam) + 2 / 0.054
+
         # Geophysical noise model
         self.sigma_nrcs_db = sigma_nrcs_db
         self.sigma_isv = sigma_isv
@@ -1118,13 +1118,13 @@ if __name__ == "__main__":
     # %%
     from stereoid.oceans import RetrievalModel
 
-    datadir = os.path.expanduser('~/Documents/WORK/STEREOID/DATA/ScatteringModels/Oceans')
+    datadir = "/Users/plopezdekker/Documents/WORK/STEREOID/DATA/Ocean"
     fname = "C_band_nrcs_dop_ocean_simulation.nc"
     fnameisv = "C_band_isv_ocean_simulation.nc"
     fname_s1 = "S1_VV.nc"
     fname_c1 = "s1_cs1_HH_200km"
     fold = Dataset(os.path.join(datadir, fname))
-    # fs1 = Dataset(os.path.join(datadir, fname_s1))
+    fs1 = Dataset(os.path.join(datadir, fname_s1))
     # fisv = Dataset(os.path.join(datadir, fnameisv))
     # %%
     fwdm = FwdModel(
