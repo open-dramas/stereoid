@@ -313,6 +313,7 @@ class SceneGenerator(object):
 
         return u_a, v_c, shp
 
+    '''
     # generate synthetic height data
     def t4(self,rh,rw,ro):
         # rh is ridge height (max height)
@@ -348,7 +349,7 @@ class SceneGenerator(object):
                 h[j][i]=rh*np.exp(-d**2/rw**2)
 
         return h
-
+    '''
     # calls forward model to compute dca, phase and nrcs (from t1, synthetic input)
     def l1(self, obs_geo,pol):
         # get velocity field
@@ -494,6 +495,7 @@ class SceneGenerator(object):
 
     # calls forward model to compute nrcs and phase for height (from t4, synthetic input)
     # note that height differences also cause changes in the ground-range location, but we do not take this into account
+    '''
     def l4(self, obs_geo,pol,rh,rw,ro,b_cross):
 
         # get velocity field
@@ -524,3 +526,4 @@ class SceneGenerator(object):
 
         # return observed quantities + noise
         return nrcs, phase, phase_flat, h
+    '''

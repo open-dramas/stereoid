@@ -83,10 +83,10 @@ class ATIPerf(object):
 
         # volume decorrelation (only if there are cross-track baselines)
         # now not taken into account (set to 1)
-        ha=0
+        #ha=0
         coh_vol=1
-        if ha != 0:
-            coh_vol=insar.IceDecorr_Greenland(ha,20,1.8,theta=np.degrees(inc_0_in))
+        #if ha != 0:
+        #    coh_vol=insar.IceDecorr_Greenland(ha,20,1.8,theta=np.degrees(inc_0_in))
 
         # cross-track baseline decorrelation (Dierking et al. (2017) and Madsen and Zebker (1998))
         b_cross_crit=la*H/grg_res/np.cos(np.deg2rad(inc_0_in))**2

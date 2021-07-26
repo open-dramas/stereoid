@@ -109,7 +109,7 @@ class RadarModel(object):
 
     # computes noise for the nrcs, dca and ph
     def add_errors_XTI(self, nrcs_v, ph_v, noise=True):
-        # if you want noise, you can get it
+        # if you want noise
         if noise:
 
             # noise for phase difference in three directions

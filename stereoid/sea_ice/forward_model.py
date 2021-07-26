@@ -54,6 +54,7 @@ class FwdModel(object):
     # compute velocities in the line-of-sight direction
     # in the Stereo formation it is assumed that the bistatic and incidence angles are the same
     # this is not necessarily the case, so we should adjust this later
+    ''' deprecated
     def vel_los(self, u, v, inc_m, inc_b, bist_ang): # we have to check this, it only gives an approximation, I think not used anymore
         vlosH1 = np.zeros((self.shp))  # vlos for Harmony flying ahead
         vlosH2 = np.zeros((self.shp))  # vlos for Harmony flying behind
@@ -77,6 +78,7 @@ class FwdModel(object):
 
         # returns velocities in los
         return vlosH1, vlosH2, vlosS
+    '''
 
     # compute interferometric phase difference and dca
     # in the Stereo formation it is assumed that the bistatic and incidence angles are the same
@@ -87,7 +89,7 @@ class FwdModel(object):
 
         # call to get los velocities
         # FIXME: this should be updated (do not use)
-        vlosH1, vlosH2, vlosS = self.vel_los(u, v, inc_m, inc_b, bist_ang) # used for dca, but it should be updated
+        #vlosH1, vlosH2, vlosS = self.vel_los(u, v, inc_m, inc_b, bist_ang) # used for dca, but it should be updated
 
         # compute effective bistatic angle
         bist_eff = np.deg2rad(bist_ang / 2)
@@ -102,13 +104,12 @@ class FwdModel(object):
 
         # equation from chapter 25, Skolnik (approximation)
         # FIXME: this should be updated (do not use)
-        dca[:, :, 0] = 2 * vlosH1 * np.cos(bist_eff) * f / c
-        dca[:, :, 1] = 2 * vlosS * f / c
-        dca[:, :, 2] = 2 * vlosH2 * np.cos(bist_eff) * f / c
+        #dca[:, :, 0] = 2 * vlosH1 * np.cos(bist_eff) * f / c
+        #dca[:, :, 1] = 2 * vlosS * f / c
+        #dca[:, :, 2] = 2 * vlosH2 * np.cos(bist_eff) * f / c
 
         # some equations to compute phase diff
         phase = np.zeros((self.shp[0], self.shp[1], 3))
-        #phase_approx = np.zeros((self.shp[0], self.shp[1], 3))
         az_ba = cfgdata.airbus_ati_rx.azimuth_spacing
         V = np.sqrt(const.gm_earth / (cfgdata.orbit.Horb + const.r_earth))
         dt = az_ba / V / 2 # Kleinherenbrink et al. (2021)
@@ -131,6 +132,7 @@ class FwdModel(object):
 
         return dca, phase
 
+    '''
     # compute interferometric phase difference in xti mode
     def fwd_ph_xti(self, h, inc_m, inc_b, bist_ang, b_cross):
         # get some settings
@@ -152,7 +154,7 @@ class FwdModel(object):
         # only corrections for the bistatic geometry applied
 
         # approximate satellite altitude
-        H=692E3 # approximate satellite altitude (remove hardcoded sometime)
+        H=cfgdata.orbit.Horb*1.0
 
         # baseline roll angle cross-track
         alpha=np.deg2rad(0)
@@ -163,27 +165,16 @@ class FwdModel(object):
         # effective baseline is in the direction of the pixel (only the range towards the receivers matter)
         B = b_cross #* np.cos(bist) + ....
 
-        # we compute the 'incidence' angle theta as if it were a flat surface with and without undulations
-        #theta=np.arccos((H-h)/r1)
-        #theta_f=np.arccos(H/r1)
-
-        # range difference
-        #dr=np.sqrt(r1**2+B**2-2*r1*B*np.cos(theta-alpha+np.pi/2))-r1
-        #dr_f = np.sqrt(r1 ** 2 + B ** 2 - 2 * r1 * B * np.cos(theta_f - alpha + np.pi / 2)) - r1
-
-        # phase difference (pay attention, we use 2*pi instead of 4*pi, so we capture here the fact that we only have one transmitter)
-        #phase=2*np.pi/la*dr
-        #phase_flat=2*np.pi/la*dr_f
-
         # height of ambiguity (Eric Fielding, UNAVCO short course 2016)
         ha = -la * r1 * np.sin(inc_sl) / (B * np.cos(inc_sl - alpha))
 
         # height
         phase = h / ha * 2 * np.pi
 
-        phase_flat=0
+        phase_flat=0 # dummy
 
         return phase,phase_flat
+    '''
 
     # compute di-electric constants for two layer-model
     def CDC(self):
