@@ -12,7 +12,7 @@ import stereoid.oceans.cmod5n as cmod5n
 # Implementation of Engen and Johnsen (1995)
 # This works with linear spacing in kx and ky, maybe we have to change this
 # I will make another function for a log-scale spacing
-def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schulz' , phi_w=0.0, ws=15.0):
+def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schulz', phi_w = 0.0, ws = 15.0 ):
     # S: two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional)
     # kx: wave numbers in the cross-direction (as in an FFT)
     # ky: wave numbers in the along-direction (as in an FFT)
@@ -34,11 +34,12 @@ def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schu
         T_I = -1j * 4 * kx / (np.tan( theta ) * (1 + np.sin( theta ) ** 2)) - 1j * kx / np.tan(
             theta ) + 4.5 * omega * kx ** 2 * (omega - 1j * mu) / (k * (omega ** 2 + mu ** 2))
     if mtf == 'S1':
-        dth=0.001
-        sigma = cmod5n.cmod5n_forward(np.array([ws, ws]), np.array([phi_w,phi_w]), np.rad2deg(np.array([theta,theta+dth]))) # use CMOD5n here
-        dsigma = (sigma[1]- sigma[0])/dth
-        T_I = kx * dsigma / sigma[0] / np.cos( theta ) * (
-                    kx / k * np.sin( theta ) + 1j * np.cos( theta ))  # combination of both equations (37)
+        dth = 0.001
+        sigma = cmod5n.cmod5n_forward( np.array( [ ws, ws ] ), np.array( [ phi_w, phi_w ] ),
+                                       np.rad2deg( np.array( [ theta, theta + dth ] ) ) )  # use CMOD5n here
+        dsigma = (sigma[ 1 ] - sigma[ 0 ]) / dth
+        T_I = kx * dsigma / sigma[ 0 ] / np.cos( theta ) * (
+                kx / k * np.sin( theta ) + 1j * np.cos( theta ))  # combination of both equations (37)
     T_I[ T_I != T_I ] = 0
 
     # cross-spectral functions
@@ -85,10 +86,10 @@ def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schu
     # plt.show()
 
     # correlation functions
-    rho_II = np.real( np.fft.ifft2( N_II_pos * S + SN_II_neg ) ) #/ (2 * np.pi) ** 2
-    rho_yy = np.real( np.fft.ifft2( N_yy_pos * S + SN_yy_neg ) ) #/ (2 * np.pi) ** 2
-    rho_Iy = np.real( np.fft.ifft2( N_Iy_pos * S + SN_Iy_neg ) ) #/ (2 * np.pi) ** 2
-    rho_yI = np.real( np.fft.ifft2( N_yI_pos * S + SN_yI_neg ) ) #/ (2 * np.pi) ** 2
+    rho_II = np.real( np.fft.ifft2( N_II_pos * S + SN_II_neg ) )  # / (2 * np.pi) ** 2
+    rho_yy = np.real( np.fft.ifft2( N_yy_pos * S + SN_yy_neg ) )  # / (2 * np.pi) ** 2
+    rho_Iy = np.real( np.fft.ifft2( N_Iy_pos * S + SN_Iy_neg ) )  # / (2 * np.pi) ** 2
+    rho_yI = np.real( np.fft.ifft2( N_yI_pos * S + SN_yI_neg ) )  # / (2 * np.pi) ** 2
     # plt.imshow(np.absolute(S_neg), origin='lower')
     # plt.imshow(np.abs(np.fft.ifft2(0.5*S+0.5*S_neg)), origin='lower')
     # plt.colorbar()
@@ -98,7 +99,8 @@ def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schu
 
 
 # now based on Engen and Johnsen (1995) / Krogstad et al. (1994)
-def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky , max_k = 0.2 ):  # ,rho_a,T_0,t_s): # if we want to include smearing
+def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky,
+              max_k = 0.2 ):  # ,rho_a,T_0,t_s): # if we want to include smearing
     # rho_ab: (co)variance functions of the
     # kx, ky: 2D waveform grid (cross and along)
     # max_k: limit the analysis to a range of wave numbers
@@ -117,7 +119,7 @@ def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky , max_k = 0.2 ):  # ,rho_a,
     for i in range( 0, len( ky[ :, 0 ] ) ):
         for j in range( 0, len( kx[ 0, : ] ) ):
             # this will be equation 9 in Krogstad et al. (1994) excl. the I0-term or equation 31 in Engen and Johnsen (1995)
-            if np.absolute(kx[i,j]) < max_k and np.absolute(ky[i,j]) < max_k:
+            if np.absolute( kx[ i, j ] ) < max_k and np.absolute( ky[ i, j ] ) < max_k:
                 G = np.exp( ky[ i, j ] ** 2 * (rho_yy) ) * \
                     (1 + rho_II)  # +
                 # 1j * ky[i, j] * (rho_Iy - rho_yI) +
@@ -133,7 +135,7 @@ def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky , max_k = 0.2 ):  # ,rho_a,
 # this is the bistatic equivalent of corr_func (Kleinherenbrink et al. (2021))
 # be aware the x- and y-axis are switched in the paper
 def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, R_t = 900E3, R_r = 900E3, V = 7000,
-                    mtf = 'Schulz' , phi_w=0.0, ws=15.0):
+                    mtf = 'Schulz', phi_w = 0.0, ws = 15.0 ):
     # S: two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional)
     # kx: wave numbers in the cross-direction (as in an FFT)
     # ky: wave numbers in the along-direction (as in an FFT)
@@ -181,7 +183,7 @@ def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, 
         sigma = cmod5n.cmod5n_forward( np.array( [ ws, ws ] ), np.array( [ phi_w, phi_w ] ),
                                        np.rad2deg( np.array( [ theta_m, theta_m + dth ] ) ) )  # use CMOD5n here
         dsigma = (sigma[ 1 ] - sigma[ 0 ]) / dth
-        T_I = k_l * dsigma / sigma[0] / np.cos( theta_m ) * (
+        T_I = k_l * dsigma / sigma[ 0 ] / np.cos( theta_m ) * (
                 k_l / k * np.sin( theta_m ) + 1j * np.cos( theta_m ))  # combination of both equations (37)
 
     T_x[ T_x != T_x ] = 0
@@ -241,15 +243,15 @@ def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, 
     SN_xy_neg = np.fft.ifftshift( np.roll( np.roll( np.conj( N_xy_neg ) * S_neg, 1, axis = 0 ), 1, axis = 1 ) )
 
     # correlation functions
-    rho_II = np.real( np.fft.ifft2( N_II_pos * S + SN_II_neg ) ) #/ (2 * np.pi) ** 2
-    rho_yy = np.real( np.fft.ifft2( N_yy_pos * S + SN_yy_neg ) ) #/ (2 * np.pi) ** 2
-    rho_xx = np.real( np.fft.ifft2( N_xx_pos * S + SN_xx_neg ) ) #/ (2 * np.pi) ** 2
-    rho_Iy = np.real( np.fft.ifft2( N_Iy_pos * S + SN_Iy_neg ) ) #/ (2 * np.pi) ** 2
-    rho_yI = np.real( np.fft.ifft2( N_yI_pos * S + SN_yI_neg ) ) #/ (2 * np.pi) ** 2
-    rho_Ix = np.real( np.fft.ifft2( N_Ix_pos * S + SN_Ix_neg ) ) #/ (2 * np.pi) ** 2
-    rho_xI = np.real( np.fft.ifft2( N_xI_pos * S + SN_xI_neg ) ) #/ (2 * np.pi) ** 2
-    rho_yx = np.real( np.fft.ifft2( N_yx_pos * S + SN_yx_neg ) ) #/ (2 * np.pi) ** 2
-    rho_xy = np.real( np.fft.ifft2( N_xy_pos * S + SN_xy_neg ) ) #/ (2 * np.pi) ** 2
+    rho_II = np.real( np.fft.ifft2( N_II_pos * S + SN_II_neg ) )  # / (2 * np.pi) ** 2
+    rho_yy = np.real( np.fft.ifft2( N_yy_pos * S + SN_yy_neg ) )  # / (2 * np.pi) ** 2
+    rho_xx = np.real( np.fft.ifft2( N_xx_pos * S + SN_xx_neg ) )  # / (2 * np.pi) ** 2
+    rho_Iy = np.real( np.fft.ifft2( N_Iy_pos * S + SN_Iy_neg ) )  # / (2 * np.pi) ** 2
+    rho_yI = np.real( np.fft.ifft2( N_yI_pos * S + SN_yI_neg ) )  # / (2 * np.pi) ** 2
+    rho_Ix = np.real( np.fft.ifft2( N_Ix_pos * S + SN_Ix_neg ) )  # / (2 * np.pi) ** 2
+    rho_xI = np.real( np.fft.ifft2( N_xI_pos * S + SN_xI_neg ) )  # / (2 * np.pi) ** 2
+    rho_yx = np.real( np.fft.ifft2( N_yx_pos * S + SN_yx_neg ) )  # / (2 * np.pi) ** 2
+    rho_xy = np.real( np.fft.ifft2( N_xy_pos * S + SN_xy_neg ) )  # / (2 * np.pi) ** 2
 
     # check scaling
     '''
@@ -269,7 +271,8 @@ def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, 
 
 
 # this is the extended version of SAR_spec
-def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx, kx, ky, max_k=0.2 ):  # ,rho_a,T_0,t_s):
+def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx, kx, ky,
+                   max_k = 0.2 ):  # ,rho_a,T_0,t_s):
     # rho_ab: (co)variance functions
     # kx, ky: 2D waveform grid (cross and along)
     # max_k: limit the analysis to a range of wave numbers
@@ -294,7 +297,7 @@ def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_x
     for i in range( 0, len( ky[ :, 0 ] ) ):
         for j in range( 0, len( kx[ 0, : ] ) ):
             # this will be equation 9 in Krogstad et al. (1994) excl. the I0-term or equation 31 in Engen and Johnsen (1995)
-            if np.absolute(kx[i,j]) < max_k and np.absolute(ky[i,j]) < max_k:
+            if np.absolute( kx[ i, j ] ) < max_k and np.absolute( ky[ i, j ] ) < max_k:
                 G = np.exp(
                     ky[ i, j ] ** 2 * mu_yy + kx[ i, j ] ** 2 * mu_xx + ky[ i, j ] * kx[ i, j ] * (mu_xy + mu_yx) ) * \
                     (1 + rho_II)  # + \

@@ -220,7 +220,9 @@ from stereoid.tropical_cyclones.constants import constants as co
 
 
 # Kudry et al. (2005) spectrum
-# Note that we only implement a balance for wave numbers k << k_gamma, because they are most relevant for us
+# FIXME: there is an anomaly is S at low wave numbers in the upwind direction
+# FIXME: possibly related to combination of B's in bottom of the code
+# FIXME: there is a 'disconuity' caused by the combination of B's
 def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
     # let's ignore the log(0) and 1/0 errors (they will be handled properly)
     import warnings
@@ -250,7 +252,7 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
     S = np.where( k > 0, elfouhaily_spread( k, dphi, u_10, fetch ) * elfouhaily( k, u_10, fetch ) / k, 0 )
     B_neq = k ** 4 * S
     # FIXME: I changed this function, check what the difference is (also, is k_p the correct limit or 10*k_p)
-    f = phi_func( (k / k_p)**2 )#np.where( k > 0, (1 + np.tanh( 2 * (np.log( k ) - np.log( k_p )) )) / 2, 0 )
+    f = phi_func( (k / (10*k_p)) ** 2 )  # np.where( k > 0, (1 + np.tanh( 2 * (np.log( k ) - np.log( k_p )) )) / 2, 0 )
 
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0
@@ -268,17 +270,18 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
 
     # based on KCM14, eq. A3
     # this is a bit annoying in a Cartesian system, limit k_m varies with k, so the integral changes
+    # it should be similar to eq. 29 in Kudry2005
     Q_wb = integral_wb( B, k_wb, C, beta, k_inv, dks, k )
 
-    # estimate of spectrum in the cross direction, eq. 25, Kudry
+    # estimate of spectrum in the cross direction, eq. 25, Kudry2005
     I = Q_wb > 0
     B_cr = np.where( I, alpha * (Q_wb / alpha) ** (1 / (n + 1)), 0 )
-    # estimate of spectrum in the up direction, eq. 26, Kudry
+    # estimate of spectrum in the up direction, eq. 26, Kudry2005
     I = k > 0
     B_up = np.where( I, np.absolute( -Q_wb / beta_v ), 0 )
 
     # initial values, Yurovskaya et al. (2013), eq. A9
-    B_w=np.maximum(np.maximum(B_d, np.minimum(B_cr, B_up)), 0)
+    B_w = np.maximum( np.maximum( B_d, np.minimum( B_cr, B_up ) ), 0 )
 
     # non-equilibrium low-frequencies from Elfouhaily
     B = (1 - f) * B_neq + f * B_w
@@ -286,7 +289,7 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
     ## wind wave spectrum
     # this is based on the iteration system of eqs. A1, A10 in Yurovskaya et al. (2013)
     count = 0
-    while count < 3:
+    while count < 5:
         count = count + 1
 
         # update energy source
@@ -299,18 +302,18 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
 
         # update spectrum
         Bupd_w = Q / dQ
-        I_lim=np.absolute(Bupd_w) > 0.001 # some hack not to let it blow up
-        Bupd_w[ I_lim ]=np.sign(Bupd_w[ I_lim ])*B_w[ I_lim ]/10
+        I_lim = np.absolute( Bupd_w ) > 0.001  # some hack not to let it blow up
+        Bupd_w[ I_lim ] = np.sign( Bupd_w[ I_lim ] ) * B_w[ I_lim ] / 10
         B_w = B_w - Bupd_w
         B_w[ B_w < 0 ] = 0
 
         # use cut-off for non-equilibrium part
         B = (1 - f) * B_neq + f * B_w
 
-        #from matplotlib import pyplot as plt
-        #plt.imshow( B , origin = 'lower')
-        #plt.colorbar()
-        #plt.show()
+        # from matplotlib import pyplot as plt
+        # plt.imshow( B , origin = 'lower')
+        # plt.colorbar()
+        # plt.show()
 
     ## capillary wave spectrum
     # we need some interpolation here
@@ -319,11 +322,11 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
     kx_b = k_b * np.cos( phi_k )
     ky_b = k_b * np.sin( phi_k )
 
-    # I will make this very ugly now, it has to cleaned
-    Q_pc = np.zeros( k.shape )
+    # This dirty interpolation can be cleaned up
+    Q_pc = np.zeros( k.shape ) # Note that in KMC14 they use Q_pc, but it is I_pc in Kudry2005
     for i in range( 0, len( kx_b[ 0, : ] ) ):
         for j in range( 0, len( ky_b[ :, 0 ] ) ):
-            if k[j,i] != 0 and k_b[j,i] < 3*k_gamma:
+            if k[ j, i ] != 0 and k_b[ j, i ] < 3 * k_gamma: # This '3' is arbitrarily set
                 q1 = np.argmin( np.absolute( kx[ 0, : ] - kx_b[ j, i ] ) )
                 q2 = np.argmin( np.absolute( ky[ :, 0 ] - ky_b[ j, i ] ) )
                 Q_pc[ j, i ] = B_w[ q2, q1 ] * beta[ q2, q1 ]
@@ -336,24 +339,25 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
 
     # parasitic capillaries
     B_pc = alpha / 2 * (
-                -4 * co.nu * k ** 2 / omega_k + np.sqrt( (4 * co.nu * k ** 2 / omega_k) ** 2 + 4 * Q_pc / alpha ))
+            -4 * co.nu * k ** 2 / omega_k + np.sqrt( (4 * co.nu * k ** 2 / omega_k) ** 2 + 4 * Q_pc / alpha ))
     # FIXME: we have to check this little issue, sometimes the argument in the square-root becomes negative
-    B_pc[B_pc!=B_pc]=0
+    B_pc[ B_pc != B_pc ] = 0
     B = (1 - f) * B_neq + f * (B_w + B_pc)
-    B[k==0]=0
+    B[ k == 0 ] = 0
 
-    #from matplotlib import pyplot as plt
-    #plt.plot(k[500,500:],B[500,500:])
-    #plt.plot( k[ 500, 500: ], B_w[ 500, 500: ] )
-    #plt.xlim([1E1,1E4])
-    #plt.ylim( [ 1E-4, 1E-2 ] )
-    #plt.xscale('log')
-    #plt.yscale('log')
-    #plt.show()
+    # from matplotlib import pyplot as plt
+    # plt.plot(k[500,500:],B[500,500:])
+    # plt.plot( k[ 500, 500: ], B_w[ 500, 500: ] )
+    # plt.xlim([1E1,1E4])
+    # plt.ylim( [ 1E-4, 1E-2 ] )
+    # plt.xscale('log')
+    # plt.yscale('log')
+    # plt.show()
 
-    return B
+    return B, B_neq, (B_w + B_pc), Q_wb+Q_pc
 
-# this is based on Yuroskaya et al. (2013) and KCM14
+
+# this is based on Yuroskaya et al. (2013) and KCM14, and should resemble eq. 20 of Kudry2005
 def integral_wb( B, k_wb, C, beta, k_inv, dks, k ):
     # let's evaluate the integral in the relevant range
     # in this interval the integral varies
@@ -412,18 +416,18 @@ def tuning_param_wb( u_star, C, k ):
     # growth parameter (below eq. 17, Kydry et al. 2005 and eq. 19 in 2003)
     C_b = np.zeros( k.shape )
     C_b[ I ] = 1.5 * co.rho_a / co.rho_w * (1 / co.Kappa * np.log( np.pi * k_inv[ I ] / z0 ) - C[ I ] / u_star)
-    C_b[ C_b < 0 ] = 0 # this is only in or close to the non-equilibrium part
+    #C_b[ C_b < 0 ] = 0  # this is only in or close to the non-equilibrium part
 
     # tuning parameter alpha
     alpha = np.zeros( k.shape )
-    alpha[ I ] = np.exp( np.log( a ) - np.log( co.Cm_b ) / n[ I ] )
+    alpha[ I ] = np.exp( np.log( co.a ) - np.log( co.Cm_b ) / n[ I ] )
 
     return alpha, n, C_b
 
 
 ######################### JONSWAP ########################
 # Based on Jocelyn Frechot (2006). Realistic simulation of ocean surface using wave spectra
-def jonswap(k,phi,omega_p,phi_w,alpha=0.0081,gamma=3.3):
+def jonswap( k, phi, omega_p, phi_w, alpha = 0.0081, gamma = 3.3 ):
     # Input:
     # k [rad/m]: two-dimensional wave numbers (from Cartesian grid)
     # phi [rad]: two-dimensional direction grid
@@ -432,33 +436,34 @@ def jonswap(k,phi,omega_p,phi_w,alpha=0.0081,gamma=3.3):
     # gamma: peak enhancement factor
 
     # some parameters
-    g=9.81
-    omega = np.sqrt(k * g)
-    sigma=np.ones(k.shape)*0.07
-    sigma[omega > omega_p]=0.09
-    mu=np.ones(k.shape)*5
-    mu[omega > omega_p]=-2.5
-    U10=0.855*g/omega_p # below equation 21 for input into the equation for 's'
-    s=11.5*(g/omega_p/U10)**2.5*(omega/omega_p)**mu
+    g = 9.81
+    omega = np.sqrt( k * g )
+    sigma = np.ones( k.shape ) * 0.07
+    sigma[ omega > omega_p ] = 0.09
+    mu = np.ones( k.shape ) * 5
+    mu[ omega > omega_p ] = -2.5
+    U10 = 0.855 * g / omega_p  # below equation 21 for input into the equation for 's'
+    s = 11.5 * (g / omega_p / U10) ** 2.5 * (omega / omega_p) ** mu
 
     ## jonswap spectrum
-    Sp=alpha*g**2/omega**5
-    Spm=Sp*np.exp(-5/4*(omega_p/omega)**4)
-    r=np.exp(-(omega-omega_p)**2/(2*sigma**2*omega_p**2))
-    Sj=Spm*gamma**r
+    Sp = alpha * g ** 2 / omega ** 5
+    Spm = Sp * np.exp( -5 / 4 * (omega_p / omega) ** 4 )
+    r = np.exp( -(omega - omega_p) ** 2 / (2 * sigma ** 2 * omega_p ** 2) )
+    Sj = Spm * gamma ** r
 
     # go to wave number
-    Sk=1/2*np.sqrt(g/k)*Sj
+    Sk = 1 / 2 * np.sqrt( g / k ) * Sj
 
     ## spread
-    N=1/2/np.sqrt(np.pi)*sp.special.gamma(s+1)/sp.special.gamma(s+0.5)
+    N = 1 / 2 / np.sqrt( np.pi ) * sp.special.gamma( s + 1 ) / sp.special.gamma( s + 0.5 )
     dphi = (phi_w - phi + np.pi) % (2 * np.pi) - np.pi  # including unwrapping
-    D=N*np.cos((dphi)/2)**(2*s)
+    D = N * np.cos( (dphi) / 2 ) ** (2 * s)
 
     ## two-dimensional Cartesian spectrum
-    S=Sk*D/k
+    S = Sk * D / k
 
     return S
+
 
 if __name__ == "__main__":
     import matplotlib.pyplot as plt

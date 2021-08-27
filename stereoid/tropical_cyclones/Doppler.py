@@ -68,11 +68,8 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     # large-scale wave mss (the assumption is that phi_r=0, the radar direction is 0 degrees)
     # based on eq. 16 in Hansen et al. (2012) and eq. 13 in Kudry et al. (2005)
     I_lim = np.logical_and(k > 0,k < k_d)
-    sL_up = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.cos( phi_k[ I_lim ] - phi_w ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
-    sL_cr = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.sin( phi_k[ I_lim ] - phi_w ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
-    sL_sp = np.sqrt( sL_up ** 2 * sL_cr ** 2 / (sL_up ** 2 * np.sin( 0 ) ** 2 + sL_cr ** 2 * np.cos( 0 ) ** 2) )
-    sL_los = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.cos( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
-    sL_clos = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.cos( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    sL_i = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.cos( phi_k[ I_lim ]) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    sL_ci = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.sin( phi_k[ I_lim ]) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
 
     # swell wave mss (only in case there is swell)
     sL_sw = np.sqrt( A_sw ** 2 * k_sw ** 2 / 2 )
@@ -87,20 +84,28 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     I_lim = k > k_d
     h_s = np.sqrt( np.sum( S[ I_lim ] * dks[ I_lim ] ) )  # below eq. 5 Kudry et al. (2005)
     R = Fresnel_coeff_normal( pol = pol, eps_w = co.eps_w ) * np.exp( -k_r ** 2 * h_s ** 2 )  # Fresnel coefficients
-    sigma_0sp = R ** 2 / (np.cos( theta ) ** 4 * 2 * sL_up * sL_cr) * np.exp( -np.tan( theta ) ** 2 / (2 * sL_sp ** 2) )
-    dsigma_0sp = R ** 2 / (np.cos( theta + dtheta ) ** 4 * 2 * sL_up * sL_cr) * np.exp(
-        -np.tan( theta + dtheta ) ** 2 / (2 * sL_sp ** 2) ) - sigma_0sp
+    sigma_0sp = R ** 2 / (np.cos( theta ) ** 4 * 2 * sL_ci * sL_i) * np.exp( -np.tan( theta ) ** 2 / (2 * sL_i ** 2) )
+    dsigma_0sp = R ** 2 / (np.cos( theta + dtheta ) ** 4 * 2 * sL_ci * sL_i) * np.exp(
+        -np.tan( theta + dtheta ) ** 2 / (2 * sL_i ** 2) ) - sigma_0sp
 
     ## Bragg scattering (eq. A5, Kudry et al, 2003)
     Sr_temp = 0.5 * S[ int( (len( ky ) - 1) / 2 ), : ] + 0.5 * np.flip( S[ int( (len( ky ) - 1) / 2 ), : ] )
     k_b0 = 1.0 * k_br  # radar Bragg number
-    Sr0 = np.interp( k_b0, kx[ int( (len( ky ) - 1) / 2 ), : ], Sr_temp )
+    kx_temp=kx[ int( (len( ky ) - 1) / 2 ), : ]
+    Sr0 = 10**np.interp( np.log10(k_b0), np.log10(kx_temp[kx_temp > 0]), np.log10(Sr_temp[kx_temp > 0]) )
     Gp0 = scattering_coeff( theta, pol = pol )  # scattering coefficients
     sigma_0br = 16 * np.pi * k_r ** 4 * Gp0 ** 2 * Sr0
+    #plt.plot( kx[ 0, : ], Sr_temp, '.' )
+    #plt.plot( k_b0, Sr0, '*' )
     k_b0 = 2 * k_r * np.sin( theta + dtheta )
-    Sr0 = np.interp( k_b0, kx[ int( (len( ky ) - 1) / 2 ), : ], Sr_temp )
+    Sr0 = 10**np.interp( np.log10(k_b0), np.log10(kx_temp[kx_temp > 0]), np.log10(Sr_temp[kx_temp > 0]) )
     Gp0 = scattering_coeff( theta + dtheta, pol = pol )
     dsigma_0br = 16 * np.pi * k_r ** 4 * Gp0 ** 2 * Sr0 - sigma_0br
+    #plt.plot(k_b0,Sr0,'*')
+    #plt.xscale('symlog')
+    #plt.yscale( 'symlog' )
+    #plt.ylim(5E-10,0.8E-9)
+    #plt.show()
 
     ## wave breaking (eq. 60, Kudry et al, 2003)
     sigma_0wb = (1 / np.cos( theta ) ** 4 * np.exp( -np.tan( theta ) ** 2 / co.s_wb ** 2 ) + co.eps_wb) / co.s_wb ** 2
@@ -146,9 +151,9 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
                np.sum( k_inv[ I_lim ] * Lambda[ I_lim ] * dks[ I_lim ] )
 
     I_lim = k > 0 # FIXME: check the correct orientation
-    c_sp_bar = np.cos( 0 ) / sL_los** 2 * \
+    c_sp_bar = np.cos( 0 ) / sL_i** 2 * \
                np.sum( np.cos( phi_k[ I_lim ] ) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) + \
-               np.sin( 0 ) / sL_clos ** 2 * \
+               np.sin( 0 ) / sL_ci ** 2 * \
                np.sum( np.sin( phi_k[ I_lim ] ) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )
 
     # Doppler velocity in the direction of the mono-static receiver (equivalent)
@@ -168,31 +173,33 @@ if __name__ == '__main__':
     import stereoid.tropical_cyclones.backscatter as backscatter
 
     # wavelengths and wave numbers
-    n_k = 500  # number of frequencies single side (total 2*n_k - 1)
-    lambda_max = 500  # maximum wave length
+    g = 9.81
+    n_k = 200  # number of frequencies single side (total 2*n_k - 1)
+    lambda_min = 0.01  # minimum wave length
+    lambda_max = 2000  # maximum wave length
     k_min = 2 * np.pi / lambda_max  # minimum wave number
-    k_x = k_min * np.arange( 1, n_k )  # vector of wave numbers (single side)
-    k_x[ 10: ] = k_x[ 10: ] * 1.01 ** np.arange( 1, n_k - 10 )  # extend domain (distance increase higher wave noms)
+    k_max = 2 * np.pi / lambda_min  # should at least pass the Bragg wave number
+    # k_x = k_min * np.arange( 1, n_k + 1 )  # vector of wave numbers (single side)
+    k_x = np.reshape( 10 ** np.linspace( np.log10( k_min ), np.log10( k_max ), n_k ), (1, n_k) )
+    # k_x[ 20: ] = k_x[ 20: ] * 1.015 ** np.arange( 1, n_k - 20 )  # extend domain (distance increase higher wave noms)
     k_x = np.append( np.append( -np.flip( k_x ), 0 ), k_x )  # double sided spectrum
-    k_m = (k_x[ 1: ] + k_x[ :-1 ]) / 2  # middle between k_x, needed for patch size
-    dk = np.absolute( k_m[ 1: ] - k_m[ :-1 ] )
-    dk = np.append( np.append( dk[ 0 ], dk ), dk[ 0 ] )  # dk is one-dimensional patch size
-    k_x = np.dot( np.ones( (n_k * 2 - 1, 1) ), k_x.reshape( 1, n_k * 2 - 1 ) )  # two dimensional
+    dk = np.gradient( k_x, 1 )
+    k_x = np.dot( np.ones( (n_k * 2 + 1, 1) ), k_x.reshape( 1, n_k * 2 + 1 ) )  # two dimensional
     k_y = np.transpose( k_x )
     k = np.sqrt( k_x ** 2 + k_y ** 2 )
+    omega = np.where( k > 0, np.sqrt( g * k ), 0 )
     phi = np.arctan2( k_y, k_x )  # 0 is cross-track direction waves, 90 along-track
     dks = np.outer( dk, dk )  # patch size
 
     # wave spectrum using Elfouhaily et al. (1997)
-    u_10 = 10
+    u_10 = 5
     fetch = 500E3
-    phi_w = 180
-    B = Kudry_spec( k_x, k_y, u_10, fetch, phi_w, dks )
+    phi_w = 0
+    B,_,_,_ = Kudry_spec( k_x, k_y, u_10, fetch, phi_w, dks )
     S = np.where( k > 0, B * k ** -4, 0 )
 
     # DopRIM
     theta_i = np.arange( 10, 60, 1 )
-    phi_r = 0
     alpha = 0
     v_c = 0
     phi_c = 0
