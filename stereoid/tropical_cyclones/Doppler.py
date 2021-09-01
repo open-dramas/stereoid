@@ -91,7 +91,7 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     ## Bragg scattering (eq. A5, Kudry et al, 2003)
     Sr_temp = 0.5 * S[ int( (len( ky ) - 1) / 2 ), : ] + 0.5 * np.flip( S[ int( (len( ky ) - 1) / 2 ), : ] )
     k_b0 = 1.0 * k_br  # radar Bragg number
-    kx_temp=kx[ int( (len( ky ) - 1) / 2 ), : ]
+    kx_temp=kx[ int( (len( ky ) - 1) / 2 ), : ] # go to logaritmic domain for better interpolation
     Sr0 = 10**np.interp( np.log10(k_b0), np.log10(kx_temp[kx_temp > 0]), np.log10(Sr_temp[kx_temp > 0]) )
     Gp0 = scattering_coeff( theta, pol = pol )  # scattering coefficients
     sigma_0br = 16 * np.pi * k_r ** 4 * Gp0 ** 2 * Sr0
@@ -156,7 +156,7 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
                np.sin( 0 ) / sL_ci ** 2 * \
                np.sum( np.sin( phi_k[ I_lim ] ) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )
 
-    # Doppler velocity in the direction of the mono-static receiver (equivalent)
+    #### Doppler velocity in the direction of the mono-static receiver (equivalent) ####
     V = v_c * np.sin( theta ) * np.cos( phi_c ) + \
         rat[ 0 ] * (c_sp_bar + c_sp) + \
         rat[ 1 ] * (c_br_bar + c_br) + \
@@ -192,7 +192,7 @@ if __name__ == '__main__':
     dks = np.outer( dk, dk )  # patch size
 
     # wave spectrum using Elfouhaily et al. (1997)
-    u_10 = 5
+    u_10 = 10
     fetch = 500E3
     phi_w = 0
     B,_,_,_ = Kudry_spec( k_x, k_y, u_10, fetch, phi_w, dks )
@@ -217,8 +217,10 @@ if __name__ == '__main__':
         #print( s_spec, s_bragg, s_break )
         rat = np.array( [ s_spec * (1 - q), s_bragg * (1 - q), s_break * q ] ) / (
                 s_spec * (1 - q) + s_bragg * (1 - q) + s_break * q)
-        #print( rat )
-        # print(s_spec, s_bragg, s_break)
+        print(theta_i[i])
+        print( rat )
+        #print(s_spec, s_bragg, s_break)
+        #print(q)
         # plt.plot(theta_i[i],s_spec,'r*')
         # plt.plot(theta_i[i], s_bragg, 'g*')
         # plt.plot(theta_i[i], s_break, 'b*')
@@ -230,10 +232,10 @@ if __name__ == '__main__':
             # plt.plot( theta_i[ i ], rat[ 0 ],'.b', label='specular' )
             # plt.plot( theta_i[ i ], rat[ 2 ],'.r', label='wave breaking' )
             # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*', label = 'bar{c}_{sp}' )
-            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*', label = 'bar{c}_{wb}' )
+            #plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*', label = 'bar{c}_{wb}' )
             # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*', label = 'bar{c}_{br}' )
             # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.', label = 'c_{sp}' )
-            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.', label = 'c_{wb}' )
+            #plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.', label = 'c_{wb}' )
             # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.', label = 'c_{br}' )
             # plt.plot( theta_i[ i ], V, 'k.', label = 'total' )
             plt.plot( theta_i[ i ], rat[ 0 ] * (c_sp + c_sp_bar), 'b.', label = 'specular' )
@@ -243,10 +245,10 @@ if __name__ == '__main__':
             # plt.plot( theta_i[i], rat[ 0 ],'.b')
             # plt.plot( theta_i[ i ], rat[ 2 ],'.r')
             # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*' )
-            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*' )
+            #plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*' )
             # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*' )
             # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.' )
-            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.' )
+            #plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.' )
             # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.' )
             plt.plot( theta_i[ i ], V, 'k.' )
             plt.plot( theta_i[ i ], rat[ 0 ] * (c_sp + c_sp_bar), 'b.' )
