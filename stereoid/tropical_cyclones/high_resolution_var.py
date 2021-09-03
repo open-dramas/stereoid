@@ -10,15 +10,13 @@ from scipy.signal import convolve
 
 
 # This in an implementation of eq. 44-47 of Kudry et al. (2005) for currents only
-# Therefore we only include the first term of eq. 44.
+# Therefore we only include the first term of eq. 44 and only the divergence as in Johannessen et al. (2005)
 def Kudry2005_divergence1d( B_neq, B_eq, I_swpc, kx, ky, res, u_10, phi_w, fetch, m_star = 1 ):
     # B_neq: non-equilibrium curvature spectrum
     # B_eq: equilibrium curvature spectrum (Kudry2005, Yuroskaya2013, KMC14)
     # I_swpc: rate of short wave energy generation (eq. 19/20, Kudry2005)
     # kx: two-dimensional wave number in the cross-track direction
     # ky: two-dimensional wave number in the along-track direction
-    # dudx: two-dimensional divergence in the cross-track direction
-    # dvdy: two-dimensional divergence in the along-track direction
     # res: one-dimensional resolution (assumed equal in both directions)
     # u_10: wind speed
     # phi_w [deg]: wind direction
@@ -115,6 +113,104 @@ def Kudry2005_divergence1d( B_neq, B_eq, I_swpc, kx, ky, res, u_10, phi_w, fetch
                 Ty_comp=tau[i,j]*omega[i,j]**-1/(1+ry**2)*(1-1j*ry)
                 Tx =  Tx_comp * mk_x[ i, j ]
                 Ty = Ty_comp * mk_y[ i, j ]
+                Tx_sp =  np.fft.ifft( np.fft.ifftshift( Tx ) )   # T in spatial domain
+                Ty_sp = np.fft.ifft( np.fft.ifftshift( Ty ) ) # T in spatial domain
+
+                # compute T for kx,ky
+                Tx_3D[ i, j, : ] = Tx_sp
+                Ty_3D[ i, j, : ] = Ty_sp
+
+    # in this form it returns one-dimensional impulse response functions for (kx,ky)
+    return Tx_3D, Ty_3D
+
+# This in an implementation of eq. 44-47 of Kudry et al. (2005) for wind
+# Therefore we only include the second term of eq. 44
+def Kudry2005_wind1d( B_neq, B_eq, I_swpc, kx, ky, res, u_10, phi_w, fetch, m_star = 1 ):
+    # B_neq: non-equilibrium curvature spectrum
+    # B_eq: equilibrium curvature spectrum (Kudry2005, Yuroskaya2013, KMC14)
+    # I_swpc: rate of short wave energy generation (eq. 19/20, Kudry2005)
+    # kx: two-dimensional wave number in the cross-track direction
+    # ky: two-dimensional wave number in the along-track direction
+    # res: one-dimensional resolution (assumed equal in both directions)
+    # u_10: wind speed
+    # phi_w [deg]: wind direction
+    # fetch: fetch length
+
+    # degrees to radians
+    phi_w = np.deg2rad( phi_w )
+
+    # angular velocity and group velocity
+    k = np.sqrt( kx ** 2 + ky ** 2 )
+    phi = np.arctan2( ky, kx )
+    #omega=np.where( k > 0, np.sqrt( co.g * k + co.gamma * k ** 3 / co.rho_w ), 0)
+    omega = np.sqrt( co.g * k )
+    #C = np.where( k > 0, np.sqrt( co.g / k + co.gamma * k / co.rho_w ), 0 )  # phase speed
+    C=np.where( k > 0,omega / k,0)
+    Cx=kx/k*C
+    Cy=ky/k*C
+
+
+    # peak phase velocity and group velocity (deep water)
+    kp = wave_spectra.spec_peak( u_10, fetch )
+    #omegap= np.sqrt( co.g * kp + co.gamma * kp ** 3 / co.rho_w )
+    omegap=np.sqrt( co.g * kp )
+    cp = omegap / kp
+    cg = 1 / 2 * cp
+    f = wave_spectra.phi_func( (k / (10 * kp)) ** 2 ) # equivalent as in wave spectrum
+
+    # full (curvature) spectrum
+    B = (1 - f) * B_neq + f * B_eq
+    B[ k == 0 ] = 0
+
+    # some parameters for relaxation time (non-equilibrium and equilibrium)
+    # FIXME: this gives a very irratic tau, so we will use the 'estimate' from Kudry2012 for now
+    u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
+    alpha, n, C_b = wave_spectra.tuning_param_wb( u_star, C, k )
+    beta = C_b * (u_star / C) ** 2 * np.absolute( np.cos( phi - phi_w ) ) * np.cos(
+        phi - phi_w )  # Kudry2005, eq. 17
+    #beta_v = beta - 4 * co.nu * k ** 2 / omega
+    #beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
+
+    # relaxation time (non-equilibrium and equilibrium)
+    #tau_eq_inv = n * beta_v + (n + 1) * I_swpc / B  # Kudry2005, eq. 34
+    #tau_neq_inv = np.maximum( (2 * beta) / m_star, beta_0 )  # Kudry2005, eq. 40
+    #tau_neq_inv=(2 * beta) / m_star
+    #tau = 1 / ((1-f)*tau_neq_inv + f*tau_eq_inv )
+    #tau[k < kp]=1/tau_neq_inv[k < kp]
+    # I think the C_b drops below 0 for low k's, with low C_b you get low beta and therefore massive tau
+    #tau = median_filter( tau, 5 )
+    C_b=0.03
+    beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
+    tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
+
+    # at the moment not used, as we apply a convolution in the spatial domain to avoid some artefacts
+    L=int(1E6/res-1)
+    dKx = 2 * np.pi / (L * res)
+    dKy = 2 * np.pi / (L * res)
+    Kx = dKx * np.arange( -np.floor(L / 2), np.ceil(L / 2), 1 )
+    Ky = dKy * np.arange( -np.floor(L / 2), np.ceil(L / 2), 1 )
+
+    # derivative of the wave action spectrum
+    k_lim = kp*1.0
+
+    # this for loop is based on Kudry2005, eq. 43-47
+    shp = kx.shape
+    Tx_3D = np.zeros( (shp[ 0 ], shp[ 1 ], L ) )
+    Ty_3D = np.zeros( (shp[ 0 ], shp[ 1 ], L ) )
+    # go through all kx,ky
+    for i in range( 0, shp[ 0 ] ):
+        for j in range( 0, shp[ 1 ] ):
+            if k[ i, j ] > k_lim:
+                # we only include the first two terms in Kudry et al. (2005), eq. 46
+                # this is then the 'Cartesian version' of the transfer function
+                rx = tau[ i, j ] * omega[ i, j ] ** -1 * Cx[i,j] * Kx
+                ry = tau[ i, j ] * omega[ i, j ] ** -1 * Cy[i,j] * Ky
+
+                # This is a combination of Kudry2005, eq. 44, Kudry2012 eq. 1 and Rascle2014 eq. 2 rewritten
+                Tx_comp=tau[i,j]/(1+rx**2)*(1-1j*rx)
+                Ty_comp=tau[i,j]/(1+ry**2)*(1-1j*ry)
+                Tx =  Tx_comp * 2 * beta[i,j]
+                Ty = Ty_comp * 2 * beta[i,j]
                 Tx_sp =  np.fft.ifft( np.fft.ifftshift( Tx ) )   # T in spatial domain
                 Ty_sp = np.fft.ifft( np.fft.ifftshift( Ty ) ) # T in spatial domain
 
