@@ -472,11 +472,53 @@ class SceneGenerator( object ):
 
     # generate (developed) wave rays with current interaction
     # this is based on Quilfen and Chapron (2019) with derivatives as in White and Fornberg (1998)
-    def wave_field_currents( self, kx_0, ky_0, x0, y0, u, v ):
+    def wave_field_currents( self, kx_0, ky_0, x_0, y_0, u, v, t ):
         # kx_0, ky_0: initial peak wave numbers
         # x0, y0: initial locations
 
-        return x, y, c_gp, e, np.rad2deg( phi_p )
+        # some constants
+        g=9.81
+
+        # get the gradients
+        dudx=np.gradient(u,self.x_res,axis=1)
+        dudy=np.gradient(u,self.y_res,axis=0)
+        dvdx=np.gradient(v,self.x_res,axis=1)
+        dvdy=np.gradient(v,self.y_res,axis=0)
+
+        # interpolate gradients and velocities
+        shp=u.shape
+        x = np.arange( 0, shp[1]*self.x_res, self.x_res )
+        y = np.arange( 0, shp[0]*self.y_res, self.y_res )
+        dudx_int = interpolate.interp2d(x,y,dudx)
+        dudy_int = interpolate.interp2d(x,y,dudy)
+        dvdx_int = interpolate.interp2d(x,y,dvdx)
+        dvdy_int = interpolate.interp2d(x,y,dvdy)
+        u_int = interpolate.interp2d(x,y,u)
+        v_int = interpolate.interp2d(x,y,v)
+
+        kx = np.zeros( (len( t ), len( kx_0 )) ); kx[0,:]=kx_0
+        ky = np.zeros( (len( t ), len( kx_0 )) ); ky[0,:]=ky_0
+        x = np.zeros( (len( t ), len( kx_0 )) ); x[0,:]=x_0
+        y = np.zeros( (len( t ), len( kx_0 )) ); y[0,:]=y_0
+        dt=np.gradient(t)
+        for i in range(0,len(t)-1):
+
+            # wavenumber
+            k=np.sqrt(kx[i]**2+ky[i]**2)
+
+            # compute derivatives
+            dxdt=kx[i,:]*dudx_int(x[i],y[i])+ky[i,:]*dvdx_int(x[i],y[i])
+            dydt=kx[i,:]*dudy_int(x[i],y[i])+ky[i,:]*dvdy_int(x[i],y[i])
+            dkxdt=g*kx[i,:]/(2*k**(3/2))+u_int(x[i],y[i])
+            dkydt=g*ky[i,:]/(2*k**(3/2))+v_int(x[i],y[i])
+
+            # update wave trains
+            x[ i + 1,: ] = x[ i,: ] + dxdt * dt[ i ]
+            y[ i + 1,: ] = y[ i,: ] + dydt * dt[ i ]
+            kx[ i + 1,: ] = kx[ i,: ] + dkxdt * dt[ i ]
+            ky[ i + 1,: ] = ky[ i,: ] + dkydt * dt[ i ]
+
+        return kx, ky, x, y
 
 
 if __name__ == '__main__':
