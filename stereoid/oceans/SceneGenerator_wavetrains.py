@@ -10,7 +10,7 @@ from matplotlib import pyplot as plt
 import time
 
 
-class SceneGenerator( object ):
+class SceneGenerator_wavetrains( object ):
     def __init__( self, shp, x_res, y_res, basin, hemisphere ):
         self.shp = shp
         self.x_res = x_res
@@ -107,7 +107,7 @@ class SceneGenerator( object ):
 
         # rotational wind speed
         v = ((u_m ** 2 + u_m * r * f) * (R_m / r) ** B * np.exp( -(R_m / r) ** B + 1 ) + (
-                    r * f / 2) ** 2) ** 0.5 - r * f / 2
+                r * f / 2) ** 2) ** 0.5 - r * f / 2
 
         # rotational wind direction
         vdir = -np.rad2deg( np.arctan2( y - eye_loc[ 0 ], x - eye_loc[ 1 ] ) ) - phi_in
@@ -138,7 +138,7 @@ class SceneGenerator( object ):
 
         # rotational wind speed
         v = ((u_m ** 2 + u_m * r * f) * (R_m / r) ** B * np.exp( -(R_m / r) ** B + 1 ) + (
-                    r * f / 2) ** 2) ** 0.5 - r * f / 2
+                r * f / 2) ** 2) ** 0.5 - r * f / 2
 
         # rotational wind direction
         vdir = -np.rad2deg( np.arctan2( y - eye_loc[ 0 ], x - eye_loc[ 1 ] ) ) - phi_in
@@ -181,7 +181,7 @@ class SceneGenerator( object ):
         # get some initial wind field
         r = np.sqrt( (x_0 - eye_loc[ 1 ]) ** 2 + (y_0 - eye_loc[ 0 ]) ** 2 )
         v = ((u_m ** 2 + u_m * r * f) * (R_m / r) ** B * np.exp( -(R_m / r) ** B + 1 ) + (
-                    r * f / 2) ** 2) ** 0.5 - r * f / 2
+                r * f / 2) ** 2) ** 0.5 - r * f / 2
         vdir = -np.rad2deg( np.arctan2( y_0 - eye_loc[ 0 ], x_0 - eye_loc[ 1 ] ) ) - phi_in
         vx_temp = np.sin( np.deg2rad( vdir ) ) * v + vx_eye[ 0 ]
         vy_temp = np.cos( np.deg2rad( vdir ) ) * v + vy_eye[ 0 ]
@@ -236,7 +236,7 @@ class SceneGenerator( object ):
             for j in range( 0, len( x_0 ) ):
                 r = np.sqrt( (x[ i, j ] - eye_loc[ 1 ]) ** 2 + (y[ i, j ] - eye_loc[ 0 ]) ** 2 )
                 v = ((u_m ** 2 + u_m * r * f) * (R_m / r) ** B * np.exp( -(R_m / r) ** B + 1 ) + (
-                            r * f / 2) ** 2) ** 0.5 - r * f / 2
+                        r * f / 2) ** 2) ** 0.5 - r * f / 2
                 vdir = -np.rad2deg( np.arctan2( y[ i, j ] - eye_loc[ 0 ], x[ i, j ] - eye_loc[ 1 ] ) ) - phi_in
                 vx_temp = np.sin( np.deg2rad( vdir ) ) * v + vx_eye[ i ]
                 vy_temp = np.cos( np.deg2rad( vdir ) ) * v + vy_eye[ i ]
@@ -245,7 +245,7 @@ class SceneGenerator( object ):
 
                 r = np.sqrt( (x[ i, j ] + x_cr[ j ] - eye_loc[ 1 ]) ** 2 + (y[ i, j ] + y_cr[ j ] - eye_loc[ 0 ]) ** 2 )
                 v = ((u_m ** 2 + u_m * r * f) * (R_m / r) ** B * np.exp( -(R_m / r) ** B + 1 ) + (
-                            r * f / 2) ** 2) ** 0.5 - r * f / 2
+                        r * f / 2) ** 2) ** 0.5 - r * f / 2
                 vdir = -np.rad2deg(
                     np.arctan2( y[ i, j ] + y_cr[ j ] - eye_loc[ 0 ], x[ i, j ] + x_cr[ j ] - eye_loc[ 1 ] ) ) - phi_in
                 vx_temp = np.sin( np.deg2rad( vdir ) ) * v + vx_eye[ i ]
@@ -270,7 +270,7 @@ class SceneGenerator( object ):
             # modified energy derivative
             H_p = 1 / 2 * (1 + np.tanh( ph * (np.cos( phi_p[ i, : ] - phi_w ) * alpha - 1) ))
             G_n = Deltaphi_p / Deltan_0 * (
-                        Deltan / Deltan_0 / ((Deltan / Deltan_0) ** 2 + (0.5 * np.sqrt( cg_ratio )) ** 2)) * WI
+                    Deltan / Deltan_0 / ((Deltan / Deltan_0) ** 2 + (0.5 * np.sqrt( cg_ratio )) ** 2)) * WI
             Iw = C_e * H_p * alpha ** 2 * np.cos( phi_p[ i, : ] - phi_w ) ** 2 * WI
             D = (e[ i, : ] * k_p ** 2 / eps_t ** 2) ** n
             dlncge = -cbar_g * G_n + omega_p * (Iw - D)
@@ -324,7 +324,7 @@ class SceneGenerator( object ):
         phi_w = np.zeros( (len( t ), len( x_0 )) )  # wind direction
         r = np.sqrt( (x_0 - eye_loc[ 1 ]) ** 2 + (y_0 - eye_loc[ 0 ]) ** 2 )
         v = ((u_m[ 0 ] ** 2 + u_m[ 0 ] * r * f) * (R_m[ 0 ] / r) ** B * np.exp( -(R_m[ 0 ] / r) ** B + 1 ) + (
-                    r * f / 2) ** 2) ** 0.5 - r * f / 2
+                r * f / 2) ** 2) ** 0.5 - r * f / 2
         vdir = -np.rad2deg( np.arctan2( y_0 - eye_loc[ 0 ], x_0 - eye_loc[ 1 ] ) ) - phi_in[ 0 ]
         vx_temp = np.sin( np.deg2rad( vdir ) ) * v + vx_eye[ 0 ]
         vy_temp = np.cos( np.deg2rad( vdir ) ) * v + vy_eye[ 0 ]
@@ -404,7 +404,7 @@ class SceneGenerator( object ):
             for j in range( 0, len( Deltan ) ):
                 r = np.sqrt( (x[ i, j ] - ex[ i ]) ** 2 + (y[ i, j ] - ey[ i ]) ** 2 )
                 v = ((u_m[ i ] ** 2 + u_m[ i ] * r * f) * (R_m[ i ] / r) ** B * np.exp( -(R_m[ i ] / r) ** B + 1 ) + (
-                            r * f / 2) ** 2) ** 0.5 - r * f / 2
+                        r * f / 2) ** 2) ** 0.5 - r * f / 2
                 vdir = -np.rad2deg( np.arctan2( y[ i, j ] - ey[ i ], x[ i, j ] - ex[ i ] ) ) - phi_in[ i ]
                 vx_temp = np.sin( np.deg2rad( vdir ) ) * v + vx_eye[ i ]
                 vy_temp = np.cos( np.deg2rad( vdir ) ) * v + vy_eye[ i ]
@@ -413,7 +413,7 @@ class SceneGenerator( object ):
 
                 r = np.sqrt( (x[ i, j ] + x_cr[ j ] - ex[ i ]) ** 2 + (y[ i, j ] + y_cr[ j ] - ey[ i ]) ** 2 )
                 v = ((u_m[ i ] ** 2 + u_m[ i ] * r * f) * (R_m[ i ] / r) ** B * np.exp( -(R_m[ i ] / r) ** B + 1 ) + (
-                            r * f / 2) ** 2) ** 0.5 - r * f / 2
+                        r * f / 2) ** 2) ** 0.5 - r * f / 2
                 vdir2 = -np.rad2deg( np.arctan2( y[ i, j ] + y_cr[ j ] - ey[ i ], x[ i, j ] + x_cr[ j ] - ex[ i ] ) ) - \
                         phi_in[ i ]
                 vx_temp2 = np.sin( np.deg2rad( vdir2 ) ) * v + vx_eye[ i ]
@@ -439,7 +439,7 @@ class SceneGenerator( object ):
             # modified energy derivative
             H_p = 1 / 2 * (1 + np.tanh( ph * (np.cos( phi_p[ i, : ] - phi_w[ i, : ] ) * alpha - 1) ))
             G_n = Deltaphi_p / Deltan_0 * (
-                        Deltan / Deltan_0 / ((Deltan / Deltan_0) ** 2 + (0.5 * np.sqrt( cg_ratio )) ** 2)) * WI
+                    Deltan / Deltan_0 / ((Deltan / Deltan_0) ** 2 + (0.5 * np.sqrt( cg_ratio )) ** 2)) * WI
             Iw = C_e * H_p * alpha ** 2 * np.cos( phi_p[ i, : ] - phi_w[ i, : ] ) ** 2 * WI
             D = (e[ i, : ] * k_p ** 2 / eps_t ** 2) ** n
             dlncge = -cbar_g * G_n + omega_p * (Iw - D)
@@ -477,46 +477,52 @@ class SceneGenerator( object ):
         # x0, y0: initial locations
 
         # some constants
-        g=9.81
+        g = 9.81
 
         # get the gradients
-        dudx=np.gradient(u,self.x_res,axis=1)
-        dudy=np.gradient(u,self.y_res,axis=0)
-        dvdx=np.gradient(v,self.x_res,axis=1)
-        dvdy=np.gradient(v,self.y_res,axis=0)
+        dudx = np.gradient( u, self.x_res, axis = 1 )
+        dudy = np.gradient( u, self.y_res, axis = 0 )
+        dvdx = np.gradient( v, self.x_res, axis = 1 )
+        dvdy = np.gradient( v, self.y_res, axis = 0 )
 
         # interpolate gradients and velocities
-        shp=u.shape
-        x = np.arange( 0, shp[1]*self.x_res, self.x_res )
-        y = np.arange( 0, shp[0]*self.y_res, self.y_res )
-        dudx_int = interpolate.interp2d(x,y,dudx)
-        dudy_int = interpolate.interp2d(x,y,dudy)
-        dvdx_int = interpolate.interp2d(x,y,dvdx)
-        dvdy_int = interpolate.interp2d(x,y,dvdy)
-        u_int = interpolate.interp2d(x,y,u)
-        v_int = interpolate.interp2d(x,y,v)
+        shp = u.shape
+        x = np.arange( 0, shp[ 1 ] * self.x_res, self.x_res )
+        y = np.arange( 0, shp[ 0 ] * self.y_res, self.y_res )
+        xx, yy = np.meshgrid( x, y )
+        xx=xx.ravel()
+        yy=yy.ravel()
 
-        kx = np.zeros( (len( t ), len( kx_0 )) ); kx[0,:]=kx_0
-        ky = np.zeros( (len( t ), len( kx_0 )) ); ky[0,:]=ky_0
-        x = np.zeros( (len( t ), len( kx_0 )) ); x[0,:]=x_0
-        y = np.zeros( (len( t ), len( kx_0 )) ); y[0,:]=y_0
-        dt=np.gradient(t)
-        for i in range(0,len(t)-1):
-
+        kx = np.zeros( (len( t ), len( kx_0 )) )
+        kx[ 0, : ] = kx_0
+        ky = np.zeros( (len( t ), len( kx_0 )) )
+        ky[ 0, : ] = ky_0
+        x = np.zeros( (len( t ), len( kx_0 )) )
+        x[ 0, : ] = x_0
+        y = np.zeros( (len( t ), len( kx_0 )) )
+        y[ 0, : ] = y_0
+        dt = np.gradient( t )
+        for i in range( 0, len( t ) - 1 ):
             # wavenumber
-            k=np.sqrt(kx[i]**2+ky[i]**2)
+            k = np.sqrt( kx[ i, : ] ** 2 + ky[ i, : ] ** 2 )
 
             # compute derivatives
-            dxdt=kx[i,:]*dudx_int(x[i],y[i])+ky[i,:]*dvdx_int(x[i],y[i])
-            dydt=kx[i,:]*dudy_int(x[i],y[i])+ky[i,:]*dvdy_int(x[i],y[i])
-            dkxdt=g*kx[i,:]/(2*k**(3/2))+u_int(x[i],y[i])
-            dkydt=g*ky[i,:]/(2*k**(3/2))+v_int(x[i],y[i])
+            dudx_int = interpolate.griddata( (xx, yy), dudx.ravel(), (x[i,:],y[i,:]), method='nearest' )
+            dudy_int = interpolate.griddata( (xx, yy), dudy.ravel(), (x[i,:],y[i,:]), method='nearest' )
+            dvdx_int = interpolate.griddata( (xx, yy), dvdx.ravel(), (x[i,:],y[i,:]), method='nearest' )
+            dvdy_int = interpolate.griddata( (xx, yy), dvdy.ravel(), (x[i,:],y[i,:]), method='nearest' )
+            u_int = interpolate.griddata( (xx, yy), u.ravel(), (x[i,:],y[i,:]), method='nearest' )
+            v_int = interpolate.griddata( (xx, yy), v.ravel(), (x[i,:],y[i,:]), method='nearest' )
+            dkxdt = - ( kx[ i, : ] * dudx_int + ky[ i, : ] * dvdx_int )
+            dkydt = - ( kx[ i, : ] * dudy_int + ky[ i, : ] * dvdy_int )
+            dxdt = g ** 0.5 * kx[ i, : ] / (2 * k ** (3 / 2)) + u_int
+            dydt = g ** 0.5 * ky[ i, : ] / (2 * k ** (3 / 2)) + v_int
 
             # update wave trains
-            x[ i + 1,: ] = x[ i,: ] + dxdt * dt[ i ]
-            y[ i + 1,: ] = y[ i,: ] + dydt * dt[ i ]
-            kx[ i + 1,: ] = kx[ i,: ] + dkxdt * dt[ i ]
-            ky[ i + 1,: ] = ky[ i,: ] + dkydt * dt[ i ]
+            x[ i + 1, : ] = x[ i, : ] + dxdt * dt[ i ]
+            y[ i + 1, : ] = y[ i, : ] + dydt * dt[ i ]
+            kx[ i + 1, : ] = kx[ i, : ] + dkxdt * dt[ i ]
+            ky[ i + 1, : ] = ky[ i, : ] + dkydt * dt[ i ]
 
         return kx, ky, x, y
 

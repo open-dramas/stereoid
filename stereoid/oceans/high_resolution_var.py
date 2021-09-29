@@ -236,6 +236,8 @@ def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
     k = np.sqrt( kx ** 2 + ky ** 2 )
     omega=np.where( k > 0, np.sqrt( co.g * k + co.gamma * k ** 3 / co.rho_w ), 0)
     #omega = np.sqrt( co.g * k )
+    C = np.where( k > 0, np.sqrt( co.g / k + co.gamma * k / co.rho_w ), 0 )  # phase speed
+    # C=np.where( k > 0,omega / k,0)
 
     # peak phase velocity and group velocity (deep water)
     kp = wave_spectra.spec_peak( u_10, fetch )
@@ -271,10 +273,10 @@ def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
             if k[ i, j ] > k_lim:
 
                 # compute T for kx,ky
-                Tux[ i, j ] = tau * kx[ i, j ] * dN_x[ i, j ] / dk_x[ i, j ]
-                Tvx[ i, j ] = tau * ky[ i, j ] * dN_x[ i, j ] / dk_x[ i, j ]
-                Tuy[ i, j ] = tau * kx[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
-                Tvy[ i, j ] = tau * ky[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
+                Tux[ i, j ] = tau[ i, j ] * kx[ i, j ] * dN_x[ i, j ] / dk_x[ i, j ]
+                Tvx[ i, j ] = tau[ i, j ] * ky[ i, j ] * dN_x[ i, j ] / dk_x[ i, j ]
+                Tuy[ i, j ] = tau[ i, j ] * kx[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
+                Tvy[ i, j ] = tau[ i, j ] * ky[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
 
     # in this form it gives the impulse response of the wave action
     # they have to be multiplied by dudx, dvdx, dudy, dvdy to get the local anomaly N'
