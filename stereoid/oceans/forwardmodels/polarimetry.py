@@ -83,7 +83,4 @@ def pol_bistatic(s_spec,s_bragg,s_break,pol='V',theta_t=35,theta_r=40,phi=30):
     return VV_spec,HH_spec,VV_bragg,HH_bragg,VV_break,HH_break
 
 if __name__ == '__main__':
-    import os
     import numpy as np
-    import SAR_model
-    from matplotlib import pyplot as plt

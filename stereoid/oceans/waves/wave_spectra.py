@@ -252,7 +252,8 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
     S = np.where( k > 0, elfouhaily_spread( k, dphi, u_10, fetch ) * elfouhaily( k, u_10, fetch ) / k, 0 )
     B_neq = k ** 4 * S
     # FIXME: I changed this function, check what the difference is (also, is k_p the correct limit or 10*k_p)
-    f = phi_func( (k / (10*k_p)) ** 2 )  # np.where( k > 0, (1 + np.tanh( 2 * (np.log( k ) - np.log( k_p )) )) / 2, 0 )
+    f = phi_func(
+        (k / (10 * k_p)) ** 2 )  # np.where( k > 0, (1 + np.tanh( 2 * (np.log( k ) - np.log( k_p )) )) / 2, 0 )
 
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0
@@ -288,6 +289,7 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
 
     ## wind wave spectrum
     # this is based on the iteration system of eqs. A1, A10 in Yurovskaya et al. (2013)
+    # should converge within a few steps
     count = 0
     while count < 5:
         count = count + 1
@@ -303,7 +305,7 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
         # update spectrum
         Bupd_w = Q / dQ
         I_lim = np.absolute( Bupd_w ) > 0.001  # some hack not to let it blow up
-        Bupd_w[ I_lim ] = np.sign( Bupd_w[ I_lim ] ) * B_w[ I_lim ] / 10
+        Bupd_w[ I_lim ] = np.sign( Bupd_w[ I_lim ] ) * B_w[ I_lim ] / 10  # some hack not to let it blow up
         B_w = B_w - Bupd_w
         B_w[ B_w < 0 ] = 0
 
@@ -323,10 +325,10 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
     ky_b = k_b * np.sin( phi_k )
 
     # This dirty interpolation can be cleaned up
-    Q_pc = np.zeros( k.shape ) # Note that in KMC14 they use Q_pc, but it is I_pc in Kudry2005
+    Q_pc = np.zeros( k.shape )  # Note that in KMC14 they use Q_pc, but it is I_pc in Kudry2005
     for i in range( 0, len( kx_b[ 0, : ] ) ):
         for j in range( 0, len( ky_b[ :, 0 ] ) ):
-            if k[ j, i ] != 0 and k_b[ j, i ] < 3 * k_gamma: # This '3' is arbitrarily set
+            if k[ j, i ] != 0 and k_b[ j, i ] < 3 * k_gamma:  # This '3' is arbitrarily set
                 q1 = np.argmin( np.absolute( kx[ 0, : ] - kx_b[ j, i ] ) )
                 q2 = np.argmin( np.absolute( ky[ :, 0 ] - ky_b[ j, i ] ) )
                 Q_pc[ j, i ] = B_w[ q2, q1 ] * beta[ q2, q1 ]
@@ -354,7 +356,7 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
     # plt.yscale('log')
     # plt.show()
 
-    return B, B_neq, (B_w + B_pc), Q_wb+Q_pc
+    return B, B_neq, (B_w + B_pc), Q_wb + Q_pc
 
 
 # this is based on Yuroskaya et al. (2013) and KCM14, and should resemble eq. 20 of Kudry2005
@@ -416,7 +418,7 @@ def tuning_param_wb( u_star, C, k ):
     # growth parameter (below eq. 17, Kydry et al. 2005 and eq. 19 in 2003)
     C_b = np.zeros( k.shape )
     C_b[ I ] = 1.5 * co.rho_a / co.rho_w * (1 / co.Kappa * np.log( np.pi * k_inv[ I ] / z0 ) - C[ I ] / u_star)
-    #C_b[ C_b < 0 ] = 0  # this is only in or close to the non-equilibrium part
+    # C_b[ C_b < 0 ] = 0  # this is only in or close to the non-equilibrium part
 
     # tuning parameter alpha
     alpha = np.zeros( k.shape )
@@ -425,9 +427,26 @@ def tuning_param_wb( u_star, C, k ):
     return alpha, n, C_b
 
 
+# merge long-wave spectrum with short-wave spectrum (assumption is that they are on the same grid)
+# not checked yet, but should work fine
+def merge_spectra( B_lw, B_sw, k_x, k_y, k_l ):
+    # B_lw: long-wave curvature spectrum
+    # B_sh: short-wave curvature spectrum
+    # k_x,k_y: two-dimensional grid of wave numbers
+    # k_l: separating wave number for merging lw,sw
+    # merge spectra
+    k = np.sqrt( k_x ** 2 + k_y ** 2 )
+    f = phi_func( (k / k_l) ** 2 )  # I want to have multiple phi-functions, this one rolls off very fast
+    B = (1 - f) * B_lw + f * B_sw
+
+    # returns merged spectrum
+    return B
+
+
 ######################### JONSWAP ########################
-# Based on Jocelyn Frechot (2006). Realistic simulation of ocean surface using wave spectra
-def jonswap( k, phi, omega_p, phi_w, alpha = 0.0081, gamma = 3.3 ):
+# Based on Jocelyn Frechot (2006). Realistic simulation of ocean surface using wave spectra (not checked, be careful)
+'''
+def jonswap_frechot( k, phi, omega_p, phi_w, alpha = 0.0081, gamma = 3.3 ):
     # Input:
     # k [rad/m]: two-dimensional wave numbers (from Cartesian grid)
     # phi [rad]: two-dimensional direction grid
@@ -461,6 +480,47 @@ def jonswap( k, phi, omega_p, phi_w, alpha = 0.0081, gamma = 3.3 ):
 
     ## two-dimensional Cartesian spectrum
     S = Sk * D / k
+
+    return S
+'''
+
+
+# another JONSWAP, so that we can input Hs, phi, omega_p
+# outputs on a Cartesian grid
+def jonswap_hs( k, phi, omega_p, phi_w, Hs, gamma = 3.3 ):
+    # Input:
+    # k [rad/m]: two-dimensional wave numbers (from Cartesian grid)
+    # phi [rad]: two-dimensional direction grid
+    # omega_p [rad/s]: peak angular frequency
+    # phi_w [rad]: peak wave direction
+    # Hs [m]: significant wave height
+    # gamma: peak enhancement factor
+
+    # some parameters
+    omega = np.sqrt( g * k )
+    sigma = np.ones( k.shape ) * 0.07
+    sigma[ omega > omega_p ] = 0.09
+    mu = np.ones( k.shape ) * 5
+    mu[ omega > omega_p ] = -2.5
+
+    # 'one-dimensional' spectrum (Brettschneider1959, Hasselmann1973)
+    peak_enh = gamma ** (np.exp( -(omega - omega_p) ** 2 / (2 * sigma ** 2 * omega_p ** 2) ))
+    S_omega = 5 / 16 * Hs ** 2 * omega_p ** 4 / omega ** 5 * np.exp( -5 / 4 * (omega_p / omega) ** 4 ) * peak_enh
+
+    # scaling from 'omega' to 'k' (Frechot2006)
+    S_k = 1 / 2 * np.sqrt( g / k ) * S_omega
+
+    # spread parameter (Frechot2006, Mitsuayasu1975)
+    u = 0.855 * g / omega_p
+    s = 11.5 * (g / (omega_p * u)) ** 2.5 * (omega / omega_p) ** mu
+
+    # spread (Longuet-Higgins 1963)
+    N = 1 / 2 / np.sqrt( np.pi ) * sp.special.gamma( s + 1 ) / sp.special.gamma( s + 0.5 )
+    dphi = (phi_w - phi + np.pi) % (2 * np.pi) - np.pi  # including unwrapping
+    D = N * np.cos( (dphi) / 2 ) ** (2 * s)
+
+    # takes into account scaling to two-dimensional Cartesian (1/k)
+    S = S_k * D / k
 
     return S
 

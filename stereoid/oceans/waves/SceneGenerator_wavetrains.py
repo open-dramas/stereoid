@@ -281,7 +281,7 @@ class SceneGenerator_wavetrains( object ):
             phi_p[ i + 1, : ] = phi_p[ i, : ] + dphi_p * dt
 
             # wave train position derivatives (in the eye coordinate system)
-            dx = np.sin( phi_p[ i, : ] ) * cbar_g - vx_eye[ i ]
+            dx = np.sin( phi_p[ i, : ] ) * cbar_g - vx_eye[ i ] # phi_p is with respect to North
             dy = np.cos( phi_p[ i, : ] ) * cbar_g - vy_eye[ i ]
             x[ i + 1, : ] = x[ i, : ] + dx * dt
             y[ i + 1, : ] = y[ i, : ] + dy * dt
@@ -489,9 +489,12 @@ class SceneGenerator_wavetrains( object ):
         shp = u.shape
         x = np.arange( 0, shp[ 1 ] * self.x_res, self.x_res )
         y = np.arange( 0, shp[ 0 ] * self.y_res, self.y_res )
-        xx, yy = np.meshgrid( x, y )
-        xx=xx.ravel()
-        yy=yy.ravel()
+        f_ux = interpolate.RectBivariateSpline( y, x, dudx )  # watch out, this thing flips the y and x axis
+        f_uy = interpolate.RectBivariateSpline( y, x, dudy )
+        f_vx = interpolate.RectBivariateSpline( y, x, dvdx )
+        f_vy = interpolate.RectBivariateSpline( y, x, dvdy )
+        f_u = interpolate.RectBivariateSpline( y, x, u )
+        f_v = interpolate.RectBivariateSpline( y, x, v )
 
         kx = np.zeros( (len( t ), len( kx_0 )) )
         kx[ 0, : ] = kx_0
@@ -506,15 +509,17 @@ class SceneGenerator_wavetrains( object ):
             # wavenumber
             k = np.sqrt( kx[ i, : ] ** 2 + ky[ i, : ] ** 2 )
 
+            # interpolate currents
+            dudx_int = f_ux.ev( y[ i, : ], x[ i, : ] )  # x and y should be flipped here as well
+            dvdx_int = f_vx.ev( y[ i, : ], x[ i, : ] )
+            dudy_int = f_uy.ev( y[ i, : ], x[ i, : ] )
+            dvdy_int = f_vy.ev( y[ i, : ], x[ i, : ] )
+            u_int = f_u.ev( y[ i, : ], x[ i, : ] )
+            v_int = f_v.ev( y[ i, : ], x[ i, : ] )
+
             # compute derivatives
-            dudx_int = interpolate.griddata( (xx, yy), dudx.ravel(), (x[i,:],y[i,:]), method='nearest' )
-            dudy_int = interpolate.griddata( (xx, yy), dudy.ravel(), (x[i,:],y[i,:]), method='nearest' )
-            dvdx_int = interpolate.griddata( (xx, yy), dvdx.ravel(), (x[i,:],y[i,:]), method='nearest' )
-            dvdy_int = interpolate.griddata( (xx, yy), dvdy.ravel(), (x[i,:],y[i,:]), method='nearest' )
-            u_int = interpolate.griddata( (xx, yy), u.ravel(), (x[i,:],y[i,:]), method='nearest' )
-            v_int = interpolate.griddata( (xx, yy), v.ravel(), (x[i,:],y[i,:]), method='nearest' )
-            dkxdt = - ( kx[ i, : ] * dudx_int + ky[ i, : ] * dvdx_int )
-            dkydt = - ( kx[ i, : ] * dudy_int + ky[ i, : ] * dvdy_int )
+            dkxdt = - (kx[ i, : ] * dudx_int + ky[ i, : ] * dvdx_int)
+            dkydt = - (kx[ i, : ] * dudy_int + ky[ i, : ] * dvdy_int)
             dxdt = g ** 0.5 * kx[ i, : ] / (2 * k ** (3 / 2)) + u_int
             dydt = g ** 0.5 * ky[ i, : ] / (2 * k ** (3 / 2)) + v_int
 
@@ -525,6 +530,247 @@ class SceneGenerator_wavetrains( object ):
             ky[ i + 1, : ] = ky[ i, : ] + dkydt * dt[ i ]
 
         return kx, ky, x, y
+
+    # generate (developed) wave rays with current interaction
+    # this is based on Quilfen and Chapron (2019) with derivatives as in White and Fornberg (1998)
+    # we added a way to incorporate energy fluctuations as a function of wave-ray width
+    def wave_field_currents_with_energy( self, kx_0, ky_0, x_0, y_0, u, v, t, Hs, phi_p0, Deltan_0 = 50):
+        # kx_0, ky_0: initial peak wave numbers
+        # x0, y0: initial locations
+        # u, v: current velocity grid
+        # Hs: initial significant wave height
+        # phi_p0: initial wave direction with respect to East
+        # Deltan_0: initial wave-ray width
+
+        # some constants
+        g = 9.81
+        cg_ratio = 4.6E-2
+
+        # get the gradients
+        dudx = np.gradient( u, self.x_res, axis = 1 )
+        dudy = np.gradient( u, self.y_res, axis = 0 )
+        dvdx = np.gradient( v, self.x_res, axis = 1 )
+        dvdy = np.gradient( v, self.y_res, axis = 0 )
+
+        # interpolate gradients and velocities
+        shp = u.shape
+        x = np.arange( 0, shp[ 1 ] * self.x_res, self.x_res )
+        y = np.arange( 0, shp[ 0 ] * self.y_res, self.y_res )
+        f_ux = interpolate.RectBivariateSpline( y, x, dudx )  # watch out, this thing flips the y and x axis
+        f_uy = interpolate.RectBivariateSpline( y, x, dudy )
+        f_vx = interpolate.RectBivariateSpline( y, x, dvdx )
+        f_vy = interpolate.RectBivariateSpline( y, x, dvdy )
+        f_u = interpolate.RectBivariateSpline( y, x, u )
+        f_v = interpolate.RectBivariateSpline( y, x, v )
+
+        # initial direction
+        k0 = np.sqrt( kx_0 ** 2 + ky_0 ** 2 )
+        dxdt0 = g ** 0.5 * kx_0 / (2 * k0 ** (3 / 2)) + f_u.ev( y_0, x_0 )
+        dydt0 = g ** 0.5 * ky_0 / (2 * k0 ** (3 / 2)) + f_v.ev( y_0, x_0 )
+        phi_p = np.arctan2( dydt0, dxdt0 )
+
+        # initialize wave-ray parameters
+        kx = np.zeros( (len( t ), len( kx_0 )) ) # cross-track wave number
+        kx[ 0, : ] = kx_0
+        ky = np.zeros( (len( t ), len( kx_0 )) ) # along-track wave number
+        ky[ 0, : ] = ky_0
+        x = np.zeros( (len( t ), len( kx_0 )) ) # cross-track position
+        x[ 0, : ] = x_0
+        y = np.zeros( (len( t ), len( kx_0 )) ) # along-track position
+        y[ 0, : ] = y_0
+        Deltan = np.zeros( (len( t ), len( kx_0 )) ) # cross-ray width
+        Deltan[ 0, : ] = Deltan_0
+        e = np.zeros( (len( t ), len( kx_0 ) ) ) # relative energy
+        e[ 0, : ] = Hs**2/16
+
+        # integrate
+        dt = np.gradient( t )
+        for i in range( 0, len( t ) - 1 ):
+            # wavenumber
+            k = np.sqrt( kx[ i, : ] ** 2 + ky[ i, : ] ** 2 )
+
+            # interpolate currents
+            dudx_int1 = f_ux.ev( y[ i, : ], x[ i, : ] )  # x and y should be flipped here as well
+            dvdx_int1 = f_vx.ev( y[ i, : ], x[ i, : ] )
+            dudy_int1 = f_uy.ev( y[ i, : ], x[ i, : ] )
+            dvdy_int1 = f_vy.ev( y[ i, : ], x[ i, : ] )
+            u_int1 = f_u.ev( y[ i, : ], x[ i, : ] )
+            v_int1 = f_v.ev( y[ i, : ], x[ i, : ] )
+
+            # interpolate currents for the cross-ray widening
+            x2 = x[ i, : ] + Deltan[ i, : ] * np.cos( phi_p + np.pi/2 )
+            y2 = y[ i, : ] + Deltan[ i, : ] * np.sin( phi_p + np.pi/2 )
+            #dudx_int2 = f_ux.ev( y2, x2 )
+            #dvdx_int2 = f_vx.ev( y2, x2 )
+            #dudy_int2 = f_uy.ev( y2, x2 )
+            #dvdy_int2 = f_vy.ev( y2, x2 )
+            u_int2 = f_u.ev( y2, x2 )
+            v_int2 = f_v.ev( y2, x2 )
+
+            # compute derivatives
+            dkxdt1 = - (kx[ i, : ] * dudx_int1 + ky[ i, : ] * dvdx_int1)
+            dkydt1 = - (kx[ i, : ] * dudy_int1 + ky[ i, : ] * dvdy_int1)
+            dxdt1 = g ** 0.5 * kx[ i, : ] / (2 * k ** (3 / 2)) + u_int1
+            dydt1 = g ** 0.5 * ky[ i, : ] / (2 * k ** (3 / 2)) + v_int1
+            cbar1_g=np.sqrt(dxdt1 ** 2 + dydt1 ** 2)
+            phi_p=np.arctan2(dydt1,dxdt1)
+
+
+            # derivatives for cross-ray widening
+            #dkxdt2 = - (kx[ i, : ] * dudx_int2 + ky[ i, : ] * dvdx_int2)
+            #dkydt2 = - (kx[ i, : ] * dudy_int2 + ky[ i, : ] * dvdy_int2)
+            dxdt2 = g ** 0.5 * kx[ i, : ] / (2 * k ** (3 / 2)) + u_int2
+            dydt2 = g ** 0.5 * ky[ i, : ] / (2 * k ** (3 / 2)) + v_int2
+            #cbar2_g = np.sqrt( dxdt2 ** 2 + dydt2 ** 2 )
+            Deltaphi_p=np.arctan2(dydt2,dxdt2)-phi_p
+
+            # distance change between ray and cross-ray
+            dDeltandt = Deltaphi_p * cbar1_g # direction difference * c_g
+
+            # energy change
+            G_n = Deltaphi_p / Deltan_0 * (
+                    Deltan[ i , : ] / Deltan_0 / ((Deltan[ i , : ] / Deltan_0) ** 2 + (0.5 * np.sqrt( cg_ratio )) ** 2))
+            dlncge = -cbar1_g * G_n
+
+            # update wave trains
+            x[ i + 1, : ] = x[ i, : ] + dxdt1 * dt[ i ]
+            y[ i + 1, : ] = y[ i, : ] + dydt1 * dt[ i ]
+            kx[ i + 1, : ] = kx[ i, : ] + dkxdt1 * dt[ i ]
+            ky[ i + 1, : ] = ky[ i, : ] + dkydt1 * dt[ i ]
+            Deltan[ i + 1, : ] = Deltan[ i, : ] + dDeltandt * dt[ i ]
+            e[ i + 1, : ] = np.exp( np.log( cbar1_g * e[ i, : ] ) + dlncge * dt[ i ] ) / cbar1_g
+
+        return kx, ky, x, y, e, Deltan
+
+    # generate (developed) wave rays with current interaction
+    # this is a combination of Quilfen and Chapron (2019) and Kudryavtsev et al. (2021)
+    # this doesn't do anything at the moment
+    def wave_field_currents_and_wind( self, kx_0, ky_0, x_0, y_0, u, v, t, Hs, phi_p0, Deltan_0 = 50):
+        # kx_0, ky_0: initial peak wave numbers
+        # x0, y0: initial locations
+        # u, v: current velocity grid
+        # Hs: initial significant wave height
+        # phi_p0: initial wave direction with respect to East
+        # Deltan_0: initial wave-ray width
+
+        # some constants
+        g = 9.81
+        cg_ratio = 4.6E-2
+
+        # get the gradients
+        dudx = np.gradient( u, self.x_res, axis = 1 )
+        dudy = np.gradient( u, self.y_res, axis = 0 )
+        dvdx = np.gradient( v, self.x_res, axis = 1 )
+        dvdy = np.gradient( v, self.y_res, axis = 0 )
+
+        # interpolate gradients and velocities
+        shp = u.shape
+        x = np.arange( 0, shp[ 1 ] * self.x_res, self.x_res )
+        y = np.arange( 0, shp[ 0 ] * self.y_res, self.y_res )
+        f_ux = interpolate.RectBivariateSpline( y, x, dudx )  # watch out, this thing flips the y and x axis
+        f_uy = interpolate.RectBivariateSpline( y, x, dudy )
+        f_vx = interpolate.RectBivariateSpline( y, x, dvdx )
+        f_vy = interpolate.RectBivariateSpline( y, x, dvdy )
+        f_u = interpolate.RectBivariateSpline( y, x, u )
+        f_v = interpolate.RectBivariateSpline( y, x, v )
+
+        '''
+        # initial direction
+        k0 = np.sqrt( kx_0 ** 2 + ky_0 ** 2 )
+        dxdt0 = g ** 0.5 * kx_0 / (2 * k0 ** (3 / 2)) + f_u.ev( y_0, x_0 )
+        dydt0 = g ** 0.5 * ky_0 / (2 * k0 ** (3 / 2)) + f_v.ev( y_0, x_0 )
+        phi_p = np.arctan2( dydt0, dxdt0 )
+
+        # initialize wave-ray parameters
+        kx = np.zeros( (len( t ), len( kx_0 )) ) # cross-track wave number
+        kx[ 0, : ] = kx_0
+        ky = np.zeros( (len( t ), len( kx_0 )) ) # along-track wave number
+        ky[ 0, : ] = ky_0
+        x = np.zeros( (len( t ), len( kx_0 )) ) # cross-track position
+        x[ 0, : ] = x_0
+        y = np.zeros( (len( t ), len( kx_0 )) ) # along-track position
+        y[ 0, : ] = y_0
+        Deltan = np.zeros( (len( t ), len( kx_0 )) ) # cross-ray width
+        Deltan[ 0, : ] = Deltan_0
+        e = np.zeros( (len( t ), len( kx_0 ) ) ) # relative energy
+        e[ 0, : ] = Hs**2/16
+        '''
+
+        # integrate
+        dt = np.gradient( t )
+        for i in range( 0, len( t ) - 1 ):
+            # wavenumber
+            k = np.sqrt( kx[ i, : ] ** 2 + ky[ i, : ] ** 2 )
+
+            # interpolate currents
+            dudx_int1 = f_ux.ev( y[ i, : ], x[ i, : ] )  # x and y should be flipped here as well
+            dvdx_int1 = f_vx.ev( y[ i, : ], x[ i, : ] )
+            dudy_int1 = f_uy.ev( y[ i, : ], x[ i, : ] )
+            dvdy_int1 = f_vy.ev( y[ i, : ], x[ i, : ] )
+            u_int1 = f_u.ev( y[ i, : ], x[ i, : ] )
+            v_int1 = f_v.ev( y[ i, : ], x[ i, : ] )
+
+            # interpolate currents for the cross-ray widening
+            x2 = x[ i, : ] + Deltan[ i, : ] * np.cos( phi_p + np.pi/2 )
+            y2 = y[ i, : ] + Deltan[ i, : ] * np.sin( phi_p + np.pi/2 )
+            #dudx_int2 = f_ux.ev( y2, x2 )
+            #dvdx_int2 = f_vx.ev( y2, x2 )
+            #dudy_int2 = f_uy.ev( y2, x2 )
+            #dvdy_int2 = f_vy.ev( y2, x2 )
+            u_int2 = f_u.ev( y2, x2 )
+            v_int2 = f_v.ev( y2, x2 )
+
+
+
+        return 0
+
+    # get wave train fluxes
+    def get_flux( self, x_t, y_t, xs, ys, dr ):
+        # x_t,y_t: wave train coordinates
+        # xs,ys: grid coordinates
+        # dr: box size (one-dimensional)
+
+        SHP = xs.shape
+
+        N = np.zeros( SHP )
+        for i in range( 0, SHP[ 0 ] ):
+            if np.mod( i, 100 ) == 0:
+                print( i / SHP[ 0 ] * 100 )
+            for j in range( 0, SHP[ 1 ] ):
+                I = np.zeros( x_t.shape )
+                dx_t = np.absolute( x_t - xs[ j ] )
+                dy_t = np.absolute( y_t - ys[ i ] )
+                I[ np.logical_and( dx_t < dr, dy_t < dr ) ] = 1
+                N[ i, j ] = np.count_nonzero( np.sum( I, axis = 0 ) )  # the number of wave trains passing through a box
+
+        return N
+
+    # this script detects nearby wave trains, like in 'get_flux'
+    # then it selects the wave train with the largest Hs as the dominant one
+    # then it fits a JONSWAP
+    def fit_JONSWAP( self, x_t, y_t, Hs_t, kx_t, ky_t, x_s, y_s, dr ):
+        # x_t,y_t: wave train coordinates
+        # Hs_t: significant wave height
+        # xs,ys: a single set of grid coordinates
+        # dr: box size (one-dimensional)
+
+        # get indices of wave trains near
+        I = np.zeros( x_t.shape )
+        dx_t = np.absolute( x_t - x_s )
+        dy_t = np.absolute( y_t - y_s )
+        I[ np.logical_and( dx_t < dr, dy_t < dr ) ] = 1
+
+        # get the 'maximum'
+        Jmax=np.argmax(Hs_t[I])
+        Imax=I[Jmax]
+
+        # input variables for wave spectrum
+        phi_p=np.arctan2(ky_t[Imax],kx_t[Imax])
+        k_p=np.sqrt(kx_t[Imax]**2,ky_t[Imax]**2)
+        Hs=Hs_t[Imax]
+
+        return S
+
 
 
 if __name__ == '__main__':
