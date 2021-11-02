@@ -16,7 +16,7 @@ def sarperf_files(main_dir, rxname, mode="IWS",
     # For companions, is_bistatic should be True
     if pardir is None:
         pardir = os.path.join(main_dir, 'PAR')
-    parfile = os.path.join(pardir, ("Hrmny_%s.cfg" % runid))
+    parfile = os.path.join(pardir, ("Harmony_%s.cfg" % runid))
     conf = cfg.ConfigFile(parfile)
     # extract relevant info from conf
     rxcnf = getattr(conf, rxname)

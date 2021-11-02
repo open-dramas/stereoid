@@ -95,12 +95,12 @@ def cmod5n_forward(v, phi, theta):
     # SlS0 = [S_vec < S0]
     # S_vec[SlS0] = S0[SlS0]
     a3 = 1.0 / (1.0 + np.exp(-s_vec))
-    print(a3)
-    print(s0)
-    print(s)
+    #print(a3)
+    #print(s0)
+    #print(s)
 
     SlS0 = s < s0
-    print(SlS0)
+    #print(SlS0)
     a3[SlS0] = a3[SlS0] * (s[SlS0] / s0[SlS0]) ** (s0[SlS0] * (1.0 - a3[SlS0]))
     # A3=A3*(S/S0)**( S0*(1.- A3))
     B0 = (a3 ** GAM) * 10.0 ** (a0 + a1 * v)
@@ -124,6 +124,36 @@ def cmod5n_forward(v, phi, theta):
     cmod5_n = B0 * (1.0 + B1 * csfi + B2 * cs2_fi) ** z_pow
     return cmod5_n
 
+def cmod5n_inverse_MonteCarlo(sigma0, phi, theta):
+    ################## not checked yet #########################
+    """! ---------
+        # wind direction and wind speed will be estimated 'cmod5n_inverse' only gives wind speed
+        inputs:
+            sigma0      NRCS vector
+            phi         azimuth angle vector (clockwise positive)
+            theta       incidence angle vector
+
+        outputs:
+            ws          wind speed
+            wdir        wind direcion
+
+
+        __author__ = "Marcel Kleinherenbrink"
+        __email__ = "m.kleinherenbrink@tudelft.nl"
+    """
+    v = np.arange(5, 70, 5)
+    Delta = 1000
+    vdir = np.arange(-180, 180, 15)
+    for i in range(0, len(v)):
+        ## wind direction
+        for j in range(0, len(vdir)):
+            sigma0_calc = cmod5n_forward(v[i], vdir[j]-phi, theta)
+            if np.mean((sigma0 - sigma0_calc) ** 2) < Delta:
+                wdir = vdir[j]
+                ws = v[i]
+                Delta = np.absolute(np.mean((sigma_0 - sigma0_calc) ** 2))
+
+    return ws,wdir
 
 def cmod5n_inverse(sigma0_obs, phi, incidence, iterations=10):
     """!     ---------

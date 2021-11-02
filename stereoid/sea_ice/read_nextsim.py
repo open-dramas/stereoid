@@ -5,6 +5,12 @@ import numpy as np
 import scipy as sp
 import os
 
+# read full sea-ice model
+def read_neXtSIM_npz(datadir,fname):
+    # read data from model
+    n = np.load(os.path.join(datadir, fname))
+    return n # contains a lot of stuff, depending on the input file
+
 # read data from velocity model
 def read_from_npz(datadir,fname):
     # read data from model

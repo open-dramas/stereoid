@@ -5,11 +5,12 @@ import numpy as np
 import scipy.interpolate as interp
 from matplotlib import pyplot as plt
 import matplotlib
-import drama.performance.DopplerCentroid as DopplerCentroid
-import drama.oceans.cmod5n as cmod5
+import drama.performance.doppler_centroid as DopplerCentroid
+#import drama.oceans.cmod5n as cmod5
 import drama.constants as cnst
-import drama.geo.sar.geometry as sargeo
-from drama.geo import orbit_to_vel
+import drama.geo.geometry as sargeo
+import drama.orbits
+from drama.orbits import orbit_to_vel
 import os
 import drama.performance.insar as insar
 import drama.performance as perf
@@ -33,15 +34,22 @@ class ATIPerf(object):
         self.prod_res = prod_res
         self.f0 = f0
         self.sys_coh = sys_coh
-        self.inc2nesz = interp.interp1d(nesz_data.inc_v, nesz_data.nesz)
+        self.inc2nesz = interp.interp1d(nesz_data.inc_v, nesz_data.nesz,fill_value="extrapolate")
         self.naz = nesz_data.nesz.shape[0]
         self.caz = int(self.naz/2)
         self.az_res = az_res
         self.grg_res = grg_res
 
-    def sigma_phase(self, inc_0_in, sigma_0_in, p_res=None,az=None):
+    def sigma_phase(self, inc_0_in, sigma_0_in, b_cross, p_res=None,az=None,az_res=20, grg_res=5):
+        # needs:
+        # incidence angle 'inc_0_in'
+        # backscatter coefficient 'sigma_0_in'
+        # cross-track baseline 'b-cross'
 
-        # input azimuth resolution
+        # if you want to do this correctly for the bistatic case b-cross is in the line-of-sight, so you have correct is
+        # for half of the bistatic angle
+
+        # input azimuth
         if az is None:
             az = self.caz
 
@@ -49,27 +57,52 @@ class ATIPerf(object):
         if p_res is None:
             p_res = self.prod_res
 
+        # get some constants
+        f = self.f0
+        c = cnst.c
+        la=c/f
+        H=692E3 # approximate satellite altitude (remove hardcoded sometime)
+
         # interpolate noise equivalent sigma zero
         nesz = self.inc2nesz(inc_0_in)[az]
-        print(nesz)
+        #fig = plt.figure(figsize=(4, 4))
+        # plt.plot(SNR,std_vr)
+        #plt.plot(inc_0_in, nesz)
+        # plt.plot(SNR,std_vr_app,'.')
+        # plt.plot(SNR,std_u_app,'.')
+        # plt.plot(SNR,std_v_app,'.')
+        #plt.xlabel("incidence angle [deg]")
+        #plt.ylabel("NESZ")
+        # plt.legend(['Vgr','U','V','Vgr_approx','U_approx','V_approx'])
+        #plt.grid(linestyle='-')
+        #fig.savefig("/home/mkleinherenbrink/Desktop/NESZ.pdf", bbox_inches='tight')
 
         # signal to noise ratio and snr coherence
         snr = sigma_0_in - nesz
-        coh_snr = insar.coh_m(snr, db=True)
+        coh_snr = insar.coh_m(snr, decibel=True)
 
         # volume decorrelation (only if there are cross-track baselines)
-        ha=0
+        # now not taken into account (set to 1)
+        #ha=0
         coh_vol=1
-        if ha != 0:
-            coh_vol=insar.IceDecorr_Greenland(ha,20,1.8,theta=np.degrees(inc_0_in))
+        #if ha != 0:
+        #    coh_vol=insar.IceDecorr_Greenland(ha,20,1.8,theta=np.degrees(inc_0_in))
+
+        # cross-track baseline decorrelation (Dierking et al. (2017) and Madsen and Zebker (1998))
+        b_cross_crit=la*H/grg_res/np.cos(np.deg2rad(inc_0_in))**2
+        coh_cro=1-b_cross/b_cross_crit
+
+        # along-track baseline decorrelation (Paul Rosen, UNAVCO course 2014)
+        b_ati_crit=la*H/np.cos(np.deg2rad(inc_0_in))/(az_res*np.sin(np.deg2rad(inc_0_in)))
+        coh_alo=1-self.b_ati/b_ati_crit
+        #print(coh_cro)
+        #print(coh_alo)
 
         # number of independent looks (not multilooked set prod_res to sqrt(grg_res*az_res)
-        nlk = p_res ** 2 / (self.grg_res * self.az_res)
-        # FIX-ME include RASR
+        nlk = p_res ** 2 / (grg_res * az_res)
 
         # add system coherence
-        coh = coh_snr * coh_vol * self.sys_coh
-        print(coh_vol)
+        coh = coh_snr * coh_vol * self.sys_coh * coh_cro * coh_alo
 
         # output phase noise
         stdv = np.sqrt((1. - coh ** 2.) / (2. * nlk * coh ** 2.))
