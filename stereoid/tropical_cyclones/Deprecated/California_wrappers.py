@@ -1,10 +1,8 @@
 import numpy as np
-import stereoid.tropical_cyclones.backscatter as backscatter
-from stereoid.tropical_cyclones.Doppler import DopRIM
+import stereoid.tropical_cyclones.Deprecated.backscatter as backscatter
+from stereoid.tropical_cyclones.Deprecated.Doppler import DopRIM
 from stereoid.oceans.bistatic_pol import elfouhaily as Elf_pol
-import scipy.interpolate as spint
 import scipy.spatial.qhull as qhull
-import itertools
 from matplotlib import pyplot as plt
 
 def make_grids_mono(SHP):
@@ -48,10 +46,10 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, inc_m, bist_ang, U_mean, f
 
     # monostatic backscatter (RIM)
     s_sp, s_br, s_wb, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w,
-                                                                                             theta = inc_m, pol = 'V',
-                                                                                             u_10 = U_mean )
+                                                             theta = inc_m, pol = 'V',
+                                                             u_10 = U_mean )
     _, s_wbcr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta = bist_ang, alpha = 0,
-                                                          u_10 = U_mean, fetch = fetch )
+                                                  u_10 = U_mean, fetch = fetch )
 
     # monostatic ratio of scattering
     rat = np.array( [ s_sp * (1 - q), s_br * (1 - q), s_wb * q ] ) / (

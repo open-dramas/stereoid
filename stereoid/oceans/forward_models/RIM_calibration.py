@@ -2,12 +2,10 @@
 
 # some constantsimport warnings
 import numpy as np
-import scipy as sp
 from scipy.constants import g
-from stereoid.tropical_cyclones.constants import constants as co
-import stereoid.tropical_cyclones.wave_spectra as wave_spectra
-import stereoid.tropical_cyclones.backscatter as backscatter
-from stereoid.tropical_cyclones.constants import constants as co
+import stereoid.oceans.waves.wave_spectra as wave_spectra
+import stereoid.oceans.forward_models.backscatter as backscatter
+from stereoid.oceans.forward_models.RIM_constants import constants as co
 
 
 # Kudry et al. (2005) spectrum
@@ -48,7 +46,7 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks , n_g, a, Cm_b):
     S = np.where( k > 0, wave_spectra.elfouhaily_spread( k, dphi, u_10, fetch ) * wave_spectra.elfouhaily( k, u_10, fetch ) / k, 0 )
     B_neq = k ** 4 * S
     # FIXME: I changed this function, check what the difference is (also, is k_p the correct limit or 10*k_p)
-    f = wave_spectra.phi_func( (k / (10*k_p)) ** 2 )  # np.where( k > 0, (1 + np.tanh( 2 * (np.log( k ) - np.log( k_p )) )) / 2, 0 )
+    f = wave_spectra.phi_func( (k / (10 * k_p)) ** 2 )  # np.where( k > 0, (1 + np.tanh( 2 * (np.log( k ) - np.log( k_p )) )) / 2, 0 )
 
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0
@@ -301,5 +299,5 @@ def backscatter_Kudry2005( S, kx, ky, dks, phi_w, n_g, a, c_q, theta_wb, s_wb, e
     return s_spec, s_bragg, s_break, q  # output: NRCS of specular reflection, Bragg scattering and wave breaking + fraction
 
 if __name__ == "__main__":
-    import matplotlib.pyplot as plt
+    pass
 

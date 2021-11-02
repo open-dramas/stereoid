@@ -1,12 +1,9 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
-import numpy as np
 from scipy.ndimage import median_filter
-from matplotlib import pyplot as plt
-from stereoid.tropical_cyclones.constants import constants as co
-from stereoid.tropical_cyclones import wave_spectra
-from scipy.signal import convolve
+from stereoid.tropical_cyclones.Deprecated.constants import constants as co
+from stereoid.tropical_cyclones.Deprecated import wave_spectra
 
 
 # This in an implementation of eq. 44-47 of Kudry et al. (2005) for currents only
@@ -348,13 +345,11 @@ def Kudry2005_currents( B_neq, B_eq, I_swpc, kx, ky, dudx, dvdy, res, u_10, phi_
 
 
 if __name__ == '__main__':
-    import os
     import numpy as np
     # import scipy as sp
     from matplotlib import pyplot as plt
-    from stereoid.tropical_cyclones.wave_spectra import Kudry_spec
+
     # from stereoid.tropical_cyclones.high_resolution_var import Kudry2005_currents
-    import stereoid.tropical_cyclones.backscatter as backscatter
 
     g = 9.81
     n_k = 200  # number of frequencies single side (total 2*n_k - 1)

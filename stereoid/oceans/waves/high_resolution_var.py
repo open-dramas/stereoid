@@ -1,13 +1,10 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
-import numpy as np
 from scipy.ndimage import median_filter
-from matplotlib import pyplot as plt
-from stereoid.tropical_cyclones.constants import constants as co
-from stereoid.tropical_cyclones import wave_spectra
-from scipy.signal import convolve
-
+from stereoid.oceans.forward_models.RIM_constants import constants as co
+import stereoid.oceans.waves.wave_spectra as wave_spectra
+import numpy as np
 
 # This in an implementation of eq. 44-47 of Kudry et al. (2005) for currents only
 # Therefore we only include the first term of eq. 44 and only the divergence as in Johannessen et al. (2005)
@@ -268,6 +265,7 @@ def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
     Tuy = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
     Tvy = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
     # go through all kx,ky
+    # FIXME: for-loops not necessary
     for i in range( 0, shp[ 0 ] ):
         for j in range( 0, shp[ 1 ] ):
             if k[ i, j ] > k_lim:
@@ -284,13 +282,11 @@ def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
 
 
 if __name__ == '__main__':
-    import os
     import numpy as np
     # import scipy as sp
     from matplotlib import pyplot as plt
-    from stereoid.tropical_cyclones.wave_spectra import Kudry_spec
+
     # from stereoid.tropical_cyclones.high_resolution_var import Kudry2005_currents
-    import stereoid.tropical_cyclones.backscatter as backscatter
 
     g = 9.81
     n_k = 200  # number of frequencies single side (total 2*n_k - 1)

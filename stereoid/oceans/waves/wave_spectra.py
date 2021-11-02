@@ -8,9 +8,7 @@ Reference:
 """
 
 import warnings
-
 import numpy as np
-from scipy.constants import g
 import scipy as sp
 
 rho = 1000.  # Density of water in kg/m^3
@@ -216,7 +214,7 @@ def spec_peak( u_10, fetch ):
 ######################## Kudryavtsev et al. (2005) #########################
 
 # some constants
-from stereoid.tropical_cyclones.constants import constants as co
+from stereoid.tropical_cyclones.Deprecated.constants import constants as co
 
 
 # Kudry et al. (2005) spectrum

@@ -1,5 +1,5 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "m.kleinherenbrink@tudelft.nl"
 
-from .scene_generator import SceneGenerator
+from stereoid.tropical_cyclones.Deprecated.scene_generator import SceneGenerator
 

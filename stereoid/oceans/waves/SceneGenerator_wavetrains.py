@@ -8,6 +8,7 @@ import scipy as sp
 from scipy import interpolate
 from matplotlib import pyplot as plt
 import time
+import stereoid.oceans.waves.wave_spectra as wave_spectra
 
 
 class SceneGenerator_wavetrains( object ):
@@ -748,26 +749,35 @@ class SceneGenerator_wavetrains( object ):
     # this script detects nearby wave trains, like in 'get_flux'
     # then it selects the wave train with the largest Hs as the dominant one
     # then it fits a JONSWAP
-    def fit_JONSWAP( self, x_t, y_t, Hs_t, kx_t, ky_t, x_s, y_s, dr ):
+    def fit_JONSWAP( self, x_t, y_t, Hs_t, kx_t, ky_t, x_s, y_s, dr, k, phi ):
         # x_t,y_t: wave train coordinates
         # Hs_t: significant wave height
         # xs,ys: a single set of grid coordinates
         # dr: box size (one-dimensional)
+        # k: two-dimensional Cartesian grid of wave numbers
+        # phi: two-dimensional Cartesian grid of wave number directions
 
         # get indices of wave trains near
         I = np.zeros( x_t.shape )
         dx_t = np.absolute( x_t - x_s )
         dy_t = np.absolute( y_t - y_s )
-        I[ np.logical_and( dx_t < dr, dy_t < dr ) ] = 1
+        I=np.logical_and( dx_t < dr, dy_t < dr )
 
         # get the 'maximum'
-        Jmax=np.argmax(Hs_t[I])
-        Imax=I[Jmax]
+        if len(I) > 0:
+            Jmax=np.argmax(Hs_t[I])
+            Imax=I[Jmax]
+        if len(I) == 0:
+            d_t=np.sqrt(dx_t**2+dy_t**2)
+            Imax=np.argmin(d_t.ravel())
 
         # input variables for wave spectrum
         phi_p=np.arctan2(ky_t[Imax],kx_t[Imax])
         k_p=np.sqrt(kx_t[Imax]**2,ky_t[Imax]**2)
+        omega_p=np.sqrt(g*k_p) #FIXME: check what we do here with currents
         Hs=Hs_t[Imax]
+
+        S=wave_spectra.jonswap_hs( k, phi, omega_p, phi_p, Hs, gamma = 3.3 )
 
         return S
 

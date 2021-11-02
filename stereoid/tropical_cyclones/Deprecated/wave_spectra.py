@@ -10,7 +10,6 @@ Reference:
 import warnings
 
 import numpy as np
-from scipy.constants import g
 import scipy as sp
 
 rho = 1000.  # Density of water in kg/m^3
@@ -216,7 +215,7 @@ def spec_peak( u_10, fetch ):
 ######################## Kudryavtsev et al. (2005) #########################
 
 # some constants
-from stereoid.tropical_cyclones.constants import constants as co
+from stereoid.tropical_cyclones.Deprecated.constants import constants as co
 
 
 # Kudry et al. (2005) spectrum
@@ -251,8 +250,8 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
     dphi[ dphi < -np.pi ] = dphi[ dphi < -np.pi ] + np.pi * 2
     S = np.where( k > 0, elfouhaily_spread( k, dphi, u_10, fetch ) * elfouhaily( k, u_10, fetch ) / k, 0 )
     B_neq = k ** 4 * S
-    # FIXME: I changed this function, check what the difference is (also, is k_p the correct limit or 10*k_p)
-    f = phi_func( (k / (10*k_p)) ** 2 )  # np.where( k > 0, (1 + np.tanh( 2 * (np.log( k ) - np.log( k_p )) )) / 2, 0 )
+    # FIXME: I changed this function, check what the difference is (also, is 10*k_p the correct limit )
+    f = phi_func( (k / (10*k_p)) ** 2 )  # np.where( k > 0, (1 + np.tanh( 2 * (np.log( k ) - np.log( 10*k_p )) )) / 2, 0 )
 
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0
@@ -388,7 +387,7 @@ def integral_wb( B, k_wb, C, beta, k_inv, dks, k ):
     return Q_wb
 
 
-# based on A10 in Kydry et al. (2014)
+# based on A10 in Kudry et al. (2014)
 def phi_func( x ):
     f = x ** 4 / (1 + x ** 4)
     return f

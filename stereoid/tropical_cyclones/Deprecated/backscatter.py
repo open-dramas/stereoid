@@ -1,14 +1,10 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
-import numpy as np
-from scipy.interpolate import griddata
-from stereoid.tropical_cyclones.wave_spectra import elfouhaily
-from stereoid.tropical_cyclones.wave_spectra import elfouhaily_spread
-from stereoid.tropical_cyclones.wave_spectra import tuning_param_wb
-from stereoid.tropical_cyclones.wave_spectra import Kudry_spec
-from stereoid.tropical_cyclones.wave_spectra import spec_peak
-from stereoid.tropical_cyclones.constants import constants as co
+from stereoid.tropical_cyclones.Deprecated.wave_spectra import tuning_param_wb
+from stereoid.tropical_cyclones.Deprecated.wave_spectra import Kudry_spec
+from stereoid.tropical_cyclones.Deprecated.wave_spectra import spec_peak
+from stereoid.tropical_cyclones.Deprecated.constants import constants as co
 
 
 # Kudryavtsev et al. (2005) backscatter
@@ -239,11 +235,9 @@ def Fresnel_coeff_normal( pol = 'V', eps_w = 73 + 1j * 18 ):
 
 
 if __name__ == '__main__':
-    import os
     import numpy as np
-    import scipy as sp
     from matplotlib import pyplot as plt
-    import stereoid.tropical_cyclones.backscatter as backscatter
+    import stereoid.tropical_cyclones.Deprecated.backscatter as backscatter
 
     # wavelengths and wave numbers
     g = 9.81
@@ -274,7 +268,7 @@ if __name__ == '__main__':
     # RIM
     theta_i = np.arange( 2, 80, 2 )
     for i in range( 0, len( theta_i ) ):
-        s_spec, s_bragg, s_break, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ],pol = 'V',u_10 = u_10, k_r = 0 )
+        s_spec, s_bragg, s_break, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ], pol = 'V', u_10 = u_10, k_r = 0 )
         plt.plot( theta_i[ i ], 10 * np.log10( s_spec * (1 - q) ), 'r*' )
         plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'g*' )
         plt.plot( theta_i[ i ], 10 * np.log10( s_break * q ), 'b*' )
