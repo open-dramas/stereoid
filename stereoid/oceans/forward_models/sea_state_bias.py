@@ -1,10 +1,8 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
-import numpy as np
-from stereoid.tropical_cyclones.wave_spectra import Kudry_spec
-from stereoid.tropical_cyclones.wave_spectra import elfouhaily
-from stereoid.tropical_cyclones.wave_spectra import elfouhaily_spread
+from stereoid.oceans.waves.wave_spectra import elfouhaily
+from stereoid.oceans.waves.wave_spectra import elfouhaily_spread
 
 
 
@@ -33,11 +31,8 @@ def seastatebias_twoscale(S, kx, ky, dk):
     return ssb
 
 if __name__ == '__main__':
-    import os
     import numpy as np
-    import scipy as sp
     from matplotlib import pyplot as plt
-    import stereoid.tropical_cyclones.backscatter as backscatter
 
     # wave numbers
     Nk = 1024

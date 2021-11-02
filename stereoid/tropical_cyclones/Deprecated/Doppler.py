@@ -2,15 +2,11 @@ __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
 import numpy as np
-import scipy as sp
-from stereoid.tropical_cyclones.wave_spectra import elfouhaily
-from stereoid.tropical_cyclones.wave_spectra import elfouhaily_spread
-from stereoid.tropical_cyclones.wave_spectra import tuning_param_wb
-from stereoid.tropical_cyclones.wave_spectra import Kudry_spec
-from stereoid.tropical_cyclones.wave_spectra import spec_peak
-from stereoid.tropical_cyclones.backscatter import Fresnel_coeff_normal
-from stereoid.tropical_cyclones.backscatter import scattering_coeff
-from stereoid.tropical_cyclones.constants import constants as co
+from stereoid.tropical_cyclones.Deprecated.wave_spectra import tuning_param_wb
+from stereoid.tropical_cyclones.Deprecated.wave_spectra import Kudry_spec
+from stereoid.tropical_cyclones.Deprecated.backscatter import Fresnel_coeff_normal
+from stereoid.tropical_cyclones.Deprecated.backscatter import scattering_coeff
+from stereoid.tropical_cyclones.Deprecated.constants import constants as co
 
 
 # this is the implementation for a multi-wave system as defined in Hansen et al. (2012), equations refer to this paper
@@ -114,7 +110,7 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
 
     ###### Dopp: Doppler ######
     ## transfer functions
-    # complex hydrodynamic modulation functions
+    # complex hydrodynamic modulation functions (I guess all the tau's should be the same)
     Mh_br = co.m_k * np.cos( phi_k ) ** 2 * (1 - 1j * co.tau_br) / (1 + co.tau_br ** 2)
     Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * (kx * k_inv) ** 2) * (1 - 1j * co.tau_wb) / (1 + co.tau_wb ** 2)
     Mh = 0;  # m_k*(kx*k_inv)**2*(1-1j*tau_sp)/(1+tau_sp**2)
@@ -166,11 +162,9 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
 
 
 if __name__ == '__main__':
-    import os
     import numpy as np
-    import scipy as sp
     from matplotlib import pyplot as plt
-    import stereoid.tropical_cyclones.backscatter as backscatter
+    import stereoid.tropical_cyclones.Deprecated.backscatter as backscatter
 
     # wavelengths and wave numbers
     g = 9.81

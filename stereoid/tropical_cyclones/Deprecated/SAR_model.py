@@ -1,11 +1,6 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
-import numpy as np
-from scipy.interpolate import griddata
-from matplotlib import pyplot as plt
-import random
-import stereoid.tropical_cyclones.constants as co
 import stereoid.oceans.cmod5n as cmod5n
 
 
@@ -371,9 +366,7 @@ def spec2realization( S, kx, ky, I0 ):
 
 
 if __name__ == '__main__':
-    import os
     import numpy as np
-    import SAR_model
     from matplotlib import pyplot as plt
     import random
 
