@@ -495,6 +495,7 @@ def jonswap_hs( k, phi, omega_p, phi_w, Hs, gamma = 3.3 ):
     # gamma: peak enhancement factor
 
     # some parameters
+    g = 9.81
     omega = np.sqrt( g * k )
     sigma = np.ones( k.shape ) * 0.07
     sigma[ omega > omega_p ] = 0.09

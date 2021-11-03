@@ -276,6 +276,13 @@ def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
                 Tuy[ i, j ] = tau[ i, j ] * kx[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
                 Tvy[ i, j ] = tau[ i, j ] * ky[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
 
+    # for the x-y axis
+    # FIXME: check if this is okay
+    Tux[ np.logical_or(np.isinf(np.absolute(Tux)), np.isnan(Tux)) ] = 0
+    Tvx[ np.logical_or(np.isinf(np.absolute(Tvx)), np.isnan(Tvx)) ] = 0
+    Tuy[ np.logical_or(np.isinf(np.absolute(Tuy)), np.isnan(Tuy)) ] = 0
+    Tvy[ np.logical_or(np.isinf(np.absolute(Tvy)), np.isnan(Tvy)) ] = 0
+
     # in this form it gives the impulse response of the wave action
     # they have to be multiplied by dudx, dvdx, dudy, dvdy to get the local anomaly N'
     return Tux, Tvx, Tuy, Tvy

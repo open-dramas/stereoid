@@ -758,28 +758,35 @@ class SceneGenerator_wavetrains( object ):
         # phi: two-dimensional Cartesian grid of wave number directions
 
         # get indices of wave trains near
-        I = np.zeros( x_t.shape )
-        dx_t = np.absolute( x_t - x_s )
-        dy_t = np.absolute( y_t - y_s )
-        I=np.logical_and( dx_t < dr, dy_t < dr )
+        dx_t = np.absolute( x_t.ravel() - x_s )
+        dy_t = np.absolute( y_t.ravel() - y_s )
+        I=np.where(np.logical_and( dx_t < dr, dy_t < dr ))[0]
+        Hs_t=Hs_t.ravel()
+        print(Hs_t.shape)
 
         # get the 'maximum'
-        if len(I) > 0:
+        if np.any(I):
+            print( I )
             Jmax=np.argmax(Hs_t[I])
+            print( Jmax )
             Imax=I[Jmax]
-        if len(I) == 0:
+        if np.any(I) == False:
             d_t=np.sqrt(dx_t**2+dy_t**2)
-            Imax=np.argmin(d_t.ravel())
+            Imax=np.argmin(d_t)
 
         # input variables for wave spectrum
+        g = 9.81
+        ky_t=ky_t.ravel()
+        kx_t=kx_t.ravel()
+        print(kx_t.shape)
         phi_p=np.arctan2(ky_t[Imax],kx_t[Imax])
-        k_p=np.sqrt(kx_t[Imax]**2,ky_t[Imax]**2)
+        k_p=np.sqrt(kx_t[Imax]**2+ky_t[Imax]**2)
         omega_p=np.sqrt(g*k_p) #FIXME: check what we do here with currents
         Hs=Hs_t[Imax]
 
         S=wave_spectra.jonswap_hs( k, phi, omega_p, phi_p, Hs, gamma = 3.3 )
 
-        return S
+        return S, k_p
 
 
 

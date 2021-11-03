@@ -1,12 +1,11 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
+import numpy as np
 from stereoid.oceans.waves.wave_spectra import tuning_param_wb
 from stereoid.oceans.waves.wave_spectra import Kudry_spec
 from stereoid.oceans.waves.wave_spectra import spec_peak
 from stereoid.oceans.forward_models.RIM_constants import constants as co
-import numpy as np
-
 
 # Kudryavtsev et al. (2005) backscatter
 # for a bistatic system, a polarization rotation is required for each scattering mechanism 'backscatter_Kudry2005'
