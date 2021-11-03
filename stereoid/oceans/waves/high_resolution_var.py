@@ -250,11 +250,11 @@ def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
     tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
 
     # derivative of the wave action spectrum
-    # FIXME: do we take limits into account here?
-    k_lim = kp*1.0
+    # FIXME: it is only applied to a limited wave number range
+    k_lim = kp*10
     # FIXME: check this, maybe we should use the 'absolute' values for kx here
-    dk_x = np.gradient( np.absolute(kx), axis = 1 )
-    dk_y = np.gradient( np.absolute(ky), axis = 0 )
+    dk_x = np.gradient( kx, axis = 1 )
+    dk_y = np.gradient( ky, axis = 0 )
     dN_x = np.gradient( N, axis = 1 )
     dN_y = np.gradient( N, axis = 0 )
 

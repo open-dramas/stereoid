@@ -1,6 +1,6 @@
 import numpy as np
-import stereoid.tropical_cyclones.Deprecated.backscatter as backscatter
-from stereoid.tropical_cyclones.Deprecated.Doppler import DopRIM
+import stereoid.oceans.forward_models.backscatter as backscatter
+from stereoid.oceans.forward_models.Doppler import DopRIM
 from stereoid.oceans.bistatic_pol import elfouhaily as Elf_pol
 import scipy.spatial.qhull as qhull
 from matplotlib import pyplot as plt

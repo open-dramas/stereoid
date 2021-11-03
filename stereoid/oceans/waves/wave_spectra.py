@@ -416,7 +416,7 @@ def tuning_param_wb( u_star, C, k ):
     # growth parameter (below eq. 17, Kydry et al. 2005 and eq. 19 in 2003)
     C_b = np.zeros( k.shape )
     C_b[ I ] = 1.5 * co.rho_a / co.rho_w * (1 / co.Kappa * np.log( np.pi * k_inv[ I ] / z0 ) - C[ I ] / u_star)
-    # C_b[ C_b < 0 ] = 0  # this is only in or close to the non-equilibrium part
+    #C_b[ C_b < 0 ] = 0
 
     # tuning parameter alpha
     alpha = np.zeros( k.shape )
