@@ -42,7 +42,7 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, inc_m, bist_ang, U_mean, f
     phi_c=0
     k_sw=1
     phi_sw=1
-    A_sw=1
+    A_sw=0.0001
 
     # monostatic backscatter (RIM)
     s_sp, s_br, s_wb, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w,

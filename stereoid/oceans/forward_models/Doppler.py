@@ -45,10 +45,6 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )  # drag velocity
     k_br = 2 * k_r * np.sin( theta )  # Bragg wave number
 
-    # integration limits
-    k_wb = k_r / 10  # wave number of the shortest breaking waves
-    k_d = co.d * k_r
-
     # angular frequency and some conversions
     k = np.sqrt( kx ** 2 + ky ** 2 )
     k_inv = np.where( k > 0, 1 / k, 0 )
@@ -58,14 +54,20 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     C_br = np.sqrt( co.g / k_br + co.gamma * k_br / co.rho_w )
     phi_k = np.arctan2( ky, kx )  # wave directions
 
+    # integration limits
+    k_wb = k_r / 10  # wave number of the shortest breaking waves
+    k_d = co.d * k_r
+    k_p = k[ np.unravel_index(np.argmax( S ), S.shape) ]  # peak wavenumber
+
     # spectral conversions
     B = k ** 4 * S  # saturation spectrum
 
     # large-scale wave mss (the assumption is that phi_r=0, the radar direction is 0 degrees)
     # based on eq. 16 in Hansen et al. (2012) and eq. 13 in Kudry et al. (2005)
-    I_lim = np.logical_and(k > 0,k < k_d)
-    sL_i = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.cos( phi_k[ I_lim ]) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
-    sL_ci = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.sin( phi_k[ I_lim ]) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    I_lim = np.logical_and( k > 0, k < k_d )
+    sL_i = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.cos( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    sL_ci = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.sin( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
 
     # swell wave mss (only in case there is swell)
     sL_sw = np.sqrt( A_sw ** 2 * k_sw ** 2 / 2 )
@@ -80,28 +82,21 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     I_lim = k > k_d
     h_s = np.sqrt( np.sum( S[ I_lim ] * dks[ I_lim ] ) )  # below eq. 5 Kudry et al. (2005)
     R = Fresnel_coeff_normal( pol = pol, eps_w = co.eps_w ) * np.exp( -k_r ** 2 * h_s ** 2 )  # Fresnel coefficients
-    sigma_0sp = R ** 2 / (np.cos( theta ) ** 4 * 2 * sL_ci * sL_i) * np.exp( -np.tan( theta ) ** 2 / (2 * sL_i ** 2) )
+    sigma_0sp = R ** 2 / (np.cos( theta ) ** 4 * 2 * sL_ci * sL_i) * np.exp( -np.tan( theta ) ** 2 / (2 * sL_sp ** 2) )
     dsigma_0sp = R ** 2 / (np.cos( theta + dtheta ) ** 4 * 2 * sL_ci * sL_i) * np.exp(
-        -np.tan( theta + dtheta ) ** 2 / (2 * sL_i ** 2) ) - sigma_0sp
+        -np.tan( theta + dtheta ) ** 2 / (2 * sL_sp ** 2) ) - sigma_0sp
 
     ## Bragg scattering (eq. A5, Kudry et al, 2003)
     Sr_temp = 0.5 * S[ int( (len( ky ) - 1) / 2 ), : ] + 0.5 * np.flip( S[ int( (len( ky ) - 1) / 2 ), : ] )
     k_b0 = 1.0 * k_br  # radar Bragg number
-    kx_temp=kx[ int( (len( ky ) - 1) / 2 ), : ] # go to logaritmic domain for better interpolation
-    Sr0 = 10**np.interp( np.log10(k_b0), np.log10(kx_temp[kx_temp > 0]), np.log10(Sr_temp[kx_temp > 0]) )
+    kx_temp = kx[ int( (len( ky ) - 1) / 2 ), : ]  # go to logaritmic domain for better interpolation
+    Sr0 = 10 ** np.interp( np.log10( k_b0 ), np.log10( kx_temp[ kx_temp > 0 ] ), np.log10( Sr_temp[ kx_temp > 0 ] ) )
     Gp0 = scattering_coeff( theta, pol = pol )  # scattering coefficients
     sigma_0br = 16 * np.pi * k_r ** 4 * Gp0 ** 2 * Sr0
-    #plt.plot( kx[ 0, : ], Sr_temp, '.' )
-    #plt.plot( k_b0, Sr0, '*' )
     k_b0 = 2 * k_r * np.sin( theta + dtheta )
-    Sr0 = 10**np.interp( np.log10(k_b0), np.log10(kx_temp[kx_temp > 0]), np.log10(Sr_temp[kx_temp > 0]) )
+    Sr0 = 10 ** np.interp( np.log10( k_b0 ), np.log10( kx_temp[ kx_temp > 0 ] ), np.log10( Sr_temp[ kx_temp > 0 ] ) )
     Gp0 = scattering_coeff( theta + dtheta, pol = pol )
     dsigma_0br = 16 * np.pi * k_r ** 4 * Gp0 ** 2 * Sr0 - sigma_0br
-    #plt.plot(k_b0,Sr0,'*')
-    #plt.xscale('symlog')
-    #plt.yscale( 'symlog' )
-    #plt.ylim(5E-10,0.8E-9)
-    #plt.show()
 
     ## wave breaking (eq. 60, Kudry et al, 2003)
     sigma_0wb = (1 / np.cos( theta ) ** 4 * np.exp( -np.tan( theta ) ** 2 / co.s_wb ** 2 ) + co.eps_wb) / co.s_wb ** 2
@@ -110,11 +105,14 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
 
     ###### Dopp: Doppler ######
     ## transfer functions
-    # complex hydrodynamic modulation functions
+    # complex hydrodynamic modulation functions (Hansen2012, eq. 10, 11, 12, 17 and 21)
     Mh_br = co.m_k * np.cos( phi_k ) ** 2 * (1 - 1j * co.tau_br) / (1 + co.tau_br ** 2)
     Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * (kx * k_inv) ** 2) * (1 - 1j * co.tau_wb) / (1 + co.tau_wb ** 2)
-    Mh = 0;  # m_k*(kx*k_inv)**2*(1-1j*tau_sp)/(1+tau_sp**2)
-    Mh_sp = 0;  # (np.tan(theta)**2/sL_sw**2-1)*np.sum(Mh*S*k**2*dks)/sL_sw
+    tau_sp=n*C_b*(u_10/C)**2 * np.sqrt( g * k) / np.sqrt( g * k_sw )
+    Mh = (1 - 1j * tau_sp) / (1 + tau_sp ** 2) * co.m_k * np.cos( phi_k - phi_sw ) ** 2  # eq. 10/11
+    I_lim=np.logical_and(k > k_p, k < k_d)
+    sL=np.sum( S[I_lim] * k[I_lim] ** 2 * dks[I_lim] )
+    Mh_sp = (np.tan( theta ) ** 2 / sL ** 2 - 1) * np.sum( Mh[I_lim] * S[I_lim] * k[I_lim] ** 2 * dks[I_lim] ) / sL ** 2  # eq. 17
 
     # these tilt functions are k-independent
     Mt_sp = 1 / sigma_0sp * dsigma_0sp / dtheta  # scalar
@@ -125,29 +123,29 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     # be aware c_br and c_wb are actually multiplied by sL**2, which is compensated in the last equation for Doppler velocity
     # we apply the same thing for c_sp
     # equation 5 for br and wb and equation 18 for sp
-    I_lim = np.logical_and(k > 0,k < k_d)
+    I_lim = np.logical_and( k > 0, k < k_d )
     c_br = np.sum( ((-Mt_br / np.tan( theta ) + np.real( Mh_br[ I_lim ] )) * np.cos(
         0 - phi_k[ I_lim ] ) + np.imag( Mh_br[ I_lim ] ) / np.tan(
         theta )) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )
 
-    I_lim = np.logical_and(k > 0,k < k_wb / 10)
+    I_lim = np.logical_and( k > 0, k < k_wb / 10 )
     c_wb = np.sum( ((-Mt_wb / np.tan( theta ) + np.real( Mh_wb[ I_lim ] )) * np.cos(
         0 - phi_k[ I_lim ] ) + np.imag( Mh_wb[ I_lim ] ) / np.tan( theta )) * C[ I_lim ] *
                    k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )  # k_wb/10 is the limit
 
-    c_sp = 0; #C_sw * (np.cos( 0 - phi_sw ) * (-Mt_sp / np.tan( theta ) + np.real( Mh_sp )) + np.imag( Mh_sp ) / np.tan(
-        #theta )) * sL_sp ** 2 #(*sL_sp**2) # this one is currently turned off (Mh and Mh_sp are zero)
+    c_sp = C_sw * (np.cos( 0 - phi_sw ) * (-Mt_sp / np.tan( theta ) + np.real( Mh_sp )) + np.imag( Mh_sp ) / np.tan(
+        theta )) * sL_sw ** 2  # this one is currently turned off
 
     ## mean doppler contributions from scattering facets
     # equation 15 for sp, equation 19 for wb and phase velocity for br (see between equation 8-9)
     c_br_bar = 1.0 * C_br
 
-    I_lim = np.logical_and(k > 0,k < k_wb)
+    I_lim = np.logical_and( k > 0, k < k_wb )
     c_wb_bar = np.sum( np.cos( phi_k[ I_lim ] - 0 ) * C[ I_lim ] * k_inv[ I_lim ] * Lambda[ I_lim ] * dks[ I_lim ] ) / \
                np.sum( k_inv[ I_lim ] * Lambda[ I_lim ] * dks[ I_lim ] )
 
-    I_lim = k > 0 # FIXME: check the correct orientation
-    c_sp_bar = np.cos( 0 ) / sL_i** 2 * \
+    I_lim = k > 0  # FIXME: check the correct orientation
+    c_sp_bar = np.cos( 0 ) / sL_i ** 2 * \
                np.sum( np.cos( phi_k[ I_lim ] ) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) + \
                np.sin( 0 ) / sL_ci ** 2 * \
                np.sum( np.sin( phi_k[ I_lim ] ) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )
@@ -164,7 +162,7 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
 if __name__ == '__main__':
     import numpy as np
     from matplotlib import pyplot as plt
-    import stereoid.tropical_cyclones.Deprecated.backscatter as backscatter
+    import stereoid.oceans.forward_models.backscatter as backscatter
 
     # wavelengths and wave numbers
     g = 9.81
@@ -189,7 +187,7 @@ if __name__ == '__main__':
     u_10 = 10
     fetch = 500E3
     phi_w = 0
-    B,_,_,_ = Kudry_spec( k_x, k_y, u_10, fetch, phi_w, dks )
+    B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, phi_w, dks )
     S = np.where( k > 0, B * k ** -4, 0 )
 
     # DopRIM
@@ -198,7 +196,7 @@ if __name__ == '__main__':
     v_c = 0
     phi_c = 0
     k_sw = 0.02
-    phi_sw = 90
+    phi_sw = 0
     A_sw = 1
     for i in range( 0, len( theta_i ) ):
         # Gp0=scattering_coeff( np.deg2rad(theta_i[i]), pol = 'V' )
@@ -207,18 +205,19 @@ if __name__ == '__main__':
         s_spec, s_bragg, s_break, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ],
                                                                          pol = 'V',
                                                                          u_10 = u_10, k_r = 0 )
-        #print( 'check' )
-        #print( s_spec, s_bragg, s_break )
+        # print( 'check' )
+        # print( s_spec, s_bragg, s_break )
         rat = np.array( [ s_spec * (1 - q), s_bragg * (1 - q), s_break * q ] ) / (
                 s_spec * (1 - q) + s_bragg * (1 - q) + s_break * q)
-        print(theta_i[i])
+        print( theta_i[ i ] )
         print( rat )
-        #print(s_spec, s_bragg, s_break)
-        #print(q)
+        # print(s_spec, s_bragg, s_break)
+        # print(q)
         # plt.plot(theta_i[i],s_spec,'r*')
         # plt.plot(theta_i[i], s_bragg, 'g*')
         # plt.plot(theta_i[i], s_break, 'b*')
-        V, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, theta_i[ i ], alpha, v_c, phi_c, k_sw,
+        V, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, theta_i[ i ], alpha, v_c, phi_c,
+                                                                    k_sw,
                                                                     phi_sw, A_sw, phi_w, u_10, pol = 'V', rat = rat )
 
         # plt.plot(theta_i[i],V,'k.')
@@ -226,10 +225,10 @@ if __name__ == '__main__':
             # plt.plot( theta_i[ i ], rat[ 0 ],'.b', label='specular' )
             # plt.plot( theta_i[ i ], rat[ 2 ],'.r', label='wave breaking' )
             # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*', label = 'bar{c}_{sp}' )
-            #plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*', label = 'bar{c}_{wb}' )
+            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*', label = 'bar{c}_{wb}' )
             # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*', label = 'bar{c}_{br}' )
             # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.', label = 'c_{sp}' )
-            #plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.', label = 'c_{wb}' )
+            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.', label = 'c_{wb}' )
             # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.', label = 'c_{br}' )
             # plt.plot( theta_i[ i ], V, 'k.', label = 'total' )
             plt.plot( theta_i[ i ], rat[ 0 ] * (c_sp + c_sp_bar), 'b.', label = 'specular' )
@@ -239,10 +238,10 @@ if __name__ == '__main__':
             # plt.plot( theta_i[i], rat[ 0 ],'.b')
             # plt.plot( theta_i[ i ], rat[ 2 ],'.r')
             # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*' )
-            #plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*' )
+            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*' )
             # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*' )
             # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.' )
-            #plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.' )
+            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.' )
             # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.' )
             plt.plot( theta_i[ i ], V, 'k.' )
             plt.plot( theta_i[ i ], rat[ 0 ] * (c_sp + c_sp_bar), 'b.' )

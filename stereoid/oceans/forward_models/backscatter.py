@@ -237,7 +237,7 @@ def Fresnel_coeff_normal( pol = 'V', eps_w = 73 + 1j * 18 ):
 if __name__ == '__main__':
     import numpy as np
     from matplotlib import pyplot as plt
-    import stereoid.tropical_cyclones.Deprecated.backscatter as backscatter
+    import stereoid.oceans.forward_models.backscatter as backscatter
 
     # wavelengths and wave numbers
     g = 9.81

@@ -485,13 +485,14 @@ def jonswap_frechot( k, phi, omega_p, phi_w, alpha = 0.0081, gamma = 3.3 ):
 
 # another JONSWAP, so that we can input Hs, phi, omega_p
 # outputs on a Cartesian grid
-def jonswap_hs( k, phi, omega_p, phi_w, Hs, gamma = 3.3 ):
+def jonswap_hs( k, phi, omega_p, phi_w, Hs, dks, gamma = 3.3 ):
     # Input:
     # k [rad/m]: two-dimensional wave numbers (from Cartesian grid)
     # phi [rad]: two-dimensional direction grid
     # omega_p [rad/s]: peak angular frequency
     # phi_w [rad]: peak wave direction
     # Hs [m]: significant wave height
+    # dks [(rad/m)^2]: two-dimensional Cartesian grid spacing
     # gamma: peak enhancement factor
 
     # some parameters
@@ -503,6 +504,7 @@ def jonswap_hs( k, phi, omega_p, phi_w, Hs, gamma = 3.3 ):
     mu[ omega > omega_p ] = -2.5
 
     # 'one-dimensional' spectrum (Brettschneider1959, Hasselmann1973)
+    # FIXME: check normalization with peak_enh (we now simply normalize by a scaling in the last line of this script)
     peak_enh = gamma ** (np.exp( -(omega - omega_p) ** 2 / (2 * sigma ** 2 * omega_p ** 2) ))
     S_omega = 5 / 16 * Hs ** 2 * omega_p ** 4 / omega ** 5 * np.exp( -5 / 4 * (omega_p / omega) ** 4 ) * peak_enh
 
@@ -520,6 +522,9 @@ def jonswap_hs( k, phi, omega_p, phi_w, Hs, gamma = 3.3 ):
 
     # takes into account scaling to two-dimensional Cartesian (1/k)
     S = S_k * D / k
+
+    # normalization
+    S = S * (Hs ** 2 / 16 ) / np.sum(S[S==S]*dks[S==S])
 
     return S
 

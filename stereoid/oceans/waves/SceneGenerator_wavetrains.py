@@ -749,13 +749,14 @@ class SceneGenerator_wavetrains( object ):
     # this script detects nearby wave trains, like in 'get_flux'
     # then it selects the wave train with the largest Hs as the dominant one
     # then it fits a JONSWAP
-    def fit_JONSWAP( self, x_t, y_t, Hs_t, kx_t, ky_t, x_s, y_s, dr, k, phi ):
+    def fit_JONSWAP( self, x_t, y_t, Hs_t, kx_t, ky_t, x_s, y_s, dr, k, phi, dks ):
         # x_t,y_t: wave train coordinates
         # Hs_t: significant wave height
         # xs,ys: a single set of grid coordinates
         # dr: box size (one-dimensional)
         # k: two-dimensional Cartesian grid of wave numbers
         # phi: two-dimensional Cartesian grid of wave number directions
+        # dks: two-dimensional (dk*dk) Cartesian grid size for normalization
 
         # get indices of wave trains near
         dx_t = np.absolute( x_t.ravel() - x_s )
@@ -780,7 +781,8 @@ class SceneGenerator_wavetrains( object ):
         omega_p=np.sqrt(g*k_p) #FIXME: check what we do here with currents
         Hs=Hs_t[Imax]
 
-        S=wave_spectra.jonswap_hs( k, phi, omega_p, phi_p, Hs, gamma = 3.3 )
+        # fit a jonswap spectrum
+        S=wave_spectra.jonswap_hs( k, phi, omega_p, phi_p, Hs, dks, gamma = 3.3 )
 
         return S, k_p
 
