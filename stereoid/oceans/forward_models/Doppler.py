@@ -197,7 +197,7 @@ if __name__ == '__main__':
     phi_c = 0
     k_sw = 0.02
     phi_sw = 0
-    A_sw = 1
+    A_sw = 2
     for i in range( 0, len( theta_i ) ):
         # Gp0=scattering_coeff( np.deg2rad(theta_i[i]), pol = 'V' )
         # plt.plot(theta_i[i],Gp0,'.')
