@@ -707,12 +707,17 @@ class SceneGenerator_wavetrains( object ):
         e = np.zeros( (len( t ), len( x_0 )) )
         Deltan = np.zeros( (len( t ), len( x_0 )) )
         Deltan[ 0, : ] = Deltan_0
-        phi_p[ 0, : ] = phi_w  # np.deg2rad(phi_p0)
-        omega_0 = 3
-        c_gp[ 0, : ] = g / omega_0 / 2
-        c_p = c_gp[ 0, : ] * 2
-        alpha = u_10 / c_p
-        e[ 0, : ] = u_10 ** 4 / g ** 2 * c_e * (alpha / c_alpha) ** (p / q)
+        phi_p[ 0, : ] = np.deg2rad(phi_p0)#phi_w+np.random.rand(len(phi_w))*30/180*np.pi  # np.deg2rad(phi_p0)
+        #omega_0 = 1.5
+        #c_gp[ 0, : ] = g / omega_0 / 2
+        #c_p = c_gp[ 0, : ] * 2
+        #alpha = u_10 / c_p
+        #e[ 0, : ] = u_10 ** 4 / g ** 2 * c_e * (alpha / c_alpha) ** (p / q)
+        #e[ 0, : ] = u_mean ** 4 / g ** 2 * c_e * (alpha / c_alpha) ** (p / q)
+        e[ 0, : ] = (Hs_0 / 4) ** 2
+        alpha = (e [0, :] * g ** 2 / c_e / u_10 ** 4) ** (q / p) * c_alpha
+        c_p = u_10 / alpha
+        c_gp[0, :] = c_p / 2
         x[ 0, : ] = x_0
         y[ 0, : ] = y_0
         Deltaphi_p = np.zeros( len( x_0 ) )
@@ -886,6 +891,7 @@ class SceneGenerator_wavetrains( object ):
         k_p = np.sqrt( kx_t[ Imax ] ** 2 + ky_t[ Imax ] ** 2 )
         omega_p = np.sqrt( g * k_p )  # FIXME: check what we do here with currents
         Hs = Hs_t[ Imax ]
+        #print(Hs)
 
         # fit a jonswap spectrum
         S = wave_spectra.jonswap_hs( k, phi, omega_p, phi_p, Hs, dks, gamma = 3.3 )

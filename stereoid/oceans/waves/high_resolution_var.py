@@ -6,6 +6,112 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.oceans.waves.wave_spectra as wave_spectra
 import numpy as np
 
+# This in an implementation of Rascle et al. (2017), eq. 5
+def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
+    # S: wave spectrum
+    # kx: two-dimensional wave number in the cross-track direction
+    # ky: two-dimensional wave number in the along-track direction
+    # res: one-dimensional resolution (assumed equal in both directions)
+    # u_10: wind speed
+    # fetch: fetch length
+
+    # angular velocity and group velocity
+    k = np.sqrt( kx ** 2 + ky ** 2 )
+    omega=np.where( k > 0, np.sqrt( co.g * k + co.gamma * k ** 3 / co.rho_w ), 0)
+    #omega = np.sqrt( co.g * k )
+    C = np.where( k > 0, np.sqrt( co.g / k + co.gamma * k / co.rho_w ), 0 )  # phase speed
+    # C=np.where( k > 0,omega / k,0)
+
+    # peak phase velocity and group velocity (deep water)
+    kp = wave_spectra.spec_peak( u_10, fetch )
+
+    # curvature spectrum
+    k_lim=0
+    N = np.where( k > k_lim, omega * k ** -1 * S, 0 )
+
+    # some parameters for relaxation time (non-equilibrium and equilibrium)
+    u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
+    C_b=0.03
+    beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
+    tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
+
+    # derivative of the wave action spectrum
+    # FIXME: it is only applied to a limited wave number range
+    k_lim = kp*10
+    # FIXME: check this, maybe we should use the 'absolute' values for kx here
+    dk_x = np.gradient( kx, axis = 1 )
+    dk_y = np.gradient( ky, axis = 0 )
+    dN_x = np.gradient( N, axis = 1 )
+    dN_y = np.gradient( N, axis = 0 )
+
+    # this for loop is based on Kudry2005, eq. 43-47
+    shp = kx.shape
+    Tux = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
+    Tvx = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
+    Tuy = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
+    Tvy = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
+    # go through all kx,ky
+    # FIXME: for-loops not necessary
+    for i in range( 0, shp[ 0 ] ):
+        for j in range( 0, shp[ 1 ] ):
+            if k[ i, j ] > k_lim:
+
+                # compute T for kx,ky
+                Tux[ i, j ] = tau[ i, j ] * kx[ i, j ] * dN_x[ i, j ] / dk_x[ i, j ]
+                Tvx[ i, j ] = tau[ i, j ] * ky[ i, j ] * dN_x[ i, j ] / dk_x[ i, j ]
+                Tuy[ i, j ] = tau[ i, j ] * kx[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
+                Tvy[ i, j ] = tau[ i, j ] * ky[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
+
+    # for the x-y axis
+    # FIXME: check if this is okay
+    Tux[ np.logical_or(np.isinf(np.absolute(Tux)), np.isnan(Tux)) ] = 0
+    Tvx[ np.logical_or(np.isinf(np.absolute(Tvx)), np.isnan(Tvx)) ] = 0
+    Tuy[ np.logical_or(np.isinf(np.absolute(Tuy)), np.isnan(Tuy)) ] = 0
+    Tvy[ np.logical_or(np.isinf(np.absolute(Tvy)), np.isnan(Tvy)) ] = 0
+
+    # in this form it gives the impulse response of the wave action
+    # they have to be multiplied by dudx, dvdx, dudy, dvdy to get the local anomaly N'
+    return Tux, Tvx, Tuy, Tvy
+
+# This is the local response to wind only (assumption that wind variations are on a large scale than the relaxation)
+def Johannessen2005_wind( kx, ky, u_10, phi_w, m_star = 1 ):
+    # S: wave spectrum
+    # kx: two-dimensional wave number in the cross-track direction
+    # ky: two-dimensional wave number in the along-track direction
+    # res: one-dimensional resolution (assumed equal in both directions)
+    # u_10: wind speed
+    # phi: wind direction FIXME: This might be the relative direction of the wind anomaly
+    # fetch: fetch length
+
+    # wind direction
+    phi_w=np.deg2rad(phi_w)
+
+    # angular velocity and group velocity
+    k = np.sqrt( kx ** 2 + ky ** 2 )
+    phi= np.arctan2(ky,kx)
+    omega=np.where( k > 0, np.sqrt( co.g * k + co.gamma * k ** 3 / co.rho_w ), 0)
+    #omega = np.sqrt( co.g * k )
+    C = np.where( k > 0, np.sqrt( co.g / k + co.gamma * k / co.rho_w ), 0 )  # phase speed
+    # C=np.where( k > 0,omega / k,0)
+
+    # some parameters for relaxation time (non-equilibrium and equilibrium)
+    u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
+    C_b=0.03
+    beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
+    tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
+    beta = beta_0 * np.absolute(np.cos(phi-phi_w)) * np.cos(phi-phi_w)
+
+    # for the x-y axis
+    # FIXME: check if this is okay
+    Tw = tau * 2 * beta
+    Tw[Tw!=Tw]=0
+
+    # in this form it gives the impulse response
+    # Tw has to be multiplied by the normalized wind anomaly u_{*,anomaly}/u_*
+    return Tw
+
+
+
 # This in an implementation of eq. 44-47 of Kudry et al. (2005) for currents only
 # Therefore we only include the first term of eq. 44 and only the divergence as in Johannessen et al. (2005)
 def Kudry2005_divergence1d( B_neq, B_eq, I_swpc, kx, ky, res, u_10, phi_w, fetch, m_star = 1 ):
@@ -219,73 +325,6 @@ def Kudry2005_wind1d( B_neq, B_eq, I_swpc, kx, ky, res, u_10, phi_w, fetch, m_st
 
     # in this form it returns one-dimensional impulse response functions for (kx,ky)
     return Tx_3D, Ty_3D
-
-# This in an implementation of Rascle et al. (2017), eq. 5
-def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
-    # S: wave spectrum
-    # kx: two-dimensional wave number in the cross-track direction
-    # ky: two-dimensional wave number in the along-track direction
-    # res: one-dimensional resolution (assumed equal in both directions)
-    # u_10: wind speed
-    # fetch: fetch length
-
-    # angular velocity and group velocity
-    k = np.sqrt( kx ** 2 + ky ** 2 )
-    omega=np.where( k > 0, np.sqrt( co.g * k + co.gamma * k ** 3 / co.rho_w ), 0)
-    #omega = np.sqrt( co.g * k )
-    C = np.where( k > 0, np.sqrt( co.g / k + co.gamma * k / co.rho_w ), 0 )  # phase speed
-    # C=np.where( k > 0,omega / k,0)
-
-    # peak phase velocity and group velocity (deep water)
-    kp = wave_spectra.spec_peak( u_10, fetch )
-
-    # curvature spectrum
-    k_lim=0
-    N = np.where( k > k_lim, omega * k ** -1 * S, 0 )
-
-    # some parameters for relaxation time (non-equilibrium and equilibrium)
-    u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
-    C_b=0.03
-    beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
-    tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
-
-    # derivative of the wave action spectrum
-    # FIXME: it is only applied to a limited wave number range
-    k_lim = kp*10
-    # FIXME: check this, maybe we should use the 'absolute' values for kx here
-    dk_x = np.gradient( kx, axis = 1 )
-    dk_y = np.gradient( ky, axis = 0 )
-    dN_x = np.gradient( N, axis = 1 )
-    dN_y = np.gradient( N, axis = 0 )
-
-    # this for loop is based on Kudry2005, eq. 43-47
-    shp = kx.shape
-    Tux = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
-    Tvx = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
-    Tuy = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
-    Tvy = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
-    # go through all kx,ky
-    # FIXME: for-loops not necessary
-    for i in range( 0, shp[ 0 ] ):
-        for j in range( 0, shp[ 1 ] ):
-            if k[ i, j ] > k_lim:
-
-                # compute T for kx,ky
-                Tux[ i, j ] = tau[ i, j ] * kx[ i, j ] * dN_x[ i, j ] / dk_x[ i, j ]
-                Tvx[ i, j ] = tau[ i, j ] * ky[ i, j ] * dN_x[ i, j ] / dk_x[ i, j ]
-                Tuy[ i, j ] = tau[ i, j ] * kx[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
-                Tvy[ i, j ] = tau[ i, j ] * ky[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
-
-    # for the x-y axis
-    # FIXME: check if this is okay
-    Tux[ np.logical_or(np.isinf(np.absolute(Tux)), np.isnan(Tux)) ] = 0
-    Tvx[ np.logical_or(np.isinf(np.absolute(Tvx)), np.isnan(Tvx)) ] = 0
-    Tuy[ np.logical_or(np.isinf(np.absolute(Tuy)), np.isnan(Tuy)) ] = 0
-    Tvy[ np.logical_or(np.isinf(np.absolute(Tvy)), np.isnan(Tvy)) ] = 0
-
-    # in this form it gives the impulse response of the wave action
-    # they have to be multiplied by dudx, dvdx, dudy, dvdy to get the local anomaly N'
-    return Tux, Tvx, Tuy, Tvy
 
 
 if __name__ == '__main__':
