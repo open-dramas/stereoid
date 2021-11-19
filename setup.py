@@ -5,7 +5,7 @@ with open("README.rst", "r") as fh:
 
 setuptools.setup(
     name="stereoid",
-    version="0.1",
+    version="0.2",
     author="Paco Lopez Dekker",
     author_email="F.LopezDekker@tudelft.nl",
     description="The stereoid tools for the Harmony mission.",
@@ -27,7 +27,8 @@ setuptools.setup(
         "matplotlib",
         "netcdf4",
         "xarray",
+        "numba",
         "drama",
     ],
-    python_requires=">=3.7",
+    python_requires=">=3.8",
 )
