@@ -75,7 +75,7 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b, bist_ang
     phi_c=0
     k_sw=1
     phi_sw=1
-    A_sw=1
+    A_sw=0.0001
 
     # polarimetry for rotations
     if pol == 'V':
