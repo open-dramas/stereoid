@@ -9,7 +9,7 @@ import stereoid.utils.config as st_config
 class TestDefaults(unittest.TestCase):
     def setUp(self):
         self.root = pathlib.Path(__file__).parent.parent
-        self.config = st_config.parse()
+        self.config = st_config.parse(self.root / "PAR" / "user_defaults.cfg")
 
     def test_read_main(self):
         self.assertEqual(
