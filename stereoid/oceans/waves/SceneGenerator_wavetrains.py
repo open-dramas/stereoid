@@ -889,7 +889,7 @@ class SceneGenerator_wavetrains( object ):
         kx_t = kx_t.ravel()
         phi_p = np.arctan2( ky_t[ Imax ], kx_t[ Imax ] )
         k_p = np.sqrt( kx_t[ Imax ] ** 2 + ky_t[ Imax ] ** 2 )
-        omega_p = np.sqrt( g * k_p )  # FIXME: check what we do here with currents
+        omega_p = np.sqrt( g * k_p )  # FIXME: do we have correct currents here?
         Hs = Hs_t[ Imax ]
         #print(Hs)
 

@@ -116,6 +116,7 @@ def backscatter_Kudry2005( S, kx, ky, dks, phi_w, theta = 35, alpha = 0, pol = '
     # FIXME: check this, maybe the lowest k should be related to k_p (Lambda is only valid in the equilibrium range)
     I_lims = np.logical_and( k > 0, k < k_wb_r )
     Lambda_int = np.sum( Lambda[ I_lims ] * k_inv[ I_lims ] * dks[ I_lims ] )
+    print(Lambda_int)
     A_wb = np.sum( Lambda[ I_lims ] * k_inv[ I_lims ] * dks[ I_lims ] * np.cos( -phi_k[ I_lims ] ) ) / Lambda_int
     q = co.c_q * Lambda_int  # eq. 27 in Kudry et al. (2005) and eq. 56 in Kudry et al. (2003)
 
