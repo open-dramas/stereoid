@@ -1,3 +1,7 @@
+"""
+Author: Marcel Kleinherenbrink
+"""
+
 import numpy as np
 import stereoid.oceans.forward_models.backscatter as backscatter
 from stereoid.oceans.forward_models.Doppler import DopRIM
