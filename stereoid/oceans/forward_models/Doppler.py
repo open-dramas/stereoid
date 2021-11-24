@@ -183,73 +183,73 @@ if __name__ == '__main__':
     phi = np.arctan2( k_y, k_x )  # 0 is cross-track direction waves, 90 along-track
     dks = np.outer( dk, dk )  # patch size
 
-    # wave spectrum using Elfouhaily et al. (1997)
-    u_10 = 10
-    fetch = 500E3
-    phi_w = 0
-    B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, phi_w, dks )
-    S = np.where( k > 0, B * k ** -4, 0 )
-
     # DopRIM
-    theta_i = np.arange( 10, 60, 1 )
+    theta_i = np.arange( 20, 46, 0.5 )
     alpha = 0
     v_c = 0
     phi_c = 0
     k_sw = 0.02
     phi_sw = 0
-    A_sw = 2
-    for i in range( 0, len( theta_i ) ):
-        # Gp0=scattering_coeff( np.deg2rad(theta_i[i]), pol = 'V' )
-        # plt.plot(theta_i[i],Gp0,'.')
-        # '''
-        s_spec, s_bragg, s_break, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ],
-                                                                         pol = 'V',
-                                                                         u_10 = u_10, k_r = 0 )
-        # print( 'check' )
-        # print( s_spec, s_bragg, s_break )
-        rat = np.array( [ s_spec * (1 - q), s_bragg * (1 - q), s_break * q ] ) / (
-                s_spec * (1 - q) + s_bragg * (1 - q) + s_break * q)
-        print( theta_i[ i ] )
-        print( rat )
-        # print(s_spec, s_bragg, s_break)
-        # print(q)
-        # plt.plot(theta_i[i],s_spec,'r*')
-        # plt.plot(theta_i[i], s_bragg, 'g*')
-        # plt.plot(theta_i[i], s_break, 'b*')
-        V, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, theta_i[ i ], alpha, v_c, phi_c,
-                                                                    k_sw,
-                                                                    phi_sw, A_sw, phi_w, u_10, pol = 'V', rat = rat )
+    A_sw = 0.01
+    plt.figure(figsize=(15,6))
+    for j in range( 0, 3 ):
+        phi_w=j*90.0
 
-        # plt.plot(theta_i[i],V,'k.')
-        if i == 0:
-            # plt.plot( theta_i[ i ], rat[ 0 ],'.b', label='specular' )
-            # plt.plot( theta_i[ i ], rat[ 2 ],'.r', label='wave breaking' )
-            # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*', label = 'bar{c}_{sp}' )
-            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*', label = 'bar{c}_{wb}' )
-            # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*', label = 'bar{c}_{br}' )
-            # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.', label = 'c_{sp}' )
-            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.', label = 'c_{wb}' )
-            # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.', label = 'c_{br}' )
-            # plt.plot( theta_i[ i ], V, 'k.', label = 'total' )
-            plt.plot( theta_i[ i ], rat[ 0 ] * (c_sp + c_sp_bar), 'b.', label = 'specular' )
-            plt.plot( theta_i[ i ], rat[ 2 ] * (c_wb + c_wb_bar), 'r.', label = 'breakers' )
-            plt.plot( theta_i[ i ], rat[ 1 ] * (c_br + c_br_bar), 'g.', label = 'Bragg' )
-        if i != 0:
-            # plt.plot( theta_i[i], rat[ 0 ],'.b')
-            # plt.plot( theta_i[ i ], rat[ 2 ],'.r')
-            # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*' )
-            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*' )
-            # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*' )
-            # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.' )
-            # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.' )
-            # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.' )
-            plt.plot( theta_i[ i ], V, 'k.' )
-            plt.plot( theta_i[ i ], rat[ 0 ] * (c_sp + c_sp_bar), 'b.' )
-            plt.plot( theta_i[ i ], rat[ 2 ] * (c_wb + c_wb_bar), 'r.' )
-            plt.plot( theta_i[ i ], rat[ 1 ] * (c_br + c_br_bar), 'g.' )
-        # '''
-    plt.xlabel( 'incident angle [deg]' )
-    plt.ylabel( 'relative contribution [m/s]' )
-    plt.ylim( -1, 5 )
+        # wave spectrum using Elfouhaily et al. (1997)
+        u_10 = 8
+        fetch = 200E3
+        B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, phi_w, dks )
+        S = np.where( k > 0, B * k ** -4, 0 )
+        print(phi_w)
+
+        plt.subplot( 1, 3, j + 1 )
+        for i in range( 0, len( theta_i ) ):
+
+            s_spec, s_bragg, s_break, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ],
+                                                                             pol = 'V',
+                                                                             u_10 = u_10, k_r = 0 )
+
+            rat = np.array( [ s_spec * (1 - q), s_bragg * (1 - q), s_break * q ] ) / (
+                    s_spec * (1 - q) + s_bragg * (1 - q) + s_break * q)
+
+            V, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, theta_i[ i ], alpha, v_c, phi_c,
+                                                                        k_sw,
+                                                                        phi_sw, A_sw, phi_w, u_10, pol = 'V', rat = rat )
+
+            print(c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br)
+
+            # plt.plot(theta_i[i],V,'k.')
+            if i == 0:
+                # plt.plot( theta_i[ i ], rat[ 0 ],'.b', label='specular' )
+                # plt.plot( theta_i[ i ], rat[ 2 ],'.r', label='wave breaking' )
+                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*', label = 'bar{c}_{sp}' )
+                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*', label = 'bar{c}_{wb}' )
+                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*', label = 'bar{c}_{br}' )
+                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.', label = 'c_{sp}' )
+                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.', label = 'c_{wb}' )
+                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.', label = 'c_{br}' )
+                # plt.plot( theta_i[ i ], V, 'k.', label = 'total' )
+                plt.plot( theta_i[ i ], rat[ 0 ] * (c_sp + c_sp_bar), 'b.', label = 'specular' )
+                plt.plot( theta_i[ i ], rat[ 2 ] * (c_wb + c_wb_bar), 'r.', label = 'breakers' )
+                plt.plot( theta_i[ i ], rat[ 1 ] * (c_br + c_br_bar), 'g.', label = 'Bragg' )
+            if i != 0:
+                # plt.plot( theta_i[i], rat[ 0 ],'.b')
+                # plt.plot( theta_i[ i ], rat[ 2 ],'.r')
+                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*' )
+                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*' )
+                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*' )
+                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.' )
+                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.' )
+                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.' )
+                plt.plot( theta_i[ i ], V, 'k.' )
+                plt.plot( theta_i[ i ], rat[ 0 ] * (c_sp + c_sp_bar), 'b.' )
+                plt.plot( theta_i[ i ], rat[ 2 ] * (c_wb + c_wb_bar), 'r.' )
+                plt.plot( theta_i[ i ], rat[ 1 ] * (c_br + c_br_bar), 'g.' )
+
+
+        plt.xlabel( 'incident angle [deg]' )
+        plt.ylabel( 'relative contribution [m/s]' )
+        plt.ylim( -3, 3 )
     plt.legend()
     plt.show()
+

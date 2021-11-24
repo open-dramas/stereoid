@@ -11,9 +11,9 @@ class constants:
     s_wb = np.sqrt( 0.19 )  # square of the mean square slope of enhanced surface roughness (Kudryavtsev et al, 2003)
     eps_wb = 5E-3  # ratio of vert. to horiz. scale of breaking zone (Kudry et al, 2003)
     theta_wb = 5E-2  # mean tilt of non-Bragg scattering (Kudryavtsev et al, 2003)
-    n_g = 5#10  # power number (Kudryavtsev et al, 2014)
+    n_g = 10#10  # power number (Kudryavtsev et al, 2014)
     alpha_g = 5E-3  # some constant (Kudryavtsev et al, 2005)
-    a = 4E-3#5E-3  # saturation level (Kydry et al, 2014)
+    a = 5E-3#5E-3  # saturation level (Kydry et al, 2014)
     rho_w = 1000  # density of sea water
     c_q = 10.5  # constant for wave breaking (Kudry et al, 2003)
     Kappa = 0.4  # Van Karman constant (Kudry et al, 2003, eq. 19)
@@ -27,9 +27,9 @@ class constants:
     c_b = 1.2E-2  # empirical constant (below eq. 20, Kudry et al, 2005)
     c_b_w = 2.7E-2 # empirical constant (below eq. A3, Kudry et al, 2014)
     B_wb = 1E-2 # Kudry et al. (2019)
-    m_k = 9/2 # Hansen et al. (2012)
-    tau_wb=50 # Relaxation parameters: wave breaking
+    m_k = -9/2 # Hansen et al. (2012)
+    tau_wb=10 # Relaxation parameters: wave breaking (not sure what to set)
     tau_br=0.5 # Bragg
-    tau_sp=100 # Specular reflections
+    tau_sp=2 # Specular reflections (not used, calculated somewhere)
     c_sn=4.5E-3 # cross-pol parameter for Bragg scattering (eq. A4, Kudryavtsev et al. 2019)
     Cm_b = 0.03  # mean value of C_b over transition interval (below A14, Yurovskaya et al. (2013))
