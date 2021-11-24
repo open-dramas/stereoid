@@ -138,13 +138,14 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
 
     ## mean doppler contributions from scattering facets
     # equation 15 for sp, equation 19 for wb and phase velocity for br (see between equation 8-9)
-    c_br_bar = 1.0 * C_br
+    # FIXME: check the correct orientation
+    c_br_bar = 1.0 * C_br * np.cos( phi_w )
 
     I_lim = np.logical_and( k > 0, k < k_wb )
     c_wb_bar = np.sum( np.cos( phi_k[ I_lim ] - 0 ) * C[ I_lim ] * k_inv[ I_lim ] * Lambda[ I_lim ] * dks[ I_lim ] ) / \
                np.sum( k_inv[ I_lim ] * Lambda[ I_lim ] * dks[ I_lim ] )
 
-    I_lim = k > 0  # FIXME: check the correct orientation
+    I_lim = np.logical_and( k > 0, k < k_d )
     c_sp_bar = np.cos( 0 ) / sL_i ** 2 * \
                np.sum( np.cos( phi_k[ I_lim ] ) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) + \
                np.sin( 0 ) / sL_ci ** 2 * \
