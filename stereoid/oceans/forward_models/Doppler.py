@@ -250,6 +250,8 @@ if __name__ == '__main__':
 
         plt.xlabel( 'incident angle [deg]' )
         plt.ylabel( 'relative contribution [m/s]' )
+        tit='wind direction:' + str(phi_w) + ' $^\circ$'
+        plt.title( tit )
         plt.ylim( -3, 3 )
     plt.legend()
     plt.show()
