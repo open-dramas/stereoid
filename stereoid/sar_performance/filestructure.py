@@ -8,7 +8,7 @@ __email__ = "F.LopezDekker@tudeft.nl"
 
 def sarperf_files(main_dir, rxname, mode="IWS",
                   txname='sentinel', is_bistatic=True, runid='EUSAR',
-                  pardir=None):
+                  pardir=None, parfile=None):
 
     #patterdir = os.path.join(datadir, 'PATTERNS')
     # Next two lines are for Sentinel-1 performance
@@ -16,7 +16,8 @@ def sarperf_files(main_dir, rxname, mode="IWS",
     # For companions, is_bistatic should be True
     if pardir is None:
         pardir = os.path.join(main_dir, 'PAR')
-    parfile = os.path.join(pardir, ("Harmony_%s.cfg" % runid))
+    if parfile is None:
+        parfile = os.path.join(pardir, ("Hrmny_%s.cfg" % runid))
     conf = cfg.ConfigFile(parfile)
     # extract relevant info from conf
     rxcnf = getattr(conf, rxname)
