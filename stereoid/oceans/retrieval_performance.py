@@ -19,7 +19,7 @@ class RetrievalPerformance(object):
     def __init__(self, maindir, run_id, parfile, d_at=350e3, prod_res=2e3, mode="IWS",
                  nesz_ati=None, nesz_full=None, nesz_s1=None, b_ati=6, inc_m=35,
                  rx_ati_name='tud_2020_half', rx_dual_name='tud_2020_dual6m',
-                 fwd_model='SSAlin', fnameisv="C_band_isv_ocean_simulation.nc", min_max_speed=None, pol_ind=1):
+                 fwd_model='SSAlin', fnameisv="C_band_isv_ocean_simulation.nc", min_max_speed=None):
         """Class initialization.
 
         Parameters
@@ -85,11 +85,10 @@ class RetrievalPerformance(object):
         self.fstr_ati = strsarperf.sarperf_files(maindir, rx_ati_name, mode=mode, runid=run_id)
         self.fstr_s1 = strsarperf.sarperf_files(maindir, 'sentinel', is_bistatic=False,
                                                 mode=mode, runid=run_id)
-        self.pol_ind = pol_ind
-        self.calc(pol_ind)
+        self.calc()
         self.update = True
 
-    def calc(self, pol_ind, umag_err_max=1, udir_err_max=15, tscmag_err_max=0.5, tscdir_err_max=25):
+    def calc(self, umag_err_max=1, udir_err_max=15, tscmag_err_max=0.5, tscdir_err_max=25):
         """Calculate sensitivity histograms."""
         self.umag_err_max = umag_err_max
         self.udir_err_max = udir_err_max
@@ -103,7 +102,7 @@ class RetrievalPerformance(object):
         self.fwdm.at_distance = self.__d_at
         self.fwdm.inc = self.inc_m
         jac_n, jac_d = self.fwdm.fwd_jacobian(self.inc_m)
-        j = jac_n[:, pol_ind]   # n_sat x 2-D space x n_wind_v x n_wind_u matrix
+        j = jac_n[:, 0]   # n_sat x 2-D space x n_wind_v x n_wind_u matrix
         # JˆH \cdot J
         # we also transpose while we are at it
         jhj = np.einsum("jimn,jkmn->mnik", j, j)
@@ -113,27 +112,27 @@ class RetrievalPerformance(object):
         incind = np.abs(radarm.dual_nesz.inc_v - self.inc_m).argmin()
         nesz_hrmny = np.mean(10**(radarm.dual_nesz.nesz[:, incind] / 10))
         nesz_S1 = np.mean(10**(radarm.s1_nesz.nesz[:, incind]/10))
-        snrs = (np.transpose(self.fwdm.nrcs_lut(pol_ind, cart=True), [1, 2, 0])
+        snrs = (np.transpose(self.fwdm.nrcs_lut(0, cart=True), [1, 2, 0])
                 / np.array([nesz_S1, nesz_hrmny, nesz_hrmny]).reshape((1, 1, 3)))
         n_looks = self.prod_res**2 / self.az_res / 5
         alpha_p = np.sqrt(1/n_looks * ((1+1 / snrs)**2 + 1 / snrs**2))
         cov_s = np.zeros((j.shape[2], j.shape[3], j.shape[0], j.shape[0]))
         for ind in range(3):
-            cov_s[:, :, ind, ind] = alpha_p[:, :, ind]**2 * self.fwdm.nrcs_lut(pol_ind, cart=True)[ind]**2
+            cov_s[:, :, ind, ind] = alpha_p[:, :, ind]**2 * self.fwdm.nrcs_lut(0, cart=True)[ind]**2
         cov_w = np.einsum("mnik,mnkj,mnlj->mnil", j_pi, cov_s, j_pi)
         alpha_a = np.radians(self.obsgeo.bist_ang/2)
         cov_g = np.zeros((j.shape[2], j.shape[3], j.shape[0], j.shape[0]))
         k_g = 0.06 * np.exp(-self.u_mag/12)
         for ind in range(3):
-            cov_g[:, :, ind, ind] = self.fwdm.nrcs_lut(pol_ind, cart=True)[ind]**2
-        cov_g[:, :, 0, 1] = (self.fwdm.nrcs_lut(pol_ind, cart=True)[0]
-                             * self.fwdm.nrcs_lut(pol_ind, cart=True)[1] * np.cos(alpha_a))
+            cov_g[:, :, ind, ind] = self.fwdm.nrcs_lut(0, cart=True)[ind]**2
+        cov_g[:, :, 0, 1] = (self.fwdm.nrcs_lut(0, cart=True)[0]
+                             * self.fwdm.nrcs_lut(0, cart=True)[1] * np.cos(alpha_a))
         cov_g[:, :, 1, 0] = cov_g[:, :, 0, 1]
-        cov_g[:, :, 0, 2] = (self.fwdm.nrcs_lut(pol_ind, cart=True)[0]
-                             * self.fwdm.nrcs_lut(pol_ind, cart=True)[2] * np.cos(alpha_a))
+        cov_g[:, :, 0, 2] = (self.fwdm.nrcs_lut(0, cart=True)[0]
+                             * self.fwdm.nrcs_lut(0, cart=True)[2] * np.cos(alpha_a))
         cov_g[:, :, 2, 0] = cov_g[:, :, 0, 2]
-        cov_g[:, :, 1, 2] = (self.fwdm.nrcs_lut(pol_ind, cart=True)[1]
-                             * self.fwdm.nrcs_lut(pol_ind, cart=True)[2] * np.cos(2*alpha_a))
+        cov_g[:, :, 1, 2] = (self.fwdm.nrcs_lut(0, cart=True)[1]
+                             * self.fwdm.nrcs_lut(0, cart=True)[2] * np.cos(2*alpha_a))
         cov_g[:, :, 2, 1] = cov_g[:, :, 1, 2]
         cov_g = k_g.reshape(self.u_mag.shape + (1, 1))**2 * cov_g
         cov_wg = np.einsum("mnik,mnkj,mnlj->mnil", j_pi, cov_g, j_pi)
@@ -145,11 +144,11 @@ class RetrievalPerformance(object):
         self.udir_err_hist = self.sigma_to_pdf(np.degrees(np.sqrt(cov_w_pol[:, :, 1, 1])), udir_err_max)
         # Doppler and TSC
         # Wave Doppler
-        j_wd = jac_d[:, pol_ind, :, :, :]
+        j_wd = jac_d[:, 0, :, :, :]
         # covariance matrix of wave Doppler
         cov_wd = np.einsum("ikmn,mnkj,ljmn->mnil", j_wd, cov_w, j_wd)
         # Measurement errors
-        nrcs = np.transpose(self.fwdm.nrcs_lut(pol_ind, cart=True),[1, 2, 0])
+        nrcs = np.transpose(self.fwdm.nrcs_lut(0, cart=True),[1, 2, 0])
         sigma_dop = np.transpose(radarm.sigma_dop(nrcs), [2, 0, 1])
         # covariance matrix
         cov_md = np.zeros_like(cov_wd)
@@ -158,7 +157,7 @@ class RetrievalPerformance(object):
         # Large scale uncertainty
         cov_d = cov_wd + cov_md
         W = np.linalg.inv(cov_d)
-        ret = RetrievalModel(self.fwdm, self.obsgeo, cartesian=True, pol=pol_ind)
+        ret = RetrievalModel(self.fwdm, self.obsgeo, cartesian=True)
         A = ret.tscv2doppler()
         A_wpsi = self.__pseudo_weighted_inverse(A, W)
         cov_tsc = np.einsum("mnik,mnkj,mnlj->mnil", A_wpsi, cov_d, A_wpsi)
@@ -207,7 +206,7 @@ class RetrievalPerformance(object):
         self.u_u = self.fwdm.w_u.reshape((1, self.fwdm.w_u.size))
         self.u_v = self.fwdm.w_v.reshape((self.fwdm.w_v.size, 1))
         if self.update:
-            self.calc(pol_ind=self.pol_ind)
+            self.calc()
 
     @property
     def nesz_ati(self):
@@ -223,7 +222,7 @@ class RetrievalPerformance(object):
             self.ati_nesz = NESZdata(self.__la_v, self.__inc_v, nesz, nesz,
                                      [0], self.conf, self.mode, 0)
         if self.update:
-            self.calc(pol_ind=self.pol_ind)
+            self.calc()
 
     @property
     def nesz_full(self):
@@ -239,7 +238,7 @@ class RetrievalPerformance(object):
             self.full_nesz = NESZdata(self.__la_v, self.__inc_v, nesz, nesz,
                                       [0], self.conf, self.mode, 0)
         if self.update:
-            self.calc(pol_ind=self.pol_ind)
+            self.calc()
 
     @property
     def inc_m(self):
@@ -250,7 +249,7 @@ class RetrievalPerformance(object):
         self.__inc_m = incm
         self.obsgeo = ObsGeo.from_swath_geo(incm, self.swth_bst, ascending=True)
         if self.update:
-            self.calc(pol_ind=self.pol_ind)
+            self.calc()
 
     @property
     def mode(self):
@@ -262,7 +261,7 @@ class RetrievalPerformance(object):
         az_res_dct = {"WM":5, "IWS":20}
         self.az_res = az_res_dct[mode]
         if self.update:
-            self.calc(pol_ind=self.pol_ind)
+            self.calc()
 
     def __pseudo_weighted_inverse(self, A, W):
         """ Returns weithed pseudo inverse matrix for a set of weights."""
