@@ -75,6 +75,28 @@ class SceneGenerator(object):
             # default, no correlation
             return gns
 
+    def geonoise_cohmatrix(self, obs_geo, model='cosine'):
+        """ Returns de  coherency matrix for the geophysical Noise
+        Parameters
+        ----------
+        obs_geo: ObsGeo
+        model: string
+            'cosine' for a cosine-dependent correlation (high correlation).
+            Any other value will produce the identity matrix
+        """
+        coh = np.cos(np.radians(obs_geo.bist_ang/2))
+        cohm = np.zeros(coh.shape + (3, 3))
+        for i_s in range(3):
+            cohm[..., i_s, i_s] = 1
+        if model == 'cosine':
+            cohm[..., 0, 1] = coh
+            cohm[..., 1, 2] = coh
+            cohm[..., 1, 0] = coh
+            cohm[..., 2, 1] = coh
+            cohm[..., 0, 2] = coh**2
+            cohm[..., 2, 0] = coh**2
+        return cohm
+
     def l1_polar(self, obs_geo, correlation_model='cosine', pol=1):
         tnrcs, tdca, tisv = self.fwdm.fwd(pol, self.w_x, self.w_y,
                                           obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang)

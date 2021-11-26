@@ -347,13 +347,18 @@ class RetrievalModel(object):
     def retrieval_2(self, wspd_est, wdir_est, dca_v):
         print('Not implemented')
 
-    def tscv(self, dca_radar, dca_fwd, s1_weight=1):
+    def tscv(self, dca_radar, dca_fwd, s1_weight=1,
+             weighted=True, sigma_dca=None, cov_geo=None):
         """
 
         :param dca_radar: estimated geophysical Doppler
         :param dca_fwd: estimated wave-Doppler
         :return: a tuple with the estimated tscv, and the forward and inverse matrices relating LoS Doppler with TSC
         """
+        if weighted and not (sigma_dca is None):
+            s1_weight = 1  # Weight is derived from sigma_dca
+        else:
+            weighted = False
         wl = cnst.c / self.f0
         inc_m_r_ = np.radians(self.obs_geo.inc_m)
         inc_b_r_ = np.radians(self.obs_geo.inc_b)
@@ -376,13 +381,34 @@ class RetrievalModel(object):
             a[..., 2, 1] = - 1 / wl * np.sin(inc_b_r) * np.sin(bist_ang_r)
         else:
             a = np.zeros(inc_m_r.shape + (2, 2))
+
         a[..., 0, 0] = 1 / wl * 2 * np.sin(inc_m_r) * np.sqrt(s1_weight)
         a[..., 0, 1] = 0
         a[..., 1, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_r) * np.cos(bist_ang_r))
         a[..., 1, 1] = 1 / wl * np.sin(inc_b_r) * np.sin(bist_ang_r)
+        if weighted:
+            if self.stereo:
+                cov =  np.zeros(dca_radar.shape + (3,))
+            else:
+                cov =  np.zeros(dca_radar.shape + (2,))
+            for i_s in range(cov.shape[-1]):
+                # Here we
+                cov[..., i_s, i_s] = (sigma_dca[..., i_s])**2
+            if not (cov_geo is None):
+                cov = cov + cov_geo
+            W = np.linalg.inv(cov)
+            def pseudo_weighted_inverse(A, W):
 
-        # Pseudo inverse of a
-        b = np.linalg.pinv(a)
+                AtW = np.einsum('...ji,...jk->...ik', A, W)
+                AtWA = np.einsum('...ij,...jk->...ik', AtW, A)
+                AtWA_inv = np.linalg.inv(AtWA)
+                Awpseudoi = np.einsum('...ij,...jk->...ik', AtWA_inv, AtW)
+                return Awpseudoi
+
+            b = pseudo_weighted_inverse(a, W)
+        else:
+            # Pseudo inverse of a
+            b = np.linalg.pinv(a)
         shp = dca_fwd.shape
 
         d_dca = dca_radar - dca_fwd
