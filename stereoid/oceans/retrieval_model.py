@@ -382,6 +382,8 @@ class RetrievalModel(object):
         else:
             a = np.zeros(inc_m_r.shape + (2, 2))
 
+        # THe product with  np.sqrt(s1_weight) is a hack, we make the signal smaller
+        # so that it weights less in the inversion
         a[..., 0, 0] = 1 / wl * 2 * np.sin(inc_m_r) * np.sqrt(s1_weight)
         a[..., 0, 1] = 0
         a[..., 1, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_r) * np.cos(bist_ang_r))
@@ -412,6 +414,9 @@ class RetrievalModel(object):
         shp = dca_fwd.shape
 
         d_dca = dca_radar - dca_fwd
+        # To complete the hack... we also make the observation
+        # smaller. s1_weight is set to 1 if we are doing a proper
+        # weighting...
         d_dca[..., 0] = d_dca[..., 0] * np.sqrt(s1_weight)
         if d_dca.ndim > 1:
             #d_dca_f = d_dca.reshape((int(d_dca.size/shp[-1]), shp[-1]))

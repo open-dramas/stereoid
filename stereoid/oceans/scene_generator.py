@@ -90,11 +90,11 @@ class SceneGenerator(object):
             cohm[..., i_s, i_s] = 1
         if model == 'cosine':
             cohm[..., 0, 1] = coh
-            cohm[..., 1, 2] = coh
+            cohm[..., 1, 2] = coh**2
             cohm[..., 1, 0] = coh
-            cohm[..., 2, 1] = coh
-            cohm[..., 0, 2] = coh**2
-            cohm[..., 2, 0] = coh**2
+            cohm[..., 2, 1] = coh**2
+            cohm[..., 0, 2] = coh
+            cohm[..., 2, 0] = coh
         return cohm
 
     def l1_polar(self, obs_geo, correlation_model='cosine', pol=1):
