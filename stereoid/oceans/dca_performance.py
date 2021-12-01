@@ -193,10 +193,11 @@ class DCAPerf(object):
         snr = sigma_0 - nesz
         # FIXME: treating ambiguity as white noise, ignoring spectrum
         # Need a better strategy for different values of PRF
-        swths = self.sar_modes.inc2swath(inc_0, degree=degree)
+        swths = self.sar_modes.inc2swath(inc_0 + np.zeros_like(snr), degree=degree)
         unique_swaths = np.unique(swths)
         sigma_fd = np.zeros_like(sigma_0_in)
         for swth in unique_swaths:
+            # print(swth)
             if swth > 0:
                 prf = self.sar_modes.prfs[swth - 1]
                 if swths.size > 1:

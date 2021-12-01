@@ -75,8 +75,30 @@ class SceneGenerator(object):
             # default, no correlation
             return gns
 
-    def l1_polar(self, obs_geo, correlation_model='cosine'):
-        tnrcs, tdca, tisv = self.fwdm.fwd(0, self.w_x, self.w_y,
+    def geonoise_cohmatrix(self, obs_geo, model='cosine'):
+        """ Returns de  coherency matrix for the geophysical Noise
+        Parameters
+        ----------
+        obs_geo: ObsGeo
+        model: string
+            'cosine' for a cosine-dependent correlation (high correlation).
+            Any other value will produce the identity matrix
+        """
+        coh = np.cos(np.radians(obs_geo.bist_ang/2))
+        cohm = np.zeros(coh.shape + (3, 3))
+        for i_s in range(3):
+            cohm[..., i_s, i_s] = 1
+        if model == 'cosine':
+            cohm[..., 0, 1] = coh
+            cohm[..., 1, 2] = coh**2
+            cohm[..., 1, 0] = coh
+            cohm[..., 2, 1] = coh**2
+            cohm[..., 0, 2] = coh
+            cohm[..., 2, 0] = coh
+        return cohm
+
+    def l1_polar(self, obs_geo, correlation_model='cosine', pol=1):
+        tnrcs, tdca, tisv = self.fwdm.fwd(pol, self.w_x, self.w_y,
                                           obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang)
         nsmp = tnrcs.size
         shp = tnrcs.shape
@@ -91,7 +113,7 @@ class SceneGenerator(object):
             wspd_f = np.sqrt(wspd_x**2 + wspd_y**2)
             wdir_f = np.degrees(np.arctan2(wspd_y, wspd_x))
             # Here we assume that both tdca and tisv are linked to filtered wind
-            aux, tdca, tisv = self.fwdm.fwd(0, wspd_f, wdir_f,
+            aux, tdca, tisv = self.fwdm.fwd(pol, wspd_f, wdir_f,
                                             obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang)
         # Add tsc Doppler
         inc_m_r = np.radians(obs_geo.inc_m)
@@ -123,8 +145,8 @@ class SceneGenerator(object):
         delta_dca = self.__correlate_geonoise(np.random.randn(nsmp).reshape(shp) * self.fwdm.sigma_dca, obs_geo, correlation_model)
         return tnrcs + delta_nrcs, tsc_dop + tdca + delta_dca, tisv + delta_isv
 
-    def l1_cart(self, obs_geo, correlation_model='cosine'):
-        tnrcs = self.fwdm.fwd_crt(0, self.w_x, self.w_y,
+    def l1_cart(self, obs_geo, correlation_model='cosine', pol=1):
+        tnrcs = self.fwdm.fwd_crt(pol, self.w_x, self.w_y,
                                   obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang, what='nrcs')
 
         nsmp = tnrcs.size
@@ -145,11 +167,15 @@ class SceneGenerator(object):
                                   int(np.floor(self.wave_doppler_corr_length / self.grid_spacing))) # ,
                                   # window='blackman')
             # Here we assume that both tdca and tisv are linked to filtered wind
-            tdca = self.fwdm.fwd_crt(0, wspd_x, wspd_y,
+            tdca = self.fwdm.fwd_crt(pol, wspd_x, wspd_y,
                                      obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang, what='dca')
         else:
-            tdca = self.fwdm.fwd_crt(0, self.w_x, self.w_y,
+            tdca = self.fwdm.fwd_crt(pol, self.w_x, self.w_y,
                                      obs_geo.inc_m, obs_geo.inc_b, obs_geo.bist_ang, what='dca')
+        if len(shp) == 3:
+            mask = ((wspd_x**2 + wspd_y**2) <= ((self.fwdm.wspd_min + 0.1)**2))
+            for ind in range(shp[2]):
+                tdca[:, :, ind] = np.where(mask, 0, tdca[:, :, ind])
         # Add tsc Doppler
         inc_m_r = np.radians(obs_geo.inc_m)
         inc_b_r = np.radians(obs_geo.inc_b)
@@ -188,11 +214,11 @@ class SceneGenerator(object):
         delta_dca = self.__correlate_geonoise(np.random.randn(nsmp).reshape(shp) * self.fwdm.sigma_dca, obs_geo, correlation_model)
         return tnrcs + delta_nrcs, tsc_dop + tdca + delta_dca  # , tisv + delta_isv
 
-    def l1(self, obs_geo, correlation_model='cosine'):
+    def l1(self, obs_geo, correlation_model='cosine', pol=1):
         if self.cart:
-            return self.l1_cart(obs_geo, correlation_model)
+            return self.l1_cart(obs_geo, correlation_model, pol=pol)
         else:
-            return self.l1_polar(obs_geo, correlation_model)
+            return self.l1_polar(obs_geo, correlation_model, pol=pol)
 
 
 if __name__ == '__main__':
