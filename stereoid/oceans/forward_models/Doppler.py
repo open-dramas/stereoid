@@ -192,7 +192,7 @@ if __name__ == '__main__':
     k_sw = 0.02
     phi_sw = 0
     A_sw = 0.01
-    plt.figure(figsize=(15,6))
+    plt.figure(figsize=(15,5))
     for j in range( 0, 3 ):
         phi_w=j*90.0
 
@@ -250,7 +250,7 @@ if __name__ == '__main__':
 
         plt.xlabel( 'incident angle [deg]' )
         plt.ylabel( 'relative contribution [m/s]' )
-        tit='wind direction:' + str(phi_w) + ' $^\circ$'
+        tit='wind direction: ' + str(phi_w) + '$^\circ$'
         plt.title( tit )
         plt.ylim( -3, 3 )
     plt.legend()

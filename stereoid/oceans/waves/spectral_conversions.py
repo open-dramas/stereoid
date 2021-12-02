@@ -19,7 +19,7 @@ def SWAN2Cartesian( E, f_s, phi_s, kx, ky, dks ):
     # grid cell size [(rad/m)^2]: two-dimensional grid cell size
 
     # to radians
-    dphi = phi_s[ 1 ] - phi_s[ 0 ]
+    dphi = np.absolute(phi_s[ 1 ] - phi_s[ 0 ])
     phi_s = np.deg2rad( phi_s )
 
     # compute wave numbers

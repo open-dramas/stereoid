@@ -13,7 +13,7 @@ class constants:
     theta_wb = 5E-2  # mean tilt of non-Bragg scattering (Kudryavtsev et al, 2003)
     n_g = 10#10  # power number (Kudryavtsev et al, 2014)
     alpha_g = 5E-3  # some constant (Kudryavtsev et al, 2005)
-    a = 5E-3#5E-3  # saturation level (Kydry et al, 2014)
+    a = 3.5E-3#5E-3  # saturation level (Kydry et al, 2014)
     rho_w = 1000  # density of sea water
     c_q = 10.5  # constant for wave breaking (Kudry et al, 2003)
     Kappa = 0.4  # Van Karman constant (Kudry et al, 2003, eq. 19)

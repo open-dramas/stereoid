@@ -266,15 +266,33 @@ if __name__ == '__main__':
     S = np.where( k > 0, B * k ** -4, 0 )
 
     # RIM
-    theta_i = np.arange( 2, 80, 2 )
-    for i in range( 0, len( theta_i ) ):
-        s_spec, s_bragg, s_break, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ], pol = 'V', u_10 = u_10, k_r = 0 )
-        plt.plot( theta_i[ i ], 10 * np.log10( s_spec * (1 - q) ), 'r*' )
-        plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'g*' )
-        plt.plot( theta_i[ i ], 10 * np.log10( s_break * q ), 'b*' )
+    plt.figure(figsize=(15,5))
+    for j in range( 0, 3 ):
+        phi_w=j*90.0
+
+        # wave spectrum using Elfouhaily et al. (1997)
+        u_10 = 8
+        fetch = 200E3
+        B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, phi_w, dks )
+        S = np.where( k > 0, B * k ** -4, 0 )
+
+        plt.subplot( 1, 3, j + 1 )
+        theta_i = np.arange( 2, 80, 2 )
+        for i in range( 0, len( theta_i ) ):
+            s_spec, s_bragg, s_break, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ], pol = 'V', u_10 = u_10, k_r = 0 )
+
+            if i == 0:
+                plt.plot( theta_i[ i ], 10 * np.log10( s_spec * (1 - q) ), 'b*', label='$\sigma_{sp}$' )
+                plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'g*', label='$\sigma_{br}$' )
+                plt.plot( theta_i[ i ], 10 * np.log10( s_break * q ), 'r*', label='$\sigma_{wb}$' )
+
+            if i != 0:
+                plt.plot( theta_i[ i ], 10 * np.log10( s_spec * (1 - q) ), 'b*' )
+                plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'g*' )
+                plt.plot( theta_i[ i ], 10 * np.log10( s_break * q ), 'r*' )
+
+
+
         plt.ylim( -40, 20 )
-
-        #sigma_br_cr, sigma_wb_cr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta = theta_i[ i ], alpha = 0,
-        #                                                             u_10 = u_10, k_r = 0, fetch = fetch )
-
+        plt.legend()
     plt.show()
