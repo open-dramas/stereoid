@@ -52,7 +52,7 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, inc_m, bist_ang, U_mean, f
     s_sp, s_br, s_wb, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w,
                                                              theta = inc_m, pol = 'V',
                                                              u_10 = U_mean )
-    _, s_wbcr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta = bist_ang, alpha = 0,
+    _, s_wbcr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta = inc_m, alpha = 0,
                                                   u_10 = U_mean, fetch = fetch )
 
     # monostatic ratio of scattering
