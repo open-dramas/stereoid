@@ -19,7 +19,7 @@ def SWAN2Cartesian( E, f_s, phi_s, kx, ky, dks ):
     # grid cell size [(rad/m)^2]: two-dimensional grid cell size
 
     # to radians
-    dphi = np.absolute(phi_s[ 1 ] - phi_s[ 0 ])
+    dphi = np.absolute( phi_s[ 1 ] - phi_s[ 0 ] )
     phi_s = np.deg2rad( phi_s )
 
     # compute wave numbers
@@ -34,13 +34,16 @@ def SWAN2Cartesian( E, f_s, phi_s, kx, ky, dks ):
     df = np.outer( df, np.ones( (len( phi_s ), 1) ) )
     # Hs=4*np.sqrt(np.sum(E*df*dphi)) # a bit unnecessary, but doesn't matter
 
-    # regridding
+    # regridding to Cartesian
     E_int = griddata( (kx_s.ravel(), ky_s.ravel()), E.ravel(), (kx.ravel(), ky.ravel()) )
     E_int = np.reshape( E_int, (kx.shape) )
 
     # rescaling (the wave height, i.e. spectral energy, should be the same)
     I = (E_int == E_int)
-    S = np.where(I,E_int / np.sum( E_int[I] * dks[I] ) * np.sum( E * df * dphi ),0)
+    k = np.sqrt( kx ** 2, ky ** 2 )
+    sc = 2 * np.pi / (2 * k) * np.sqrt( g / k )
+    S = np.where( I, E_int * sc, 0 )
+    # S = np.where(I,E_int / np.sum( E_int[I] * dks[I] ) * np.sum( E * df * dphi ),0)
 
     return S
 
