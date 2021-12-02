@@ -29,10 +29,9 @@ def SWAN2Cartesian( E, f_s, phi_s, kx, ky, dks ):
     kx_s = np.outer( k_s, np.cos( phi_s ) )
     ky_s = np.outer( k_s, np.sin( phi_s ) )
 
-    # wave height
+    # df
     df = np.reshape( np.gradient( f_s ), [ len( f_s ), 1 ] )
     df = np.outer( df, np.ones( (len( phi_s ), 1) ) )
-    # Hs=4*np.sqrt(np.sum(E*df*dphi)) # a bit unnecessary, but doesn't matter
 
     # regridding to Cartesian
     E_int = griddata( (kx_s.ravel(), ky_s.ravel()), E.ravel(), (kx.ravel(), ky.ravel()) )
@@ -41,13 +40,8 @@ def SWAN2Cartesian( E, f_s, phi_s, kx, ky, dks ):
     # rescaling (the wave height, i.e. spectral energy, should be the same)
     k = np.sqrt( kx ** 2 + ky ** 2 )
     I = np.logical_and( E_int == E_int, k != 0 )
-    # 180/np.pi from deg to rad, 2pi for freq to omega, 1/2sqrt(g/k) to go to k, 1/k to go from polar to Cartesian
-    # FIXME: this doesn't scale properly, do not know where it comes from
-    #sc = 2 * np.pi / (2 * k) * np.sqrt( g / k ) * 180 / np.pi
-    # FIXME: now use this two-step procedure
-    sc = 1 / (2 * k) * np.sqrt( g / k ) # only handles the k-dependency
+    sc = 1 / (2 * k) * np.sqrt( g / k ) * 180 / np.pi / (2 * np.pi)
     S = np.where( I, E_int * sc, 0 )
-    S = np.where(I, E_int / np.sum( E_int[I] * dks[I] ) * np.sum( E * df * dphi ),0) # handles the rest
 
     return S
 
