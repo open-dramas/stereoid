@@ -89,10 +89,10 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b, bist_ang
 
     # bistatic backscatter (RIM)
     # start_time = time.time()
-    st_sp, st_br, st_wb, qt = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = inc_m,
+    st_sp, st_br, st_wb, qt = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = (inc_m+inc_b)/2,
                                                                  alpha = bist_ang, pol = pol,
                                                                  u_10 = U_mean )
-    _, st_wbcr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta = inc_m,
+    _, st_wbcr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta = (inc_m+inc_b)/2,
                                                    alpha = bist_ang, u_10 = U_mean, fetch = fetch )
     # print('RIM: ' + str(start_time-time.time()))
 
@@ -122,7 +122,7 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b, bist_ang
 
     # bistatic Doppler RIM (DopRIM)
     # start_time = time.time()
-    _, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, inc_m,
+    _, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, (inc_m+inc_b)/2,
                                                                 bist_ang, v_c, phi_c, k_sw, phi_sw, A_sw,
                                                                 phi_w, U_mean, pol = pol, rat = rat )
     # print('DopRIM: ' + str(start_time-time.time()))
