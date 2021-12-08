@@ -158,66 +158,47 @@ def interpolate(values, vtx, wts):
     return np.einsum('nj,nj->n', np.take(values, vtx), wts)
 
 
-def plot_grids(SP,BR,WB,res,grid_type='Doppler',ti='co-pol mono',co='plasma'):
+def plot_grids(SP,BR,WB,res,grid_type='Doppler',ti='co-pol mono',co='plasma',vmin=0,vmax=0):
     # res: resolution of the grid
     # co: colormap
     # ti: add text for title
+    if np.logical_and(vmin==0,vmax==0):
+        if grid_type == 'Doppler':
+            vmin=-3
+            vmax=3
+        else:
+            vmin=0
+            vmax=0.25
 
     # get shape
     SHP=SP.shape
-    if grid_type == 'Doppler':
-        plt.figure( figsize = (15, 6) )
-        plt.subplot( 1, 4, 1 )
-        plt.imshow( SP, origin = 'lower', extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co )
-        plt.colorbar( orientation = 'horizontal' )
-        plt.title( 'specular ' + grid_type )
-        plt.xlabel('cross-track distance [m]')
-        plt.ylabel( 'along-track distance [m]' )
-        plt.subplot( 1, 4, 2 )
-        plt.imshow( BR, origin = 'lower', extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co )
-        plt.colorbar( orientation = 'horizontal' )
-        plt.title( 'Bragg ' + grid_type )
-        plt.xlabel('cross-track distance [m]')
-        # plt.ylabel('along-track distance [m]')
-        plt.subplot( 1, 4, 3 )
-        plt.imshow( WB, origin = 'lower', extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co )
-        plt.colorbar( orientation = 'horizontal' )
-        plt.title( 'wave breaking ' + grid_type )
-        plt.xlabel( 'cross-track distance [m]' )
-        # plt.ylabel('along-track distance [m]')
-        plt.subplot( 1, 4, 4 )
-        plt.imshow( SP+BR+WB, origin = 'lower',
-                    extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co )
-        plt.colorbar( orientation = 'horizontal' )
-        plt.title( ti + grid_type )
-        plt.xlabel( 'cross-track distance [m]' )
-        # plt.ylabel('along-track distance [m]')
-    else:
-        plt.figure( figsize = (15, 6) )
-        plt.subplot( 1, 4, 1 )
-        plt.imshow( SP, origin = 'lower', extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co , vmin=0)
-        plt.colorbar( orientation = 'horizontal' )
-        plt.title( 'specular ' + grid_type )
-        plt.xlabel( 'cross-track distance [m]' )
-        plt.ylabel( 'along-track distance [m]' )
-        plt.subplot( 1, 4, 2 )
-        plt.imshow( BR, origin = 'lower', extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co, vmin=0 )
-        plt.colorbar( orientation = 'horizontal' )
-        plt.title( 'Bragg ' + grid_type )
-        plt.xlabel( 'cross-track distance [m]' )
-        # plt.ylabel('along-track distance [m]')
-        plt.subplot( 1, 4, 3 )
-        plt.imshow( WB, origin = 'lower', extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co, vmin=0 )
-        plt.colorbar( orientation = 'horizontal' )
-        plt.title( 'wave breaking ' + grid_type )
-        plt.xlabel( 'cross-track distance [m]' )
-        # plt.ylabel('along-track distance [m]')
-        plt.subplot( 1, 4, 4 )
-        plt.imshow( SP + BR + WB, origin = 'lower',
-                    extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co, vmin=0 )
-        plt.colorbar( orientation = 'horizontal' )
-        plt.title( ti + grid_type )
-        plt.xlabel( 'cross-track distance [m]' )
-        # plt.ylabel('along-track distance [m]')
+
+    plt.figure( figsize = (15, 6) )
+    plt.subplot( 1, 4, 1 )
+    plt.imshow( SP, origin = 'lower', extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co, vmin=vmin, vmax=vmax)
+    plt.colorbar( orientation = 'horizontal' )
+    plt.title( 'specular ' + grid_type )
+    plt.xlabel('cross-track distance [m]')
+    plt.ylabel( 'along-track distance [m]' )
+    plt.subplot( 1, 4, 2 )
+    plt.imshow( BR, origin = 'lower', extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co, vmin=vmin, vmax=vmax )
+    plt.colorbar( orientation = 'horizontal' )
+    plt.title( 'Bragg ' + grid_type )
+    plt.xlabel('cross-track distance [m]')
+    # plt.ylabel('along-track distance [m]')
+    plt.subplot( 1, 4, 3 )
+    plt.imshow( WB, origin = 'lower', extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co, vmin=vmin, vmax=vmax )
+    plt.colorbar( orientation = 'horizontal' )
+    plt.title( 'wave breaking ' + grid_type )
+    plt.xlabel( 'cross-track distance [m]' )
+    # plt.ylabel('along-track distance [m]')
+    plt.subplot( 1, 4, 4 )
+    plt.imshow( SP+BR+WB, origin = 'lower',
+                extent = (0, SHP[ 1 ] * res, 0, SHP[ 0 ] * res), cmap = co, vmin=vmin, vmax=vmax )
+    plt.colorbar( orientation = 'horizontal' )
+    plt.title( ti + grid_type )
+    plt.xlabel( 'cross-track distance [m]' )
+    # plt.ylabel('along-track distance [m]')
+
 
     return 0
