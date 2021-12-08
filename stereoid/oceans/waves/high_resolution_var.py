@@ -31,7 +31,8 @@ def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
 
     # some parameters for relaxation time (non-equilibrium and equilibrium)
     u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
-    C_b=0.03
+    #C_b=0.03 # FIXME: should be consistent with the wave spectra
+    alpha, n, C_b = wave_spectra.tuning_param_wb( u_star, C, k )
     beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
     tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
 
@@ -96,7 +97,8 @@ def Johannessen2005_wind( kx, ky, u_10, phi_w, m_star = 1 ):
 
     # some parameters for relaxation time (non-equilibrium and equilibrium)
     u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
-    C_b=0.03 # FIXME: should be consistent with the wave spectra
+    #C_b=0.03 # FIXME: should be consistent with the wave spectra
+    alpha, n, C_b = wave_spectra.tuning_param_wb( u_star, C, k )
     beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
     tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
     beta = beta_0 * np.absolute(np.cos(phi-phi_w)) * np.cos(phi-phi_w)
@@ -110,7 +112,8 @@ def Johannessen2005_wind( kx, ky, u_10, phi_w, m_star = 1 ):
     # Tw has to be multiplied by the normalized wind anomaly u_{*,anomaly}/u_*
     return Tw
 
-
+############################# DO NOT USE ANYTHING BELOW THIS LINE ###################################
+# The long waves are modelled explicitely, everything below this line is poorly tested.
 
 # This in an implementation of eq. 44-47 of Kudry et al. (2005) for currents only
 # Therefore we only include the first term of eq. 44 and only the divergence as in Johannessen et al. (2005)
