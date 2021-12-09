@@ -221,7 +221,15 @@ from stereoid.tropical_cyclones.Deprecated.constants import constants as co
 # FIXME: there is an anomaly is S at low wave numbers in the upwind direction
 # FIXME: possibly related to combination of B's in bottom of the code
 # FIXME: there is a 'disconuity' caused by the combination of B's
-def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
+def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks, S=0 ):
+    # kx,ky [rad/m]: two-dimension wave numbers
+    # u_10 [m/s]: wind speed
+    # fetch [m]: fetch length for the non-equilibrium part of the spectrum
+    # phi_w [deg]: wind direction
+    # dks [(rad/m)^2]: two-dimensional grid resolution
+    # S: Cartesian long-wave spectrum (non-equilibrium waves), optional: if set, set fetch=0
+    # if you set fetch=0, we take the non-equilibrium spectrum S from the input
+
     # let's ignore the log(0) and 1/0 errors (they will be handled properly)
     import warnings
     warnings.simplefilter( action = "ignore", category = RuntimeWarning )
@@ -238,7 +246,11 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
     omega_k = np.where( I, np.sqrt( g * k + co.gamma * k ** 3 / co.rho_w ), 0 )  # angular velocity
 
     ## some required paramaters
-    k_p = spec_peak( u_10, fetch )
+    if fetch != 0:
+        k_p = spec_peak( u_10, fetch )
+    if fetch == 0:
+        I_kp = np.argmax( S )
+        k_p = np.sqrt( kx.ravel()[ I_kp ] ** 2 + ky.ravel()[ I_kp ] ** 2 )
     k_wb = 2 * np.pi / 0.3
     k_gamma = np.sqrt( co.g / co.gamma * co.rho_w )
     u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
@@ -247,11 +259,10 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks ):
     ## non-equilibrium from Elfouhaily et al. (1999)
     dphi = phi_k - phi_w
     dphi[ dphi < -np.pi ] = dphi[ dphi < -np.pi ] + np.pi * 2
-    S = np.where( k > 0, elfouhaily_spread( k, dphi, u_10, fetch ) * elfouhaily( k, u_10, fetch ) / k, 0 )
+    if fetch != 0:
+        S = np.where( k > 0, elfouhaily_spread( k, dphi, u_10, fetch ) * elfouhaily( k, u_10, fetch ) / k, 0 )
     B_neq = k ** 4 * S
-    # FIXME: I changed this function, check what the difference is (also, is k_p the correct limit or 10*k_p)
-    f = phi_func(
-        (k / (10 * k_p)) ** 2 )  # np.where( k > 0, (1 + np.tanh( 2 * (np.log( k ) - np.log( k_p )) )) / 2, 0 )
+    f = phi_func((k / (10 * k_p)) ** 2 )
 
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0
