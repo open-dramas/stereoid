@@ -18,8 +18,9 @@ def make_grids_mono(SHP):
     d_sp = np.zeros( SHP )  # specular scattering
     d_br = np.zeros( SHP )  # Bragg scattering
     d_wb = np.zeros( SHP )  # wave breaking
+    d_wbcr = np.zeros( SHP )  # wave breaking cross
     q = np.zeros( SHP )  # fraction of surface covered by breakers
-    return s_sp,s_br,s_wb,s_wbcr,d_sp,d_br,d_wb,q
+    return s_sp,s_br,s_wb,s_wbcr,d_sp,d_br,d_wb,d_wbcr, q
 
 def make_grids_bistatic(SHP):
     # bistatic (completely unnecessary, but okay)
