@@ -70,7 +70,7 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, inc_m, bist_ang, U_mean, f
     d_sp = rat[ 0 ] * (c_sp_bar + c_sp)  # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
     d_br = rat[ 1 ] * (c_br_bar + c_br)
     d_wb = rat[ 2 ] * (c_wb_bar + c_wb)
-    d_wbcr = (c_wb_bar + c_wb)
+    d_wbcr = (c_wb_bar + c_wb) * q
 
     return s_sp, s_br, s_wb, q, s_wbcr, d_sp, d_br, d_wb, d_wbcr
 
