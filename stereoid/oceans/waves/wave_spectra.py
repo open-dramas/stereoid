@@ -214,7 +214,7 @@ def spec_peak( u_10, fetch ):
 ######################## Kudryavtsev et al. (2005) #########################
 
 # some constants
-from stereoid.tropical_cyclones.Deprecated.constants import constants as co
+from stereoid.oceans.forward_models.RIM_constants import constants as co
 
 
 # Kudry et al. (2005) spectrum
