@@ -3,6 +3,7 @@ Author: Marcel Kleinherenbrink
 """
 
 import numpy as np
+import scipy as sp
 import stereoid.oceans.forward_models.backscatter as backscatter
 from stereoid.oceans.forward_models.Doppler import DopRIM
 from stereoid.oceans.bistatic_pol import elfouhaily as Elf_pol
