@@ -1,5 +1,6 @@
 import numpy as np
 
+## constants for the Kudry spectrum and RIM model
 class constants:
     # some constants
     g = 9.81 # gravitational constant
