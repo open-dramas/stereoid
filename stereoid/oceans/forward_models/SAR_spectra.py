@@ -12,7 +12,13 @@ def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schu
     # S: two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional)
     # kx: wave numbers in the cross-direction (as in an FFT)
     # ky: wave numbers in the along-direction (as in an FFT)
-    # mu: hydrodynamic relaxation rate
+    # mu: hydrodynamic relaxation rate (necessary for Schulz RAR mtf)
+    # theta: incidenet angle
+    # R: range
+    # V: platform velocity
+    # phi_w: wind direction (necessary for GMF based mtf)
+    # ws: wind speed (necessary for GMF based mtf)
+
 
     # angular frequency
     theta = np.deg2rad( theta )
@@ -96,10 +102,12 @@ def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schu
 
 # now based on Engen and Johnsen (1995) / Krogstad et al. (1994)
 def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky,
-              max_k = 0.2 ):  # ,rho_a,T_0,t_s): # if we want to include smearing
+              max_k = 0.2, al=1, be=0 ):  # ,rho_a,T_0,t_s): # if we want to include smearing
     # rho_ab: (co)variance functions of the
     # kx, ky: 2D waveform grid (cross and along)
     # max_k: limit the analysis to a range of wave numbers
+    # al: cut-off inflation parameter
+    # be: cut-off inflation parameter
 
     # dx
     dk = kx[ 0, 1 ] - kx[ 0, 0 ]
@@ -116,13 +124,13 @@ def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky,
         for j in range( 0, len( kx[ 0, : ] ) ):
             # this will be equation 9 in Krogstad et al. (1994) excl. the I0-term or equation 31 in Engen and Johnsen (1995)
             if np.absolute( kx[ i, j ] ) < max_k and np.absolute( ky[ i, j ] ) < max_k:
-                G = np.exp( ky[ i, j ] ** 2 * (rho_yy) ) * \
+                G = np.exp( ky[ i, j ] ** 2 * rho_yy ) * \
                     (1 + rho_II)  # +
                 # 1j * ky[i, j] * (rho_Iy - rho_yI) +
                 # ky[i, j] ** 2 * (rho_Iy[i, j] - rho_Iy) * (rho_yI[i, j] - rho_yI))
 
                 # take the 'dft of G' (for one frequency)
-                DFT = np.exp( ky[ i, j ] ** 2 * (-rho_yy[ 0, 0 ]) ) * np.outer( np.exp( -1j * ky[ i, j ] * y ),
+                DFT = np.exp( ky[ i, j ] ** 2 * -(rho_yy[ 0, 0 ] * al + be ) )  * np.outer( np.exp( -1j * ky[ i, j ] * y ),
                                                                                 np.exp( -1j * kx[ i, j ] * x ) )
                 S[ i, j ] = np.sum( G * DFT ) * dx * dx
     return S
@@ -268,16 +276,18 @@ def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, 
 
 # this is the extended version of SAR_spec
 def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx, kx, ky,
-                   max_k = 0.2 ):  # ,rho_a,T_0,t_s):
+                   max_k = 0.2, al=1, be=0 ):  # ,rho_a,T_0,t_s):
     # rho_ab: (co)variance functions
     # kx, ky: 2D waveform grid (cross and along)
     # max_k: limit the analysis to a range of wave numbers
+    # al: cut-off inflation parameter
+    # be: cut-off inflation parameter
 
     # auxiliary
-    mu_xx = rho_xx - rho_xx[ 0, 0 ]
-    mu_yy = rho_yy - rho_yy[ 0, 0 ]
-    mu_xy = rho_xy - rho_xy[ 0, 0 ]
-    mu_yx = rho_yx - rho_yx[ 0, 0 ]
+    mu_xx = rho_xx - rho_xx[ 0, 0 ] * al - be
+    mu_yy = rho_yy - rho_yy[ 0, 0 ] * al - be
+    mu_xy = rho_xy - rho_xy[ 0, 0 ] * al - be
+    mu_yx = rho_yx - rho_yx[ 0, 0 ] * al - be
 
     # dx
     dk = kx[ 0, 1 ] - kx[ 0, 0 ]
@@ -311,7 +321,7 @@ def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_x
 
 
 # compute a realization from the SAR spectrum
-# not tested yet (the phases cannot be completely random)
+# not tested yet #FIXME: (the phases cannot be completely random)
 def spec2realization( S, kx, ky, I0 ):
     # S: two-dimensional SAR spectrum (normalized as periodogram)
     # kx: cross-track wavenumber

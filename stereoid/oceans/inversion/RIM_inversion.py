@@ -20,9 +20,9 @@ def RIM_inversion( obsfile, LUTdir, wdir_est, pol = 'V', atd = 300 ):
 
     # Read LUTs
     f_sigma = LUTdir + '/Backscatter/LUT_multistatic_' + str( atd ) + '_' + pol + '.nc4'
-    # f_dopp=LUTdir + '/WaveDoppler/LUT_multistatic_' + str(atd) + '_' + pol + '.nc4'
+    f_dopp=LUTdir + '/WaveDoppler/LUT_multistatic_' + str(atd) + '_' + pol + '.nc4'
     LUT_sigma = netCDF4.Dataset( f_sigma )
-    # nc_dopp = netCDF4.Dataset( f_dopp )
+    LUT_dopp = netCDF4.Dataset( f_dopp )
 
     # Read scenario data
     obs = netCDF4.Dataset( obsfile )
@@ -82,6 +82,7 @@ def RIM_inversion( obsfile, LUTdir, wdir_est, pol = 'V', atd = 300 ):
     # improve wind speed/direction and get wave-Doppler
     print( 'step 3: get wave-Doppler')
     #'''
+    wdopp = np.zeros( (shp[0],shp[1],3) )
     for j in range(0, shp[ 1 ] ):
         if np.mod( j, 10 ) == 0:
             print( j )
@@ -103,6 +104,12 @@ def RIM_inversion( obsfile, LUTdir, wdir_est, pol = 'V', atd = 300 ):
                                                       LUT_sigma[ "wind_speed" ][I3], wdir_LUT_temp,
                                                       LUT_sigma[ "incident_angle" ][I4], nws = 11, nwd = 11, ninc = 32 )
             SHP=nrcs_LUT.shape
+            dopp_LUT, U10, WDIR, INCM = prepare_LUTS( LUT_dopp[ "S1_prin" ][ I3, I2, I4, I1 ],
+                                                      LUT_dopp[ "HA_prin" ][ I3, I2, I4, I1 ],
+                                                      LUT_dopp[ "HB_prin" ][ I3, I2, I4, I1 ],
+                                                      LUT_sigma[ "wind_speed" ][ I3 ], wdir_LUT_temp,
+                                                      LUT_sigma[ "incident_angle" ][ I4 ], nws = 11, nwd = 11,
+                                                      ninc = 32 )
 
             I = np.argmin( np.absolute( incm[ j ] - INCM ) )
             nrcs_temp = nrcs_LUT[ :, :, I, : ]
@@ -110,16 +117,16 @@ def RIM_inversion( obsfile, LUTdir, wdir_est, pol = 'V', atd = 300 ):
                                   (SHP[ 0 ], nrcs_temp.shape[ 1 ]) )
             u10[ i, j ] = U10[ J[ 0 ] ]
             wdir[ i, j ] = WDIR[ J[ 1 ] ]
+            wdopp[ i, j, : ] = dopp_LUT[ J[ 0 ], J[ 1 ], I, : ]
     #'''
 
     wdir[wdir < 0]=wdir[wdir < 0]+360
 
     # close the netCDF's
     LUT_sigma.close()
-    # nc_dopp.close()
+    LUT_dopp.close()
     obs.close()
 
-    wdopp=0
     return u10, wdir, iwa, wdopp
 
 
