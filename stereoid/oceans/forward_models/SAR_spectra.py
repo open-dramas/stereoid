@@ -102,12 +102,13 @@ def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schu
 
 # now based on Engen and Johnsen (1995) / Krogstad et al. (1994)
 def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky,
-              max_k = 0.2, al=1, be=0 ):  # ,rho_a,T_0,t_s): # if we want to include smearing
+              max_k = 0.2, al=1, be=0, we=1 ):  # ,rho_a,T_0,t_s): # if we want to include smearing
     # rho_ab: (co)variance functions of the
     # kx, ky: 2D waveform grid (cross and along)
     # max_k: limit the analysis to a range of wave numbers
     # al: cut-off inflation parameter
     # be: cut-off inflation parameter
+    # we: weight of RAR
 
     # dx
     dk = kx[ 0, 1 ] - kx[ 0, 0 ]
@@ -125,9 +126,10 @@ def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky,
             # this will be equation 9 in Krogstad et al. (1994) excl. the I0-term or equation 31 in Engen and Johnsen (1995)
             if np.absolute( kx[ i, j ] ) < max_k and np.absolute( ky[ i, j ] ) < max_k:
                 G = np.exp( ky[ i, j ] ** 2 * rho_yy ) * \
-                    (1 + rho_II)  # +
+                    (1 + we * rho_II)  # +
                 # 1j * ky[i, j] * (rho_Iy - rho_yI) +
                 # ky[i, j] ** 2 * (rho_Iy[i, j] - rho_Iy) * (rho_yI[i, j] - rho_yI))
+                # FIXME: if you take the full spectral description also take into account weight
 
                 # take the 'dft of G' (for one frequency)
                 DFT = np.exp( ky[ i, j ] ** 2 * -(rho_yy[ 0, 0 ] * al + be ) )  * np.outer( np.exp( -1j * ky[ i, j ] * y ),
@@ -276,12 +278,13 @@ def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, 
 
 # this is the extended version of SAR_spec
 def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx, kx, ky,
-                   max_k = 0.2, al=1, be=0 ):  # ,rho_a,T_0,t_s):
+                   max_k = 0.2, al=1, be=0, we=1 ):  # ,rho_a,T_0,t_s):
     # rho_ab: (co)variance functions
     # kx, ky: 2D waveform grid (cross and along)
     # max_k: limit the analysis to a range of wave numbers
     # al: cut-off inflation parameter
     # be: cut-off inflation parameter
+    # we: weight of RAR
 
     # auxiliary
     mu_xx = rho_xx - rho_xx[ 0, 0 ] * al - be
@@ -306,13 +309,14 @@ def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_x
             if np.absolute( kx[ i, j ] ) < max_k and np.absolute( ky[ i, j ] ) < max_k:
                 G = np.exp(
                     ky[ i, j ] ** 2 * mu_yy + kx[ i, j ] ** 2 * mu_xx + ky[ i, j ] * kx[ i, j ] * (mu_xy + mu_yx) ) * \
-                    (1 + rho_II)  # + \
+                    (1 + we * rho_II)  # + \
                 # 1j * ky[i, j] * (rho_Iy - rho_yI) + \
                 # ky[i, j] ** 2 * (rho_Iy- rho_Iy[0, 0] ) * (rho_yI - rho_yI[0, 0] ) + \
                 # 1j * kx[i, j] * (rho_Ix - rho_xI) +\
                 # kx[i, j] ** 2 * (rho_Ix - rho_Ix[0, 0]) * (rho_xI - rho_xI[0, 0]) + \
                 # kx[i, j] * ky[i, j] * (rho_Ix - rho_Ix[0, 0]) * (rho_yI - rho_yI[0, 0]) + \
                 # kx[i, j] * ky[i, j] * (rho_Iy - rho_Iy[0, 0]) * (rho_xI - rho_xI[0, 0]) )
+                # FIXME: if you take the full spectral description also take into account weight
 
                 DFT = np.outer( np.exp( -1j * ky[ i, j ] * y ), np.exp( -1j * kx[ i, j ] * x ) )
                 S[ i, j ] = np.sum( G * DFT ) * dx * dx
