@@ -321,7 +321,7 @@ def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_x
 
 
 # compute a realization from the SAR spectrum
-# not tested yet #FIXME: (the phases cannot be completely random)
+# not tested yet  #FIXME: (the phases cannot be completely random)
 def spec2realization( S, kx, ky, I0 ):
     # S: two-dimensional SAR spectrum (normalized as periodogram)
     # kx: cross-track wavenumber
