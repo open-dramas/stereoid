@@ -56,7 +56,7 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, theta_i, polgeo, txpol='V', ascending=T
     sigma_s : float or np.ndarray
         scalar (specular-like) NRCS for the equivalent monostatic case.
     theta_i : float or np.ndarray
-        Description of parameter `theta_i`.
+        Angle of incidence of transmitted signal, in radians
     polgeo : CompanionPolarizations
         Intance of CompanionPolarizations, which contains all relevant geometry.
     txpol : string
