@@ -1,0 +1,142 @@
+import os
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+from drama import utils as utls
+from drama.io import cfg
+from drama import geo as sargeo
+from drama.geo.bistatic_pol import CompanionPolarizations
+
+def fullpol_rotation_matrix(dphi_p, dphi_q):
+    """Comptes rotation matrix to change pol covariance matrix from one basis into
+    another.
+
+    Parameters
+    ----------
+    dphi_p : float or np.array
+        Relative rotation of target transmit pol basis respect to source.
+    dphi_q : float or np.array
+        Relative rotation of target receive pol basis respect to source..
+
+    Returns
+    -------
+    nd.array
+        Description of returned object.
+
+    """
+    if not type(dphi_p) is np.ndarray:
+        dphi_p = np.array(dphi_p)
+    if not type(dphi_q) is np.ndarray:
+        dphi_q = np.array(dphi_q)
+    rp = np.zeros(dphi_p.shape + (2,2))
+    rp[..., 0, 0] = np.cos(dphi_p)
+    rp[..., 1, 1] = np.cos(dphi_p)
+    rp[..., 0, 1] = np.sin(dphi_p)
+    rp[..., 1, 0] = -np.sin(dphi_p)
+    rq = np.zeros(dphi_q.shape + (2,2))
+    rq[..., 0, 0] = np.cos(dphi_q)
+    rq[..., 1, 1] = np.cos(dphi_q)
+    rq[..., 0, 1] = np.sin(dphi_q)
+    rq[..., 1, 0] = -np.sin(dphi_q)
+    r_fp = np.zeros(dphi_q.shape + (4,4))
+    r_fp[...,0:2, 0:2] = rp[..., 0, 0, np.newaxis, np.newaxis] * rq
+    r_fp[...,0:2, 2:4] = rp[..., 0, 1, np.newaxis, np.newaxis] * rq
+    r_fp[...,2:4, 0:2] = rp[..., 1, 0, np.newaxis, np.newaxis] * rq
+    r_fp[...,2:4, 2:4] = rp[..., 1, 1, np.newaxis, np.newaxis] * rq
+    return r_fp
+
+def monoeq2bistatic(sigma_vv_r, sigma_s, theta_i, polgeo, txpol='V', ascending=True):
+    """Short summary.
+
+    Parameters
+    ----------
+    sigma_vv_r : float or np.ndarray
+        regular (Bragg-like) NRCS for the equivalent monostatic case assuming VV polarization.
+    sigma_s : float or np.ndarray
+        scalar (specular-like) NRCS for the equivalent monostatic case.
+    theta_i : float or np.ndarray
+        Description of parameter `theta_i`.
+    polgeo : CompanionPolarizations
+        Intance of CompanionPolarizations, which contains all relevant geometry.
+    txpol : string
+        This can be 'v' (default). 'h' or 'H', or anything else, which will be interpreted
+        as full-pol.
+    ascending : bool
+        True for ascending orbit.
+
+    Returns
+    -------
+    np.ndarray
+        The the polarimetric covariance matrix of the received signal in I-O basis.
+        The output will have dimenions consistent with sigma_r, sigma_vv_r and
+        theta_i, with two dimenions added (2x2 or 4x4) for the covariance.
+
+    """
+
+    # Amplitude reference for equivalent monostatic case
+    theta_i_me = polgeo.inc2me_inc(theta_i)
+    from drama.geo.bistatic_pol import elfouhaily
+    (rot_ang_1, rot_ang_2, rot_ang_tot,
+     Ps_KA_mono, Ps2, Ps_2nd_mono) = elfouhaily(np.pi/2, 0,
+                                                theta_i_me, 0,
+                                                theta_i_me)
+    phi_p = polgeo.inc2PTProt(theta_i, ascending=ascending)
+    phi_q = polgeo.inc2PRProt(theta_i, ascending=ascending)
+    phi_IO = polgeo.inc2IOrot(theta_i, ascending=ascending)
+    r_fp = fullpol_rotation_matrix(phi_p, phi_q - phi_IO)
+    cov_mM = np.zeros(sigma_vv_r.shape + (4,4))
+    # Add Bragg-like component
+    sigma_norm_r = sigma_vv_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
+    cov_mM[...,0, 0] = sigma_norm_r * (polgeo.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2)
+    cov_mM[...,3, 3] = sigma_norm_r * (polgeo.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2)
+    # Here we assume full correlation
+    cov_mM[...,0, 3] = np.sqrt(cov_mM[...,0, 0] * cov_mM[...,3, 3])
+    cov_mM[...,3, 0] = cov_mM[...,0, 3]
+    # Add scalar component
+    cov_mM[...,0, 0] += sigma_s
+    cov_mM[...,3, 3] += sigma_s
+    # Here we assume full correlation
+    cov_mM[...,0, 3] += sigma_s
+    cov_mM[...,3, 0] += sigma_s
+    #cov_mM[...,0, 0] = sigma_norm_r * (2 - polgeo.inc2Elfouhailiynorm(inc, txpol='m'))
+    aux = np.einsum("...ij,...jk->...ik", r_fp, cov_mM)
+    cov_HV2IO = np.einsum("...ij,...kj->...ik", aux, r_fp)
+    if (txpol == 'V' or txpol == 'v'):
+        return cov_HV2IO[..., 1::2, 1::2]
+    elif (txpol == 'H' or txpol == 'h'):
+        return cov_HV2IO[..., 0::2, 0::2]
+    else:
+        # Full pol
+        return cov_HV2IO
+# %%
+if __name__ == '__main__':
+    # Test code
+    import stereoid.utils.config as st_config
+
+
+    paths = st_config.parse(section="Paths")
+    # Unpack the paths read from user.cfg. If user.cfg is not found user_defaults.cfg is used.
+    main_dir = paths["main"]
+    datadir = paths["data"]
+    pardir = paths["par"]
+    resultsdir = paths["results"]
+    parfile_name = 'Hrmny_2021_1.cfg'
+    mode = "IWS"
+    parfile = os.path.join(pardir, parfile_name)
+    companion_delay = 350e3/7e3
+    polandgeo = CompanionPolarizations(par_file=parfile, companion_delay = companion_delay)
+    # polandgeo_2 = CompanionPolarizations(par_file=parfile, companion_delay = -companion_delay)
+    # %%
+    sigma_r = np.linspace(0.1, 0.05)
+    sigma_s = np.zeros_like(inc) + 0.05
+    cov_IO = monoeq2bistatic(sigma_r, sigma_s, inc, polandgeo, txpol='v')
+    print(cov_IO[10])
+    np.linalg.eigvals(cov_IO[10])
+    # %%
+    r_fp = fullpol_rotation_matrix(0.1, -0.2)
+    r_fp_r = fullpol_rotation_matrix(-0.1, 0.2)
+    print(r_fp)
+    print(np.einsum("...ij,...jk->...ik", r_fp, r_fp_r))
+    print(np.einsum("...ij,...kj->...ik", r_fp, r_fp))
+    fullpol_rotation_matrix([0.0,0.1],[0.0,-0.1])
