@@ -1,7 +1,7 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
-import stereoid.oceans.cmod5n as cmod5n
+import stereoid.oceans.GMF.cmod5n as cmod5n
 import numpy as np
 
 
@@ -322,63 +322,6 @@ def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_x
                 S[ i, j ] = np.sum( G * DFT ) * dx * dx
 
     return S
-
-
-# compute a realization from the SAR spectrum
-# not tested yet  #FIXME: (the phases cannot be completely random)
-def spec2realization( S, kx, ky, I0 ):
-    # S: two-dimensional SAR spectrum (normalized as periodogram)
-    # kx: cross-track wavenumber
-    # ky: along-track wavenumber
-    # IO: mean backscatter
-
-    # note that we assume a spectrum of Nk*Nk
-
-    # from spectrum to magnitudes
-    Nk = len( kx[ :, 0 ] )
-    X = np.sqrt( S * Nk * Nk )
-
-    # we have to add some random phase
-    phasor = np.zeros( (Nk, Nk), dtype = 'complex_' )
-    Np = int( Nk / 2 ) - 1
-    Nn = int( Nk / 2 )
-    # four quadrants
-    phasor[ 1:Nn, 1:Nn ] = np.exp( 1j * 2 * np.pi * np.random.random( (Np, Np) ) )  # pos-pos
-    phasor[ Nn + 1:, Nn + 1: ] = np.conjugate( np.flipud( np.fliplr( phasor[ 1:Nn, 1:Nn ] ) ) )  # neg-neg
-    phasor[ 1:Nn, Nn + 1: ] = np.exp( 1j * 2 * np.pi * np.random.random( (Np, Np) ) )  # pos ky - neg kx
-    phasor[ Nn + 1:, 1:Nn ] = np.conjugate( np.flipud( np.fliplr( phasor[ 1:Nn, Nn + 1: ] ) ) )  # neg ky - pos kx
-    # zero frequency
-    phasor[ 0, 1:Nn ] = np.exp( 1j * 2 * np.pi * np.random.random( (1, Np) ) )
-    phasor[ 0, Nn + 1: ] = np.conjugate( np.flipud( phasor[ 0, 1:Nn ] ) )
-    phasor[ 1:Nn, 0 ] = np.exp( 1j * 2 * np.pi * np.random.random( (Np, 1) ) ).T
-    phasor[ Nn + 1:, 0 ] = np.conjugate( np.flipud( phasor[ 1:Nn, 0 ] ) )
-
-    # phasor
-    # phasor=np.exp(1j*(kx+ky))
-
-    # add phase
-    X = X * phasor
-
-    # into the distance domain
-    x = np.fft.ifft2( X )
-
-    # lets pretend to have an distribution for the intensity
-    Irel1 = 0.5 * np.abs( (np.random.randn( Nk, Nk ) + 1j * np.random.randn( Nk, Nk )) ** 2 )
-    Irel2 = 0.5 * np.abs( (np.random.randn( Nk, Nk ) + 1j * np.random.randn( Nk, Nk )) ** 2 )
-
-    # go to intensity
-    I1 = (x * I0 + I0) * Irel1
-    I2 = (x * I0 + I0) * Irel1
-
-    # we can also go back to the cross-spectrum
-    x1 = (I1 - I0) / I0
-    x2 = (I2 - I0) / I0
-    X1 = np.fft.fft2( x1 )
-    X2 = np.fft.fft2( x2 )
-    SX = np.absolute( X1 * np.conj( X2 ) )
-
-    return x, I1, I2, SX
-
 
 if __name__ == '__main__':
     import numpy as np
