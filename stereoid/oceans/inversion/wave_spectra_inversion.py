@@ -18,13 +18,14 @@ def remove_speckle_bias( SAR_spec, kx, ky ):
 
 
 # first guess of the wave spectrum
-def first_guess_wave_spectrum( SAR_spec, kx, ky, u10, phi_w, IWA, phi_s, k_s, theta, R, V, mu = 0.5, mtf = 'Schulz' ):
+def first_guess_wave_spectrum( SAR_spec, kx, ky, u10, phi_w, IWA, phi_s, k_s, k_w, theta, R, V, mu = 0.5, mtf = 'Schulz' ):
     # kx,ky: wave numbers (two-dimensional)
     # SAR_spec: 3 x two-dimensional wave spectrum
     # u10: wind speed (from the inversion of wind speed/stress)
     # phi_w: wind direction [deg] (from the inversion of wind speed/stress)
     # phi_s: guess of swell direction [deg] (from the imaginary part of the cross-spectrum)
     # k_s: guess of swell wave number (from the peak in the cross-spectrum)
+    # k_w: guess of swell wave spectrum width (from the cross-spectrum)
     # IWA: inverse wave age (from the cut-off)
     # theta: master incident angle
     # R: range to target
@@ -84,10 +85,9 @@ def first_guess_wave_spectrum( SAR_spec, kx, ky, u10, phi_w, IWA, phi_s, k_s, th
     S_temp = SAR_temp / T2
 
     # only fit something near the peak
-    kw = 0.02
     kx_s = k_s * np.cos( phi_s )
     ky_s = k_s * np.sin( phi_s )
-    I = ((kx - kx_s) ** 2 + (ky - ky_s) ** 2) ** 0.5 < kw
+    I = ((kx - kx_s) ** 2 + (ky - ky_s) ** 2) ** 0.5 < k_w
     S[ I ] = S[ I ] + S_temp[ I ]
 
     return S
@@ -171,20 +171,54 @@ if __name__ == "__main__":
     S = S * dk * dk * Nk * Nk
 
     # forward model of a SAR spectrum
-    rho_II, rho_yy, rho_Iy, rho_yI = SAR_model.corr_func( S, kx, ky, dk, theta = 35 )
-    S_SAR = SAR_model.SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky )
+    #rho_II, rho_yy, rho_Iy, rho_yI = SAR_model.corr_func( S, kx, ky, dk, theta = 35 )
+    #S_SAR = SAR_model.SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky )
+    #S_SAR = np.absolute( S_SAR )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
+    #S_SAR[ 0, 0 ] = 0
+
+    #plt.imshow( np.fft.fftshift( S_SAR ), origin = 'lower', cmap = 'Purples', norm = LogNorm( 10, 10000 ) )
+    #plt.colorbar()
+    #plt.show()
+
+    # make three dimensional matrix and do a first guess
+    #print(np.rad2deg( phi_s))
+    #SAR_spec = np.dstack( [ S_SAR, S_SAR, S_SAR ] )
+    #k_w=0.02 # estimated width of swell spectrum
+    #S_first = first_guess_wave_spectrum( SAR_spec, kx, ky, u10, np.rad2deg( phi_w ), IWA, np.rad2deg( phi_s), k_p, k_w, 35, 9E5, 7E3 )
+
+    # first guess
+    #plt.imshow( np.fft.fftshift( S_first ), origin = 'lower', cmap = 'Reds', norm = LogNorm( 1, 1000 ) )
+    #plt.show()
+
+    # bistatic
+    II, yy, xx, Iy, yI, Ix, xI, xy, yx = SAR_model.corr_func_bist( S, kx, ky, theta_t = 35, theta_r = 35, R_t = 850E3,
+                                                                   R_r = 850E3, alpha = 0 )
+    S_SAR = SAR_model.SAR_spec_bist( II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky )
     S_SAR = np.absolute( S_SAR )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
     S_SAR[ 0, 0 ] = 0
 
-    # plt.imshow( np.fft.fftshift( S_SAR ), origin = 'lower', cmap = 'Purples', norm = LogNorm( 10, 10000 ) )
-    # plt.colorbar()
-    # plt.show()
+    plt.imshow( np.fft.fftshift( S_SAR ), origin = 'lower', cmap = 'Purples', norm = LogNorm( 10, 10000 ) )
+    plt.colorbar()
+    plt.show()
 
-    # make three dimensional matrix and do a first guess
-    print(np.rad2deg( phi_s))
-    SAR_spec = np.dstack( [ S_SAR, S_SAR, S_SAR ] )
-    S_first = first_guess_wave_spectrum( SAR_spec, kx, ky, u10, np.rad2deg( phi_w ), IWA, np.rad2deg( phi_s), k_p, 35, 9E5, 7E3 )
+    # bistatic
+    II, yy, xx, Iy, yI, Ix, xI, xy, yx = SAR_model.corr_func_bist( S, kx, ky, theta_t = 35, theta_r = 39, R_t = 850E3,
+                                                                   R_r = 905E3, alpha = -32 )
+    S_SAR = SAR_model.SAR_spec_bist( II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky )
+    S_SAR = np.absolute( S_SAR )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
+    S_SAR[ 0, 0 ] = 0
 
-    # first guess
-    plt.imshow( np.fft.fftshift( S_first ), origin = 'lower', cmap = 'Reds', norm = LogNorm( 1, 1000 ) )
+    plt.imshow( np.fft.fftshift( S_SAR ), origin = 'lower', cmap = 'Purples', norm = LogNorm( 10, 10000 ) )
+    plt.colorbar()
+    plt.show()
+
+    # bistatic
+    II, yy, xx, Iy, yI, Ix, xI, xy, yx = SAR_model.corr_func_bist( S, kx, ky, theta_t = 35, theta_r = 39, R_t = 850E3,
+                                                                   R_r = 905E3, alpha = 32 )
+    S_SAR = SAR_model.SAR_spec_bist( II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky )
+    S_SAR = np.absolute( S_SAR )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
+    S_SAR[ 0, 0 ] = 0
+
+    plt.imshow( np.fft.fftshift( S_SAR ), origin = 'lower', cmap = 'Purples', norm = LogNorm( 10, 10000 ) )
+    plt.colorbar()
     plt.show()

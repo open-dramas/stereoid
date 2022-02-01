@@ -3,6 +3,7 @@ __email__ = "M.Kleinherenbrink@tudelft.nl"
 
 import stereoid.oceans.GMF.cmod5n as cmod5n
 import numpy as np
+import math
 
 
 # Implementation of Engen and Johnsen (1995)
@@ -18,7 +19,6 @@ def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schu
     # V: platform velocity
     # phi_w: wind direction (necessary for GMF based mtf)
     # ws: wind speed (necessary for GMF based mtf)
-
 
     # angular frequency
     theta = np.deg2rad( theta )
@@ -101,14 +101,13 @@ def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schu
 
 
 # now based on Engen and Johnsen (1995) / Krogstad et al. (1994)
-def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky,
-              max_k = 0.2, al=1, be=0, we=1 ):  # ,rho_a,T_0,t_s): # if we want to include smearing
+def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky, al = 1, be = 0, we = 1, ord = 4 ):  # ,rho_a,T_0,t_s): # if we want to include smearing
     # rho_ab: (co)variance functions of the
     # kx, ky: 2D waveform grid (cross and along)
-    # max_k: limit the analysis to a range of wave numbers
     # al: cut-off inflation parameter
     # be: cut-off inflation parameter
     # we: weight of RAR
+    # ord: order of expansion
 
     # dx
     dk = kx[ 0, 1 ] - kx[ 0, 0 ]
@@ -120,6 +119,7 @@ def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky,
 
     # it is necessary to do a non-linear mapping, so for each ky (if you include range bunching each kx also) compute
     # the Fourier transform of G and select the row belonging to ky for the spectrum
+    '''
     S = np.zeros( kx.shape, dtype = complex )
     for i in range( 0, len( ky[ :, 0 ] ) ):
         for j in range( 0, len( kx[ 0, : ] ) ):
@@ -132,10 +132,20 @@ def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky,
                 # FIXME: if you take the full spectral description also take into account weight
 
                 # take the 'dft of G' (for one frequency)
-                DFT = np.exp( ky[ i, j ] ** 2 * -(rho_yy[ 0, 0 ] * al + be ) )  * np.outer( np.exp( -1j * ky[ i, j ] * y ),
-                                                                                np.exp( -1j * kx[ i, j ] * x ) )
+                DFT = np.exp( ky[ i, j ] ** 2 * -(rho_yy[ 0, 0 ] * al + be) ) * np.outer(
+                    np.exp( -1j * ky[ i, j ] * y ),
+                    np.exp( -1j * kx[ i, j ] * x ) )
                 S[ i, j ] = np.sum( G * DFT ) * dx * dx
-    return S
+    '''
+
+    # faster version (using an expansion)
+    S2 = np.zeros( kx.shape, dtype = complex )
+    for i in range( 0, ord ):
+        S2 = S2 + 1 / math.factorial( i ) * ky ** (2 * i) * np.fft.fft2( rho_yy ** i * (1 + rho_II) )
+    S2 = np.exp( -ky ** 2 * rho_yy[ 0, 0 ] ) * S2 * dx * dx
+    # S=S-S2
+
+    return S2
 
 
 # this is the bistatic equivalent of corr_func (Kleinherenbrink et al. (2021))
@@ -277,20 +287,20 @@ def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, 
 
 
 # this is the extended version of SAR_spec
-def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx, kx, ky,
-                   max_k = 0.2, al=1, be=0, we=1 ):  # ,rho_a,T_0,t_s):
+def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx, kx, ky, al = 1, be = 0,
+                   we = 1, ord=4 ):  # ,rho_a,T_0,t_s):
     # rho_ab: (co)variance functions
     # kx, ky: 2D waveform grid (cross and along)
-    # max_k: limit the analysis to a range of wave numbers
     # al: cut-off inflation parameter
     # be: cut-off inflation parameter
     # we: weight of RAR
+    # ord: length of expansion
 
     # auxiliary
-    mu_xx = rho_xx - rho_xx[ 0, 0 ] * al - be
-    mu_yy = rho_yy - rho_yy[ 0, 0 ] * al - be
-    mu_xy = rho_xy - rho_xy[ 0, 0 ] * al - be
-    mu_yx = rho_yx - rho_yx[ 0, 0 ] * al - be
+    # mu_xx = rho_xx - rho_xx[ 0, 0 ] * al - be
+    # mu_yy = rho_yy - rho_yy[ 0, 0 ] * al - be
+    # mu_xy = rho_xy - rho_xy[ 0, 0 ] * al - be
+    # mu_yx = rho_yx - rho_yx[ 0, 0 ] * al - be
 
     # dx
     dk = kx[ 0, 1 ] - kx[ 0, 0 ]
@@ -302,6 +312,9 @@ def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_x
 
     # it is necessary to do a non-linear mapping, so for each ky (if you include range bunching each kx also) compute
     # the Fourier transform of G and select the row belonging to ky for the spectrum
+    '''
+    import time
+    start=time.time()
     S = np.zeros( kx.shape, dtype = complex )
     for i in range( 0, len( ky[ :, 0 ] ) ):
         for j in range( 0, len( kx[ 0, : ] ) ):
@@ -321,7 +334,32 @@ def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_x
                 DFT = np.outer( np.exp( -1j * ky[ i, j ] * y ), np.exp( -1j * kx[ i, j ] * x ) )
                 S[ i, j ] = np.sum( G * DFT ) * dx * dx
 
-    return S
+    print( time.time() - start )
+    # faster version
+    from matplotlib import pyplot as plt
+    from matplotlib.colors import LogNorm
+    '''
+
+    # faster version (using an expansion)
+    S2 = np.zeros( kx.shape, dtype = complex )
+    for m in range( 0, ord ):
+        xfac = (kx ** 2) ** m / math.factorial( m )
+        for n in range( 0, ord ):
+            yfac = (ky ** 2) ** n / math.factorial( n )
+            for o in range( 0, ord ):
+                xy_fac = (ky * kx) ** o / math.factorial( o )
+
+                if o + n + m < ord:
+                    dS = xfac * yfac * xy_fac * np.fft.fft2(
+                        rho_xx ** m * rho_yy ** n * (rho_yx + rho_xy) ** o * (1 + rho_II * we) )
+                    S2 = S2 + dS
+
+    S2 = np.exp( - kx ** 2 * (rho_xx[ 0, 0 ] * al + be) - ky ** 2 * (rho_yy[ 0, 0 ] * al + be) - ky * kx * (
+                rho_yx[ 0, 0 ] * al + rho_xy[ 0, 0 ] * al + 2 * be) ) * S2 * dx * dx
+    # '''
+
+    return S2
+
 
 if __name__ == '__main__':
     import numpy as np
