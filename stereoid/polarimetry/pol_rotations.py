@@ -40,13 +40,13 @@ def fullpol_rotation_matrix(dphi_p, dphi_q):
     rq[..., 0, 1] = np.sin(dphi_q)
     rq[..., 1, 0] = -np.sin(dphi_q)
     r_fp = np.zeros(dphi_q.shape + (4,4))
-    r_fp[...,0:2, 0:2] = rp[..., 0, 0, np.newaxis, np.newaxis] * rq
-    r_fp[...,0:2, 2:4] = rp[..., 0, 1, np.newaxis, np.newaxis] * rq
-    r_fp[...,2:4, 0:2] = rp[..., 1, 0, np.newaxis, np.newaxis] * rq
-    r_fp[...,2:4, 2:4] = rp[..., 1, 1, np.newaxis, np.newaxis] * rq
+    r_fp[...,0:2, 0:2] = rq[..., 0, 0, np.newaxis, np.newaxis] * rp
+    r_fp[...,0:2, 2:4] = rq[..., 0, 1, np.newaxis, np.newaxis] * rp
+    r_fp[...,2:4, 0:2] = rq[..., 1, 0, np.newaxis, np.newaxis] * rp
+    r_fp[...,2:4, 2:4] = rq[..., 1, 1, np.newaxis, np.newaxis] * rp
     return r_fp
 
-def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', ascending=True):
+def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', ascending=True):
     """Short summary.
 
     Parameters
@@ -86,7 +86,7 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', a
     phi_p = polgeo.inc2PTProt(theta_i, ascending=ascending)
     phi_q = polgeo.inc2PRProt(theta_i, ascending=ascending)
     phi_IO = polgeo.inc2IOrot(theta_i, ascending=ascending)
-    r_fp = fullpol_rotation_matrix(phi_p, (phi_q - phi_IO))
+    r_fp = fullpol_rotation_matrix(-phi_p, -(phi_q - phi_IO))
     cov_mM = np.zeros(sigma_vv_r.shape + (4,4))
     # Add Bragg-like component
     sigma_norm_r = sigma_vv_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
@@ -108,7 +108,8 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', a
     # true in the monostatic limit but must likely wrong in the bistatic case. For moderate bistatic geometries
     # the assumption should not be a dissaster, in particular considering that we operate dual-pol, so we never
     # really see the effect
-    # 3. we assume that the scaling is like for Bragg; assuming that this is mostly ressonant scattering depolarized due to significant tilts
+    # 3. In the monostatic case sigma_hv = sigma_vh, which means that the magnitude of the cross-pol is
+    # independent of the incidence polarization, event though the second order scattering isn't.
     cov_mM[...,1:3, 1:3] =  sigma_cp[..., np.newaxis, np.newaxis]
     # Now we rotate from minor-mayor basis to HV-IO
     aux = np.einsum("...ij,...jk->...ik", r_fp, cov_mM)
@@ -120,6 +121,7 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', a
     else:
         # Full pol
         return cov_HV2IO
+
 
 def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', ascending=True):
     """Short summary.
@@ -146,7 +148,7 @@ def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     np.ndarray
         The the polarimetric covariance matrix of the received signal in I-O basis.
         The output will have dimenions consistent with sigma_r, sigma_vv_r and
-        theta_i, with two dimenions added (2x2 or 4x4) for the covariance.
+        theta_i, with two dimenions added (2x2) for the covariance.
 
     """
 
@@ -162,7 +164,7 @@ def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     phi_IO = polgeo.inc2IOrot(theta_i, ascending=ascending)
     phi_p2 = polgeo.inc2Elfouhailiyrot(theta_i, order=2, txpol = txpol, ascending=ascending)
     scl_p2 = polgeo.inc2Elfouhailiynorm(theta_i, order=2, txpol = txpol, ascending=ascending)
-    phi_p1 = polgeo.inc2Elfouhailiyrot(theta_i, order=2, txpol = txpol, ascending=ascending)
+    phi_p1 = polgeo.inc2Elfouhailiyrot(theta_i, order=1, txpol = txpol, ascending=ascending)
     # scl_p1 = polgeo.inc2Elfouhailiynorm(theta_i, order=1, txpol = txpol, ascending=ascending)
     p2IO = np.zeros(phi_p2.shape + (2,))
     p1IO = np.zeros(phi_p2.shape + (2,))
@@ -184,7 +186,13 @@ def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     # Add Bragg-like component
     sigma_norm_r = sigma_vv_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2) * scl_p2**2
     cov_r_IO = np.einsum("...i,...j->...ij", p2IO, p2IO) * sigma_norm_r[..., np.newaxis, np.newaxis]
+    # And specular component
     cov_s_IO = np.einsum("...i,...j->...ij", p1IO, p1IO) *  sigma_s[..., np.newaxis, np.newaxis]
+    # cross
+    p2IOx = np.zeros_like(p2IO)
+    p2IOx[...,0] = p2IO[...,1]
+    p2IOx[...,1] = - p2IO[...,0]
+    cov_s_cp = np.einsum("...i,...j->...ij", p2IOx, p2IOx) *  sigma_cp[..., np.newaxis, np.newaxis]
     #cov_mM[...,0, 0] = sigma_norm_r * (2 - polgeo.inc2Elfouhailiynorm(inc, txpol='m'))
     # Cross-pol component. Assumptions
     # 1. cross-pol is uncorrelated from co-pol
@@ -194,7 +202,48 @@ def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     # really see the effect
     # 3. we assume that the scaling is like for Bragg; assuming that this is mostly ressonant scattering depolarized due to significant tilts
     #cov_mM[...,1:3, 1:3] =  sigma_cp
-    return cov_r_IO + cov_s_IO
+    return cov_r_IO + cov_s_IO + cov_s_cp
+
+
+def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', ascending=True, method='dp'):
+    """Short summary.
+
+    Parameters
+    ----------
+    sigma_vv_r : float or np.ndarray
+        regular (Bragg-like) NRCS for the equivalent monostatic case assuming VV polarization.
+    sigma_s : float or np.ndarray
+        scalar (specular-like) NRCS for the equivalent monostatic case.
+    sigma_cp : float or np.ndarray
+        cross-pol  NRCS for the equivalent monostatic case.
+    theta_i : float or np.ndarray
+        Angle of incidence of transmitted signal, in radians
+    polgeo : CompanionPolarizations
+        Intance of CompanionPolarizations, which contains all relevant geometry.
+    txpol : string
+        This can be 'v' (default). 'h' or 'H', or anything else, which will be interpreted
+        as full-pol.
+    ascending : bool
+        True for ascending orbit.
+    method: string
+      "dp" (default) for dual-pol approach, which should be quicker, "fp" for full-pol
+      approach. fp is forced if tx pol is neither 'h' nor 'v'
+
+    Returns
+    -------
+    np.ndarray
+        The the polarimetric covariance matrix of the received signal in I-O basis.
+        The output will have dimenions consistent with sigma_r, sigma_vv_r and
+        theta_i, with two dimenions added (2x2 or 4x4) for the covariance.
+
+    """
+    if not (txpol in ['v', 'V', 'h', "H"]):
+        method = 'fp'
+    if method in ['fp', 'FP']:
+        return monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol, ascending)
+    else:
+        return monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol, ascending)
+
 
 # %%
 if __name__ == '__main__':
@@ -218,16 +267,26 @@ if __name__ == '__main__':
     #polandgeo.inc2IOrot(np.radians(30))
     #polandgeo.inc2Elfouhailiyrot(np.radians(30))
     inc = np.radians(np.linspace(30,45))
-    sigma_r = np.linspace(0.1, 0.05) * 0.0
-    sigma_s = np.zeros_like(inc) + 0.5
-    sigma_cp = np.zeros_like(inc)
-    cov_IO = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v')
-    ind = 21
+    sigma_r = np.linspace(0.1, 0.05) * 0 +0.5
+    sigma_s = np.zeros_like(inc) + 0.0
+    sigma_cp = np.zeros_like(inc) +0.1
+    cov_IO = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='fp')
+    ind = 30
+    print("FP approach")
     print(cov_IO[ind])
     print(np.linalg.eigvals(cov_IO[ind]))
-    cov_IO2 = monoeq2bistatic_dp(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v')
+    eigv = np.linalg.eig(cov_IO[ind])[1]
+    print(eigv)
+    print(np.degrees(np.arctan2(-eigv[0,np.argmax(np.linalg.eigvals(cov_IO[ind]))], -eigv[1,np.argmax(np.linalg.eigvals(cov_IO[ind]))])))
+
+    print("DP approach")
+    cov_IO2 = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='dp')
     print(cov_IO2[ind])
     print(np.linalg.eigvals(cov_IO2[ind]))
+    eigv = np.linalg.eig(cov_IO2[ind])[1]
+    print(eigv)
+    print(np.degrees(np.arctan2(-eigv[0,np.argmax(np.linalg.eigvals(cov_IO[ind]))], -eigv[1,np.argmax(np.linalg.eigvals(cov_IO[ind]))])))
+
     # %%
     r_fp = fullpol_rotation_matrix(0.1, -0.2)
     r_fp_r = fullpol_rotation_matrix(-0.1, 0.2)
@@ -236,3 +295,4 @@ if __name__ == '__main__':
     print(np.einsum("...ij,...kj->...ik", r_fp, r_fp))
     fullpol_rotation_matrix([0.0,0.1],[0.0,-0.1])
     fullpol_rotation_matrix(np.pi/2,np.pi/2)
+    'p' in ['v', 'h']
