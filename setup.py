@@ -29,6 +29,7 @@ setuptools.setup(
         "xarray",
         "numba",
         "drama==0.2",
+        "ipympl",
     ],
     python_requires=">=3.8",
 )
