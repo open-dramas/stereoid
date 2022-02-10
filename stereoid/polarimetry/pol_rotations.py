@@ -8,6 +8,7 @@ from drama.io import cfg
 from drama import geo as sargeo
 from drama.geo.bistatic_pol import CompanionPolarizations
 
+
 def fullpol_rotation_matrix(dphi_p, dphi_q):
     """Comptes rotation matrix to change pol covariance matrix from one basis into
     another.
@@ -110,7 +111,10 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     # really see the effect
     # 3. In the monostatic case sigma_hv = sigma_vh, which means that the magnitude of the cross-pol is
     # independent of the incidence polarization, event though the second order scattering isn't.
-    cov_mM[...,1:3, 1:3] =  sigma_cp[..., np.newaxis, np.newaxis]
+    cov_mM[...,1, 1] =  1.1*sigma_cp#[..., np.newaxis, np.newaxis]
+    cov_mM[...,2, 2] =  sigma_cp#[..., np.newaxis, np.newaxis]
+    cov_mM[...,1, 2] =  np.sqrt(1.1) * sigma_cp#[..., np.newaxis, np.newaxis]
+    cov_mM[...,2, 1] =  np.sqrt(1.1) * sigma_cp#[..., np.newaxis, np.newaxis]
     # Now we rotate from minor-mayor basis to HV-IO
     aux = np.einsum("...ij,...jk->...ik", r_fp, cov_mM)
     cov_HV2IO = np.einsum("...ij,...kj->...ik", aux, r_fp)
