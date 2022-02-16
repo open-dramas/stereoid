@@ -9,17 +9,21 @@ import math
 # Implementation of Engen and Johnsen (1995)
 # This works with linear spacing in kx and ky, maybe we have to change this
 # I will make another function for a log-scale spacing
-def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schulz', phi_w = 0.0, ws = 15.0 ):
-    # S: two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional)
-    # kx: wave numbers in the cross-direction (as in an FFT)
-    # ky: wave numbers in the along-direction (as in an FFT)
-    # mu: hydrodynamic relaxation rate (necessary for Schulz RAR mtf)
-    # theta: incidenet angle
-    # R: range
-    # V: platform velocity
-    # phi_w: wind direction (necessary for GMF based mtf)
-    # ws: wind speed (necessary for GMF based mtf)
-
+def corr_func(S, kx, ky, mu=0.5, theta=35, R=850E3, V=7000, mtf='Schulz',
+              phi_w=0.0, ws=15.0):
+    """
+    corr_func: Implementation of Engen and Johnsen (1995)
+    S: two-dimensional directional wave spectrum (Krogstad 1992:
+    it is not symmetrical, but directional)
+    kx: wave numbers in the cross-direction (as in an FFT)
+    ky: wave numbers in the along-direction (as in an FFT)
+    mu: hydrodynamic relaxation rate (necessary for Schulz RAR mtf)
+    theta: incidenet angle
+    R: range
+    V: platform velocity
+    phi_w: wind direction (necessary for GMF based mtf)
+    ws: wind speed (necessary for GMF based mtf)
+    """
     # angular frequency
     theta = np.deg2rad( theta )
     g = 9.81
@@ -150,16 +154,25 @@ def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky, al = 1, be = 0, we = 1, or
 
 # this is the bistatic equivalent of corr_func (Kleinherenbrink et al. (2021))
 # be aware the x- and y-axis are switched in the paper
-def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, R_t = 900E3, R_r = 900E3, V = 7000,
-                    mtf = 'Schulz', phi_w = 0.0, ws = 15.0 ):
-    # S: two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional)
-    # kx: wave numbers in the cross-direction (as in an FFT)
-    # ky: wave numbers in the along-direction (as in an FFT)
-    # mu: hydrodynamic relaxation rate
+def corr_func_bist(S, kx, ky, mu=0.5, theta_t=35, theta_r=35, alpha=0,
+                   R_t=900E3, R_r=900E3, V=7000, mtf='Schulz', phi_w=0.0,
+                   ws=15.0):
+    """
+    this is the bistatic equivalent of corr_func (Kleinherenbrink et al(2021))
+    S: two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional)
+    kx: wave numbers in the cross-direction (as in an FFT)
+    ky: wave numbers in the along-direction (as in an FFT)
+    mu: hydrodynamic relaxation rate
+    theta_t, theta_r: incidence angle
+    R_t, R_r: range
+    V: platform velocity
+    phi_w: wind direction (necessary for GMF based mtf)
+    ws: wind speed (necessary for GMF based mtf)
 
+    """
     # angular frequency and some conversions
-    theta_t = np.deg2rad( theta_t )
-    theta_r = np.deg2rad( theta_r )
+    theta_t = np.deg2rad(theta_t)
+    theta_r = np.deg2rad(theta_r)
     alpha = np.deg2rad( alpha )
     g = 9.81
     k = np.sqrt( kx ** 2 + ky ** 2 )
@@ -171,10 +184,11 @@ def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, 
         alpha_p = -alpha_p
 
     # auxiliary functions
-    dxdy = np.sin( alpha ) * np.sin( theta_r ) / (np.sin( theta_t ) + np.cos( alpha ) * np.sin(
-        theta_r ))  # since I reversed order this might become messy (check this)
+    # since I reversed order this might become messy (check this)
+    dxdy = (np.sin(alpha) * np.sin(theta_r) / (np.sin(theta_t)
+            + np.cos(alpha) * np.sin(theta_r))
     dydx = 1 / dxdy
-    aux = -R_t / V * omega * (1 / np.cos( alpha_p ) ** 2 * (
+    aux = -R_t / V * omega * (1 / np.cos(alpha_p) ** 2 * (
             (kx * np.cos( alpha_p ) - ky * np.sin( alpha_p )) / k * np.sin( theta_r ) + 1j * np.cos( theta_r ))
                               + (kx / k * np.sin( theta_t ) + 1j * np.cos( theta_t )))
     aux_x = 1 / (dydx * (1 + np.cos( alpha_p )) + np.sin( alpha_p ) * np.sin( theta_t ))
@@ -287,7 +301,8 @@ def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, 
 
 
 # this is the extended version of SAR_spec
-def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx, kx, ky, al = 1, be = 0,
+def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
+                  rho_xy, rho_yx, kx, ky, al = 1, be = 0,
                    we = 1, ord=4 ):  # ,rho_a,T_0,t_s):
     # rho_ab: (co)variance functions
     # kx, ky: 2D waveform grid (cross and along)
@@ -360,6 +375,13 @@ def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_x
 
     return S2
 
+def make_SAR_spec_bist(S, kx, ky, theta_t=INC, theta_r=INC, R_t=RT, R_r=RR,
+                       alpha=0):
+     _corr = corr_func_bist(S, kx, ky, theta_t=theta_t, theta_r=theta_r,
+                            R_t=R_t, R_r=R_r, alpha=alpha)
+     _res = SAR_model.SAR_spec_bist(_corr)
+     # II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky)
+     return _res
 
 if __name__ == '__main__':
     import numpy as np

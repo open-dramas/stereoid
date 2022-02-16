@@ -1,0 +1,45 @@
+"""
+Copyright (C) 2022 OceanDataLab
+author: Lucile Gaultier
+"""
+
+import sys
+import argparse
+import logging
+import stereoid.utils.tools as tools
+
+
+def run_harmony_fwd():
+    """ Run Harmony simulator """
+    import stereoid.oceans.run_scenario as run_scenario
+    main_logger = logging.getLogger()
+    main_logger.handlers = []
+    handler = logging.StreamHandler()
+    handler.setLevel(logging.DEBUG)
+    main_logger.addHandler(handler)
+    main_logger.setLevel(logging.INFO)
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument('params_file', nargs='?', type=str, default=None,
+                        help='Path of the parameters file')
+#    parser.add_argument('--die-on-error', action='store_true', default=False,
+#                        help='Force simulation to quite after first error')
+    parser.add_argument('--debug', action='store_true', default=False,
+                        help='Display debug log messages')
+
+    args = parser.parse_args()
+    if args.params_file is None:
+        logger.error('Please specify a parameter file')
+        sys.exit(1)
+    if args.debug is True:
+        main_logger.setLevel(logging.DEBUG)
+
+    file_param = args.params_file
+    p = tools.load_python_file(file_param)
+#p = settings.Parameters(settings.eval_config_file(file_param))
+    try:
+        run_scenario.run_stereoid_fwd(p) #, args.die_on_error)
+    except KeyboardInterrupt:
+        logger.error('\nInterrupted by user (Ctrl+C)')
+        sys.exit(1)
+    sys.exit(0)
