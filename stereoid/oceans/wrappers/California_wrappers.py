@@ -1,7 +1,7 @@
 """
 Author: Marcel Kleinherenbrink
 """
-
+from typing import Optional, Tuple
 import numpy as np
 import scipy as sp
 import stereoid.oceans.forward_models.backscatter as backscatter
@@ -10,79 +10,87 @@ from stereoid.oceans.bistatic_pol import elfouhaily as Elf_pol
 import scipy.spatial.qhull as qhull
 from matplotlib import pyplot as plt
 
-def make_grids_mono(SHP):
+LIST_MONO = ['Bragg', 'specular', 'wave_breaking', 'wave_breaking_cross']
+LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross',
+          'specular_cross', 'wave_breaking_cross']
+
+
+def make_grids_mono(shape:np.ndarray, list_key: Optional[list]=LIST_MONO):
+    ''' Initialize matrix for mono sensor '''
+    s_grd = {}
+    d_grd = {}
     # monostatic (completely unnecessary, but okay)
-    s_sp = np.zeros( SHP )  # specular scattering
-    s_br = np.zeros( SHP )  # Bragg scattering
-    s_wb = np.zeros( SHP )  # wave breaking
-    s_wbcr = np.zeros( SHP )  # wave breaking cross
-    d_sp = np.zeros( SHP )  # specular scattering
-    d_br = np.zeros( SHP )  # Bragg scattering
-    d_wb = np.zeros( SHP )  # wave breaking
-    d_wbcr = np.zeros( SHP )  # wave breaking cross
-    q = np.zeros( SHP )  # fraction of surface covered by breakers
-    return s_sp,s_br,s_wb,s_wbcr,d_sp,d_br,d_wb,d_wbcr, q
+    for key in list_key:
+        d_grd[key] = np.zeros(shape)
+        s_grd[key] = np.zeros(shape)
+    q = np.zeros(shape)  # fraction of surface covered by breakers
+    return s_grd, d_grd, q
 
-def make_grids_bistatic(SHP):
+
+def make_grids_bistatic(shape: np.ndarray, list_key: Optional[list]=LIST_BI):
     # bistatic (completely unnecessary, but okay)
-    sb1_sp = np.zeros( SHP )  # specular scattering
-    sb1_br = np.zeros( SHP )  # Bragg scattering
-    sb1_wb = np.zeros( SHP )  # wave breaking
-    sb1_spcr = np.zeros( SHP )  # specular cross
-    sb1_brcr = np.zeros( SHP )  # Bragg cross
-    sb1_wbcr = np.zeros( SHP )  # wave breaking cross
-    db1_sp = np.zeros( SHP )  # specular Doppler
-    db1_br = np.zeros( SHP )  # Bragg Doppler
-    db1_wb = np.zeros( SHP )  # wave breaking Doppler
-    db1_spcr = np.zeros( SHP )  # specular cross Doppler
-    db1_brcr = np.zeros( SHP )  # Bragg cross Doppler
-    db1_wbcr = np.zeros( SHP )  # wave breaking cross Doppler
-    qb1 = np.zeros( SHP )  # fraction of surface covered by breakers (just for checking)
-    return sb1_sp,sb1_br,sb1_wb,sb1_spcr,sb1_brcr,sb1_wbcr,db1_sp,db1_br,db1_wb,db1_spcr,db1_brcr,db1_wbcr,qb1
+    s_grd = {}
+    d_grd = {}
+    for key in list_key:
+        d_grd[key] = np.zeros(shape)
+        s_grd[key] = np.zeros(shape)
+    # fraction of surface covered by breakers (just for checking)
+    qb1 = np.zeros(shape)
+    return s_grd, d_grd, qb1
 
 
-def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, inc_m, bist_ang, U_mean, fetch):
+def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, inc_m, bist_ang, U_mean,
+                             fetch):
 
     # for now turn swell and currents off
-    v_c=0
-    phi_c=0
-    k_sw=1
-    phi_sw=1
-    A_sw=0.0001
+    v_c = 0
+    phi_c = 0
+    k_sw = 1
+    phi_sw = 1
+    A_sw = 0.0001
 
     # monostatic backscatter (RIM)
-    s_sp, s_br, s_wb, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w,
-                                                             theta = inc_m, pol = 'V',
-                                                             u_10 = U_mean )
-    _, s_wbcr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta = inc_m, alpha = 0,
-                                                  u_10 = U_mean, fetch = fetch )
+    s_sp, s_br, s_wb, q = backscatter.backscatter_Kudry2005(S, k_x, k_y, dks,
+                                                            phi_w, theta=inc_m,
+                                                            pol='V',
+                                                            u_10=U_mean)
+    _, s_wbcr = backscatter.backscatter_crosspol(S, k_x, k_y, dks, theta=inc_m,
+                                                 alpha=0,
+                                                 u_10=U_mean, fetch=fetch)
+    s_mono = {'Bragg': s_br, 'specular': s_sp, 'wave_breaking': s_wb,
+              'wave_breaking_cross': s_wbcr}
 
     # monostatic ratio of scattering
-    rat = np.array( [ s_sp * (1 - q), s_br * (1 - q), s_wb * q ] ) / (
-            s_sp * (1 - q) + s_br * (1 - q) + s_wb * q)
+    rat = (np.array([s_sp * (1 - q), s_br * (1 - q), s_wb * q ])
+            / (s_sp * (1 - q) + s_br * (1 - q) + s_wb * q))
 
     # monostatic Doppler RIM (DopRIM)
-    _, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, inc_m,
+    _, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM(S, k_x, k_y, dks, inc_m,
                                                                 bist_ang, v_c,
-                                                                phi_c, k_sw, phi_sw, A_sw, phi_w, U_mean, pol = 'V',
-                                                                rat = rat )
+                                                                phi_c, k_sw,
+                                                                phi_sw, A_sw,
+                                                                phi_w, U_mean,
+                                                                pol ='V', rat=rat)
 
     # monostatic Doppler components (specular, Bragg, wave breaking)
-    d_sp = rat[ 0 ] * (c_sp_bar + c_sp)  # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
+    # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
+    d_sp = rat[ 0 ] * (c_sp_bar + c_sp)
     d_br = rat[ 1 ] * (c_br_bar + c_br)
     d_wb = rat[ 2 ] * (c_wb_bar + c_wb)
     d_wbcr = (c_wb_bar + c_wb)
+    d_mono = {'Bragg': d_br, 'specular': d_sp, 'wave_breaking': d_wb,
+              'wave_breaking_cross': d_wbcr}
+    return s_mono, d_mono, q
 
-    return s_sp, s_br, s_wb, q, s_wbcr, d_sp, d_br, d_wb, d_wbcr
-
-def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b, bist_ang, U_mean, fetch, pol):
+def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b,
+                                 bist_ang, U_mean, fetch, pol):
 
     # for now turn swell and currents off
-    v_c=0
-    phi_c=0
-    k_sw=1
-    phi_sw=1
-    A_sw=0.0001
+    v_c = 0
+    phi_c = 0
+    k_sw = 1
+    phi_sw = 1
+    A_sw = 0.0001
 
     # polarimetry for rotations
     if pol == 'V':
@@ -119,9 +127,12 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b, bist_ang
     sb1_brcr = st_br * (1 - qt) * np.sin( np.deg2rad( rot12 ) ) ** 2 * Pbr
     sb1_wbcr = st_wb * qt * np.sin( np.deg2rad( rot1 ) ) ** 2 * Pnbr + st_wbcr * qt * np.cos(
         np.deg2rad( rot1 ) ) ** 2 * Pnbr
+    s_bi = {'Bragg': sb1_br, 'specular': sb1_sp, 'wave_breaking': sb1_wb,
+            'Bragg_cross': sb1_brcr, 'specular_cross': sb1_spcr,
+            'wave_breaking_cross': sb1_wbcr}
 
     # ratio of scattering (this is fake, but it does not matter)
-    rat = [ 0, 0, 0 ]
+    rat = [0, 0, 0]
 
     # bistatic Doppler RIM (DopRIM)
     # start_time = time.time()
@@ -143,8 +154,11 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b, bist_ang
     db1_spcr = rat[ 0 ] * (c_sp_bar + c_sp)
     db1_brcr = rat[ 1 ] * (c_br_bar + c_br)
     db1_wbcr = rat[ 2 ] * (c_wb_bar + c_wb)
+    d_bi = {'Bragg': db1_br, 'specular': db1_sp, 'wave_breaking': db1_wb,
+            'Bragg_cross': db1_brcr, 'specular_cross': db1_spcr,
+            'wave_breaking_cross': db1_wbcr}
 
-    return sb1_sp, sb1_br, sb1_wb, sb1_spcr, sb1_brcr, sb1_wbcr, db1_sp, db1_br, db1_wb, db1_spcr, db1_brcr, db1_wbcr
+    return s_bi, d_bi
 
 # this breaks up the griddata interpolator to get indices
 # got this from: https://stackoverflow.com/questions/20915502/speedup-scipy-griddata-for-multiple-interpolations-between-two-irregular-grids
