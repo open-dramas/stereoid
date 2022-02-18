@@ -29,7 +29,7 @@ def run_harmony_fwd():
 
     args = parser.parse_args()
     if args.params_file is None:
-        logger.error('Please specify a parameter file')
+        main_logger.error('Please specify a parameter file')
         sys.exit(1)
     if args.debug is True:
         main_logger.setLevel(logging.DEBUG)
@@ -40,6 +40,6 @@ def run_harmony_fwd():
     try:
         run_scenario.run_stereoid_fwd(p) #, args.die_on_error)
     except KeyboardInterrupt:
-        logger.error('\nInterrupted by user (Ctrl+C)')
+        main_logger.error('\nInterrupted by user (Ctrl+C)')
         sys.exit(1)
     sys.exit(0)
