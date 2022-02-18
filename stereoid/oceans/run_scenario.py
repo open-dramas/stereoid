@@ -1,36 +1,31 @@
 import os
 import numpy
 import scipy
-import netCDF4
 import logging
-# Drama import
-import drama.utils as drtls
-# import drama.constants as cnst
 from typing import Tuple, Optional
-import stereoid.sar_performance as sar_perf
-import stereoid.utils.config as st_config
-import stereoid.oceans.waves.wave_spectra as swave_spectra
 import wavespectra
+import drama.constants as cnst
+import stereoid.sar_performance as sar_perf
+import stereoid.oceans.waves.wave_spectra as swave_spectra
 import stereoid.oceans.waves.spectral_conversions as spectral_conv
 import stereoid.utils.tools as tools
+from stereoid.oceans import ObsGeo
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 
 
-
 def build_geometry(par_geometry, incident, dau=31):
     ''' Compute Geometry and Performance
     '''
-    from stereoid.oceans import ObsGeo
     import drama.geo as sargeo
     # Geometry and Performance
     swth_bst = sargeo.SingleSwathBistatic(par_file=par_geometry,
                                           dau=dau)
     # Observation geometry calculated from orbit
-    obsgeo = ObsGeo.from_swath_geo(incident, swth_bst, ascending=True)
+    obs_geo = ObsGeo.from_swath_geo(incident, swth_bst, ascending=True)
 
-    return obsgeo
+    return obs_geo
 
 
 def build_performance_file(par):
@@ -45,6 +40,7 @@ def build_performance_file(par):
                                      runid=par.run_id, parpath=par.parfile)
     return fstr_dual, fstr_ati, fstr_s1
 
+
 def read_scene(scn_file, size_cut):
     '''Read california data and SWAN data
        Image size, let us arbitrarily do (20,20)
@@ -53,16 +49,15 @@ def read_scene(scn_file, size_cut):
        Otherwise, make sure that you run SWAN on the according, rotated gridi
        as well
     '''
-    import stereoid.oceans.read_scenario_California as read
-    tsc_all, wind_all, sst_all, dx = read.read_scenario_California(scn_file,
-                                                                  smp_out=1e3,
-                                                                  rot_angle=0)
+    import stereoid.oceans.read_scenario_California as read_scenario_California
+    _read = read_scenario_California.read_scenario_California
+    tsc_all, wind_all, sst_all, dx = _read(scn_file, smp_out=1e3, rot_angle=0)
     # Cut model:
     # ToDo: Handle irregular grid
     tsc, wind, sst, xs, ys = cut_scene(tsc_all, wind_all, sst_all, dx,
                                        size_cut[0], size_cut[1])
     model = {'tsc_u': tsc[:, :, 0], 'tsc_v':  tsc[:, :, 1],
-             'wnd_u': wind[:, :, 0], 'wnd_v': wind[:, :, 1],'sst': sst}
+             'wnd_u': wind[:, :, 0], 'wnd_v': wind[:, :, 1], 'sst': sst}
     model['wnd_norm'] = numpy.sqrt(model['wnd_u']**2 + model['wnd_v']**2)
 
     # Project current to estimate roughly interior currents:
@@ -97,12 +92,11 @@ def cut_scene(tsc_all, wind_all, sst_all, dx, sizeaz, sizer):
         Output: Cut current, wind, sst, size of domain in x and y
     '''
     # Cut size to IWS range
-    grid_spacing = dx
     dy = dx*1.0
     slicex = slice(int(sizeaz[0] / dy), int(sizeaz[1] / dy))
     slicey = slice(int(sizer[0] / dx), int(sizer[1] / dx))
-    tsc = tsc_all[slicex, slicey,:]
-    wind  = wind_all[slicex, slicey,:]
+    tsc = tsc_all[slicex, slicey, :]
+    wind = wind_all[slicex, slicey, :]
     sst = sst_all[slicex, slicey]
     xs = dx * numpy.arange(tsc.shape[1])
     ys = dy * numpy.arange(tsc.shape[0])
@@ -110,9 +104,10 @@ def cut_scene(tsc_all, wind_all, sst_all, dx, sizeaz, sizer):
 
 
 def read_swan_spectra(swan_path: str, dx: float, sizeaz: list, sizer: list,
-                      model_shape:list, incm:float, obsgeo):
+                      model_shape: list, incm: float, obs_geo: ObsGeo):
     '''Read the SWAN data and crop
-       we read it in a one-dimensional way, because wlpha=-obsgeo.bist_ang[0][j] avespectra does weird
+       we read it in a one-dimensional way, because
+       alpha=-obsgeo.bist_ang[0][j] wavespectra does weird
        things
     '''
     logger.debug('read swan')
@@ -120,14 +115,13 @@ def read_swan_spectra(swan_path: str, dx: float, sizeaz: list, sizer: list,
     logger.debug('end read swan')
     Iy = (ws.lat >= sizeaz[0]) & (ws.lat < sizeaz[1])
     Ix = (ws.lon >= sizer[0]) & (ws.lon < sizer[1])
-    ws = ws.where(Ix & Iy, drop = True)
-    ws_dir = 90 - (ws.dir - 180)
+    ws = ws.where(Ix & Iy, drop=True)
 
     # adjust observation geometry (has to be updated)
     shp1 = model_shape[1]
     _spac = numpy.arange(shp1).reshape((1, shp1)) * dx
-    obsgeo.set_swath(incm, _spac)
-    return ws, obsgeo
+    obs_geo.set_swath(incm, _spac)
+    return ws
 
 
 def project_deep_currents(tsc_u, tsc_v):
@@ -136,8 +130,8 @@ def project_deep_currents(tsc_u, tsc_v):
     ic_u = numpy.zeros(tsc_u.shape)
     ic_v = numpy.zeros(tsc_v.shape)
     # interior currents
-    ic_u =scipy.signal.convolve2d(tsc_u, numpy.ones((3, 3))/3/3, 'same')
-    ic_v =scipy.signal.convolve2d(tsc_v, numpy.ones((3, 3))/3/3, 'same')
+    ic_u = scipy.signal.convolve2d(tsc_u, numpy.ones((3, 3))/3/3, 'same')
+    ic_v = scipy.signal.convolve2d(tsc_v, numpy.ones((3, 3))/3/3, 'same')
     return ic_u, ic_v
 
 
@@ -145,13 +139,15 @@ def wave_number_grids(lambda_min, lambda_max, n_k):
     '''Wavelengths and wave number on grids'''
     g = 9.81
     k_min = 2 * numpy.pi / lambda_max  # minimum wave number
-    k_max = 2 * numpy.pi / lambda_min # should at least pass the Bragg wave number
-    # k_x = k_min * np.arange( 1, n_k + 1 )  # vector of wave numbers (single side)
+    k_max = 2 * numpy.pi / lambda_min  # should at least pass the Bragg wave
+    # number
+    # k_x = k_min * np.arange(1, n_k + 1)
+    # vector of wave numbers (single side)
     k_x = numpy.reshape(10**numpy.linspace(numpy.log10(k_min),
                                            numpy.log10(k_max), n_k), (1, n_k))
     # extend domain (distance increase higher wave noms)
-    #k_x[ 20: ] = k_x[ 20: ] * 1.015 ** np.arange( 2, n_k - 20 )
-    # double sided spectrum  
+    # k_x[ 20: ] = k_x[ 20: ] * 1.015 ** np.arange(2, n_k - 20)
+    # double sided spectrum
     k_x = numpy.append(numpy.append(-numpy.flip(k_x), 0), k_x)
     dk = numpy.gradient(k_x, 1)
     # two-dimensionnal
@@ -173,44 +169,43 @@ def wave_number_grids_sar(numberofk, lambda_max):
     g = 9.81
     Nk = numberofk
     kx = numpy.ones((1, Nk))
-    dk = 2 * numpy.pi / lambda_max # fundamental frequency
-    fs = lambda_max / Nk # sampling rate
+    dk = 2 * numpy.pi / lambda_max  # fundamental frequency
     kx[0, 0:int(Nk / 2)] = dk * numpy.arange(0, Nk / 2)
     kx[0, int(Nk / 2):] = dk * numpy.arange(-Nk / 2, 0)
     kx = numpy.dot(numpy.ones((Nk, 1)), kx)
     ky = numpy.transpose(kx)
-    lambda_y = 2 * numpy.pi / ky
-    lambda_x = 2 * numpy.pi / kx
     k = numpy.sqrt(kx**2 + ky**2)
-    omega = numpy.sqrt(g * k) # angular velocity
-    phi = numpy.arctan2(ky, kx) # 0 is cross-track direction waves, 90 along-track
+    omega = numpy.sqrt(g * k)  # angular velocity
+    phi = numpy.arctan2(ky, kx)
+    # 0 is cross-track direction waves, 90 along-track
     dks = dk * dk * numpy.ones(kx.shape)
     return kx, ky, k, omega, phi, dks
 
 
-def make_SAR_spectra(numberofk: int, lambda_max:float, ws,
-                     model_shp:numpy.ndarray, obsgeo,
-                     along_track_sep:float, spec_samp:int,
-                     swell=0, progress_bar=True):
+def make_SAR_spectra(numberofk: int, lambda_max: float, ws,
+                     model_shp: numpy.ndarray, obs_geo: ObsGeo,
+                     along_track_sep: float, spec_samp: int,
+                     swell: Optional[bool] = False,
+                     progress_bar: Optional[bool] = True):
     from stereoid.oceans.forward_models import SAR_spectra as SAR_model
     # override (maybe not necessary, check this)
-    #obsgeo.set_swath(
-    #    incm, np.arange(tsc.shape[1]).reshape((1, tsc.shape[1])) * grid_spacing
-    #)
+    # obs_geo.set_swath(
+    # incm, np.arange(tsc.shape[1]).reshape((1, tsc.shape[1])) * grid_spacing
+    # )
     mshp = model_shp / spec_samp
     # compute one SAR spectrum per [spec_samp] km x [spec_samp] km
-    Mk = numberofk
     kx, ky, k, omega, phi, dks = wave_number_grids_sar(numberofk, lambda_max)
     kshp = k.shape
     pg = progress_bar
     S_SAR_M = numpy.zeros((int(mshp[0]), int(mshp[1]), kshp[0], kshp[1]))
-    S_SAR_F = numpy.zeros((int(mshp[0]),int(mshp[1]), kshp[0], kshp[1]))
-    S_SAR_B = numpy.zeros((int(mshp[0]),int(mshp[1]), kshp[0], kshp[1]))
+    S_SAR_F = numpy.zeros((int(mshp[0]), int(mshp[1]), kshp[0], kshp[1]))
+    S_SAR_B = numpy.zeros((int(mshp[0]), int(mshp[1]), kshp[0], kshp[1]))
+    ws_dir = 90 - (ws.dir - 180)
     for i in tools.progress(0, model_shp[0], step=spec_samp, progress_bar=pg):
         for j in range(0, model_shp[1], spec_samp):
 
             # get long-wave spectrum
-            E = ws.efth[0, j + i*model_shape[1], :, :]
+            E = ws.efth[0, j + i * mshp[1], :, :]
             E = numpy.array(E.values)
             S = spectral_conv.SWAN2Cartesian(E, ws.freq.values, ws_dir.values,
                                              kx, ky, dks)
@@ -220,11 +215,11 @@ def make_SAR_spectra(numberofk: int, lambda_max:float, ws,
                 logger.info('Warning swell not added to wave spectrum!')
 
             # scaling to work with Fourier transforms
-            S = S * dk * dk * Nk * Nk
+            S = S * dks * dks * numberofk * numberofk
 
             # observations geometry (can be approximated with a flat-Earth)
-            Rt = obsgeo.h_orb / numpy.cos(numpy.deg2rad(obsgeo.inc_m[0][j]))
-            Rr = numpy.sqrt(const.Rearth**2 + along_track_sep**2)
+            Rt = obs_geo.h_orb / numpy.cos(numpy.deg2rad(obs_geo.inc_m[0][j]))
+            Rr = numpy.sqrt(Rt**2 + along_track_sep**2)
 
             # indices for SAR spectra
             ii = int(i / spec_samp)
@@ -234,41 +229,39 @@ def make_SAR_spectra(numberofk: int, lambda_max:float, ws,
             _sar_spec = SAR_model.make_SAR_spec_bist
             # Monostatic
             S_SAR_M[ii, jj, :, :] = _sar_spec(S, kx, ky,
-                                           theta_t=obsgeo.inc_m[0][j],
-                                           theta_r=obsgeo.inc_m[0][j],
-                                           R_t=Rt, R_r=Rr, alpha=0)
+                                              theta_t=obs_geo.inc_m[0][j],
+                                              theta_r=obs_geo.inc_m[0][j],
+                                              R_t=Rt, R_r=Rr, alpha=0)
             S_SAR_M[ii, jj, 0, 0] = 0
             # Heading bistatic
-            S_SAR_F[ii,jj,:,:] = _sar_spec(S, kx, ky,
-                                           theta_t=obsgeo.inc_m[0][j],
-                                           theta_r=obsgeo.inc_b[0][j],
-                                           R_t=Rt, R_r=Rr,
-                                           alpha=obsgeo.bist_ang[0][j])
+            S_SAR_F[ii, jj, :, :] = _sar_spec(S, kx, ky,
+                                              theta_t=obs_geo.inc_m[0][j],
+                                              theta_r=obs_geo.inc_b[0][j],
+                                              R_t=Rt, R_r=Rr,
+                                              alpha=obs_geo.bist_ang[0][j])
             S_SAR_F[ii, jj, 0, 0] = 0
             # Trailing bistatic
-            S_SAR_B[ii, jj, :, :]= _sar_spec(S, kx, ky,
-                                           theta_t=obsgeo.inc_m[0][j],
-                                           theta_r=obsgeo.inc_b[0][j],
-                                           R_t=Rt, R_r=Rr,
-                                           alpha=-obsgeo.bist_ang[0][j])
+            S_SAR_B[ii, jj, :, :] = _sar_spec(S, kx, ky,
+                                              theta_t=obs_geo.inc_m[0][j],
+                                              theta_r=obs_geo.inc_b[0][j],
+                                              R_t=Rt, R_r=Rr,
+                                              alpha=-obs_geo.bist_ang[0][j])
             S_SAR_B[ii, jj, 0, 0] = 0
-    return SAR_M, SAR_F, SAR_B
+    return S_SAR_M, S_SAR_F, S_SAR_B
 
 
 def spectrum_short_waves_swan(model: dict, lambda_min: float,
                               lambda_max: float, n_k: int,
-                              fetch: Optional[float]=100E3):
-    ''' Get reference spectrum from SWAN or other implemented model 
+                              fetch: Optional[float] = 100E3):
+    ''' Get reference spectrum from SWAN or other implemented model
 
     '''
     import stereoid.oceans.waves.high_resolution_var as hr_var
-    neq_spec = 'SWAN'
-
+    # neq_spec = 'SWAN'
 
     # mean wind direction
     # scene size cannot be too big
-    wave_number = wave_number_grids(lambda_min, lambda_max,
-                                                      n_k)
+    wave_number = wave_number_grids(lambda_min, lambda_max, n_k)
     phi_w = numpy.rad2deg(numpy.mean(numpy.arctan2(model['wnd_v'],
                                                    model['wnd_u'])))
 
@@ -284,11 +277,11 @@ def spectrum_short_waves_swan(model: dict, lambda_min: float,
                                                        phi_w,
                                                        wave_number['dks'])
     Sm = numpy.where(wave_number['k'] > 0, Bm * wave_number['k'] ** -4, 0)
-    Nm = numpy.where(wave_number['k'] > 0,
-                     wave_number['omega'] / wave_number['k'] * Bm, 0)
+    # Nm = numpy.where(wave_number['k'] > 0,
+    #                  wave_number['omega'] / wave_number['k'] * Bm, 0)
 
     # significant wave height
-    Hs = 4 * numpy.sqrt(numpy.sum(Sm * wave_number['dks']))
+    # Hs = 4 * numpy.sqrt(numpy.sum(Sm * wave_number['dks']))
 
     # - Compute spatial transfer function for short-wave variations
     # These current modulation transfer functions should be applied to the
@@ -300,24 +293,24 @@ def spectrum_short_waves_swan(model: dict, lambda_min: float,
     # This wind modulation transfer function should be applied to the
     # curvature spectrum 'Bm'
     Tw = hr_var.Johannessen2005_wind(wave_number['k_x'], wave_number['k_y'],
-                                     U_mean, phi_w, m_star = 0.9)
+                                     U_mean, phi_w, m_star=0.9)
     mod_transfer = {'ux': Tux, 'vx': Tvx, 'uy': Tuy, 'vy': Tvy, 'wnd': Tw}
     return mod_transfer, wave_number
 
 
-def backscatter_doppler(ws, model, obsgeo, mod_transfer: dict, wn: dict,
-                        pol: Optional[str]='V', swell: Optional[bool]=False,
-                        neq_spec: Optional[str]='SWAN',
-                        progress_bar: Optional[bool]=True,
-                        fetch: Optional[float]=100E3):
+def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
+                        mod_transfer: dict, wn: dict,
+                        pol: Optional[str] = 'V',
+                        swell: Optional[bool] = False,
+                        neq_spec: Optional[str] = 'SWAN',
+                        progress_bar: Optional[bool] = True,
+                        fetch: Optional[float] = 100E3):
     ''' Polarimetric bistatic backscatter and Doppler
         ws: Wave spectra object from SWAN
-        Model data: tsc, wnd, sst, anomalies, 
-        obsgeo: 
+        Model data: tsc, wnd, sst, anomalies,
+        obs_geo:
         mod_transfer: Modulation transfer function
     '''
-#'''
-    import time
     import stereoid.oceans.wrappers.California_wrappers as wrappers
     # polarimetry for rotations
     # pol='V'
@@ -342,12 +335,12 @@ def backscatter_doppler(ws, model, obsgeo, mod_transfer: dict, wn: dict,
     # loop over all pixels
     # goes over each column (x-direction)
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
-        if numpy.mod(j, 10)==0:
+        if numpy.mod(j, 10) == 0:
             logger.debug(f'line {j:04d} / {SHP[1]}')
 
         # we use the griddata interpolator to rotate the spectrum
         # in azimuth this is always the same, so we can use the same indices
-        ang_rad = numpy.deg2rad(obsgeo.bist_ang[0, j]/2)
+        ang_rad = numpy.deg2rad(obs_geo.bist_ang[0, j]/2)
         kx_h = (wn['k_x']*numpy.cos(ang_rad) - wn['k_y']*numpy.sin(ang_rad))
         ky_h = (wn['k_y']*numpy.cos(ang_rad) + wn['k_x']*numpy.sin(ang_rad))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
@@ -358,13 +351,12 @@ def backscatter_doppler(ws, model, obsgeo, mod_transfer: dict, wn: dict,
         ky_t = (wn['k_y']*numpy.cos(ang_rad) - wn['k_x']*numpy.sin(ang_rad))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
         uv = numpy.column_stack((kx_t.flatten(), ky_t.flatten()))
-        vtx_t, wts_t =  wrappers.interp_weights(xy, uv)
+        vtx_t, wts_t = wrappers.interp_weights(xy, uv)
 
-        for i in range(0, SHP[0]): # goes over each row (y-direction)
-
+        for i in range(0, SHP[0]):  # goes over each row (y-direction)
             # long-wave spectrum
             # I think this should work, but be careful
-            # TO DO check 
+            # TO DO check
             E = ws.efth[0, j + i*SHP[1], :, :]
             E = numpy.array(E.values)
             S_lw = spectral_conv.SWAN2Cartesian(E, ws.freq.values,
@@ -373,16 +365,18 @@ def backscatter_doppler(ws, model, obsgeo, mod_transfer: dict, wn: dict,
             B_lw = wn['k']**4*S_lw
 
             if swell is True:
-                logger.info('Warning swell currently not added to wave spectrum!')
+                logger.info('Warning swell currently not added to wave '
+                            'spectrum!')
 
             # short-wave spectrum
             if neq_spec == 'SWAN':
-                Bm, B_neq, B_eq, I_swpc = swave_spectra.Kudry_spec(wn['k_x'], wn['k_y'],
-                                                     nwnd_mean, 0, wn['phi_w'],
-                                                     wn['dks'], S=S_lw)
+                Kudry = swave_spectra.Kudry_spec
+                Bm, B_neq, B_eq, I_swpc = Kudry(wn['k_x'], wn['k_y'],
+                                                nwnd_mean, 0, wn['phi_w'],
+                                                wn['dks'], S=S_lw)
                 Nm = numpy.where(wn['k'] > 0, wn['omega'] / wn['k'] * Bm, 0)
                 dN = (mod_transfer['ux'] * model['dudx'][i, j]
-                      + mod_transfer['vx'] * model['dvdx'] [i, j]
+                      + mod_transfer['vx'] * model['dvdx'][i, j]
                       + mod_transfer['uy'] * model['dudy'][i, j]
                       + mod_transfer['vy'] * model['dvdy'][i, j])
                 # wave action after current
@@ -390,9 +384,10 @@ def backscatter_doppler(ws, model, obsgeo, mod_transfer: dict, wn: dict,
                 # curvature after current
                 B_sw = N / wn['omega'] * wn['k']
             if neq_spec != 'SWAN':
-                if j == 0 and i ==0 :
+                if j == 0 and i == 0:
                     logger.info('Non_equilibrium from Elfouhaily \n'
-                                'Non-local wind used for Kudryavtsev spectrum\n'
+                                'Non-local wind used for Kudryavtsev spectrum '
+                                '\n'
                                 'Transfer functions to alter short-waves by '
                                 'currents and local wind \n')
                 # alterations from the current
@@ -403,46 +398,47 @@ def backscatter_doppler(ws, model, obsgeo, mod_transfer: dict, wn: dict,
                 # alternations from the wind
                 dB = (mod_transfer['wnd'] * model['wnd_anomaly'][i, j]
                       / nwnd_mean * Bm)
-                N = Nm + dN # wave action after current
-                B_sw = N / wn['omega'] * wn['k'] + dB # curvature after current + wind
+                N = Nm + dN  # wave action after current
+                # curvature after current + wind
+                B_sw = N / wn['omega'] * wn['k'] + dB
 
             # merge wave spectra
             I_kp = numpy.argmax(S_lw)
             k_p = numpy.sqrt(wn['k_x'].ravel()[I_kp]**2
                              + wn['k_y'].ravel()[I_kp]**2)
             B = swave_spectra.merge_spectra(B_lw, B_sw, wn['k_x'], wn['k_y'],
-                                           10*k_p)
-            S = numpy.where(B>0, wn['k']**-4*B, 0)
+                                            10*k_p)
+            S = numpy.where(B > 0, wn['k']**-4*B, 0)
 
-            ####### monostatic #######
+            # - monostatic - #
             # call the monostatic wrapper
             bkscatt = wrappers.backscatter_Doppler_mono
             ij_smono, ij_dmono, qij = bkscatt(S, wn['k_x'], wn['k_y'],
                                               wn['dks'], wn['phi_w'],
-                                              obsgeo.inc_m[0, j],
-                                              obsgeo.bist_ang[0, j],
+                                              obs_geo.inc_m[0, j],
+                                              obs_geo.bist_ang[0, j],
                                               nwnd_mean, fetch)
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
-            ###### bistatic heading ######
+            # - bistatic heading - #
             # rotate the spectrum
             Sb = wrappers.interpolate(S.flatten(), vtx_h, wts_h)
             Sb = Sb.reshape(wn['k'].shape)
 
-            # call the bistatic wrapper        
+            # call the bistatic wrapper
             bkscatt = wrappers.backscatter_Doppler_bistatic
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
                                      wn['phi_w'],
-                                     obsgeo.inc_m[0, j], obsgeo.inc_b[0, j],
-                                     obsgeo.bist_ang[0, j], nwnd_mean,
+                                     obs_geo.inc_m[0, j], obs_geo.inc_b[0, j],
+                                     obs_geo.bist_ang[0, j], nwnd_mean,
                                      fetch, pol)
             for key in nrcs_bi1.keys():
                 nrcs_bi1[key][i, j] = ij_sbi[key]
                 dop_bi1[key][i, j] = ij_dbi[key]
 
-            ###### bistatic trailing ######
+            # - bistatic trailing - #
             # rotate the spectrum
             Sb = wrappers.interpolate(S.flatten(), vtx_t, wts_t)
             Sb = Sb.reshape(wn['k'].shape)
@@ -451,8 +447,8 @@ def backscatter_doppler(ws, model, obsgeo, mod_transfer: dict, wn: dict,
             # respect to the heading satellite)
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
                                      wn['phi_w'],
-                                     obsgeo.inc_m[0, j], obsgeo.inc_b[0, j],
-                                     -obsgeo.bist_ang[0,j ], nwnd_mean,
+                                     obs_geo.inc_m[0, j], obs_geo.inc_b[0, j],
+                                     -obs_geo.bist_ang[0, j], nwnd_mean,
                                      fetch, pol)
 
             for key in nrcs_bi2.keys():
@@ -471,17 +467,20 @@ def sum_items(dic: dict, cross=False) -> numpy.ndarray:
 
 
 def noise_to_doppler(doppler):
+    ndoppler = []
     return ndoppler
 
+
 def noise_to_backscatter(nrcs):
-    return nrcs
+    nnrcs = []
+    return nnrcs
 
 
 def run_stereoid_fwd(par):
     import pickle
     logger.info('Build observation and geometry')
     # Observation geometry
-    obsgeo = build_geometry(par.parfile, par.incident_angle, dau=par.dau)
+    obs_geo = build_geometry(par.parfile, par.incident_angle, dau=par.dau)
 
     # Observation Performance
     frstr_dual, fstr_at, fstr_s1 = build_performance_file(par)
@@ -493,8 +492,8 @@ def run_stereoid_fwd(par):
     model, mean_model = read_scene(par.scn_file, (sizeaz, sizer))
     model_shape = model['sst'].shape
     logger.info('Read SWAN spectra')
-    ws, obsgeo = read_swan_spectra(par.swan_file, model['dx'], sizeaz, sizer,
-                                    model_shape, par.incident_angle, obsgeo)
+    ws = read_swan_spectra(par.swan_file, model['dx'], sizeaz, sizer,
+                           model_shape, par.incident_angle, obs_geo)
 
     # Spectrum for short waves
     logger.info('Spectrum for short waves')
@@ -504,13 +503,22 @@ def run_stereoid_fwd(par):
 
     # Polarimetric bistatics backscatter and Doppler
     logger.info('Polarimetrics backscatter and Doppler')
-    _res = backscatter_doppler(ws, model, obsgeo, mod_transfer, wn, pol='V',
+    _res = backscatter_doppler(ws, model, obs_geo, mod_transfer, wn, pol='V',
                                progress_bar=par.progress_bar, fetch=par.fetch)
     nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
-
+    _tmpdic = {'nrcs_mono': nrcs_mono, 'dop_mono': dop_mono, 'q': q,
+               'nrcs_bi1': nrcs_bi1, 'dop_bi1': dop_bi1,
+               'nrcs_bi2': nrcs_bi2, 'dop_bi2': dop_bi2, 'wn': wn,
+               'model': model}
+    nfile = f'{os.path.splitext(par.obs_file)[0]}_tmp.pyo'
+    os.makedirs(par.main_out, exist_ok=True)
+    with open(nfile, "wb") as pf:
+        pickle.dump(_tmpdic, pf)
     # Co and cross backscatter and Doppler
+    f0 = 5.4E9
+    wl = cnst.c / f0
     nrcs_co = {}
-    nrcs_co['mono'] = (nrcs_mono['Braggs'] + nrcs_mono['specular'] * (1 - q)
+    nrcs_co['mono'] = (nrcs_mono['Bragg'] + nrcs_mono['specular'] * (1 - q)
                        + q * nrcs_mono['wave_breaking'])
     nrcs_co['bi1'] = sum_items(nrcs_bi1, cross=False)
     nrcs_co['bi2'] = sum_items(nrcs_bi2, cross=False)
@@ -519,15 +527,16 @@ def run_stereoid_fwd(par):
     nrcs_cr['bi1'] = sum_items(nrcs_bi1, cross=True)
     nrcs_cr['bi2'] = sum_items(nrcs_bi2, cross=False)
     dop_co = {}
-    _inc = numpy.deg2rad(obsgeo.inc_m[0])
-    dop_co['mono'] = sum_items(dop_mono, cross=False) / wl * 2 * numpy.sin(_inc)
+    _inc = numpy.deg2rad(obs_geo.inc_m[0])
+    dop_co['mono'] = (sum_items(dop_mono, cross=False) / wl * 2
+                      * numpy.sin(_inc))
     dop_co['bi1'] = sum_items(dop_bi1, cross=False) / wl * 2 * numpy.sin(_inc)
     dop_co['bi2'] = sum_items(dop_bi2, cross=False) / wl * 2 * numpy.sin(_inc)
     dop_cr = {}
     dop_cr['mono'] = sum_items(dop_mono, cross=True) / wl * 2 * numpy.cos(_inc)
     dop_cr['bi1'] = sum_items(dop_bi1, cross=True) / wl * 2 * numpy.cos(_inc)
     dop_cr['bi2'] = sum_items(dop_bi2, cross=True) / wl * 2 * numpy.cos(_inc)
-    # ToDo: Add errors cf Radar model
+    #  ToDo: Add errors cf Radar model
 
     dic_final = {'wn': wn, 'model': model, 'nrcs_co': nrcs_co,
                  'nrcs_cr': nrcs_cr, 'dop_co': dop_co, 'dop_cr': dop_cr}

@@ -190,6 +190,7 @@ class RadarModel(object):
             nrcs_o = nrcs_v
         return nrcs_o, dca_o, isv_im_v
 
+
     def sigma_nrcs(self, nrcs_v):
         """Compute SNR driven NRCS uncertainty.
 
