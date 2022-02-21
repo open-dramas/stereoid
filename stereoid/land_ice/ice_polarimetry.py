@@ -82,26 +82,6 @@ def calc_cov(polgeo, scats, base='HV', orbind=1000):
     return (cov, inc, base)
 
 
-def Fresnel_downward(self,k_0,eps_0,eps_1, inc_m, delta_z):
-    """Adapted from Marcel's implementation of Komarov"""
-    # Fresnel reflection/transmission coefficients and phase changes
-    omega_0 = k_0 * np.sqrt(eps_a - np.sin(np.deg2rad(inc_m)) ** 2) # air
-    omega_1 = k_0 * np.sqrt(eps_s - np.sin(np.deg2rad(inc_m)) ** 2) # snow
-    omega_2 = k_0 * np.sqrt(eps_i - np.sin(np.deg2rad(inc_m)) ** 2) # ice
-    u_1 = np.exp(1j * omega_1 * delta_z)  # phase change in the snow layer (only one necessary)
-    r_dH_01 = (omega_0 - omega_1) / (
-            omega_0 + omega_1)  # Fresnel reflection coefficient at air-snow interface (downward)
-    t_dH_01 = 2*omega_0/(omega_0+omega_1) # get this from Imperatore et al. (2009)
-    r_dH_12 = (omega_1 - omega_2) / (
-            omega_1 + omega_2)  # Fresnel reflection coefficient at snow-ice interface (downward)
-    t_dH_12 = 2*omega_1/(omega_1+omega_2)
-    r_dV_01 = (eps_s * omega_0 - eps_a * omega_1) / (eps_s * omega_0 + eps_a * omega_1)  # vertical polarization
-    t_dV_01 = 2*eps_s*omega_0/(eps_s*omega_0+eps_a*omega_1)
-    r_dV_12 = (eps_i * omega_1 - eps_s * omega_2) / (eps_i * omega_1 + eps_s * omega_2)
-    t_dV_12 = 2*eps_i*omega_1/(eps_i*omega_1+eps_s*omega_2)
-
-    return u_1,r_dH_01,t_dH_01,r_dH_12,t_dH_12,r_dV_01,t_dV_01,r_dV_12,t_dV_12
-
 class PolInMedium(object):
     def __init__(self, polgeo, eps_i):
         # Snell's law
@@ -113,6 +93,7 @@ class PolInMedium(object):
         # c = c0/np.sqrt(eps_r)
         self.polgeo = polgeo
         self.eps_i = eps_i
+        self.eps_a = 1
         c0 = cnsts.speed_of_light
         self.k0 = 2 * np.pi * 5.4e9 / c0
         self.k0_m = self.k0 * np.sqrt(eps_i)
@@ -128,44 +109,59 @@ class PolInMedium(object):
         self.pV_m = np.cross(self.r_v_t_m, self.pH_m, axis=-1)
         self.qH_m = polgeo.qH
         self.qV_m = np.cross(self.r_v_r_m, self.qH_m, axis=-1)
+        self.fresnel_coefs()
 
-    def calc_cov(self, scats, mono=False, base='HV', orbind=1000):
+    def calc_cov(self, scats, mono=False, base='HV', transfer=True, orbind=1000):
         """
         We project the scatterer on the tx polarization and on the receive polarization
         making sure that the magnitude of the scatterer is only accounted for once.
         We compute the received signal for the four receive-transmit polarization combinations
         and then estimate the polarimetric covariance matrix.
         """
-
+        stride = 10
         scats_n = scats/ np.linalg.norm(scats, axis=-1)[:,np.newaxis]
         if mono:
             # Monostatic HV
             print('Monostatic...')
-            pp1 = np.einsum("mi,ni->mn", self.pH_m[orbind, ::10], scats)
-            pp2 = np.einsum("mi,ni->mn", self.pV_m[orbind, ::10], scats)
-            pq1 = np.einsum("mi,ni->mn", self.pH_m[orbind, ::10], scats_n)
-            pq2 = np.einsum("mi,ni->mn", self.pV_m[orbind, ::10], scats_n)
+            pp1 = np.einsum("mi,ni->mn", self.pH_m[orbind, ::stride], scats)
+            pp2 = np.einsum("mi,ni->mn", self.pV_m[orbind, ::stride], scats)
+            pq1 = np.einsum("mi,ni->mn", self.pH_m[orbind, ::stride], scats_n)
+            pq2 = np.einsum("mi,ni->mn", self.pV_m[orbind, ::stride], scats_n)
         else:
-            pp1 = np.einsum("mi,ni->mn", self.pH_m[orbind, ::10], scats)
-            pp2 = np.einsum("mi,ni->mn", self.pV_m[orbind, ::10], scats)
-            pq1 = np.einsum("mi,ni->mn", self.qH_m[orbind, ::10], scats_n)
-            pq2 = np.einsum("mi,ni->mn", self.qV_m[orbind, ::10], scats_n)
+            pp1 = np.einsum("mi,ni->mn", self.pH_m[orbind, ::stride], scats)
+            pp2 = np.einsum("mi,ni->mn", self.pV_m[orbind, ::stride], scats)
+            pq1 = np.einsum("mi,ni->mn", self.qH_m[orbind, ::stride], scats_n)
+            pq2 = np.einsum("mi,ni->mn", self.qV_m[orbind, ::stride], scats_n)
 
 
         sv = np.zeros(pp1.shape + (4,), dtype=complex)
-        sv[..., 0] = pq1 * pp1  # s11
-        sv[..., 1] = pq1 * pp2  # s21
-        sv[..., 2] = pq2 * pp1  # s12
-        sv[..., 3] = pq2 * pp2  # s22
+        if transfer:
+            th01 = self.t_h01[orbind,::stride, np.newaxis]
+            tv01 = self.t_v01[orbind,::stride, np.newaxis]
+            if mono:
+                tv10 = self.t_v10_mono[orbind,::stride, np.newaxis]
+                th10 = self.t_h10_mono[orbind,::stride, np.newaxis]
+            else:
+                tv10 = self.t_v10[orbind,::stride, np.newaxis]
+                th10 = self.t_h10[orbind,::stride, np.newaxis]
+            sv[..., 0] = th01 * th10 * pq1 * pp1  # s11
+            sv[..., 1] = tv01 * th10 * pq1 * pp2  # s21
+            sv[..., 2] = th01 * tv10 * pq2 * pp1  # s12
+            sv[..., 3] = tv01 * tv10 * pq2 * pp2
+        else:
+            sv[..., 0] = pq1 * pp1  # s11
+            sv[..., 1] = pq1 * pp2  # s21
+            sv[..., 2] = pq2 * pp1  # s12
+            sv[..., 3] = pq2 * pp2  # s22
         cov = np.einsum("mni,mnj->mij", sv, np.conj(sv)) / scats.shape[0]
         if base == "IO":
-            phi_p = self.polgeo.inc2IOTrot(self.theta_i[orbind, ::10], ascending=True)
-            phi_q = self.polgeo.inc2IOrot(self.theta_i[orbind, ::10], ascending=True)
+            phi_p = self.polgeo.inc2IOTrot(self.theta_i[orbind, ::stride], ascending=True)
+            phi_q = self.polgeo.inc2IOrot(self.theta_i[orbind, ::stride], ascending=True)
         elif base == "mM":
-            phi_p = self.polgeo.inc2PTProt(self.theta_i[orbind, ::10], ascending=True)
-            phi_q = self.polgeo.inc2PRProt(self.theta_i[orbind, ::10], ascending=True)
+            phi_p = self.polgeo.inc2PTProt(self.theta_i[orbind, ::stride], ascending=True)
+            phi_q = self.polgeo.inc2PRProt(self.theta_i[orbind, ::stride], ascending=True)
         elif base == 'HVIO':
-                phi_q = self.polgeo.inc2IOrot(self.theta_i[orbind, ::10], ascending=True)
+                phi_q = self.polgeo.inc2IOrot(self.theta_i[orbind, ::stride], ascending=True)
                 phi_p = np.zeros_like(phi_q)  # Tx not rotated
         if base != "HV":
             r_fp = fullpol_rotation_matrix(phi_p, phi_q)
@@ -173,7 +169,58 @@ class PolInMedium(object):
             #print(cov.shape)
             aux = np.einsum("...ij,...jk->...ik", r_fp, cov)
             cov = np.einsum("...ij,...kj->...ik", aux, r_fp)
-        return (cov, self.theta_i[orbind, ::10], base)
+        if mono:
+            base = "mono"   # For plotting function
+        return (cov, self.theta_i[orbind, ::stride], base)
+
+    def fresnel_coefs(self, delta_z=0):
+        """Adapted from Marcel's implementation of Komarov"""
+        # Fresnel reflection/transmission coefficients and phase changes
+        # The following we don't need, these are the vertical components of k
+        #omega_0 = k_0 * np.sqrt(eps_a - np.sin(np.deg2rad(inc_m)) ** 2) # air
+        #omega_1 = k_0 * np.sqrt(eps_s - np.sin(np.deg2rad(inc_m)) ** 2) # snow
+        #omega_2 = k_0 * np.sqrt(eps_i - np.sin(np.deg2rad(inc_m)) ** 2) # ice
+        eps_0 = self.eps_a
+        n_0 = np.sqrt(eps_0)
+        eps_1 = self.eps_i
+        n_1 = np.sqrt(eps_1)
+        ki_z_a = np.abs(self.ki_a[..., 2])
+        ki_z_m = np.abs(self.ki_m[..., 2])
+        ks_z_a = np.abs(self.ks_a[..., 2])
+        ks_z_m = np.abs(self.ks_m[..., 2])
+        cos_i_a = ki_z_a / np.linalg.norm(self.ki_a, axis=-1)
+        cos_i_m = ki_z_m / np.linalg.norm(self.ki_m, axis=-1)
+        cos_s_a = ks_z_a / np.linalg.norm(self.ks_a, axis=-1)
+        cos_s_m = ks_z_m / np.linalg.norm(self.ks_m, axis=-1)
+        # u_1 = np.exp(1j * omega_1 * delta_z)  # phase change in the snow layer (only one necessary)
+        r_dH_01 = (ki_z_a - ki_z_m) / (ki_z_a + ki_z_m)  # Fresnel reflection coefficient at air-snow interface (downward)
+        #t_dH_01 = 2 * ki_z_a/(ki_z_a + ki_z_m) # get this from Imperatore et al. (2009)
+        #Wikipedia version
+        t_dH_01 = 2 * n_0 * cos_i_a / (n_0 * cos_i_a + n_1 * cos_i_m)
+        r_dV_01 = (eps_1 * ki_z_a -  eps_0 * ki_z_m) / (eps_1 * ki_z_a + eps_0 * ki_z_m)  # vertical polarization
+        #t_dV_01 = 2 * eps_1 * ki_z_a / (eps_1 * ki_z_a + eps_0 * ki_z_m)
+        # Wikipedia...
+        t_dV_01 = 2 * n_0 * cos_i_a / (n_1 * cos_i_a + n_0 * cos_i_m)
+        self.t_h01 = t_dH_01
+        self.t_v01 = t_dV_01
+        self.r_h01 = r_dH_01
+        self.r_v01 = r_dV_01
+        # self.t_h10_mono = 2 * ki_z_m/(ki_z_a + ki_z_m) #1 - r_dH_01
+        # self.t_v10_mono = 2 * eps_0 * ki_z_m / (eps_1 * ki_z_a + eps_0 * ki_z_m) #1 - r_dV_01
+        self.t_h10_mono = 2 * n_1 * cos_i_m / (n_1 * cos_i_m + n_0 * cos_i_a)
+        self.t_v10_mono = 2 * n_1 * cos_i_m / (n_0 * cos_i_m + n_1 * cos_i_a)
+        # Now the other ones
+        r_dH_01 = (ks_z_a - ks_z_m) / (ks_z_a + ks_z_m)  # Fresnel reflection coefficient at air-snow interface (downward)
+        t_dH_01 = 2 * ks_z_a/(ks_z_a + ks_z_m) # get this from Imperatore et al. (2009)
+        r_dV_01 = (eps_1 * ks_z_a -  eps_0 * ks_z_m) / (eps_1 * ks_z_a + eps_0 * ks_z_m)  # vertical polarization
+        t_dV_01 = 2 * eps_1 * ks_z_a / (eps_1 * ks_z_a + eps_0 * ks_z_m)
+        # The following not needed, as tx is always the same
+        # self.t_h01 = t_dH_01
+        # self.t_v01 = t_dV_01
+        # self.r_h01 = r_dH_01
+        # self.r_v01 = r_dV_01
+        self.t_h10 = 2 * n_1 * cos_s_m / (n_1 * cos_s_m + n_0 * cos_s_a)
+        self.t_v10 = 2 * n_1 * cos_s_m / (n_1 * cos_s_m + n_0 * cos_s_a)
 
 
 def plot_cov(cov, inc, base, ref=0.201):
@@ -239,7 +286,7 @@ if __name__ == '__main__':
     # polandgeo_2 = CompanionPolarizations(par_file=parfile, companion_delay = -companion_delay)
     #%%
     pol_air = PolInMedium(polandgeo_1, 1)
-    pol_m = PolInMedium(polandgeo_1, 30)
+    pol_m = PolInMedium(polandgeo_1, 3)
     polandgeo_1.qV[1000,100]
     pol_m.qV_m[1000,100]
     polandgeo_1.r_v_r[1000,100]
@@ -261,3 +308,9 @@ if __name__ == '__main__':
     plot_cov(*cov_mono, ref=ref)
     plot_cov(*cov_IOIO, ref=ref)
     plot_cov(*cov_HVIO, ref=ref)
+
+    #%%
+    print(pol_m.t_h01[1000,10])
+    print(pol_m.t_v10_mono[1000,10])
+    print(pol_m.t_v01[1000,10])
+    print(pol_m.t_h10_mono[1000,10])
