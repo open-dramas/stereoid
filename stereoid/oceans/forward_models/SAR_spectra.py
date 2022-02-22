@@ -288,7 +288,7 @@ def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, 
 
 # this is the extended version of SAR_spec
 def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx, kx, ky, al = 1, be = 0,
-                   we = 1, ord=4 ):  # ,rho_a,T_0,t_s):
+                   we = 1, ord = 4 ):  # ,rho_a,T_0,t_s):
     # rho_ab: (co)variance functions
     # kx, ky: 2D waveform grid (cross and along)
     # al: cut-off inflation parameter
@@ -360,6 +360,110 @@ def SAR_spec_bist( rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_x
 
     return S2
 
+# this is a version of SAR_spec_bist to estimate the wind-wave signal + the "cut-off of wind+swell"
+# FIXME: don't use this. It is not fully working and weird things are happening
+def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda_c, kx, ky, theta_t = 35, theta_r = 35, alpha = 0, al = 1, be = 0,
+                   we = 1, ord = 4 ):  # ,rho_a,T_0,t_s):
+    # wrho_ab: (co)variance functions of wind wave system only
+    # lambda_c: cut-off parameter
+    # kx, ky: 2D waveform grid (cross and along)
+    # theta_t: incident angle transmitter [degrees]
+    # theta_r: incident angle receiver [degrees]
+    # alpha: bistatic angle [degrees]
+    # al: cut-off inflation parameter
+    # be: cut-off inflation parameter
+    # we: weight of RAR
+    # ord: length of expansion
+
+    # convert to radians
+    theta_t = np.deg2rad( theta_t )
+    theta_r = np.deg2rad( theta_r )
+    alpha = np.deg2rad( alpha )
+
+    # get the effective range direction
+    alpha_range = np.arctan(
+        np.sin( alpha ) * np.sin( theta_r ) / (np.sin( theta_t ) + np.cos( alpha ) * np.sin( theta_r )) )
+    print(np.degrees(alpha_range))
+
+    # estimate the variance functions
+    if alpha != 0:
+        # FIXME: these sines and cosines are not correct
+        rho_xx0=(lambda_c/np.pi)**2/np.cos(alpha_range)**2
+        rho_yy0=(lambda_c/np.pi)**2/np.sin(alpha_range)**2
+        rho_xy0=(lambda_c/np.pi)**2/np.sin(alpha_range)/np.cos(alpha_range)
+        rho_yx0=(lambda_c/np.pi)**2/np.sin(alpha_range)/np.cos(alpha_range)
+
+        print( rho_xx0, rho_yy0, rho_xy0, rho_yx0 )
+        print( wrho_xx[ 0, 0 ], wrho_yy[ 0, 0 ], wrho_xy[ 0, 0 ], wrho_yx[ 0, 0 ] )
+    if alpha == 0:
+        rho_yy0 = (lambda_c / np.pi) ** 2
+        print(rho_yy0)
+        print( wrho_yy[0,0] )
+
+
+    # dx
+    dk = kx[ 0, 1 ] - kx[ 0, 0 ]
+    dx = 2 * np.pi / dk / len( kx )  # scene size divided by the number of samples
+    x = np.arange( 0, len( kx ) * dx, dx )
+    x = x.reshape( 1, len( kx ) )
+    y = np.transpose( x )
+
+    # faster version (using an expansion)
+    if alpha != 0:
+        S2 = np.zeros( kx.shape, dtype = complex )
+        for m in range( 0, ord ):
+            xfac = (kx ** 2) ** m / math.factorial( m )
+            for n in range( 0, ord ):
+                yfac = (ky ** 2) ** n / math.factorial( n )
+                for o in range( 0, ord ):
+                    xy_fac = (ky * kx) ** o / math.factorial( o )
+
+                    if o + n + m < ord:
+                        dS = xfac * yfac * xy_fac * np.fft.fft2(
+                            wrho_xx ** m * wrho_yy ** n * (wrho_yx + wrho_xy) ** o * (1 + wrho_II * we) )
+                        S2 = S2 + dS
+
+        S2 = np.exp( - kx ** 2 * (rho_xx0 * al + be) - ky ** 2 * (rho_yy0 * al + be) - ky * kx * (
+                    rho_yx0 * al + rho_xy0 * al + 2 * be) ) * S2 * dx * dx
+    if alpha == 0:
+        S2 = np.zeros( kx.shape, dtype = complex )
+        for i in range( 0, ord ):
+            S2 = S2 + 1 / math.factorial( i ) * ky ** (2 * i) * np.fft.fft2( wrho_yy ** i * (1 + wrho_II) )
+        S2 = np.exp( -ky ** 2 * rho_yy0 ) * S2 * dx * dx
+
+    return S2
+
+
+
+# Goldfinger 1981 FIXME: still to implemented
+def add_noise_Goldfinger(S_SAR, kx, ky):
+    # S_SAR: SAR spectrum
+    # kx,ky: across-track and along-track wave numbers
+
+
+    return 0
+
+
+# very simple model for noise
+def add_noise_simple(S_SAR, kx, ky, alpha=0.0, beta=0.1):
+    # S_SAR: SAR spectrum
+    # kx,ky: across-track and along-track wave numbers
+    # alpha: add a bias (scaled with mean spectrum)
+    # beta: add random noise (scaled with mean spectrum)
+
+    # wave number
+    k=np.sqrt(kx**2+ky**2)
+
+    # add some bias
+    S_mean=np.mean(S_SAR[k!=0])
+    S_SAR[k!=0]=S_SAR[k!=0]+np.mean(S_SAR[k!=0])*alpha
+
+    # add some noise (just Gaussian, not really good, but for cross-spectra maybe acceptable)
+    r=np.random.randn(S_SAR.shape)
+    S_SAR[ k != 0 ] = S_SAR[ k != 0 ] * (1 + beta*S_mean*r[ k != 0 ])
+    S_SAR[S_SAR < 0]=0
+
+    return S_SAR
 
 if __name__ == '__main__':
     import numpy as np
