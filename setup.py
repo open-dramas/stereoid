@@ -28,7 +28,7 @@ setuptools.setup(
         "netcdf4",
         "xarray",
         "numba",
-        "drama==0.2",
+        "drama>=0.2",
     ],
     python_requires=">=3.8",
 )
