@@ -199,13 +199,14 @@ class RadarModel(object):
 
     def add_errors(self, nrcs_v: dict, dca_v: dict, isv_im_v: dict,
                    noise: Optional[bool] = True, best: Optional[bool] = True
-                   ) -> Tuple(dict, dict, dict):
+                   ) -> Tuple[dict, dict, dict]:
         """Add instrument errors to input data."""
         listkey = list(nrcs_v.keys())
         nshp = nrcs_v[listkey[0]].shape
         # dca_f = dca_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
         # nrcs_f = nrcs_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
         dca_o = {}
+        isv_im_v = {}
         if noise:
             for key in listkey:
                 if 'mono' in key:

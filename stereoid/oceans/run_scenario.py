@@ -10,6 +10,7 @@ import stereoid.oceans.waves.wave_spectra as swave_spectra
 import stereoid.oceans.waves.spectral_conversions as spectral_conv
 import stereoid.utils.tools as tools
 from stereoid.oceans import ObsGeo
+from stereoid.oceans import RadarModel
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -466,14 +467,28 @@ def sum_items(dic: dict, cross=False) -> numpy.ndarray:
     return _res
 
 
-def noise_to_doppler(doppler):
-    ndoppler = []
-    return ndoppler
-
-
-def noise_to_backscatter(nrcs):
-    nnrcs = []
-    return nnrcs
+def add_noise(nrcs: dict, dop: dict, dx:float, par,
+              dic_geom: Optional[dict] = {}) -> None:
+    if 'obs_geo' in dic_geom.keys():
+        obs_geo = dic_geom['obs_geo']
+    else:
+        obs_geo = build_geometry(par.parfile, par.incident_angle, dau=par.dau)
+        dic_geom['obs_geo'] = obs_geo
+    if 'frstr_dual' in dic_geom.keys():
+        fstr_dual = dic_geom['fstr_dual']
+        fstr_ati = dic_geom['fstr_ati']
+        fstr_s1 = dic_geom['fstr_s1']
+    else:
+        fstr_dual, fstr_ati, fstr_s1 = build_performance_file(par)
+        dic_geom['fstr_dual'] = fstr_dual
+        dic_geom['fstr_ati'] = fstr_ati
+        dic_geom['fstr_s1'] = fstr_s1
+    radarm = RadarModel(obs_geo, fstr_s1, fstr_dual, fstr_ati,
+                        az_res=par.az_res, prod_res=dx,
+                        b_ati=par.b_ati)
+    isv = {}
+    nrcs_co_o, dca_co_o, isv_co_o = radarm.add_errors(nrcs, dop, isv)
+    return nrcs_co_o, dca_co_o, isv_co_o, dic_geom
 
 
 def run_stereoid_fwd(par):
@@ -483,7 +498,7 @@ def run_stereoid_fwd(par):
     obs_geo = build_geometry(par.parfile, par.incident_angle, dau=par.dau)
 
     # Observation Performance
-    frstr_dual, fstr_at, fstr_s1 = build_performance_file(par)
+    fstr_dual, fstr_at, fstr_s1 = build_performance_file(par)
 
     # Read model Data and SWAN spectra
     logger.info('Read model Data')
@@ -540,6 +555,20 @@ def run_stereoid_fwd(par):
 
     dic_final = {'wn': wn, 'model': model, 'nrcs_co': nrcs_co,
                  'nrcs_cr': nrcs_cr, 'dop_co': dop_co, 'dop_cr': dop_cr}
+    if par.noise is True:
+        dgeom = {'obs_geo': obs_geo, 'fstr_dual': fstr_dual,
+                 'fstr_ati': fstr_ati, 'fstr_s1': fstr_s1}
+        nrcs_co_o, dop_co_o, isv_co_o, dgeom = add_noise(nrcs_co, dop_co,
+                                                         model['dx'], par,
+                                                         dic_geom=dgeom)
+        nrcs_cr_o, dop_cr_o, isv_co_o, dgeom = add_noise(nrcs_cr, dop_cr,
+                                                         model['dx'], par,
+                                                         dic_geom=dgeom)
+        dic_final['nrcs_co_o'] =  nrcs_co_o
+        dic_final['nrcs_cr_o'] =  nrcs_cr_o
+        dic_final['dop_co_o'] =  dop_co_o
+        dic_final['dop_cr_o'] =  dop_cr_o
+
     nfile = f'{par.obs_file}.pyo'
     with open(nfile, "wb") as pf:
         pickle.dump(dic_final, pf)
