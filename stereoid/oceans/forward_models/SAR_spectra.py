@@ -376,6 +376,7 @@ def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
     return S2
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 # this is a version of SAR_spec_bist to estimate the wind-wave signal + the "cut-off of wind+swell"
 # FIXME: don't use this. It is not fully working and weird things are happening
 def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda_c, kx, ky, theta_t = 35, theta_r = 35, alpha = 0, al = 1, be = 0,
