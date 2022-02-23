@@ -97,9 +97,9 @@ if __name__ == '__main__':
     az_res = az_res_dct["IWS"]
     rx_ati_name = 'tud_2020_half'  # name of system in parameter file
     rx_dual_name = 'tud_2020_dual6m' # full system, will have 3 dB better NESZ, etc.
-    fstr_dual = strsarperf.sarperf_files(main_dir, rx_dual_name, mode=mode, runid=run_id, pardir=pardir)
-    fstr_ati = strsarperf.sarperf_files(main_dir, rx_ati_name, mode=mode, runid=run_id, pardir=pardir)
-    fstr_s1 = strsarperf.sarperf_files(main_dir, 'sentinel', is_bistatic=False, mode=mode, runid=run_id, pardir=pardir)
+    fstr_dual = strsarperf.sarperf_files(main_dir, rx_dual_name, mode=mode, runid=run_id, parpath=parfile)
+    fstr_ati = strsarperf.sarperf_files(main_dir, rx_ati_name, mode=mode, runid=run_id, parpath=parfile)
+    fstr_s1 = strsarperf.sarperf_files(main_dir, 'sentinel', is_bistatic=False, mode=mode, runid=run_id, parpath=parfile)
     radarm = RadarModel(obsgeo, fstr_s1, fstr_dual, fstr_ati, az_res=az_res, prod_res=prod_res, b_ati=9)
     # %%
     fwdm = FwdModel(datadir, os.path.join(datadir, fnameisv), dspd=2, duvec=0.5, model="SSAlin")
