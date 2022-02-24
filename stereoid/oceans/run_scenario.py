@@ -21,6 +21,9 @@ def build_geometry(par_geometry, incident, dau=31):
     '''
     import drama.geo as sargeo
     # Geometry and Performance
+    # TODO: see notes in ObsGeo, this needs to be
+    # initialized with CompanionPolarizations, and we need to instances
+    # since the geometry for the two Harmonies is not symmetric
     swth_bst = sargeo.SingleSwathBistatic(par_file=par_geometry,
                                           dau=dau)
     # Observation geometry calculated from orbit
@@ -219,6 +222,10 @@ def make_SAR_spectra(numberofk: int, lambda_max: float, ws,
             S = S * dks * dks * numberofk * numberofk
 
             # observations geometry (can be approximated with a flat-Earth)
+            # TODO: tx and ry range are actually correctly calculated in
+            # BistaticRadarGeometry (drama). PLD will update it to provide
+            # interpolators as for other variables.
+
             Rt = obs_geo.h_orb / numpy.cos(numpy.deg2rad(obs_geo.inc_m[0][j]))
             Rr = numpy.sqrt(Rt**2 + along_track_sep**2)
 
@@ -242,6 +249,7 @@ def make_SAR_spectra(numberofk: int, lambda_max: float, ws,
                                               alpha=obs_geo.bist_ang[0][j])
             S_SAR_F[ii, jj, 0, 0] = 0
             # Trailing bistatic
+            # TODO: here we need to use second instance of ObsGeo
             S_SAR_B[ii, jj, :, :] = _sar_spec(S, kx, ky,
                                               theta_t=obs_geo.inc_m[0][j],
                                               theta_r=obs_geo.inc_b[0][j],
@@ -341,6 +349,10 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
 
         # we use the griddata interpolator to rotate the spectrum
         # in azimuth this is always the same, so we can use the same indices
+
+        # TODO: maybe check if we should use exact angle of monostatic equivalent
+        # instead of half-bistatic angle approximation
+
         ang_rad = numpy.deg2rad(obs_geo.bist_ang[0, j]/2)
         kx_h = (wn['k_x']*numpy.cos(ang_rad) - wn['k_y']*numpy.sin(ang_rad))
         ky_h = (wn['k_y']*numpy.cos(ang_rad) + wn['k_x']*numpy.sin(ang_rad))
@@ -430,6 +442,8 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
 
             # call the bistatic wrapper
             bkscatt = wrappers.backscatter_Doppler_bistatic
+            # TODO: here we will need to pass the actual monostatic equivalent
+            # angle of incidence
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
                                      wn['phi_w'],
                                      obs_geo.inc_m[0, j], obs_geo.inc_b[0, j],
@@ -530,6 +544,12 @@ def run_stereoid_fwd(par):
     with open(nfile, "wb") as pf:
         pickle.dump(_tmpdic, pf)
     # Co and cross backscatter and Doppler
+    # TODO we will use the monoeq2bistatic function to create the covariance
+    # matrices with the correct correlation between the polarizations
+    # We will also have to think a bit how we treat the noise, which is now
+    # implemented for the diagonal elements of the covariance but not for 
+    # the cross terms, where the expected value is zero but the variance isn't.
+    # A bit of thinking and validation required.
     f0 = 5.4E9
     wl = cnst.c / f0
     nrcs_co = {}
