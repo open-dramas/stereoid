@@ -15,6 +15,12 @@ __email__ = "F.LopezDekker@tudeft.nl"
 
 
 class ObsGeo(object):
+    # TODO: basically use CompanionPolarizations object to initialize this.
+    # probably keep it as one instance of ObsGeo per Harmony satellite
+    # the alternative would be to add some of the functionality in ObsGeo
+    # to CompanionPolarizations/BistaticRadarGeometry. Note that the geometry
+    # is latitude dependent, which is handles in those classes but currently not in
+    # ObsGeo
     def __init__(self, inc_m, inc_b, bist_ang, swth_geo=None, ascending=True,  h_orb=693e3):
         self.swth_geo = swth_geo
         self.ascending = ascending
