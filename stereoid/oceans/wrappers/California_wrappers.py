@@ -100,6 +100,8 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b,
 
     # bistatic backscatter (RIM)
     # start_time = time.time()
+    # TODO: pass the monostatic equivalent incident angle instead of the mean of the two.
+    # TODO: also pass scaled k_r as to functions (right now they are computed inside function)
     st_sp, st_br, st_wb, qt = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = (inc_m+inc_b)/2,
                                                                  alpha = bist_ang, pol = pol,
                                                                  u_10 = U_mean )
@@ -109,6 +111,9 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b,
 
     # bistatic polarization rotations
     # start_time = time.time()
+    # TODO: we will remove from here the bistatic conversion and do it later
+    # starting from the per-polarization combined monostatic equivalent
+    # componemts
     (rot1, rot2, rot12, P1, P2, P12) = Elf_pol( pol_in, 0, inc_m, 0, inc_m )
     Pbr = np.sum( P12 ** 2 )  # Bragg scattering
     Pnbr = np.sum( P1 ** 2 )  # non-Bragg scattering
