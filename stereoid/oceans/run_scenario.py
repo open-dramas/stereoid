@@ -53,6 +53,7 @@ def read_scene(scn_file, size_cut):
        Otherwise, make sure that you run SWAN on the according, rotated gridi
        as well
     '''
+    # TODO: we should refactor this, California cannot be hard coded as only option
     import stereoid.oceans.read_scenario_California as read_scenario_California
     _read = read_scenario_California.read_scenario_California
     tsc_all, wind_all, sst_all, dx = _read(scn_file, smp_out=1e3, rot_angle=0)
@@ -320,6 +321,10 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
         obs_geo:
         mod_transfer: Modulation transfer function
     '''
+    # TODO: also this needs to be refactored, California should not be
+    # in name of file, also wrappers is questionable probably the wrappers
+    # should go to the forward_models directory, as they are part of the
+    # RIM
     import stereoid.oceans.wrappers.California_wrappers as wrappers
     # polarimetry for rotations
     # pol='V'
@@ -547,7 +552,7 @@ def run_stereoid_fwd(par):
     # TODO we will use the monoeq2bistatic function to create the covariance
     # matrices with the correct correlation between the polarizations
     # We will also have to think a bit how we treat the noise, which is now
-    # implemented for the diagonal elements of the covariance but not for 
+    # implemented for the diagonal elements of the covariance but not for
     # the cross terms, where the expected value is zero but the variance isn't.
     # A bit of thinking and validation required.
     f0 = 5.4E9
