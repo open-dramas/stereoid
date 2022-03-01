@@ -1,48 +1,69 @@
 import os
+import copy
 import logging
+from typing import Optional, Union, Tuple, TypeVar, Type
+
 import numpy as np
+import numpy.typing as npt
 import scipy.interpolate as interp
-from typing import Tuple, Optional
+
 import drama.utils as drtls
-from drama.performance.sar import NESZdata
 import drama.geo as geo
+from drama.performance.sar import NESZdata
+from drama.geo.derived_geo import BistaticRadarGeometry
 from stereoid.oceans import ATIPerf, DCAPerf
-
-# Define logger level for debug purposes
-logger = logging.getLogger(__name__)
-
 
 __author__ = "Paco Lopez Dekker"
 __email__ = "F.LopezDekker@tudeft.nl"
 
+# Define logger level for debug purposes
+logger = logging.getLogger(__name__)
+T = TypeVar("T")
+
 
 class ObsGeo(object):
     def __init__(self, inc_m: float, inc_b: float, bist_ang: float,
-                 swth_geo: Optional[geo.SingleSwathBistatic] = None,
+                 swth_geo: Optional[Union[geo.SingleSwathBistatic, BistaticRadarGeometry]] = None,
                  ascending: Optional[bool] = True,
                  h_orb: Optional[float] = 693e3):
-        ''' Class Obs geo
+        '''
+        ObsGeo holds variables that relate to the observation geometry of a bistatic radar.
+
+        It is typically initialised using a SingleSwath instance or a
+        BistaticRadarGeometry instance. Altering the incidence angle of the
+        observation geometry triggers recalculation and update of the bistatic
+        angle and the incidence angle of the secondary radar.
         Parameters
         ----------
         inc_m: float
-            incident angle
+            Incident angle of the main satellite.
         inc_b: float
-            incident angle
+            Incident angle of the secondary satellite.
         bist_ang: float
-            bistatic angle
-        swth_geo: default is None
-            geometric swath
-        ascending: boolean, optional, default is True
-            wether the pass is ascending or descending
-        h_orb: float, optional, default is 693e3
-             Orbit height
+            Bistatic angle between the two satellites.
+        swth_geo: geo.SingleSwathBistatic or BistaticRadarGeometry (and subclasses)
+            Object that describes the geometry of the swath (Default is None).
+        ascending: boolean
+            Whether the pass is ascending or descending (Default is True).
+        h_orb: float
+             Orbit height (Default value is 693e3 m)
         '''
         self.swth_geo = swth_geo
         self.ascending = ascending
         self.inc_b = inc_b
         self.bist_ang = bist_ang
-        self.inc_m = inc_m
+        self._inc_m = inc_m
         self.h_orb = h_orb
+
+    def __getitem__(self, it):
+        op = copy.copy(self)
+        op_vars = vars(op)
+        for k in op_vars:
+            try:
+                op_vars[k] = op_vars[k][it]
+            except TypeError:   # object is not subscriptable
+                pass            # index only properties that are arrays
+        return op
 
     @classmethod
     def from_swath_geo(cls, inc_m: float, swath_geo,
@@ -54,13 +75,25 @@ class ObsGeo(object):
                                                         ascending=ascending))
         return cls(inc_m, inc_b, bist_ang, swath_geo, ascending)
 
+    @classmethod
+    def from_companion_polarizations(
+        cls: Type[T],
+        inc_m: Union[float, npt.ArrayLike],
+        companion_pol: BistaticRadarGeometry,
+        ascending: bool = True,
+    ) -> T:
+        inc_m_r = np.radians(inc_m)
+        inc_b = np.degrees(companion_pol.inc2slave_inc(inc_m_r, ascending=ascending))
+        bist_ang = np.degrees(companion_pol.inc2bistatic_angle_az(inc_m_r, ascending))
+        return cls(inc_m, inc_b, bist_ang, companion_pol, ascending)
+
     @property
     def inc_m(self) -> float:
-        return self.__inc_m
+        return self._inc_m
 
     @inc_m.setter
     def inc_m(self, inc_m: float):
-        self.__inc_m = inc_m
+        self._inc_m = inc_m
         if self.swth_geo is not None:
             inc_m_r = np.radians(inc_m)
             geo = self.swth_geo.inc2slave_inc
