@@ -17,6 +17,8 @@ import stereoid.oceans.waves.high_resolution_var as hr_var
 import stereoid.utils.tools as tools
 from stereoid.oceans import ObsGeo
 from stereoid.oceans import RadarModel
+import stereoid.oceans.read_scenario_California as read_scenario_California
+import stereoid.oceans.forward_models.wrappers as wrappers
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -56,7 +58,7 @@ def build_performance_file(par):
     return fstr_dual, fstr_ati, fstr_s1
 
 
-def read_scene(scn_file, size_cut):
+def read_scene(scn_file, size_cut, read_function):
     '''Read california data and SWAN data
        Image size, let us arbitrarily do (20,20)
        For now set the rotation angle to zero, so that the input grids can be
@@ -65,9 +67,8 @@ def read_scene(scn_file, size_cut):
        as well
     '''
     # TODO: we should refactor this, California cannot be hard coded as only option
-    import stereoid.oceans.read_scenario_California as read_scenario_California
-    _read = read_scenario_California.read_scenario_California
-    tsc_all, wind_all, sst_all, dx = _read(scn_file, smp_out=1e3, rot_angle=0)
+    # AT: REVIEW
+    tsc_all, wind_all, sst_all, dx = read_function(scn_file, smp_out=1e3, rot_angle=0)
     # Cut model:
     # ToDo: Handle irregular grid
     tsc, wind, sst, xs, ys = cut_scene(tsc_all, wind_all, sst_all, dx,
@@ -342,7 +343,8 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
     # in name of file, also wrappers is questionable probably the wrappers
     # should go to the forward_models directory, as they are part of the
     # RIM
-    import stereoid.oceans.wrappers.California_wrappers as wrappers
+    # AT: REVIEW (moved to oceans.forward_models.wrappers)
+
     # polarimetry for rotations
     # pol='V'
     SHP = model['sst'].shape
@@ -540,7 +542,8 @@ def run_stereoid_fwd(par):
     logger.info('Read model Data')
     sizeaz = par.sizeaz
     sizer = par.sizer
-    model, mean_model = read_scene(par.scn_file, (sizeaz, sizer))
+    _reader = read_scenario_California.read_scenario_California
+    model, mean_model = read_scene(par.scn_file, (sizeaz, sizer), _reader)
     model_shape = model['sst'].shape
     logger.info('Read SWAN spectra')
     ws = read_swan_spectra(par.swan_file, model['dx'], sizeaz, sizer,
