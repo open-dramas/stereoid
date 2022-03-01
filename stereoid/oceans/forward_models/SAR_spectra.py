@@ -371,12 +371,9 @@ def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
 
     S2 = np.exp( - kx ** 2 * (rho_xx[ 0, 0 ] * al + be) - ky ** 2 * (rho_yy[ 0, 0 ] * al + be) - ky * kx * (
                 rho_yx[ 0, 0 ] * al + rho_xy[ 0, 0 ] * al + 2 * be) ) * S2 * dx * dx
-    # '''
-
     return S2
 
-<<<<<<< HEAD
-<<<<<<< HEAD
+
 # this is a version of SAR_spec_bist to estimate the wind-wave signal + the "cut-off of wind+swell"
 # FIXME: don't use this. It is not fully working and weird things are happening
 def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda_c, kx, ky, theta_t = 35, theta_r = 35, alpha = 0, al = 1, be = 0,
