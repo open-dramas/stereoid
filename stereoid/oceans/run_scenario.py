@@ -1,35 +1,46 @@
 import os
-import numpy
-import scipy
 import logging
+from collections import namedtuple
 from typing import Tuple, Optional
+
+import numpy
+import numpy.typing as npt
+import scipy
 import wavespectra
 import drama.constants as cnst
+from drama.geo.bistatic_pol import CompanionPolarizations
+
 import stereoid.sar_performance as sar_perf
 import stereoid.oceans.waves.wave_spectra as swave_spectra
 import stereoid.oceans.waves.spectral_conversions as spectral_conv
+import stereoid.oceans.waves.high_resolution_var as hr_var
 import stereoid.utils.tools as tools
 from stereoid.oceans import ObsGeo
 from stereoid.oceans import RadarModel
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
+ObsGeoPair = namedtuple('ObsGeoPair', ['concordia', 'discordia'])
 
 
-def build_geometry(par_geometry, incident, dau=31):
-    ''' Compute Geometry and Performance
+def build_geometry(par_geometry, incident, dau=300e3):
     '''
-    import drama.geo as sargeo
+    Compute geometry and performance.
+    '''
+
     # Geometry and Performance
     # TODO: see notes in ObsGeo, this needs to be
-    # initialized with CompanionPolarizations, and we need to instances
+    # initialized with CompanionPolarizations, and we need two instances
     # since the geometry for the two Harmonies is not symmetric
-    swth_bst = sargeo.SingleSwathBistatic(par_file=par_geometry,
-                                          dau=dau)
-    # Observation geometry calculated from orbit
-    obs_geo = ObsGeo.from_swath_geo(incident, swth_bst, ascending=True)
+    # AT: REVIEW
+    cp_concordia = CompanionPolarizations(par_file=par_geometry, companion_delay=dau/7.4e3)
+    cp_discordia = CompanionPolarizations(par_file=par_geometry, companion_delay=-dau/7.4e3)
 
-    return obs_geo
+    # Observation geometry calculated from orbit
+    obs_geo_concordia = ObsGeo.from_companion_polarizations(incident, cp_concordia, True)
+    obs_geo_discordia = ObsGeo.from_companion_polarizations(incident, cp_discordia, True)
+
+    return ObsGeoPair(obs_geo_concordia, obs_geo_discordia)
 
 
 def build_performance_file(par):
@@ -188,10 +199,10 @@ def wave_number_grids_sar(numberofk, lambda_max):
 
 
 def make_SAR_spectra(numberofk: int, lambda_max: float, ws,
-                     model_shp: numpy.ndarray, obs_geo: ObsGeo,
+                     model_shp: numpy.ndarray, obs_geo_pair: ObsGeoPair,
                      along_track_sep: float, spec_samp: int,
                      swell: Optional[bool] = False,
-                     progress_bar: Optional[bool] = True):
+                     progress_bar: Optional[bool] = True) -> tuple[npt.ArrayLike]:
     from stereoid.oceans.forward_models import SAR_spectra as SAR_model
     # override (maybe not necessary, check this)
     # obs_geo.set_swath(
@@ -206,6 +217,8 @@ def make_SAR_spectra(numberofk: int, lambda_max: float, ws,
     S_SAR_F = numpy.zeros((int(mshp[0]), int(mshp[1]), kshp[0], kshp[1]))
     S_SAR_B = numpy.zeros((int(mshp[0]), int(mshp[1]), kshp[0], kshp[1]))
     ws_dir = 90 - (ws.dir - 180)
+    # unpack the obs_geo instances
+    obs_geo_concordia, obs_geo_discordia = obs_geo_pair.concordia, obs_geo_pair.discordia
     for i in tools.progress(0, model_shp[0], step=spec_samp, progress_bar=pg):
         for j in range(0, model_shp[1], spec_samp):
 
@@ -223,39 +236,44 @@ def make_SAR_spectra(numberofk: int, lambda_max: float, ws,
             S = S * dks * dks * numberofk * numberofk
 
             # observations geometry (can be approximated with a flat-Earth)
-            # TODO: tx and ry range are actually correctly calculated in
+            # TODO: tx and rx range are actually correctly calculated in
             # BistaticRadarGeometry (drama). PLD will update it to provide
             # interpolators as for other variables.
-
-            Rt = obs_geo.h_orb / numpy.cos(numpy.deg2rad(obs_geo.inc_m[0][j]))
-            Rr = numpy.sqrt(Rt**2 + along_track_sep**2)
-
+            # AT: REVIEW
+            # index here so that we don't have to keep indexing later
+            obs_geo_concordia_j, obs_geo_discordia_j = obs_geo_pair.concordia[0, j], obs_geo_pair.discordia[0, j]
+            Rt_c = obs_geo_concordia_j.swth_geo.inc2r_t(obs_geo_concordia_j.inc_m)
             # indices for SAR spectra
             ii = int(i / spec_samp)
             jj = int(j / spec_samp)
 
             # compute spectra
             _sar_spec = SAR_model.make_SAR_spec_bist
-            # Monostatic
+            # Monostatic (note that R_t equals R_r)
             S_SAR_M[ii, jj, :, :] = _sar_spec(S, kx, ky,
-                                              theta_t=obs_geo.inc_m[0][j],
-                                              theta_r=obs_geo.inc_m[0][j],
-                                              R_t=Rt, R_r=Rr, alpha=0)
+                                              theta_t=obs_geo_concordia_j.inc_m,
+                                              theta_r=obs_geo_concordia_j.inc_m,
+                                              R_t=Rt_c, R_r=Rt_c, alpha=0)
             S_SAR_M[ii, jj, 0, 0] = 0
             # Heading bistatic
+            # AT: REVIEW concordia range
+            Rr_c = obs_geo_concordia_j.swth_geo.inc2r_r(obs_geo_concordia_j.inc_m)
             S_SAR_F[ii, jj, :, :] = _sar_spec(S, kx, ky,
-                                              theta_t=obs_geo.inc_m[0][j],
-                                              theta_r=obs_geo.inc_b[0][j],
-                                              R_t=Rt, R_r=Rr,
-                                              alpha=obs_geo.bist_ang[0][j])
+                                              theta_t=obs_geo_concordia_j.inc_m,
+                                              theta_r=obs_geo_concordia_j.inc_b,
+                                              R_t=Rt_c, R_r=Rr_c,
+                                              alpha=obs_geo_concordia_j.bist_ang)
             S_SAR_F[ii, jj, 0, 0] = 0
             # Trailing bistatic
             # TODO: here we need to use second instance of ObsGeo
+            # AT: REVIEW
+            Rt_d = obs_geo_discordia_j.swth_geo.inc2r_t(obs_geo_discordia_j.inc_m)
+            Rr_d = obs_geo_discordia_j.swth_geo.inc2r_r(obs_geo_discordia_j.inc_m)
             S_SAR_B[ii, jj, :, :] = _sar_spec(S, kx, ky,
-                                              theta_t=obs_geo.inc_m[0][j],
-                                              theta_r=obs_geo.inc_b[0][j],
-                                              R_t=Rt, R_r=Rr,
-                                              alpha=-obs_geo.bist_ang[0][j])
+                                              theta_t=obs_geo_discordia_j.inc_m,
+                                              theta_r=obs_geo_discordia_j.inc_b,
+                                              R_t=Rt_d, R_r=Rr_d,
+                                              alpha=obs_geo_discordia_j.bist_ang)
             S_SAR_B[ii, jj, 0, 0] = 0
     return S_SAR_M, S_SAR_F, S_SAR_B
 
@@ -266,7 +284,6 @@ def spectrum_short_waves_swan(model: dict, lambda_min: float,
     ''' Get reference spectrum from SWAN or other implemented model
 
     '''
-    import stereoid.oceans.waves.high_resolution_var as hr_var
     # neq_spec = 'SWAN'
 
     # mean wind direction
@@ -308,7 +325,7 @@ def spectrum_short_waves_swan(model: dict, lambda_min: float,
     return mod_transfer, wave_number
 
 
-def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
+def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
                         mod_transfer: dict, wn: dict,
                         pol: Optional[str] = 'V',
                         swell: Optional[bool] = False,
@@ -346,6 +363,7 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
         logger.info('Non_equilibrium spectrum from SWAN \n'
                     'Local wind used for Kudryavtsev spectrum \n'
                     'Transfer functions to alter short-waves by currents')
+    (obs_geo_concordia, obs_geo_discordia) = (obs_geo_pair.concordia, obs_geo_pair.discordia)
     # loop over all pixels
     # goes over each column (x-direction)
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
@@ -357,8 +375,11 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
 
         # TODO: maybe check if we should use exact angle of monostatic equivalent
         # instead of half-bistatic angle approximation
-
-        ang_rad = numpy.deg2rad(obs_geo.bist_ang[0, j]/2)
+        # AT: REVIEW calculate the bistatic angle from the equivalent monostatic
+        # index here so we don't have to keep indexing later
+        obs_geo_concordia_j, obs_geo_discordia_j = obs_geo_pair.concordia[0, j], obs_geo_pair.discordia[0, j]
+        inc_me = obs_geo_concordia_j.swth.inc2me_inc(numpy.deg2rad(obs_geo_concordia_j.inc_m))
+        ang_rad = obs_geo_concordia_j.swth.inc2bistatic_angle_az(inc_me)
         kx_h = (wn['k_x']*numpy.cos(ang_rad) - wn['k_y']*numpy.sin(ang_rad))
         ky_h = (wn['k_y']*numpy.cos(ang_rad) + wn['k_x']*numpy.sin(ang_rad))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
@@ -433,8 +454,7 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
             bkscatt = wrappers.backscatter_Doppler_mono
             ij_smono, ij_dmono, qij = bkscatt(S, wn['k_x'], wn['k_y'],
                                               wn['dks'], wn['phi_w'],
-                                              obs_geo.inc_m[0, j],
-                                              obs_geo.bist_ang[0, j],
+                                              obs_geo_concordia_j,
                                               nwnd_mean, fetch)
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
@@ -449,10 +469,9 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
             bkscatt = wrappers.backscatter_Doppler_bistatic
             # TODO: here we will need to pass the actual monostatic equivalent
             # angle of incidence
+            # AT: REVIEW passing the monostatic equivalent inc angle
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
-                                     wn['phi_w'],
-                                     obs_geo.inc_m[0, j], obs_geo.inc_b[0, j],
-                                     obs_geo.bist_ang[0, j], nwnd_mean,
+                                     wn['phi_w'], obs_geo_concordia_j, nwnd_mean,
                                      fetch, pol)
             for key in nrcs_bi1.keys():
                 nrcs_bi1[key][i, j] = ij_sbi[key]
@@ -466,9 +485,7 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
             # call the bistatic wrapper (simply flip the bistatic angle with
             # respect to the heading satellite)
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
-                                     wn['phi_w'],
-                                     obs_geo.inc_m[0, j], obs_geo.inc_b[0, j],
-                                     -obs_geo.bist_ang[0, j], nwnd_mean,
+                                     wn['phi_w'], obs_geo_discordia_j, nwnd_mean,
                                      fetch, pol)
 
             for key in nrcs_bi2.keys():
@@ -486,7 +503,7 @@ def sum_items(dic: dict, cross=False) -> numpy.ndarray:
     return _res
 
 
-def add_noise(nrcs: dict, dop: dict, dx:float, par,
+def add_noise(nrcs: dict, dop: dict, dx: float, par,
               dic_geom: Optional[dict] = {}) -> None:
     if 'obs_geo' in dic_geom.keys():
         obs_geo = dic_geom['obs_geo']
@@ -517,7 +534,7 @@ def run_stereoid_fwd(par):
     obs_geo = build_geometry(par.parfile, par.incident_angle, dau=par.dau)
 
     # Observation Performance
-    fstr_dual, fstr_at, fstr_s1 = build_performance_file(par)
+    fstr_dual, fstr_ati, fstr_s1 = build_performance_file(par)
 
     # Read model Data and SWAN spectra
     logger.info('Read model Data')
@@ -589,10 +606,10 @@ def run_stereoid_fwd(par):
         nrcs_cr_o, dop_cr_o, isv_co_o, dgeom = add_noise(nrcs_cr, dop_cr,
                                                          model['dx'], par,
                                                          dic_geom=dgeom)
-        dic_final['nrcs_co_o'] =  nrcs_co_o
-        dic_final['nrcs_cr_o'] =  nrcs_cr_o
-        dic_final['dop_co_o'] =  dop_co_o
-        dic_final['dop_cr_o'] =  dop_cr_o
+        dic_final['nrcs_co_o'] = nrcs_co_o
+        dic_final['nrcs_cr_o'] = nrcs_cr_o
+        dic_final['dop_co_o'] = dop_co_o
+        dic_final['dop_cr_o'] = dop_cr_o
 
     nfile = f'{par.obs_file}.pyo'
     with open(nfile, "wb") as pf:

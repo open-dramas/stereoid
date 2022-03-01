@@ -39,7 +39,7 @@ def make_grids_bistatic(shape: np.ndarray, list_key: Optional[list]=LIST_BI):
     return s_grd, d_grd, qb1
 
 
-def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, inc_m, bist_ang, U_mean,
+def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
                              fetch):
 
     # for now turn swell and currents off
@@ -51,10 +51,10 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, inc_m, bist_ang, U_mean,
 
     # monostatic backscatter (RIM)
     s_sp, s_br, s_wb, q = backscatter.backscatter_Kudry2005(S, k_x, k_y, dks,
-                                                            phi_w, theta=inc_m,
+                                                            phi_w, theta=obs_geo.inc_m,
                                                             pol='V',
                                                             u_10=U_mean)
-    _, s_wbcr = backscatter.backscatter_crosspol(S, k_x, k_y, dks, theta=inc_m,
+    _, s_wbcr = backscatter.backscatter_crosspol(S, k_x, k_y, dks, theta=obs_geo.inc_m,
                                                  alpha=0,
                                                  u_10=U_mean, fetch=fetch)
     s_mono = {'Bragg': s_br, 'specular': s_sp, 'wave_breaking': s_wb,
@@ -65,8 +65,8 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, inc_m, bist_ang, U_mean,
             / (s_sp * (1 - q) + s_br * (1 - q) + s_wb * q))
 
     # monostatic Doppler RIM (DopRIM)
-    _, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM(S, k_x, k_y, dks, inc_m,
-                                                                bist_ang, v_c,
+    _, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM(S, k_x, k_y, dks, obs_geo.inc_m,
+                                                                obs_geo.bist_ang, v_c,
                                                                 phi_c, k_sw,
                                                                 phi_sw, A_sw,
                                                                 phi_w, U_mean,
@@ -82,8 +82,8 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, inc_m, bist_ang, U_mean,
               'wave_breaking_cross': d_wbcr}
     return s_mono, d_mono, q
 
-def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b,
-                                 bist_ang, U_mean, fetch, pol):
+def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, obs_geo,
+                                 U_mean, fetch, pol):
 
     # for now turn swell and currents off
     v_c = 0
@@ -101,12 +101,17 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b,
     # bistatic backscatter (RIM)
     # start_time = time.time()
     # TODO: pass the monostatic equivalent incident angle instead of the mean of the two.
+    # AT: REVIEW
     # TODO: also pass scaled k_r as to functions (right now they are computed inside function)
-    st_sp, st_br, st_wb, qt = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = (inc_m+inc_b)/2,
-                                                                 alpha = bist_ang, pol = pol,
+    inc_me = obs_geo.swth_geo.inc2me_inc(np.deg2rad(obs_geo.inc_m))
+    bistatic_me = obs_geo.swth_geo.inc2bistatic_angle_az(inc_me)
+    inc_me = np.rad2deg(inc_me)
+    bistatic_me = np.rad2deg(bistatic_me)
+    st_sp, st_br, st_wb, qt = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta=inc_me,
+                                                                 alpha = bistatic_me, pol = pol,
                                                                  u_10 = U_mean )
-    _, st_wbcr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta = (inc_m+inc_b)/2,
-                                                   alpha = bist_ang, u_10 = U_mean, fetch = fetch )
+    _, st_wbcr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta=inc_me,
+                                                   alpha = bistatic_me, u_10 = U_mean, fetch = fetch )
     # print('RIM: ' + str(start_time-time.time()))
 
     # bistatic polarization rotations
@@ -114,11 +119,11 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b,
     # TODO: we will remove from here the bistatic conversion and do it later
     # starting from the per-polarization combined monostatic equivalent
     # componemts
-    (rot1, rot2, rot12, P1, P2, P12) = Elf_pol( pol_in, 0, inc_m, 0, inc_m )
+    (rot1, rot2, rot12, P1, P2, P12) = Elf_pol( pol_in, 0, inc_me, 0, inc_me )
     Pbr = np.sum( P12 ** 2 )  # Bragg scattering
     Pnbr = np.sum( P1 ** 2 )  # non-Bragg scattering
-    (rot1, rot2, rot12, P1, P2, P12) = Elf_pol( pol_in, -bist_ang / 2, inc_m,
-                                                bist_ang / 2, inc_b )
+    (rot1, rot2, rot12, P1, P2, P12) = Elf_pol( pol_in, -obs_geo.bist_ang / 2, obs_geo.inc_m,
+                                                obs_geo.bist_ang / 2, obs_geo.inc_b )
     Pbr = np.sum( P12 ** 2 ) / Pbr  # scaled power for Bragg scattering
     Pnbr = np.sum( P1 ** 2 ) / Pnbr  # scaled power for non-Bragg scattering
     # print('polarization: ' + str(start_time-time.time()))
@@ -141,8 +146,9 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, inc_m, inc_b,
 
     # bistatic Doppler RIM (DopRIM)
     # start_time = time.time()
-    _, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, (inc_m+inc_b)/2,
-                                                                bist_ang, v_c, phi_c, k_sw, phi_sw, A_sw,
+    # AT: REVIEW use the ME inc angle.
+    _, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, inc_me,
+                                                                obs_geo.bist_ang, v_c, phi_c, k_sw, phi_sw, A_sw,
                                                                 phi_w, U_mean, pol = pol, rat = rat )
     # print('DopRIM: ' + str(start_time-time.time()))
 
