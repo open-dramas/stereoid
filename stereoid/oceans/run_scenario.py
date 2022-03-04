@@ -1,7 +1,7 @@
 import os
 import logging
 from collections import namedtuple
-from typing import Tuple, Optional
+from typing import Tuple, Optional, Sequence
 
 import numpy
 import numpy.typing as npt
@@ -118,6 +118,49 @@ def cut_scene(tsc_all, wind_all, sst_all, dx, sizeaz, sizer):
     xs = dx * numpy.arange(tsc.shape[1])
     ys = dy * numpy.arange(tsc.shape[0])
     return tsc, wind, sst, xs, ys
+
+def partition_swan_spectra(swan_path: str, sizeaz: Sequence, sizer: Sequence, swan_dir: str) -> str:
+    """
+    Reads the output of the SWAN model, partitions it into a smaller dataset and
+    stores the result as netCDF.
+
+    The output of swan can be large, in the order of GB. Partitioning it, and
+    saving the smaller partitioned dataset into netCDF format can be useful as
+    it allows the creation of smaller test cases.
+
+    Parameters
+    ----------
+    swan_path : str
+        The path to the SWAN file.
+    sizeaz : Sequence
+        Sequence where the first element is the minimum azimuth coordinate and the
+        second is the maximum azimuth coordinate.
+    sizer : Sequence
+        Sequence where the first element is the minimum range coordinate and the
+        second is the maximum range coordinate.
+    swan_dir : str
+        Path to the directory to store the output as a netCDF file.
+
+    Returns
+    -------
+    str
+        The path to the netCDF file where the partitioned dataset was saved.
+    """
+    logger.debug('Read swan.')
+    ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
+    logger.debug('End read swan.')
+    ymin, ymax = sizeaz
+    xmin, xmax = sizer
+    Iy = (ws.lat >= ymin) & (ws.lat < ymin)
+    Ix = (ws.lon >= xmin) & (ws.lon < xmax)
+    logger.debug('Partioning data.')
+    ws = ws.where(Ix & Iy, drop=True)
+    xy=f"{int(xmin/1000):03}"+f"{int(xmax/1000):03}"+f"{int(ymin/1000):03}"+f"{int(ymax/1000):03}"
+    input_file_name = os.path.splitext(os.path.basename(swan_path))
+    out_file = swan_dir + 'specCal_' + input_file_name + '_' + xy + '.nc'
+    logger.debug(f'Saving output to netcdf at {out_file}')
+    ws.to_netcdf(out_file)
+    return out_file
 
 
 def read_swan_spectra(swan_path: str, dx: float, sizeaz: list, sizer: list,
