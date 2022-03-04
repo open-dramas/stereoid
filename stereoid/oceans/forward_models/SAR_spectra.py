@@ -114,13 +114,16 @@ def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky, al = 1, be = 0, we = 1, or
     # we: weight of RAR
     # ord: order of expansion
 
-    # dx
-    dk = kx[ 0, 1 ] - kx[ 0, 0 ]
-    dx = 2 * np.pi / dk / len( kx )  # scene size divided by the number of samples
-    x = np.arange( 0, len( kx ) * dx, dx )
-    x = x.reshape( 1, len( kx ) )
-    # x = np.dot(np.ones((len(kx), 1)), x)
-    y = np.transpose( x )
+    # dx and dy
+    dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
+    dx = 2 * np.pi / dkx / len( kx[0,:] )  # scene size divided by the number of samples
+    #x = np.arange( 0, len( kx ) * dx, dx )
+    #x = x.reshape( 1, len( kx ) )
+    dky = ky[ 1, 0 ] - ky[ 0, 0 ]
+    dy = 2 * np.pi / dky / len( ky[:,0] )  # scene size divided by the number of samples
+    #y = np.arange( 0, len( ky ) * dy, dy )
+    #y = y.reshape( len( ky ), 1 )
+
 
     # it is necessary to do a non-linear mapping, so for each ky (if you include range bunching each kx also) compute
     # the Fourier transform of G and select the row belonging to ky for the spectrum
@@ -140,14 +143,14 @@ def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky, al = 1, be = 0, we = 1, or
                 DFT = np.exp( ky[ i, j ] ** 2 * -(rho_yy[ 0, 0 ] * al + be) ) * np.outer(
                     np.exp( -1j * ky[ i, j ] * y ),
                     np.exp( -1j * kx[ i, j ] * x ) )
-                S[ i, j ] = np.sum( G * DFT ) * dx * dx
+                S[ i, j ] = np.sum( G * DFT ) * dx * dy
     '''
 
     # faster version (using an expansion)
     S2 = np.zeros( kx.shape, dtype = complex )
     for i in range( 0, ord ):
         S2 = S2 + 1 / math.factorial( i ) * ky ** (2 * i) * np.fft.fft2( rho_yy ** i * (1 + rho_II) )
-    S2 = np.exp( -ky ** 2 * rho_yy[ 0, 0 ] ) * S2 * dx * dx
+    S2 = np.exp( -ky ** 2 * rho_yy[ 0, 0 ] ) * S2 * dx * dy
     # S=S-S2
 
     return S2
@@ -318,13 +321,15 @@ def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
     # mu_xy = rho_xy - rho_xy[ 0, 0 ] * al - be
     # mu_yx = rho_yx - rho_yx[ 0, 0 ] * al - be
 
-    # dx
-    dk = kx[ 0, 1 ] - kx[ 0, 0 ]
-    dx = 2 * np.pi / dk / len( kx )  # scene size divided by the number of samples
-    x = np.arange( 0, len( kx ) * dx, dx )
-    x = x.reshape( 1, len( kx ) )
-    # x = np.dot(np.ones((len(kx), 1)), x)
-    y = np.transpose( x )
+    # dx and dy
+    dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
+    dx = 2 * np.pi / dkx / len( kx[0,:] )  # scene size divided by the number of samples
+    #x = np.arange( 0, len( kx ) * dx, dx )
+    #x = x.reshape( 1, len( kx ) )
+    dky = ky[ 1, 0 ] - ky[ 0, 0 ]
+    dy = 2 * np.pi / dky / len( ky[:,0] )  # scene size divided by the number of samples
+    #y = np.arange( 0, len( ky ) * dy, dy )
+    #y = y.reshape( len( ky ), 1 )
 
     # it is necessary to do a non-linear mapping, so for each ky (if you include range bunching each kx also) compute
     # the Fourier transform of G and select the row belonging to ky for the spectrum
@@ -348,7 +353,7 @@ def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
                 # FIXME: if you take the full spectral description also take into account weight
 
                 DFT = np.outer( np.exp( -1j * ky[ i, j ] * y ), np.exp( -1j * kx[ i, j ] * x ) )
-                S[ i, j ] = np.sum( G * DFT ) * dx * dx
+                S[ i, j ] = np.sum( G * DFT ) * dx * dy
 
     print( time.time() - start )
     # faster version
@@ -371,7 +376,7 @@ def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
                     S2 = S2 + dS
 
     S2 = np.exp( - kx ** 2 * (rho_xx[ 0, 0 ] * al + be) - ky ** 2 * (rho_yy[ 0, 0 ] * al + be) - ky * kx * (
-                rho_yx[ 0, 0 ] * al + rho_xy[ 0, 0 ] * al + 2 * be) ) * S2 * dx * dx
+                rho_yx[ 0, 0 ] * al + rho_xy[ 0, 0 ] * al + 2 * be) ) * S2 * dx * dy
     # '''
 
     return S2
@@ -379,7 +384,7 @@ def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
 #<<<<<<< HEAD
 #<<<<<<< HEAD
 # this is a version of SAR_spec_bist to estimate the wind-wave signal + the "cut-off of wind+swell"
-# FIXME: don't use this. It is not fully working and weird things are happening
+# FIXME: this appears to work, but be cautious
 def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda_c, kx, ky, theta_t = 35, theta_r = 35, alpha = 0, al = 1, be = 0,
                    we = 1, ord = 4 ):  # ,rho_a,T_0,t_s):
     """
@@ -406,7 +411,7 @@ def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda
     print(np.degrees(alpha_range))
 
     # compute some relevant parameters
-    k = kx ** 2 + ky ** 2
+    #k = kx ** 2 + ky ** 2
     d_k = (ky + kx * np.tan( alpha_range )) * np.cos( alpha_range )  # wave-number distance to 'range direction'
 
     # estimate the variance functions
@@ -426,12 +431,16 @@ def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda
         # print( wrho_yy[0,0] )
 
 
-    # dx
-    dk = kx[ 0, 1 ] - kx[ 0, 0 ]
-    dx = 2 * np.pi / dk / len( kx )  # scene size divided by the number of samples
-    x = np.arange( 0, len( kx ) * dx, dx )
-    x = x.reshape( 1, len( kx ) )
-    y = np.transpose( x )
+    # dx and dy
+    dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
+    dx = 2 * np.pi / dkx / len( kx[0,:] )  # scene size divided by the number of samples
+    #x = np.arange( 0, len( kx ) * dx, dx )
+    #x = x.reshape( 1, len( kx ) )
+    dky = ky[ 1, 0 ] - ky[ 0, 0 ]
+    dy = 2 * np.pi / dky / len( ky[:,0] )  # scene size divided by the number of samples
+    #y = np.arange( 0, len( ky ) * dy, dy )
+    #y = y.reshape( len( ky ), 1 )
+
 
     # faster version (using an expansion)
     if alpha != 0:
@@ -465,9 +474,11 @@ def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda
 # Goldfinger 1982
 # assumption is that neighbouring intensities are uncorrelated, which is not true
 def add_noise_Goldfinger( S, kx, ky, n ):
+    """
     # S: SAR spectrum
     # kx,ky: across-track and along-track wave numbers
     # n: number of independent looks
+    """
 
     # some values
     dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
@@ -491,9 +502,11 @@ def add_noise_Goldfinger( S, kx, ky, n ):
 # Goldfinger 1982
 # assumption is that neighbouring intensities are uncorrelated, which is not true
 def remove_bias_Goldfinger( Sc, kx, ky, n ):
+    """
     # S: SAR spectrum
     # kx,ky: across-track and along-track wave numbers
     # n: number of independent looks
+    """
 
     # some values
     dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
@@ -511,20 +524,22 @@ def remove_bias_Goldfinger( Sc, kx, ky, n ):
 
     return S
 
-def make_SAR_spec_bist( S, kx, ky, theta_t = INC, theta_r = INC, R_t = RT, R_r = RR,
-                        alpha = 0 ):
-    _corr = corr_func_bist( S, kx, ky, theta_t = theta_t, theta_r = theta_r,
-                            R_t = R_t, R_r = R_r, alpha = alpha )
-    _res = SAR_model.SAR_spec_bist( _corr )
-    # II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky)
-    return _res
+#def make_SAR_spec_bist( S, kx, ky, theta_t = INC, theta_r = INC, R_t = RT, R_r = RR,
+#                        alpha = 0 ):
+#    _corr = corr_func_bist( S, kx, ky, theta_t = theta_t, theta_r = theta_r,
+#                            R_t = R_t, R_r = R_r, alpha = alpha )
+#    _res = SAR_model.SAR_spec_bist( _corr )
+#    # II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky)
+ #   return _res
 
 # very simple model for noise
 def add_noise_simple(S_SAR, kx, ky, alpha=0.0, beta=0.1):
+    """
     # S_SAR: SAR spectrum
     # kx,ky: across-track and along-track wave numbers
     # alpha: add a bias (scaled with mean spectrum)
     # beta: add random noise (scaled with mean spectrum)
+    """
 
     # wave number
     k=np.sqrt(kx**2+ky**2)
