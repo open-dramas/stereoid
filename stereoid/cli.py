@@ -10,7 +10,7 @@ import stereoid.utils.tools as tools
 import stereoid.oceans.run_scenario as run_scenario
 
 
-def partition_swan_dataset():
+def partition_swan():
     """
     Partitions the output of the SWAN model into a smaller dataset.
 
