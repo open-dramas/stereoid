@@ -10,7 +10,7 @@ import math
 # This works with linear spacing in kx and ky, maybe we have to change this
 # I will make another function for a log-scale spacing
 def corr_func(S, kx, ky, mu=0.5, theta=35, R=850E3, V=7000, mtf='Schulz',
-              phi_w=0.0, ws=15.0):
+              phi_w=0.0, ws=15.0, dT=0):
     """
     corr_func: Implementation of Engen and Johnsen (1995)
     S: two-dimensional directional wave spectrum (Krogstad 1992:
@@ -23,6 +23,7 @@ def corr_func(S, kx, ky, mu=0.5, theta=35, R=850E3, V=7000, mtf='Schulz',
     V: platform velocity
     phi_w: wind direction (necessary for GMF based mtf)
     ws: wind speed (necessary for GMF based mtf)
+    dT: effective time between looks
     """
     # angular frequency
     theta = np.deg2rad( theta )
@@ -49,10 +50,10 @@ def corr_func(S, kx, ky, mu=0.5, theta=35, R=850E3, V=7000, mtf='Schulz',
     T_I[ T_I != T_I ] = 0
 
     # cross-spectral functions
-    N_II_pos = 0.5 * T_I * np.conj( T_I )
-    N_yy_pos = 0.5 * T_y * np.conj( T_y )
-    N_Iy_pos = 0.5 * T_I * np.conj( T_y )
-    N_yI_pos = 0.5 * T_y * np.conj( T_I )
+    N_II_pos = 0.5 * T_I * np.conj( T_I ) * np.exp( -1j * omega * dT )
+    N_yy_pos = 0.5 * T_y * np.conj( T_y ) * np.exp( -1j * omega * dT )
+    N_Iy_pos = 0.5 * T_I * np.conj( T_y ) * np.exp( -1j * omega * dT )
+    N_yI_pos = 0.5 * T_y * np.conj( T_I ) * np.exp( -1j * omega * dT )
 
     # we need conj(N_II(-k))*S(-k)
     # this is under the assumption that we have a even number of samples
@@ -156,7 +157,7 @@ def SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky, al = 1, be = 0, we = 1, or
 # be aware the x- and y-axis are switched in the paper
 def corr_func_bist(S, kx, ky, mu=0.5, theta_t=35, theta_r=35, alpha=0,
                    R_t=900E3, R_r=900E3, V=7000, mtf='Schulz', phi_w=0.0,
-                   ws=15.0):
+                   ws=15.0, dT=0):
     """
     this is the bistatic equivalent of corr_func (Kleinherenbrink et al(2021))
     S: two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional)
@@ -168,8 +169,9 @@ def corr_func_bist(S, kx, ky, mu=0.5, theta_t=35, theta_r=35, alpha=0,
     V: platform velocity
     phi_w: wind direction (necessary for GMF based mtf)
     ws: wind speed (necessary for GMF based mtf)
-
+    dT: effective time between looks
     """
+
     # angular frequency and some conversions
     theta_t = np.deg2rad(theta_t)
     theta_r = np.deg2rad(theta_r)
@@ -185,8 +187,7 @@ def corr_func_bist(S, kx, ky, mu=0.5, theta_t=35, theta_r=35, alpha=0,
 
     # auxiliary functions
     # since I reversed order this might become messy (check this)
-    dxdy = (np.sin(alpha) * np.sin(theta_r) / (np.sin(theta_t)
-            + np.cos(alpha) * np.sin(theta_r))
+    dxdy = np.sin(alpha) * np.sin(theta_r) / (np.sin(theta_t) + np.cos(alpha) * np.sin(theta_r))
     dydx = 1 / dxdy
     aux = -R_t / V * omega * (1 / np.cos(alpha_p) ** 2 * (
             (kx * np.cos( alpha_p ) - ky * np.sin( alpha_p )) / k * np.sin( theta_r ) + 1j * np.cos( theta_r ))
@@ -221,15 +222,15 @@ def corr_func_bist(S, kx, ky, mu=0.5, theta_t=35, theta_r=35, alpha=0,
     T_I[ T_I != T_I ] = 0
 
     # cross-spectral functions
-    N_II_pos = 0.5 * T_I * np.conj( T_I )
-    N_yy_pos = 0.5 * T_y * np.conj( T_y )
-    N_xx_pos = 0.5 * T_x * np.conj( T_x )
-    N_Iy_pos = 0.5 * T_I * np.conj( T_y )
-    N_yI_pos = 0.5 * T_y * np.conj( T_I )
-    N_Ix_pos = 0.5 * T_I * np.conj( T_x )
-    N_xI_pos = 0.5 * T_x * np.conj( T_I )
-    N_yx_pos = 0.5 * T_y * np.conj( T_x )
-    N_xy_pos = 0.5 * T_x * np.conj( T_y )
+    N_II_pos = 0.5 * T_I * np.conj( T_I ) * np.exp( -1j * omega * dT )
+    N_yy_pos = 0.5 * T_y * np.conj( T_y ) * np.exp( -1j * omega * dT )
+    N_xx_pos = 0.5 * T_x * np.conj( T_x ) * np.exp( -1j * omega * dT )
+    N_Iy_pos = 0.5 * T_I * np.conj( T_y ) * np.exp( -1j * omega * dT )
+    N_yI_pos = 0.5 * T_y * np.conj( T_I ) * np.exp( -1j * omega * dT )
+    N_Ix_pos = 0.5 * T_I * np.conj( T_x ) * np.exp( -1j * omega * dT )
+    N_xI_pos = 0.5 * T_x * np.conj( T_I ) * np.exp( -1j * omega * dT )
+    N_yx_pos = 0.5 * T_y * np.conj( T_x ) * np.exp( -1j * omega * dT )
+    N_xy_pos = 0.5 * T_x * np.conj( T_y ) * np.exp( -1j * omega * dT )
 
     # we need conj(N_II(-k))*S(-k)
     # this is under the assumption that we have a even number of samples
@@ -375,12 +376,13 @@ def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
 
     return S2
 
-<<<<<<< HEAD
-<<<<<<< HEAD
+#<<<<<<< HEAD
+#<<<<<<< HEAD
 # this is a version of SAR_spec_bist to estimate the wind-wave signal + the "cut-off of wind+swell"
 # FIXME: don't use this. It is not fully working and weird things are happening
 def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda_c, kx, ky, theta_t = 35, theta_r = 35, alpha = 0, al = 1, be = 0,
                    we = 1, ord = 4 ):  # ,rho_a,T_0,t_s):
+    """
     # wrho_ab: (co)variance functions of wind wave system only
     # lambda_c: cut-off parameter
     # kx, ky: 2D waveform grid (cross and along)
@@ -391,6 +393,7 @@ def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda
     # be: cut-off inflation parameter
     # we: weight of RAR
     # ord: length of expansion
+    """
 
     # convert to radians
     theta_t = np.deg2rad( theta_t )
@@ -402,20 +405,25 @@ def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda
         np.sin( alpha ) * np.sin( theta_r ) / (np.sin( theta_t ) + np.cos( alpha ) * np.sin( theta_r )) )
     print(np.degrees(alpha_range))
 
+    # compute some relevant parameters
+    k = kx ** 2 + ky ** 2
+    d_k = (ky + kx * np.tan( alpha_range )) * np.cos( alpha_range )  # wave-number distance to 'range direction'
+
     # estimate the variance functions
     if alpha != 0:
         # FIXME: these sines and cosines are not correct
-        rho_xx0=(lambda_c/np.pi)**2/np.cos(alpha_range)**2
-        rho_yy0=(lambda_c/np.pi)**2/np.sin(alpha_range)**2
-        rho_xy0=(lambda_c/np.pi)**2/np.sin(alpha_range)/np.cos(alpha_range)
-        rho_yx0=(lambda_c/np.pi)**2/np.sin(alpha_range)/np.cos(alpha_range)
+        # rho_xx0=(lambda_c/np.pi)**2/np.cos(alpha_range)**2
+        # rho_yy0=(lambda_c/np.pi)**2/np.sin(alpha_range)**2
+        # rho_xy0=(lambda_c/np.pi)**2/np.sin(alpha_range)/np.cos(alpha_range)
+        # rho_yx0=(lambda_c/np.pi)**2/np.sin(alpha_range)/np.cos(alpha_range)
+        rho = (lambda_c / np.pi) ** 2
 
-        print( rho_xx0, rho_yy0, rho_xy0, rho_yx0 )
-        print( wrho_xx[ 0, 0 ], wrho_yy[ 0, 0 ], wrho_xy[ 0, 0 ], wrho_yx[ 0, 0 ] )
+        # print( rho_xx0, rho_yy0, rho_xy0, rho_yx0 )
+        # print( wrho_xx[ 0, 0 ], wrho_yy[ 0, 0 ], wrho_xy[ 0, 0 ], wrho_yx[ 0, 0 ] )
     if alpha == 0:
         rho_yy0 = (lambda_c / np.pi) ** 2
-        print(rho_yy0)
-        print( wrho_yy[0,0] )
+        # print(rho_yy0)
+        # print( wrho_yy[0,0] )
 
 
     # dx
@@ -440,26 +448,76 @@ def SAR_spec_bist_windwaves( wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx, lambda
                             wrho_xx ** m * wrho_yy ** n * (wrho_yx + wrho_xy) ** o * (1 + wrho_II * we) )
                         S2 = S2 + dS
 
-        S2 = np.exp( - kx ** 2 * (rho_xx0 * al + be) - ky ** 2 * (rho_yy0 * al + be) - ky * kx * (
-                    rho_yx0 * al + rho_xy0 * al + 2 * be) ) * S2 * dx * dx
+        #S2 = np.exp( - kx ** 2 * (rho_xx0 * al + be) - ky ** 2 * (rho_yy0 * al + be) - ky * kx * (
+        #            rho_yx0 * al + rho_xy0 * al + 2 * be) ) * S2 * dx * dx
+        S2 = np.exp( - d_k ** 2 * ( rho * al + be ) ) * S2 * dx * dx
+
     if alpha == 0:
         S2 = np.zeros( kx.shape, dtype = complex )
         for i in range( 0, ord ):
             S2 = S2 + 1 / math.factorial( i ) * ky ** (2 * i) * np.fft.fft2( wrho_yy ** i * (1 + wrho_II) )
-        S2 = np.exp( -ky ** 2 * rho_yy0 ) * S2 * dx * dx
+        S2 = np.exp( -ky ** 2 * ( rho_yy0 * al + be ) ) * S2 * dx * dx
 
     return S2
 
 
 
-# Goldfinger 1981 FIXME: still to implemented
-def add_noise_Goldfinger(S_SAR, kx, ky):
-    # S_SAR: SAR spectrum
+# Goldfinger 1982
+# assumption is that neighbouring intensities are uncorrelated, which is not true
+def add_noise_Goldfinger( S, kx, ky, n ):
+    # S: SAR spectrum
     # kx,ky: across-track and along-track wave numbers
+    # n: number of independent looks
 
+    # some values
+    dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
+    dky = ky[ 1, 0 ] - ky[ 0, 0 ]
+    A = 2 * np.pi / dkx * 2 * np.pi / dky  # surface area
+    shp = S.shape
 
-    return 0
+    # DC is removed, but would be by definition 1 * surface area
+    I = 1
+    DC = I * A
 
+    # first mean, then the biased spectrum
+    S_bar = (np.sum( S ) + DC) / shp[ 0 ] / shp[ 1 ]
+    Sc = S + S_bar / n
+
+    # the uncertainty on the co-spectra (for I and Q of the cross-spectra use sqrt(2)*sigma_Sc)
+    sigma_Sc = Sc / np.sqrt( n )
+
+    return Sc, sigma_Sc
+
+# Goldfinger 1982
+# assumption is that neighbouring intensities are uncorrelated, which is not true
+def remove_bias_Goldfinger( Sc, kx, ky, n ):
+    # S: SAR spectrum
+    # kx,ky: across-track and along-track wave numbers
+    # n: number of independent looks
+
+    # some values
+    dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
+    dky = ky[ 1, 0 ] - ky[ 0, 0 ]
+    A = 2 * np.pi / dkx * 2 * np.pi / dky  # surface area
+    shp = Sc.shape
+
+    # DC is removed, but would be by definition 1 * surface area
+    I = 1
+    DC = I * A
+
+    # first mean, then the biased spectrum
+    Sc_bar = (np.sum( Sc ) + DC) / shp[ 0 ] / shp[ 1 ]
+    S = Sc - Sc_bar / (n + 1)
+
+    return S
+
+def make_SAR_spec_bist( S, kx, ky, theta_t = INC, theta_r = INC, R_t = RT, R_r = RR,
+                        alpha = 0 ):
+    _corr = corr_func_bist( S, kx, ky, theta_t = theta_t, theta_r = theta_r,
+                            R_t = R_t, R_r = R_r, alpha = alpha )
+    _res = SAR_model.SAR_spec_bist( _corr )
+    # II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky)
+    return _res
 
 # very simple model for noise
 def add_noise_simple(S_SAR, kx, ky, alpha=0.0, beta=0.1):
@@ -481,15 +539,6 @@ def add_noise_simple(S_SAR, kx, ky, alpha=0.0, beta=0.1):
     S_SAR[S_SAR < 0]=0
 
     return S_SAR
-
-
-def make_SAR_spec_bist(S, kx, ky, theta_t=INC, theta_r=INC, R_t=RT, R_r=RR,
-                       alpha=0):
-     _corr = corr_func_bist(S, kx, ky, theta_t=theta_t, theta_r=theta_r,
-                            R_t=R_t, R_r=R_r, alpha=alpha)
-     _res = SAR_model.SAR_spec_bist(_corr)
-     # II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky)
-     return _res
 
 if __name__ == '__main__':
     import numpy as np
@@ -590,19 +639,3 @@ if __name__ == '__main__':
     # plt.imshow(np.fft.fftshift(np.absolute(S_SAR)), origin='lower',extent=(np.min(kx),np.max(kx),np.min(ky),np.max(ky)))
     # plt.colorbar(orientation='horizontal')
     # plt.show()
-
-    # compute a realization of the surface
-    Im = 0.1
-    x, I1, I2, SX = spec2realization( S_SAR, kx, ky, Im )
-
-    plt.figure()
-    plt.subplot( 1, 2, 1 )
-    plt.imshow( np.real( x ), origin = 'lower', extent = (0, lambda_max, 0, lambda_max) )
-    plt.xlabel( 'cross-track distance [km]' )
-    plt.ylabel( 'along-track distance [km]' )
-    plt.colorbar( orientation = 'horizontal' )
-    plt.subplot( 1, 2, 2 )
-    plt.imshow( np.real( I ), origin = 'lower', extent = (0, lambda_max, 0, lambda_max) )
-    plt.xlabel( 'cross-track distance [km]' )
-    plt.colorbar( orientation = 'horizontal' )
-    plt.show()
