@@ -156,8 +156,8 @@ def partition_swan_spectra(swan_path: str, sizeaz: Sequence, sizer: Sequence, sw
     logger.debug('Partioning data.')
     ws = ws.where(Ix & Iy, drop=True)
     xy=f"{int(xmin/1000):03}"+f"{int(xmax/1000):03}"+f"{int(ymin/1000):03}"+f"{int(ymax/1000):03}"
-    input_file_name = os.path.splitext(os.path.basename(swan_path))
-    out_file = swan_dir + 'specCal_' + input_file_name + '_' + xy + '.nc'
+    input_file_name, _ = os.path.splitext(os.path.basename(swan_path))
+    out_file = os.path.join(swan_dir, input_file_name + '_' + xy + '.nc')
     logger.debug(f'Saving output to netcdf at {out_file}')
     ws.to_netcdf(out_file)
     return out_file
