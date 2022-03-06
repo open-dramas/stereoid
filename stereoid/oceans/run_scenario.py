@@ -151,7 +151,7 @@ def partition_swan_spectra(swan_path: str, sizeaz: Sequence, sizer: Sequence, sw
     logger.debug('End read swan.')
     ymin, ymax = sizeaz
     xmin, xmax = sizer
-    Iy = (ws.lat >= ymin) & (ws.lat < ymin)
+    Iy = (ws.lat >= ymin) & (ws.lat < ymax)
     Ix = (ws.lon >= xmin) & (ws.lon < xmax)
     logger.debug('Partioning data.')
     ws = ws.where(Ix & Iy, drop=True)
