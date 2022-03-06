@@ -6,6 +6,7 @@ from typing import Tuple, Optional, Sequence
 import numpy
 import numpy.typing as npt
 import scipy
+import xarray as xr
 import wavespectra
 import drama.constants as cnst
 from drama.geo.bistatic_pol import CompanionPolarizations
@@ -588,8 +589,17 @@ def run_stereoid_fwd(par):
     _reader = read_scenario_California.read_scenario_California
     model, mean_model = read_scene(par.scn_file, (sizeaz, sizer), _reader)
     model_shape = model['sst'].shape
-    logger.info('Read SWAN spectra')
-    ws = read_swan_spectra(par.swan_file, model['dx'], sizeaz, sizer,
+    if par.read_from_netcdf:
+        logger.info('Read SWAN spectra from netCDF file.')
+        ymin, ymax = sizeaz
+        xmin, xmax = sizer
+        xy = f"{int(xmin/1000):03}" + f"{int(xmax/1000):03}" + f"{int(ymin/1000):03}" + f"{int(ymax/1000):03}"
+        input_file_name, _ = os.path.splitext(os.path.basename(par.swan_file))
+        swan__nc_file = os.path.join(par.swan_dir, input_file_name + '_' + xy + '.nc')
+        ws = xr.open_dataset(swan__nc_file)
+    else:
+        logger.info('Read SWAN spectra from SWAN ascii output.')
+        ws = read_swan_spectra(par.swan_file, model['dx'], sizeaz, sizer,
                            model_shape, par.incident_angle, obs_geo)
 
     # Spectrum for short waves
