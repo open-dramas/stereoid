@@ -595,8 +595,8 @@ def run_stereoid_fwd(par):
         xmin, xmax = sizer
         xy = f"{int(xmin/1000):03}" + f"{int(xmax/1000):03}" + f"{int(ymin/1000):03}" + f"{int(ymax/1000):03}"
         input_file_name, _ = os.path.splitext(os.path.basename(par.swan_file))
-        swan__nc_file = os.path.join(par.swan_dir, input_file_name + '_' + xy + '.nc')
-        ws = xr.open_dataset(swan__nc_file)
+        swan_nc_file = os.path.join(par.swan_dir, input_file_name + '_' + xy + '.nc')
+        ws = xr.open_dataset(swan_nc_file)
     else:
         logger.info('Read SWAN spectra from SWAN ascii output.')
         ws = read_swan_spectra(par.swan_file, model['dx'], sizeaz, sizer,
