@@ -147,7 +147,7 @@ def partition_swan_spectra(swan_path: str, sizeaz: Sequence, sizer: Sequence, sw
     str
         The path to the netCDF file where the partitioned dataset was saved.
     """
-    logger.debug('Read swan.')
+    logger.debug('Read swan dataset.')
     ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
     logger.debug('End read swan.')
     ymin, ymax = sizeaz
