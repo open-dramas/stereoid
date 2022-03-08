@@ -42,7 +42,6 @@ def build_geometry(par_geometry, incident, dau=300e3):
     # Observation geometry calculated from orbit
     obs_geo_concordia = ObsGeo.from_companion_polarizations(incident, cp_concordia, True)
     obs_geo_discordia = ObsGeo.from_companion_polarizations(incident, cp_discordia, True)
-
     return ObsGeoPair(obs_geo_concordia, obs_geo_discordia)
 
 
@@ -424,8 +423,8 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
         # AT: REVIEW calculate the bistatic angle from the equivalent monostatic
         # index here so we don't have to keep indexing later
         obs_geo_concordia_j, obs_geo_discordia_j = obs_geo_pair.concordia[0, j], obs_geo_pair.discordia[0, j]
-        inc_me = obs_geo_concordia_j.swth.inc2me_inc(numpy.deg2rad(obs_geo_concordia_j.inc_m))
-        ang_rad = obs_geo_concordia_j.swth.inc2bistatic_angle_az(inc_me)
+        inc_me = obs_geo_concordia_j.swth_geo.inc2me_inc(numpy.deg2rad(obs_geo_concordia_j.inc_m))
+        ang_rad = obs_geo_concordia_j.swth_geo.inc2bistatic_angle_az(inc_me)
         kx_h = (wn['k_x']*numpy.cos(ang_rad) - wn['k_y']*numpy.sin(ang_rad))
         ky_h = (wn['k_y']*numpy.cos(ang_rad) + wn['k_x']*numpy.sin(ang_rad))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
@@ -597,6 +596,11 @@ def run_stereoid_fwd(par):
         input_file_name, _ = os.path.splitext(os.path.basename(par.swan_file))
         swan_nc_file = os.path.join(par.swan_dir, input_file_name + '_' + xy + '.nc')
         ws = xr.open_dataset(swan_nc_file)
+        shp1 = model_shape[1]
+        _spac = numpy.arange(shp1).reshape((1, shp1)) * model['dx']
+        # map(lambda x: x.set_swath(par.incident_angle, _spac), obs_geo)
+        obs_geo.concordia.set_swath(par.incident_angle, _spac)
+        obs_geo.discordia.set_swath(par.incident_angle, _spac)
     else:
         logger.info('Read SWAN spectra from SWAN ascii output.')
         ws = read_swan_spectra(par.swan_file, model['dx'], sizeaz, sizer,

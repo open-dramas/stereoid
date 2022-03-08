@@ -71,7 +71,7 @@ class ObsGeo(object):
         inc_m_r = np.radians(inc_m)
         inc_b = np.degrees(swath_geo.inc2slave_inc(inc_m_r,
                                                    ascending=ascending))
-        bist_ang = np.degrees(swath_geo.inc2bist_ang_az(inc_m_r,
+        bist_ang = np.degrees(swath_geo.inc2bistatic_angle_az(inc_m_r,
                                                         ascending=ascending))
         return cls(inc_m, inc_b, bist_ang, swath_geo, ascending)
 
@@ -98,7 +98,7 @@ class ObsGeo(object):
             inc_m_r = np.radians(inc_m)
             geo = self.swth_geo.inc2slave_inc
             self.inc_b = np.degrees(geo(inc_m_r, ascending=self.ascending))
-            geo = self.swth_geo.inc2bist_ang_az
+            geo = self.swth_geo.inc2bistatic_angle_az
             self.bist_ang = np.degrees(geo(inc_m_r, ascending=self.ascending))
 
     def set_swath(self, inc_near: float, gr_v: np.ndarray):
