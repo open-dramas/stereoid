@@ -21,8 +21,10 @@ with open('requirements.txt', 'r') as f:
     requirements = [x for x in lines if x[0].isalpha()]
 
 
-optional_dependencies = {'plot': ['matplotlib', ], 'carto': ['matplotlib',
-                         'cartopy']}
+optional_dependencies = {'plot': ['matplotlib', ],
+                         'carto': ['matplotlib', 'cartopy'],
+                         'spectra': ['wavespectra',]
+                         }
 
 cmds = ['harmulator_fwd = {}.cli:run_harmony_fwd'.format(__package_name__),
         'partition_swan = {}.cli:partition_swan'.format(__package_name__),]

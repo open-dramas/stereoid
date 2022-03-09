@@ -8,9 +8,14 @@ import numpy
 import numpy.typing as npt
 import scipy
 import xarray as xr
-import wavespectra
 import drama.constants as cnst
 from drama.geo.bistatic_pol import CompanionPolarizations
+# wavespectra is an optional package
+try:
+    import wavespectra
+    has_wavespectra = True
+except ModuleNotFoundError:
+    has_pydap = False
 
 import stereoid.sar_performance as sar_perf
 import stereoid.oceans.waves.wave_spectra as swave_spectra
@@ -186,6 +191,9 @@ def partition_swan_spectra(swan_path: str, swan_dir: str, sizeaz: Sequence, size
     str
         The path to the netCDF file where the partitioned dataset was saved.
     """
+    if not has_wavespectra:
+        logger.error('Reading the output of SWAN in ASCII requires the wavespectra package')
+        raise ImportError
     logger.debug('Read swan dataset.')
     ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
     logger.debug('End read swan.')
@@ -207,6 +215,9 @@ def read_swan_spectra(swan_path: str, sizeaz: list, sizer: list) -> wavespectra.
        alpha=-obsgeo.bist_ang[0][j] wavespectra does weird
        things
     '''
+    if not has_wavespectra:
+        logger.error('Reading the output of SWAN in ASCII requires the wavespectra package')
+        raise ImportError
     logger.debug('read swan')
     ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
     logger.debug('end read swan')
