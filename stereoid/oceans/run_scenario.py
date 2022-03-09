@@ -120,21 +120,45 @@ def cut_scene(tsc_all, wind_all, sst_all, dx, sizeaz, sizer):
     return tsc, wind, sst, xs, ys
 
 
-def construct_swan_filename(swan_path, swan_dir, sizeaz=None, sizer=None):
+def construct_swan_filepath(swan_path: str , swan_dir: str, sizeaz: Sequence = None, sizer: Sequence = None) -> str:
     """
-    Builds the filename of the SWAN netCDF file.
+    Constructs the path to the SWAN netCDF file.
+
+    The file name includes the boundaries of the azimuth and range coordinates
+    if those are passed to the function as arguments. The file name constructed
+    has the format:
+    {swan_ascii_filename}_x_{min_range}_{max_range}_y_{min_azimuth}_{max_azimuth}
+
+    Parameters
+    ----------
+    swan_path : str
+        The path to the SWAN ASCII file.
+    swan_dir : str
+        Path to the directory to store the output as a netCDF file.
+    sizeaz : Sequence
+        Sequence where the first element is the minimum azimuth coordinate and the
+        second is the maximum azimuth coordinate (Default Value is None).
+    sizer : Sequence
+        Sequence where the first element is the minimum range coordinate and the
+        second is the maximum range coordinate (Default value is None).
+
+    Returns
+    -------
+    str
+        The path to the netCDF file where the partitioned dataset was saved.
     """
+    input_file_name, _ = os.path.splitext(os.path.basename(swan_path))
     if (sizer is None) or (sizeaz is None):
+        filename = os.path.join(swan_dir, input_file_name + '.nc')
+    else:
         xmin, xmax = sizer
         ymin, ymax = sizeaz
         xy = f"x_{int(xmin // 1000):03}_{int(xmax // 1000):03}_y_{int(ymin // 1000):03}_{int(ymax // 1000):03}"
-    else:
-        xy = ""
-    input_file_name, _ = os.path.splitext(os.path.basename(swan_path))
-    return os.path.join(swan_dir, input_file_name + '_' + xy + '.nc')
+        filename = os.path.join(swan_dir, input_file_name + '_' + xy + '.nc')
+    return filename
 
 
-def partition_swan_spectra(swan_path: str, sizeaz: Sequence, sizer: Sequence, swan_dir: str) -> str:
+def partition_swan_spectra(swan_path: str, swan_dir: str, sizeaz: Sequence, sizer: Sequence) -> str:
     """
     Reads the output of the SWAN model, partitions it into a smaller dataset and
     stores the result as netCDF.
@@ -146,15 +170,15 @@ def partition_swan_spectra(swan_path: str, sizeaz: Sequence, sizer: Sequence, sw
     Parameters
     ----------
     swan_path : str
-        The path to the SWAN file.
+        The path to the SWAN ASCII file.
+    swan_dir : str
+        Path to the directory to store the output as a netCDF file.
     sizeaz : Sequence
         Sequence where the first element is the minimum azimuth coordinate and the
         second is the maximum azimuth coordinate.
     sizer : Sequence
         Sequence where the first element is the minimum range coordinate and the
         second is the maximum range coordinate.
-    swan_dir : str
-        Path to the directory to store the output as a netCDF file.
 
     Returns
     -------
@@ -170,7 +194,7 @@ def partition_swan_spectra(swan_path: str, sizeaz: Sequence, sizer: Sequence, sw
     Ix = (ws.lon >= xmin) & (ws.lon < xmax)
     logger.debug('Partioning data.')
     ws = ws.where(Ix & Iy, drop=True)
-    out_file = construct_swan_filename(swan_path, swan_dir, sizeaz, sizer)
+    out_file = construct_swan_filepath(swan_path, swan_dir, sizeaz, sizer)
     logger.debug(f'Saving output to netcdf at {out_file}')
     ws.to_netcdf(out_file)
     return out_file
@@ -597,7 +621,7 @@ def run_stereoid_fwd(par):
     model_shape = model['sst'].shape
     if par.read_from_netcdf:
         logger.info('Read SWAN spectra from netCDF file.')
-        swan_nc_file = construct_swan_filename(par.swan_file, par.swan_dir, sizeaz, sizer)
+        swan_nc_file = construct_swan_filepath(par.swan_file, par.swan_dir, sizeaz, sizer)
         ws = xr.open_dataset(swan_nc_file)
     else:
         logger.info('Read SWAN spectra from SWAN ascii output.')

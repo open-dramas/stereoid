@@ -56,11 +56,11 @@ def partition_swan():
             main_logger.debug('Partitioning the SWAN dataset.')
             sizeaz = p.sizeaz
             sizer = p.sizer
-            ws = run_scenario.partition_swan_spectra(p.swan_file, sizeaz, sizer, p.swan_dir)
+            ws = run_scenario.partition_swan_spectra(p.swan_file, p.swan_dir, sizeaz, sizer)
         else:
             main_logger.debug('Converting the entire SWAN dataset to netCDF.')
             ws = wavespectra.read_swan(p.swan_file, dirorder=True, as_site=True)
-            out_file = run_scenario.construct_swan_filename(p.swan_file, p.swan_dir, None, None)
+            out_file = run_scenario.construct_swan_filepath(p.swan_file, p.swan_dir, None, None)
             main_logger.debug(f'Saving output to netcdf at {out_file}')
             ws.to_netcdf(out_file)
     except KeyboardInterrupt:
