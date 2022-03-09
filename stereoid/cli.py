@@ -50,7 +50,6 @@ def partition_swan():
     p = tools.load_python_file(file_param)
 
     # Read model Data and SWAN spectra
-
     try:
         if args.partition:
             main_logger.debug('Partitioning the SWAN dataset.')

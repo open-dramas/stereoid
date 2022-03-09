@@ -2,7 +2,7 @@ __author__ = "Paco Lopez Dekker & Marcel Kleinherenbrink"
 __email__ = "F.LopezDekker@tudeft.nl, m.kleinherenbrink@tudelft.nl"
 
 from .dca_performance import DCA_perf, ATI_perf, ATIPerf, DCAPerf
-from .radar_model_dict import RadarModel, ObsGeo
+from .radar_model_dict import ObsGeoAngles, ObsGeo, RadarModel
 from .forward_model import FwdModel, FwdModelMonostaticProxy
 from .retrieval_model import RetrievalModel
 from .scene_generator import SceneGenerator

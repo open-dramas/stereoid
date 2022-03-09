@@ -1,6 +1,6 @@
 import os
-import copy
 import logging
+from collections import namedtuple
 from typing import Optional, Union, Tuple, TypeVar, Type
 
 import numpy as np
@@ -19,6 +19,7 @@ __email__ = "F.LopezDekker@tudeft.nl"
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
+ObsGeoAngles = namedtuple('ObsGeoAngles', ['inc_m', 'inc_b', 'bist_ang'])
 
 
 class ObsGeo(object):
@@ -55,15 +56,15 @@ class ObsGeo(object):
         self._inc_m = inc_m
         self.h_orb = h_orb
 
-    def __getitem__(self, it):
-        op = copy.copy(self)
-        op_vars = vars(op)
-        for k in op_vars:
+    def get_angles_at_index(self, key):
+        angles = (self.inc_b, self.bist_ang, self.inc_m)
+        indexed_angles = []
+        for angle in angles:
             try:
-                op_vars[k] = op_vars[k][it]
+                indexed_angles.append(angle[tuple(key)])
             except TypeError:   # object is not subscriptable
                 pass            # index only properties that are arrays
-        return op
+        return ObsGeoAngles(*indexed_angles)
 
     @classmethod
     def from_swath_geo(cls, inc_m: float, swath_geo,
