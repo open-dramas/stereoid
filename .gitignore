@@ -59,7 +59,6 @@ ipython_config.py
 
 # Binary data
 *.dat
-*.nc
 
 # Directories that contain data
 RESULTS/
