@@ -119,6 +119,21 @@ def cut_scene(tsc_all, wind_all, sst_all, dx, sizeaz, sizer):
     ys = dy * numpy.arange(tsc.shape[0])
     return tsc, wind, sst, xs, ys
 
+
+def construct_swan_filename(swan_path, swan_dir, sizeaz=None, sizer=None):
+    """
+    Builds the filename of the SWAN netCDF file.
+    """
+    if (sizer is None) or (sizeaz is None):
+        xmin, xmax = sizer
+        ymin, ymax = sizeaz
+        xy = f"x_{int(xmin // 1000):03}_{int(xmax // 1000):03}_y_{int(ymin // 1000):03}_{int(ymax // 1000):03}"
+    else:
+        xy = ""
+    input_file_name, _ = os.path.splitext(os.path.basename(swan_path))
+    return os.path.join(swan_dir, input_file_name + '_' + xy + '.nc')
+
+
 def partition_swan_spectra(swan_path: str, sizeaz: Sequence, sizer: Sequence, swan_dir: str) -> str:
     """
     Reads the output of the SWAN model, partitions it into a smaller dataset and
@@ -155,16 +170,13 @@ def partition_swan_spectra(swan_path: str, sizeaz: Sequence, sizer: Sequence, sw
     Ix = (ws.lon >= xmin) & (ws.lon < xmax)
     logger.debug('Partioning data.')
     ws = ws.where(Ix & Iy, drop=True)
-    xy=f"{int(xmin/1000):03}"+f"{int(xmax/1000):03}"+f"{int(ymin/1000):03}"+f"{int(ymax/1000):03}"
-    input_file_name, _ = os.path.splitext(os.path.basename(swan_path))
-    out_file = os.path.join(swan_dir, input_file_name + '_' + xy + '.nc')
+    out_file = construct_swan_filename(swan_path, swan_dir, sizeaz, sizer)
     logger.debug(f'Saving output to netcdf at {out_file}')
     ws.to_netcdf(out_file)
     return out_file
 
 
-def read_swan_spectra(swan_path: str, dx: float, sizeaz: list, sizer: list,
-                      model_shape: list, incm: float, obs_geo: ObsGeo):
+def read_swan_spectra(swan_path: str, sizeaz: list, sizer: list) -> wavespectra.specdataset.SpecDataset:
     '''Read the SWAN data and crop
        we read it in a one-dimensional way, because
        alpha=-obsgeo.bist_ang[0][j] wavespectra does weird
@@ -176,11 +188,6 @@ def read_swan_spectra(swan_path: str, dx: float, sizeaz: list, sizer: list,
     Iy = (ws.lat >= sizeaz[0]) & (ws.lat < sizeaz[1])
     Ix = (ws.lon >= sizer[0]) & (ws.lon < sizer[1])
     ws = ws.where(Ix & Iy, drop=True)
-
-    # adjust observation geometry (has to be updated)
-    shp1 = model_shape[1]
-    _spac = numpy.arange(shp1).reshape((1, shp1)) * dx
-    obs_geo.set_swath(incm, _spac)
     return ws
 
 
@@ -590,21 +597,18 @@ def run_stereoid_fwd(par):
     model_shape = model['sst'].shape
     if par.read_from_netcdf:
         logger.info('Read SWAN spectra from netCDF file.')
-        ymin, ymax = sizeaz
-        xmin, xmax = sizer
-        xy = f"{int(xmin/1000):03}" + f"{int(xmax/1000):03}" + f"{int(ymin/1000):03}" + f"{int(ymax/1000):03}"
-        input_file_name, _ = os.path.splitext(os.path.basename(par.swan_file))
-        swan_nc_file = os.path.join(par.swan_dir, input_file_name + '_' + xy + '.nc')
+        swan_nc_file = construct_swan_filename(par.swan_file, par.swan_dir, sizeaz, sizer)
         ws = xr.open_dataset(swan_nc_file)
-        shp1 = model_shape[1]
-        _spac = numpy.arange(shp1).reshape((1, shp1)) * model['dx']
-        # map(lambda x: x.set_swath(par.incident_angle, _spac), obs_geo)
-        obs_geo.concordia.set_swath(par.incident_angle, _spac)
-        obs_geo.discordia.set_swath(par.incident_angle, _spac)
     else:
         logger.info('Read SWAN spectra from SWAN ascii output.')
         ws = read_swan_spectra(par.swan_file, model['dx'], sizeaz, sizer,
                            model_shape, par.incident_angle, obs_geo)
+    # adjust observation geometry to match the width of model's swath
+    shp1 = model_shape[1]
+    _spac = numpy.arange(shp1).reshape((1, shp1)) * model['dx']
+    # set_swath modifies the properties of obs_geo!
+    obs_geo.concordia.set_swath(par.incident_angle, _spac)
+    obs_geo.discordia.set_swath(par.incident_angle, _spac)
 
     # Spectrum for short waves
     logger.info('Spectrum for short waves')
