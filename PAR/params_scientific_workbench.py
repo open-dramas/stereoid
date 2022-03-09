@@ -2,13 +2,12 @@ import os
 
 # Set this to the directory of your data and model results
 path = '/home/andreas/Code/stereoid_public/stereoid_inputs_and_outputs/'
-
 progress_bar = True
 noise = False
 
 # -- Satellite parameters
 # distance between satellites
-dau = 200E3 # should be consistent with the PAR file
+dau = 300E3 # should be consistent with the PAR file
 incident_angle = 31
 # Mode for SAR: either WM or IWS
 mode = "IWS"
@@ -46,8 +45,6 @@ lambda_max = 500
 n_k = 128
 # Fetch for short waves
 fetch = 100E3
-
-
 
 # -- Output parameters
 # output paths
