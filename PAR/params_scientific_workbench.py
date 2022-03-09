@@ -1,7 +1,7 @@
 import os
 
 # Set this to the directory of your data and model results
-path = '/home/andreas/Code/stereoid_public/stereoid_inputs_and_outputs/'
+path = None
 progress_bar = True
 noise = False
 
