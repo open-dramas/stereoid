@@ -584,7 +584,9 @@ def add_noise(nrcs: dict, dop: dict, dx: float, par,
     if 'obs_geo' in dic_geom.keys():
         obs_geo = dic_geom['obs_geo']
     else:
-        obs_geo = build_geometry(par.parfile, par.incident_angle, dau=par.dau)
+        # REVIEW recall that build_geometry returns two ObsGeos, one for each
+        # companion but for now we are only using one for the noise
+        obs_geo, _ = build_geometry(par.parfile, par.incident_angle, dau=par.dau)
         dic_geom['obs_geo'] = obs_geo
     if 'frstr_dual' in dic_geom.keys():
         fstr_dual = dic_geom['fstr_dual']
@@ -672,7 +674,7 @@ def run_stereoid_fwd(par):
     nrcs_cr['bi1'] = sum_items(nrcs_bi1, cross=True)
     nrcs_cr['bi2'] = sum_items(nrcs_bi2, cross=False)
     dop_co = {}
-    _inc = numpy.deg2rad(obs_geo.inc_m[0])
+    _inc = numpy.deg2rad(obs_geo.concordia.inc_m[0])
     dop_co['mono'] = (sum_items(dop_mono, cross=False) / wl * 2
                       * numpy.sin(_inc))
     dop_co['bi1'] = sum_items(dop_bi1, cross=False) / wl * 2 * numpy.sin(_inc)
@@ -686,7 +688,9 @@ def run_stereoid_fwd(par):
     dic_final = {'wn': wn, 'model': model, 'nrcs_co': nrcs_co,
                  'nrcs_cr': nrcs_cr, 'dop_co': dop_co, 'dop_cr': dop_cr}
     if par.noise is True:
-        dgeom = {'obs_geo': obs_geo, 'fstr_dual': fstr_dual,
+        # REVIEW I'm only passing one of the two ObsGeos. Should we consider
+        # both geometries for the noise?
+        dgeom = {'obs_geo': obs_geo.concordia, 'fstr_dual': fstr_dual,
                  'fstr_ati': fstr_ati, 'fstr_s1': fstr_s1}
         nrcs_co_o, dop_co_o, isv_co_o, dgeom = add_noise(nrcs_co, dop_co,
                                                          model['dx'], par,
