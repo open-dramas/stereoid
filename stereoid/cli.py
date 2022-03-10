@@ -8,8 +8,6 @@ import argparse
 import logging
 import os.path
 
-import wavespectra
-
 import stereoid.utils.tools as tools
 import stereoid.oceans.run_scenario as run_scenario
 
@@ -57,6 +55,7 @@ def partition_swan():
             sizer = p.sizer
             ws = run_scenario.partition_swan_spectra(p.swan_file, p.swan_dir, sizeaz, sizer)
         else:
+            import wavespectra
             main_logger.debug('Converting the entire SWAN dataset to netCDF.')
             ws = wavespectra.read_swan(p.swan_file, dirorder=True, as_site=True)
             out_file = run_scenario.construct_swan_filepath(p.swan_file, p.swan_dir, None, None)
