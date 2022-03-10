@@ -15,8 +15,8 @@ run_id = f'ocean_{mode}'
 pardir = os.path.join(path, 'PAR')
 parfile = os.path.join(pardir, f'Harmony_{run_id}.cfg')
 # some additional information
-rx_ati_name = "tud_2020_9m_half"
-rx_dual_name = "tud_2020_dual9m"
+rx_ipc_name = "tud_2020_9m_half"
+rx_cpc_name = "tud_2020_dual9m"
 az_res_dct = {"WM": 5, "IWS": 20}
 az_res = az_res_dct[mode]
 b_ati = 9
@@ -56,4 +56,3 @@ sigma_file = os.path.join(main_out, f'Backscatter_{pattern}.nc')
 Doppler_file = os.path.join(main_out, f'Doppler_{pattern}.nc')
 spectra_file = os.path.join(main_out, f'Spectra_{pattern}_{spec_samp:02d}.nc')
 obs_file = os.path.join(main_out, f'All_obs_{pattern}_{spec_samp:02d}')
-
