@@ -52,10 +52,10 @@ def build_geometry(par_geometry, incident, dau=300e3):
 
 
 def build_performance_file(par):
-    fstr_dual = sar_perf.sarperf_files(par.path, par.rx_dual_name,
+    fstr_dual = sar_perf.sarperf_files(par.path, par.rx_cpc_name,
                                        mode=par.mode, runid=par.run_id,
                                        parpath=par.parfile)
-    fstr_ati = sar_perf.sarperf_files(par.path, par.rx_ati_name,
+    fstr_ati = sar_perf.sarperf_files(par.path, par.rx_ipc_name,
                                       mode=par.mode, runid=par.run_id,
                                       parpath=par.parfile)
     fstr_s1 = sar_perf.sarperf_files(par.path, "sentinel",
@@ -209,7 +209,7 @@ def partition_swan_spectra(swan_path: str, swan_dir: str, sizeaz: Sequence, size
     return out_file
 
 
-def read_swan_spectra(swan_path: str, sizeaz: list, sizer: list) -> wavespectra.specdataset.SpecDataset:
+def read_swan_spectra(swan_path: str, sizeaz: list, sizer: list): # -> wavespectra.specdataset.SpecDataset:
     '''Read the SWAN data and crop
        we read it in a one-dimensional way, because
        alpha=-obsgeo.bist_ang[0][j] wavespectra does weird
