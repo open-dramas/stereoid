@@ -474,8 +474,9 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
         uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
         vtx_h, wts_h = wrappers.interp_weights(xy, uv)
 
-        kx_t = (wn['k_x']*numpy.cos(bistatic_angle_me) + wn['k_y']*numpy.sin(bistatic_angle_me))
-        ky_t = (wn['k_y']*numpy.cos(bistatic_angle_me) - wn['k_x']*numpy.sin(bistatic_angle_me))
+        bistatic_angle_me_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_me)
+        kx_t = (wn['k_x']*numpy.cos(bistatic_angle_me_d) - wn['k_y']*numpy.sin(bistatic_angle_me_d))
+        ky_t = (wn['k_y']*numpy.cos(bistatic_angle_me_d) + wn['k_x']*numpy.sin(bistatic_angle_me_d))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
         uv = numpy.column_stack((kx_t.flatten(), ky_t.flatten()))
         vtx_t, wts_t = wrappers.interp_weights(xy, uv)
