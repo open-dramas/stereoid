@@ -40,7 +40,7 @@ def make_grids_bistatic(shape: np.ndarray, list_key: Optional[list]=LIST_BI):
 
 
 def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
-                             fetch):
+                             fetch, degrees=True):
 
     # for now turn swell and currents off
     v_c = 0
@@ -53,10 +53,10 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
     s_sp, s_br, s_wb, q = backscatter.backscatter_Kudry2005(S, k_x, k_y, dks,
                                                             phi_w, theta=obs_geo.inc_m,
                                                             pol='V',
-                                                            u_10=U_mean)
+                                                            u_10=U_mean, degrees=degrees)
     _, s_wbcr = backscatter.backscatter_crosspol(S, k_x, k_y, dks, theta=obs_geo.inc_m,
                                                  alpha=0,
-                                                 u_10=U_mean, fetch=fetch)
+                                                 u_10=U_mean, fetch=fetch, degrees=degrees)
     s_mono = {'Bragg': s_br, 'specular': s_sp, 'wave_breaking': s_wb,
               'wave_breaking_cross': s_wbcr}
 
@@ -83,7 +83,7 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
     return s_mono, d_mono, q
 
 def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_geo_angles,
-                                 U_mean, fetch, pol):
+                                 U_mean, fetch, pol, degrees=True,k_r=0):
 
     # for now turn swell and currents off
     v_c = 0
@@ -111,9 +111,11 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs
     bistatic_me = obs_geo_angles.bist_ang
     st_sp, st_br, st_wb, qt = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta=inc_me,
                                                                  alpha = bistatic_me, pol = pol,
-                                                                 u_10 = U_mean )
+                                                                 u_10 = U_mean, degrees=degrees,
+                                                                 k_r=k_r )
     _, st_wbcr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta=inc_me,
-                                                   alpha = bistatic_me, u_10 = U_mean, fetch = fetch )
+                                                   alpha = bistatic_me, u_10 = U_mean, fetch = fetch, degrees=degrees,
+                                                   k_r=k_r )
     # print('RIM: ' + str(start_time-time.time()))
 
     # bistatic polarization rotations

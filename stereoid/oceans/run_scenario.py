@@ -417,7 +417,8 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
                         swell: Optional[bool] = False,
                         neq_spec: Optional[str] = 'SWAN',
                         progress_bar: Optional[bool] = True,
-                        fetch: Optional[float] = 100E3):
+                        fetch: Optional[float] = 100E3,
+                        f0: Optional[float] = 5.4e9):
     ''' Polarimetric bistatic backscatter and Doppler
         ws: Wave spectra object from SWAN
         Model data: tsc, wnd, sst, anomalies,
@@ -453,6 +454,7 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
     (obs_geo_concordia, obs_geo_discordia) = (obs_geo_pair.concordia, obs_geo_pair.discordia)
     # loop over all pixels
     # goes over each column (x-direction)
+    k0 = np.pi * 2 * f0 / 3e8
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
         if numpy.mod(j, 10) == 0:
             logger.debug(f'line {j:04d} / {SHP[1]}')
@@ -467,19 +469,22 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
         obs_geo_c_angles_j, obs_geo_d_angles_j = obs_geo_pair.concordia.get_angles_at_index([0, j]), obs_geo_pair.discordia.get_angles_at_index([0, j])
         inc_me = obs_geo_concordia.swth_geo.inc2me_inc(numpy.deg2rad(obs_geo_c_angles_j.inc_m))
         bistatic_angle_me = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_me) / 2
-        obs_geo_me_angles = ObsGeoAngles(numpy.rad2deg(inc_me), None, numpy.rad2deg(bistatic_angle_me))
+        obs_geo_me_angles = ObsGeoAngles(inc_me, None, bistatic_angle_me)
         kx_h = (wn['k_x']*numpy.cos(bistatic_angle_me) - wn['k_y']*numpy.sin(bistatic_angle_me))
         ky_h = (wn['k_y']*numpy.cos(bistatic_angle_me) + wn['k_x']*numpy.sin(bistatic_angle_me))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
         uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
         vtx_h, wts_h = wrappers.interp_weights(xy, uv)
+        kr_c = 2 * k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_me)
 
         bistatic_angle_me_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_me) / 2
+        obs_geo_me_angles_d = ObsGeoAngles(inc_me, None, bistatic_angle_me_d)
         kx_t = (wn['k_x']*numpy.cos(bistatic_angle_me_d) - wn['k_y']*numpy.sin(bistatic_angle_me_d))
         ky_t = (wn['k_y']*numpy.cos(bistatic_angle_me_d) + wn['k_x']*numpy.sin(bistatic_angle_me_d))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
         uv = numpy.column_stack((kx_t.flatten(), ky_t.flatten()))
         vtx_t, wts_t = wrappers.interp_weights(xy, uv)
+        kr_d = 2 * k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_me)
 
         for i in range(0, SHP[0]):  # goes over each row (y-direction)
             # long-wave spectrum
@@ -544,7 +549,7 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
             ij_smono, ij_dmono, qij = bkscatt(S, wn['k_x'], wn['k_y'],
                                               wn['dks'], wn['phi_w'],
                                               obs_geo_c_angles_j,
-                                              nwnd_mean, fetch)
+                                              nwnd_mean, fetch, degrees=False)
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
                 dop_mono[key][i, j] = ij_dmono[key]
@@ -561,7 +566,7 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
             # AT: REVIEW passing the monostatic equivalent inc angle
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
                                      wn['phi_w'], obs_geo_me_angles,obs_geo_c_angles_j, nwnd_mean,
-                                     fetch, pol)
+                                     fetch, pol, degrees=False, k_r = kr_c)
             for key in nrcs_bi1.keys():
                 nrcs_bi1[key][i, j] = ij_sbi[key]
                 dop_bi1[key][i, j] = ij_dbi[key]
@@ -574,8 +579,8 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
             # call the bistatic wrapper (simply flip the bistatic angle with
             # respect to the heading satellite)
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
-                                     wn['phi_w'], obs_geo_me_angles,obs_geo_d_angles_j, nwnd_mean,
-                                     fetch, pol)
+                                     wn['phi_w'], obs_geo_me_angles_d, obs_geo_d_angles_j, nwnd_mean,
+                                     fetch, pol, degrees=False, k_r = kr_c)
 
             for key in nrcs_bi2.keys():
                 nrcs_bi2[key][i, j] = ij_sbi[key]
