@@ -466,7 +466,7 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
         # index here so we don't have to keep indexing later
         obs_geo_c_angles_j, obs_geo_d_angles_j = obs_geo_pair.concordia.get_angles_at_index([0, j]), obs_geo_pair.discordia.get_angles_at_index([0, j])
         inc_me = obs_geo_concordia.swth_geo.inc2me_inc(numpy.deg2rad(obs_geo_c_angles_j.inc_m))
-        bistatic_angle_me = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_me)
+        bistatic_angle_me = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_me) / 2
         obs_geo_me_angles = ObsGeoAngles(numpy.rad2deg(inc_me), None, numpy.rad2deg(bistatic_angle_me))
         kx_h = (wn['k_x']*numpy.cos(bistatic_angle_me) - wn['k_y']*numpy.sin(bistatic_angle_me))
         ky_h = (wn['k_y']*numpy.cos(bistatic_angle_me) + wn['k_x']*numpy.sin(bistatic_angle_me))
@@ -474,7 +474,7 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
         uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
         vtx_h, wts_h = wrappers.interp_weights(xy, uv)
 
-        bistatic_angle_me_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_me)
+        bistatic_angle_me_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_me) / 2
         kx_t = (wn['k_x']*numpy.cos(bistatic_angle_me_d) - wn['k_y']*numpy.sin(bistatic_angle_me_d))
         ky_t = (wn['k_y']*numpy.cos(bistatic_angle_me_d) + wn['k_x']*numpy.sin(bistatic_angle_me_d))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
