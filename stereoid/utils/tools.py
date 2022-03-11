@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 
 def load_python_file(file_path: str):
     """Load a file and parse it as a Python module."""
+    # REVIEW: wouldn't it be better if we used ConfigParser instead?
     if not os.path.exists(file_path):
         raise IOError('File not found: {}'.format(file_path))
 

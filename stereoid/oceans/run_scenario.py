@@ -1,39 +1,61 @@
 import os
-import numpy
-import scipy
 import logging
-from typing import Tuple, Optional
-import wavespectra
+import pickle
+from collections import namedtuple
+from typing import Tuple, Optional, Sequence
+
+import numpy
+import numpy.typing as npt
+import scipy
+import xarray as xr
 import drama.constants as cnst
+from drama.geo.bistatic_pol import CompanionPolarizations
+# wavespectra is an optional package
+try:
+    import wavespectra
+    has_wavespectra = True
+except ModuleNotFoundError:
+    has_pydap = False
+
 import stereoid.sar_performance as sar_perf
 import stereoid.oceans.waves.wave_spectra as swave_spectra
 import stereoid.oceans.waves.spectral_conversions as spectral_conv
+import stereoid.oceans.waves.high_resolution_var as hr_var
 import stereoid.utils.tools as tools
-from stereoid.oceans import ObsGeo
-from stereoid.oceans import RadarModel
+import stereoid.oceans.read_scenario_California as read_scenario_California
+import stereoid.oceans.forward_models.wrappers as wrappers
+from stereoid.oceans import (ObsGeoAngles, ObsGeo, RadarModel)
+from stereoid.oceans.forward_models import SAR_spectra as SAR_model
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
+ObsGeoPair = namedtuple('ObsGeoPair', ['concordia', 'discordia'])
 
 
-def build_geometry(par_geometry, incident, dau=31):
-    ''' Compute Geometry and Performance
+def build_geometry(par_geometry, incident, dau=300e3):
     '''
-    import drama.geo as sargeo
-    # Geometry and Performance
-    swth_bst = sargeo.SingleSwathBistatic(par_file=par_geometry,
-                                          dau=dau)
-    # Observation geometry calculated from orbit
-    obs_geo = ObsGeo.from_swath_geo(incident, swth_bst, ascending=True)
+    Compute geometry and performance.
+    '''
 
-    return obs_geo
+    # Geometry and Performance
+    # TODO: see notes in ObsGeo, this needs to be
+    # initialized with CompanionPolarizations, and we need two instances
+    # since the geometry for the two Harmonies is not symmetric
+    # AT: REVIEW
+    cp_concordia = CompanionPolarizations(par_file=par_geometry, companion_delay=dau/7.4e3)
+    cp_discordia = CompanionPolarizations(par_file=par_geometry, companion_delay=-dau/7.4e3)
+
+    # Observation geometry calculated from orbit
+    obs_geo_concordia = ObsGeo.from_companion_polarizations(incident, cp_concordia, True)
+    obs_geo_discordia = ObsGeo.from_companion_polarizations(incident, cp_discordia, True)
+    return ObsGeoPair(obs_geo_concordia, obs_geo_discordia)
 
 
 def build_performance_file(par):
-    fstr_dual = sar_perf.sarperf_files(par.path, par.rx_dual_name,
+    fstr_dual = sar_perf.sarperf_files(par.path, par.rx_cpc_name,
                                        mode=par.mode, runid=par.run_id,
                                        parpath=par.parfile)
-    fstr_ati = sar_perf.sarperf_files(par.path, par.rx_ati_name,
+    fstr_ati = sar_perf.sarperf_files(par.path, par.rx_ipc_name,
                                       mode=par.mode, runid=par.run_id,
                                       parpath=par.parfile)
     fstr_s1 = sar_perf.sarperf_files(par.path, "sentinel",
@@ -42,7 +64,7 @@ def build_performance_file(par):
     return fstr_dual, fstr_ati, fstr_s1
 
 
-def read_scene(scn_file, size_cut):
+def read_scene(scn_file, size_cut, read_function):
     '''Read california data and SWAN data
        Image size, let us arbitrarily do (20,20)
        For now set the rotation angle to zero, so that the input grids can be
@@ -50,9 +72,9 @@ def read_scene(scn_file, size_cut):
        Otherwise, make sure that you run SWAN on the according, rotated gridi
        as well
     '''
-    import stereoid.oceans.read_scenario_California as read_scenario_California
-    _read = read_scenario_California.read_scenario_California
-    tsc_all, wind_all, sst_all, dx = _read(scn_file, smp_out=1e3, rot_angle=0)
+    # TODO: we should refactor this, California cannot be hard coded as only option
+    # AT: REVIEW
+    tsc_all, wind_all, sst_all, dx = read_function(scn_file, smp_out=1e3, rot_angle=0)
     # Cut model:
     # ToDo: Handle irregular grid
     tsc, wind, sst, xs, ys = cut_scene(tsc_all, wind_all, sst_all, dx,
@@ -104,24 +126,104 @@ def cut_scene(tsc_all, wind_all, sst_all, dx, sizeaz, sizer):
     return tsc, wind, sst, xs, ys
 
 
-def read_swan_spectra(swan_path: str, dx: float, sizeaz: list, sizer: list,
-                      model_shape: list, incm: float, obs_geo: ObsGeo):
+def construct_swan_filepath(swan_path: str , swan_dir: str, sizeaz: Sequence = None, sizer: Sequence = None) -> str:
+    """
+    Constructs the path to the SWAN netCDF file.
+
+    The file name includes the boundaries of the azimuth and range coordinates
+    if those are passed to the function as arguments. The file name constructed
+    has the format:
+    {swan_ascii_filename}_x_{min_range}_{max_range}_y_{min_azimuth}_{max_azimuth}
+
+    Parameters
+    ----------
+    swan_path : str
+        The path to the SWAN ASCII file.
+    swan_dir : str
+        Path to the directory to store the output as a netCDF file.
+    sizeaz : Sequence
+        Sequence where the first element is the minimum azimuth coordinate and the
+        second is the maximum azimuth coordinate (Default Value is None).
+    sizer : Sequence
+        Sequence where the first element is the minimum range coordinate and the
+        second is the maximum range coordinate (Default value is None).
+
+    Returns
+    -------
+    str
+        The path to the netCDF file where the partitioned dataset was saved.
+    """
+    input_file_name, _ = os.path.splitext(os.path.basename(swan_path))
+    if (sizer is None) or (sizeaz is None):
+        filename = os.path.join(swan_dir, input_file_name + '.nc')
+    else:
+        xmin, xmax = sizer
+        ymin, ymax = sizeaz
+        xy = f"x_{int(xmin // 1000):03}_{int(xmax // 1000):03}_y_{int(ymin // 1000):03}_{int(ymax // 1000):03}"
+        filename = os.path.join(swan_dir, input_file_name + '_' + xy + '.nc')
+    return filename
+
+
+def partition_swan_spectra(swan_path: str, swan_dir: str, sizeaz: Sequence, sizer: Sequence) -> str:
+    """
+    Reads the output of the SWAN model, partitions it into a smaller dataset and
+    stores the result as netCDF.
+
+    The output of swan can be large, in the order of GB. Partitioning it, and
+    saving the smaller partitioned dataset into netCDF format can be useful as
+    it allows the creation of smaller test cases.
+
+    Parameters
+    ----------
+    swan_path : str
+        The path to the SWAN ASCII file.
+    swan_dir : str
+        Path to the directory to store the output as a netCDF file.
+    sizeaz : Sequence
+        Sequence where the first element is the minimum azimuth coordinate and the
+        second is the maximum azimuth coordinate.
+    sizer : Sequence
+        Sequence where the first element is the minimum range coordinate and the
+        second is the maximum range coordinate.
+
+    Returns
+    -------
+    str
+        The path to the netCDF file where the partitioned dataset was saved.
+    """
+    if not has_wavespectra:
+        logger.error('Reading the output of SWAN in ASCII requires the wavespectra package')
+        raise ImportError
+    logger.debug('Read swan dataset.')
+    ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
+    logger.debug('End read swan.')
+    ymin, ymax = sizeaz
+    xmin, xmax = sizer
+    Iy = (ws.lat >= ymin) & (ws.lat < ymax)
+    Ix = (ws.lon >= xmin) & (ws.lon < xmax)
+    logger.debug('Partioning data.')
+    ws = ws.where(Ix & Iy, drop=True)
+    out_file = construct_swan_filepath(swan_path, swan_dir, sizeaz, sizer)
+    logger.debug(f'Saving output to netcdf at {out_file}')
+    ws.to_netcdf(out_file)
+    return out_file
+
+
+def read_swan_spectra(swan_path: str, sizeaz: list, sizer: list): # -> wavespectra.specdataset.SpecDataset:
     '''Read the SWAN data and crop
        we read it in a one-dimensional way, because
        alpha=-obsgeo.bist_ang[0][j] wavespectra does weird
        things
     '''
+    if not has_wavespectra:
+        logger.error('Reading the output of SWAN in ASCII requires the wavespectra package')
+        raise ImportError
     logger.debug('read swan')
     ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
     logger.debug('end read swan')
     Iy = (ws.lat >= sizeaz[0]) & (ws.lat < sizeaz[1])
     Ix = (ws.lon >= sizer[0]) & (ws.lon < sizer[1])
     ws = ws.where(Ix & Iy, drop=True)
-
-    # adjust observation geometry (has to be updated)
-    shp1 = model_shape[1]
-    _spac = numpy.arange(shp1).reshape((1, shp1)) * dx
-    obs_geo.set_swath(incm, _spac)
     return ws
 
 
@@ -184,11 +286,10 @@ def wave_number_grids_sar(numberofk, lambda_max):
 
 
 def make_SAR_spectra(numberofk: int, lambda_max: float, ws,
-                     model_shp: numpy.ndarray, obs_geo: ObsGeo,
+                     model_shp: numpy.ndarray, obs_geo_pair: ObsGeoPair,
                      along_track_sep: float, spec_samp: int,
                      swell: Optional[bool] = False,
-                     progress_bar: Optional[bool] = True):
-    from stereoid.oceans.forward_models import SAR_spectra as SAR_model
+                     progress_bar: Optional[bool] = True) -> tuple[npt.ArrayLike]:
     # override (maybe not necessary, check this)
     # obs_geo.set_swath(
     # incm, np.arange(tsc.shape[1]).reshape((1, tsc.shape[1])) * grid_spacing
@@ -202,6 +303,8 @@ def make_SAR_spectra(numberofk: int, lambda_max: float, ws,
     S_SAR_F = numpy.zeros((int(mshp[0]), int(mshp[1]), kshp[0], kshp[1]))
     S_SAR_B = numpy.zeros((int(mshp[0]), int(mshp[1]), kshp[0], kshp[1]))
     ws_dir = 90 - (ws.dir - 180)
+    # unpack the obs_geo instances
+    obs_geo_concordia, obs_geo_discordia = obs_geo_pair.concordia, obs_geo_pair.discordia
     for i in tools.progress(0, model_shp[0], step=spec_samp, progress_bar=pg):
         for j in range(0, model_shp[1], spec_samp):
 
@@ -219,34 +322,44 @@ def make_SAR_spectra(numberofk: int, lambda_max: float, ws,
             S = S * dks * dks * numberofk * numberofk
 
             # observations geometry (can be approximated with a flat-Earth)
-            Rt = obs_geo.h_orb / numpy.cos(numpy.deg2rad(obs_geo.inc_m[0][j]))
-            Rr = numpy.sqrt(Rt**2 + along_track_sep**2)
-
+            # TODO: tx and rx range are actually correctly calculated in
+            # BistaticRadarGeometry (drama). PLD will update it to provide
+            # interpolators as for other variables.
+            # AT: REVIEW
+            # index here so that we don't have to keep indexing later
+            obs_geo_c_angles_j, obs_geo_d_angles_j = obs_geo_pair.concordia.get_angles_at_index([0, j]), obs_geo_pair.discordia.get_angles_at_index([0, j])
+            Rt_c = obs_geo_concordia.swth_geo.inc2r_t(obs_geo_c_angles_j.inc_m)
             # indices for SAR spectra
             ii = int(i / spec_samp)
             jj = int(j / spec_samp)
 
             # compute spectra
             _sar_spec = SAR_model.make_SAR_spec_bist
-            # Monostatic
+            # Monostatic (note that R_t equals R_r)
             S_SAR_M[ii, jj, :, :] = _sar_spec(S, kx, ky,
-                                              theta_t=obs_geo.inc_m[0][j],
-                                              theta_r=obs_geo.inc_m[0][j],
-                                              R_t=Rt, R_r=Rr, alpha=0)
+                                              theta_t=obs_geo_c_angles_j.inc_m,
+                                              theta_r=obs_geo_c_angles_j.inc_m,
+                                              R_t=Rt_c, R_r=Rt_c, alpha=0)
             S_SAR_M[ii, jj, 0, 0] = 0
             # Heading bistatic
+            # AT: REVIEW concordia range
+            Rr_c = obs_geo_concordia.swth_geo.inc2r_r(obs_geo_c_angles_j.inc_m)
             S_SAR_F[ii, jj, :, :] = _sar_spec(S, kx, ky,
-                                              theta_t=obs_geo.inc_m[0][j],
-                                              theta_r=obs_geo.inc_b[0][j],
-                                              R_t=Rt, R_r=Rr,
-                                              alpha=obs_geo.bist_ang[0][j])
+                                              theta_t=obs_geo_c_angles_j.inc_m,
+                                              theta_r=obs_geo_c_angles_j.inc_b,
+                                              R_t=Rt_c, R_r=Rr_c,
+                                              alpha=obs_geo_c_angles_j.bist_ang)
             S_SAR_F[ii, jj, 0, 0] = 0
             # Trailing bistatic
+            # TODO: here we need to use second instance of ObsGeo
+            # AT: REVIEW
+            Rt_d = obs_geo_discordia.swth_geo.inc2r_t(obs_geo_d_angles_j.inc_m)
+            Rr_d = obs_geo_discordia.swth_geo.inc2r_r(obs_geo_d_angles_j.inc_m)
             S_SAR_B[ii, jj, :, :] = _sar_spec(S, kx, ky,
-                                              theta_t=obs_geo.inc_m[0][j],
-                                              theta_r=obs_geo.inc_b[0][j],
-                                              R_t=Rt, R_r=Rr,
-                                              alpha=-obs_geo.bist_ang[0][j])
+                                              theta_t=obs_geo_d_angles_j.inc_m,
+                                              theta_r=obs_geo_d_angles_j.inc_b,
+                                              R_t=Rt_d, R_r=Rr_d,
+                                              alpha=obs_geo_d_angles_j.bist_ang)
             S_SAR_B[ii, jj, 0, 0] = 0
     return S_SAR_M, S_SAR_F, S_SAR_B
 
@@ -257,7 +370,6 @@ def spectrum_short_waves_swan(model: dict, lambda_min: float,
     ''' Get reference spectrum from SWAN or other implemented model
 
     '''
-    import stereoid.oceans.waves.high_resolution_var as hr_var
     # neq_spec = 'SWAN'
 
     # mean wind direction
@@ -299,7 +411,7 @@ def spectrum_short_waves_swan(model: dict, lambda_min: float,
     return mod_transfer, wave_number
 
 
-def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
+def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
                         mod_transfer: dict, wn: dict,
                         pol: Optional[str] = 'V',
                         swell: Optional[bool] = False,
@@ -312,7 +424,12 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
         obs_geo:
         mod_transfer: Modulation transfer function
     '''
-    import stereoid.oceans.wrappers.California_wrappers as wrappers
+    # TODO: also this needs to be refactored, California should not be
+    # in name of file, also wrappers is questionable probably the wrappers
+    # should go to the forward_models directory, as they are part of the
+    # RIM
+    # AT: REVIEW (moved to oceans.forward_models.wrappers)
+
     # polarimetry for rotations
     # pol='V'
     SHP = model['sst'].shape
@@ -333,6 +450,7 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
         logger.info('Non_equilibrium spectrum from SWAN \n'
                     'Local wind used for Kudryavtsev spectrum \n'
                     'Transfer functions to alter short-waves by currents')
+    (obs_geo_concordia, obs_geo_discordia) = (obs_geo_pair.concordia, obs_geo_pair.discordia)
     # loop over all pixels
     # goes over each column (x-direction)
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
@@ -341,15 +459,23 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
 
         # we use the griddata interpolator to rotate the spectrum
         # in azimuth this is always the same, so we can use the same indices
-        ang_rad = numpy.deg2rad(obs_geo.bist_ang[0, j]/2)
-        kx_h = (wn['k_x']*numpy.cos(ang_rad) - wn['k_y']*numpy.sin(ang_rad))
-        ky_h = (wn['k_y']*numpy.cos(ang_rad) + wn['k_x']*numpy.sin(ang_rad))
+
+        # TODO: maybe check if we should use exact angle of monostatic equivalent
+        # instead of half-bistatic angle approximation
+        # AT: REVIEW calculate the bistatic angle from the equivalent monostatic
+        # index here so we don't have to keep indexing later
+        obs_geo_c_angles_j, obs_geo_d_angles_j = obs_geo_pair.concordia.get_angles_at_index([0, j]), obs_geo_pair.discordia.get_angles_at_index([0, j])
+        inc_me = obs_geo_concordia.swth_geo.inc2me_inc(numpy.deg2rad(obs_geo_c_angles_j.inc_m))
+        bistatic_angle_me = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_me)
+        obs_geo_me_angles = ObsGeoAngles(numpy.rad2deg(inc_me), None, numpy.rad2deg(bistatic_angle_me))
+        kx_h = (wn['k_x']*numpy.cos(bistatic_angle_me) - wn['k_y']*numpy.sin(bistatic_angle_me))
+        ky_h = (wn['k_y']*numpy.cos(bistatic_angle_me) + wn['k_x']*numpy.sin(bistatic_angle_me))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
         uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
         vtx_h, wts_h = wrappers.interp_weights(xy, uv)
 
-        kx_t = (wn['k_x']*numpy.cos(ang_rad) + wn['k_y']*numpy.sin(ang_rad))
-        ky_t = (wn['k_y']*numpy.cos(ang_rad) - wn['k_x']*numpy.sin(ang_rad))
+        kx_t = (wn['k_x']*numpy.cos(bistatic_angle_me) + wn['k_y']*numpy.sin(bistatic_angle_me))
+        ky_t = (wn['k_y']*numpy.cos(bistatic_angle_me) - wn['k_x']*numpy.sin(bistatic_angle_me))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
         uv = numpy.column_stack((kx_t.flatten(), ky_t.flatten()))
         vtx_t, wts_t = wrappers.interp_weights(xy, uv)
@@ -416,8 +542,7 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
             bkscatt = wrappers.backscatter_Doppler_mono
             ij_smono, ij_dmono, qij = bkscatt(S, wn['k_x'], wn['k_y'],
                                               wn['dks'], wn['phi_w'],
-                                              obs_geo.inc_m[0, j],
-                                              obs_geo.bist_ang[0, j],
+                                              obs_geo_c_angles_j,
                                               nwnd_mean, fetch)
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
@@ -430,10 +555,11 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
 
             # call the bistatic wrapper
             bkscatt = wrappers.backscatter_Doppler_bistatic
+            # TODO: here we will need to pass the actual monostatic equivalent
+            # angle of incidence
+            # AT: REVIEW passing the monostatic equivalent inc angle
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
-                                     wn['phi_w'],
-                                     obs_geo.inc_m[0, j], obs_geo.inc_b[0, j],
-                                     obs_geo.bist_ang[0, j], nwnd_mean,
+                                     wn['phi_w'], obs_geo_me_angles,obs_geo_c_angles_j, nwnd_mean,
                                      fetch, pol)
             for key in nrcs_bi1.keys():
                 nrcs_bi1[key][i, j] = ij_sbi[key]
@@ -447,9 +573,7 @@ def backscatter_doppler(ws, model: dict, obs_geo: ObsGeo,
             # call the bistatic wrapper (simply flip the bistatic angle with
             # respect to the heading satellite)
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
-                                     wn['phi_w'],
-                                     obs_geo.inc_m[0, j], obs_geo.inc_b[0, j],
-                                     -obs_geo.bist_ang[0, j], nwnd_mean,
+                                     wn['phi_w'], obs_geo_me_angles,obs_geo_d_angles_j, nwnd_mean,
                                      fetch, pol)
 
             for key in nrcs_bi2.keys():
@@ -467,12 +591,14 @@ def sum_items(dic: dict, cross=False) -> numpy.ndarray:
     return _res
 
 
-def add_noise(nrcs: dict, dop: dict, dx:float, par,
+def add_noise(nrcs: dict, dop: dict, dx: float, par,
               dic_geom: Optional[dict] = {}) -> None:
     if 'obs_geo' in dic_geom.keys():
         obs_geo = dic_geom['obs_geo']
     else:
-        obs_geo = build_geometry(par.parfile, par.incident_angle, dau=par.dau)
+        # REVIEW recall that build_geometry returns two ObsGeos, one for each
+        # companion but for now we are only using one for the noise
+        obs_geo, _ = build_geometry(par.parfile, par.incident_angle, dau=par.dau)
         dic_geom['obs_geo'] = obs_geo
     if 'frstr_dual' in dic_geom.keys():
         fstr_dual = dic_geom['fstr_dual']
@@ -492,23 +618,33 @@ def add_noise(nrcs: dict, dop: dict, dx:float, par,
 
 
 def run_stereoid_fwd(par):
-    import pickle
     logger.info('Build observation and geometry')
     # Observation geometry
     obs_geo = build_geometry(par.parfile, par.incident_angle, dau=par.dau)
 
     # Observation Performance
-    fstr_dual, fstr_at, fstr_s1 = build_performance_file(par)
+    fstr_dual, fstr_ati, fstr_s1 = build_performance_file(par)
 
     # Read model Data and SWAN spectra
     logger.info('Read model Data')
     sizeaz = par.sizeaz
     sizer = par.sizer
-    model, mean_model = read_scene(par.scn_file, (sizeaz, sizer))
+    _reader = read_scenario_California.read_scenario_California
+    model, mean_model = read_scene(par.scn_file, (sizeaz, sizer), _reader)
     model_shape = model['sst'].shape
-    logger.info('Read SWAN spectra')
-    ws = read_swan_spectra(par.swan_file, model['dx'], sizeaz, sizer,
-                           model_shape, par.incident_angle, obs_geo)
+    if par.read_from_netcdf:
+        swan_nc_file = construct_swan_filepath(par.swan_file, par.swan_dir, sizeaz, sizer)
+        logger.info(f'Read SWAN spectra from netCDF file at {swan_nc_file}')
+        ws = xr.open_dataset(swan_nc_file)
+    else:
+        logger.info('Read SWAN spectra from SWAN ascii output.')
+        ws = read_swan_spectra(par.swan_file, sizeaz, sizer)
+    # adjust observation geometry to match the width of model's swath
+    shp1 = model_shape[1]
+    _spac = numpy.arange(shp1).reshape((1, shp1)) * model['dx']
+    # set_swath modifies the properties of obs_geo!
+    obs_geo.concordia.set_swath(par.incident_angle, _spac)
+    obs_geo.discordia.set_swath(par.incident_angle, _spac)
 
     # Spectrum for short waves
     logger.info('Spectrum for short waves')
@@ -530,6 +666,12 @@ def run_stereoid_fwd(par):
     with open(nfile, "wb") as pf:
         pickle.dump(_tmpdic, pf)
     # Co and cross backscatter and Doppler
+    # TODO we will use the monoeq2bistatic function to create the covariance
+    # matrices with the correct correlation between the polarizations
+    # We will also have to think a bit how we treat the noise, which is now
+    # implemented for the diagonal elements of the covariance but not for
+    # the cross terms, where the expected value is zero but the variance isn't.
+    # A bit of thinking and validation required.
     f0 = 5.4E9
     wl = cnst.c / f0
     nrcs_co = {}
@@ -542,7 +684,7 @@ def run_stereoid_fwd(par):
     nrcs_cr['bi1'] = sum_items(nrcs_bi1, cross=True)
     nrcs_cr['bi2'] = sum_items(nrcs_bi2, cross=False)
     dop_co = {}
-    _inc = numpy.deg2rad(obs_geo.inc_m[0])
+    _inc = numpy.deg2rad(obs_geo.concordia.inc_m[0])
     dop_co['mono'] = (sum_items(dop_mono, cross=False) / wl * 2
                       * numpy.sin(_inc))
     dop_co['bi1'] = sum_items(dop_bi1, cross=False) / wl * 2 * numpy.sin(_inc)
@@ -556,7 +698,9 @@ def run_stereoid_fwd(par):
     dic_final = {'wn': wn, 'model': model, 'nrcs_co': nrcs_co,
                  'nrcs_cr': nrcs_cr, 'dop_co': dop_co, 'dop_cr': dop_cr}
     if par.noise is True:
-        dgeom = {'obs_geo': obs_geo, 'fstr_dual': fstr_dual,
+        # REVIEW I'm only passing one of the two ObsGeos. Should we consider
+        # both geometries for the noise?
+        dgeom = {'obs_geo': obs_geo.concordia, 'fstr_dual': fstr_dual,
                  'fstr_ati': fstr_ati, 'fstr_s1': fstr_s1}
         nrcs_co_o, dop_co_o, isv_co_o, dgeom = add_noise(nrcs_co, dop_co,
                                                          model['dx'], par,
@@ -564,10 +708,10 @@ def run_stereoid_fwd(par):
         nrcs_cr_o, dop_cr_o, isv_co_o, dgeom = add_noise(nrcs_cr, dop_cr,
                                                          model['dx'], par,
                                                          dic_geom=dgeom)
-        dic_final['nrcs_co_o'] =  nrcs_co_o
-        dic_final['nrcs_cr_o'] =  nrcs_cr_o
-        dic_final['dop_co_o'] =  dop_co_o
-        dic_final['dop_cr_o'] =  dop_cr_o
+        dic_final['nrcs_co_o'] = nrcs_co_o
+        dic_final['nrcs_cr_o'] = nrcs_cr_o
+        dic_final['dop_co_o'] = dop_co_o
+        dic_final['dop_cr_o'] = dop_cr_o
 
     nfile = f'{par.obs_file}.pyo'
     with open(nfile, "wb") as pf:

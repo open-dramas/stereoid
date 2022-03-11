@@ -1,0 +1,65 @@
+import os
+import stereoid.utils.config as st_config
+# Set this to the directory of your data and model results
+paths = st_config.parse(section="Paths")
+# Main project path
+path = paths["main"]
+# Path to PAR file
+pardir = paths["par"]
+datadir= paths["data"]
+resdir = paths["results"]
+scns_dir =  os.path.join(datadir, "Ocean/Scenarios")
+
+progress_bar = True
+noise = False
+
+# -- Satellite parameters
+# distance between satellites
+dau = 300E3 # should be consistent with the PAR file
+incident_angle = 31
+# Mode for SAR: either WM or IWS
+mode = "IWS"
+run_id = f'ocean_{mode}'
+parfile = os.path.join(pardir, f'Harmony_{run_id}.cfg')
+# some additional information
+rx_ipc_name = 'tud_2020_tripple_ati'
+rx_cpc_name = 'tud_2020_tripple'
+az_res_dct = {"WM": 5, "IWS": 20}
+az_res = az_res_dct[mode]
+b_ati = 9
+
+# -- Dynamical model parameters
+# paths for ocean model
+model_run = 'California'
+scn_dir =  os.path.join(scns_dir, model_run)
+scn_file = os.path.join(scn_dir, 'ocean_lionel.mat')
+sizeaz = [200E3, 210E3]
+sizer = [300E3, 310E3]
+
+# -- Wave model parameters
+# paths to SWAN wave spectra
+run='R13'
+swan_dir = os.path.join(scn_dir, 'SWAN')
+swan_file = os.path.join(swan_dir, f'specCal_{run}.xarray')
+read_from_netcdf = True
+# Spatial sampling of spectra
+spec_samp=10 # in case of 1000 m resolution, 10 = each 10 km one spectrum
+# Minimum Wave length
+lambda_min = 0.005
+# Maximum Wave length
+lambda_max = 500
+# Number of frequencies single side (total 2*n_k -1)
+n_k = 128
+# Fetch for short waves
+fetch = 100E3
+
+# -- Output parameters
+# output paths
+sc_run='S01'
+main_out = os.path.join(resdir, 'OceanE2e', 'Scenarios', model_run)
+os.makedirs(main_out, exist_ok=True)
+pattern = f'{model_run}_{run}_{sc_run}_{int(dau/1000):03d}'
+sigma_file = os.path.join(main_out, f'Backscatter_{pattern}.nc')
+Doppler_file = os.path.join(main_out, f'Doppler_{pattern}.nc')
+spectra_file = os.path.join(main_out, f'Spectra_{pattern}_{spec_samp:02d}.nc')
+obs_file = os.path.join(main_out, f'All_obs_{pattern}_{spec_samp:02d}')

@@ -39,8 +39,11 @@ def backscatter_Kudry2005( S, kx, ky, dks, phi_w, theta = 35, alpha = 0, pol = '
     if k_r == 0:
         la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
         k_r = 2 * np.pi / la_r  # radar wave number
-    if alpha != 0:
-        k_r = k_r * np.cos( alpha / 2 )
+        # PLD: I moved the next inside the if clause, because we will pass
+        # the correcty bistatically scalled k_r to the function instead
+        # of computing it (wrongly)
+        if alpha != 0:
+            k_r = k_r * np.cos( alpha / 2 )
 
     k_d = co.d * k_r
     k_wb = 2 * np.pi / 0.3  # Kudry et al. 2005, above eq. 19
@@ -153,8 +156,9 @@ def backscatter_crosspol( S, kx, ky, dks, theta = 35, alpha = 0, u_10 = 20, k_r 
     if k_r == 0:
         la_r = co.c / co.f_c  # radar wave length
         k_r = 2 * np.pi / la_r  # radar wave number
-    if alpha != 0:
-        k_r = k_r * np.cos( alpha / 2 )
+        # PLD see comment in previous function. We will pass bistatic-corrected k_r
+        if alpha != 0:
+            k_r = k_r * np.cos( alpha / 2 )
 
     #### Bragg scattering
     # we have to check the 'absolute of Gpp-Gqq', in our function we already take G already absolute

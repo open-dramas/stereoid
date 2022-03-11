@@ -28,7 +28,7 @@ This will create a folder called "``drama-env``" in the folder where the previou
 command was ran. All packages will be installed in this folder. Now to activate
 this environment run this on Unix/macOS:
 
-```source drama-env/bin/activate``
+``source drama-env/bin/activate``
 
 or on Windows:
 
@@ -46,3 +46,14 @@ are.
 
 After this you can install Jupyter Lab (if you don't already have it)
 and start running the Jupyter Notebooks.
+
+========================================
+Running the Harmony scientific workbench
+========================================
+The package provides a cli program that sets up a simulation scenario, reads the
+wave spectra from the SWAN model and runs the ocean scientific workbench for the
+Harmony mission. To run, execute:
+``harmulator_fwd [--debug] /path/to/params_scientific_workbench.py``
+The --debug flag provides additional information in the console log. A sample
+``params_scientific_workbench.py`` is provided in the ``PAR`` directory of this
+repository.
