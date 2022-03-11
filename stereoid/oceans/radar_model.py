@@ -1,5 +1,6 @@
 import os
 from typing import TypeVar, Type, Union
+from collections import namedtuple
 
 import numpy as np
 import numpy.typing as npt
@@ -28,7 +29,7 @@ class ObsGeo(object):
     # ObsGeo
     # AT: REVIEW
     def __init__(
-        self, inc_m, inc_b, bist_ang, swth_geo=None, ascending=True, h_orb=693e3
+        self, inc_m, inc_b, bist_ang, swth_geo=None, ascending=True, h_orb=693e3, degrees=False
     ):
         self.swth_geo = swth_geo
         self.ascending = ascending
@@ -36,6 +37,7 @@ class ObsGeo(object):
         self.bist_ang = bist_ang
         self._inc_m = inc_m
         self.h_orb = h_orb
+        self.degrees = degrees
 
     def get_angles_at_index(self, key):
         angles = (self.inc_b, self.bist_ang, self.inc_m)
@@ -48,13 +50,19 @@ class ObsGeo(object):
         return ObsGeoAngles(*indexed_angles)
 
     @classmethod
-    def from_swath_geo(cls, inc_m, swath_geo, ascending=True):
-        inc_m_r = np.radians(inc_m)
-        inc_b = np.degrees(swath_geo.inc2slave_inc(inc_m_r, ascending=ascending))
-        bist_ang = np.degrees(
-            swath_geo.inc2bistatic_angle_az(inc_m_r, ascending=ascending)
-        )
-        return cls(inc_m, inc_b, bist_ang, swath_geo, ascending)
+    def from_swath_geo(cls, inc_m, swath_geo, ascending=True, degrees=False):
+        if degrees:
+            inc_m_r = np.radians(inc_m)
+            inc_b = np.degrees(swath_geo.inc2slave_inc(inc_m_r, ascending=ascending))
+            bist_ang = np.degrees(
+                swath_geo.inc2bistatic_angle_az(inc_m_r, ascending=ascending)
+            )
+        else:
+            inc_m_r = inc_m
+            inc_b = swath_geo.inc2slave_inc(inc_m_r, ascending=ascending)
+            bist_ang = swath_geo.inc2bistatic_angle_az(inc_m_r, ascending=ascending)
+
+        return cls(inc_m, inc_b, bist_ang, swath_geo, ascending, degrees)
 
     @classmethod
     def from_companion_polarizations(
@@ -62,26 +70,45 @@ class ObsGeo(object):
         inc_m: Union[float, npt.ArrayLike],
         companion_pol: BistaticRadarGeometry,
         ascending: bool = True,
+        degrees: bool =  False,
     ) -> T:
-        inc_m_r = np.radians(inc_m)
-        inc_b = np.degrees(companion_pol.inc2slave_inc(inc_m_r, ascending=ascending))
-        bist_ang = np.degrees(companion_pol.inc2bistatic_angle_az(inc_m_r, ascending))
-        return cls(inc_m, inc_b, bist_ang, companion_pol, ascending)
+        if degrees:
+            inc_m_r = np.radians(inc_m)
+            inc_b = np.degrees(companion_pol.inc2slave_inc(inc_m_r, ascending=ascending))
+            bist_ang = np.degrees(companion_pol.inc2bistatic_angle_az(inc_m_r, ascending))
+        else:
+            inc_b = companion_pol.inc2slave_inc(inc_m, ascending=ascending)
+            bist_ang = companion_pol.inc2bistatic_angle_az(inc_m, ascending)
+        return cls(inc_m, inc_b, bist_ang, companion_pol, ascending, degrees=degrees)
 
     @property
     def inc_m(self):
         return self._inc_m
 
+    def radians(self, dd):
+        """ Only transform if we are working in degrees """
+        if self.degrees:
+            return np.radians(dd)
+        else:
+            return dd
+
+    def opdegrees(self, dd):
+        if self.degrees:
+            return np.degrees(dd)
+        else:
+            return dd
+
     @inc_m.setter
     def inc_m(self, inc_m):
         self._inc_m = inc_m
         if self.swth_geo is not None:
-            inc_m_r = np.radians(inc_m)
-            self.inc_b = np.degrees(
+
+            inc_m_r = self.radians(inc_m)
+            self.inc_b = self.opdegrees(
                 self.swth_geo.inc2slave_inc(inc_m_r, ascending=self.ascending)
             )
-            self.bist_ang = np.degrees(
-                self.swth_geo.inc2bist_ang_az(inc_m_r, ascending=self.ascending)
+            self.bist_ang = self.opdegrees(
+                self.swth_geo.inc2bistatic_angle_az(inc_m_r, ascending=self.ascending)
             )
 
     def set_swath(self, inc_near, gr_v):
@@ -94,7 +121,7 @@ class ObsGeo(object):
         gr_v: np.array
             matrix of ground ranges, with zero at inc_near
         """
-        qgeo = QuickRadarGeometry(self.h_orb, degrees=True)
+        qgeo = QuickRadarGeometry(self.h_orb, degrees=self.degrees)
         gr0 = qgeo.inc_to_gr(inc_near)
         gr = gr_v + gr0
         inc = qgeo.gr_to_inc(gr)
@@ -118,6 +145,7 @@ class RadarModel(object):
         prod_res=2e3,
         dual_name="tud_2020_dual6m",
         ati_name="tud_2020_half",
+        degrees=False
     ):
         """Implements STEREOID/Harmomy multistatic radar model.
 
@@ -147,6 +175,7 @@ class RadarModel(object):
             Product resolution, defaults to 2e3 m.
         dual_name : name of dual antenna configuration in case dual_nesz is given
         ati_name : name of single antenna configuration in case ati_nesz is given
+        degrees : True if we want to input degrees (defaults to False)
 
         Returns
         -------
@@ -156,6 +185,7 @@ class RadarModel(object):
         """
         self.obs_geo = obs_geo
         self.b_ati = b_ati
+        self.degrees = degrees
         # if provided, read NESZs from corresponding files
         if type(sentinel_fls) == dict:
             self.s1_nesz = NESZdata.from_file(sentinel_fls["nesz"])
@@ -185,9 +215,14 @@ class RadarModel(object):
 
         if type(ati_nesz) == NESZdata:
             self.ati_nesz = ati_nesz
-        self.inc2s1_nesz = interp.interp1d(self.s1_nesz.inc_v, self.s1_nesz.nesz)
-        self.inc2dual_nesz = interp.interp1d(self.dual_nesz.inc_v, self.dual_nesz.nesz)
-        self.inc2ati_nesz = interp.interp1d(self.ati_nesz.inc_v, self.ati_nesz.nesz)
+        if self.degrees:
+            self.inc2s1_nesz = interp.interp1d(self.s1_nesz.inc_v, self.s1_nesz.nesz)
+            self.inc2dual_nesz = interp.interp1d(self.dual_nesz.inc_v, self.dual_nesz.nesz)
+            self.inc2ati_nesz = interp.interp1d(self.ati_nesz.inc_v, self.ati_nesz.nesz)
+        else:
+            self.inc2s1_nesz = interp.interp1d(np.radians(self.s1_nesz.inc_v), self.s1_nesz.nesz)
+            self.inc2dual_nesz = interp.interp1d(np.radians(self.dual_nesz.inc_v), self.dual_nesz.nesz)
+            self.inc2ati_nesz = interp.interp1d(np.radians(self.ati_nesz.inc_v), self.ati_nesz.nesz)
         self.ati_perf = None
         self.dca_perf = None
         self.s1_dca_perf = None
@@ -236,16 +271,20 @@ class RadarModel(object):
         # dca_f = dca_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
         # nrcs_f = nrcs_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
         dca_o = np.zeros_like(dca_v)
+        if self.obs_geo.degrees:
+            t_inc_m = self.obs_geo.inc_m
+        else:
+            t_inc_m = np.degrees(self.obs_geo.inc_m)
         if noise:
             s_dop = self.s1_dca_perf.sigma_dop(
-                self.obs_geo.inc_m, drtls.db(nrcs_v[..., 0])
+                t_inc_m, drtls.db(nrcs_v[..., 0])
             )
             dca_o[..., 0] = dca_v[..., 0] + s_dop * np.random.randn(*nshp)
             s_dop1 = self.ati_perf.sigma_dop(
-                self.obs_geo.inc_m, drtls.db(nrcs_v[..., 1])
+                t_inc_m, drtls.db(nrcs_v[..., 1])
             )
             s_dop2 = self.dca_perf.sigma_dop(
-                self.obs_geo.inc_m, drtls.db(nrcs_v[..., 1])
+                t_inc_m, drtls.db(nrcs_v[..., 1])
             )
             if best:
                 s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
@@ -254,10 +293,10 @@ class RadarModel(object):
             dca_o[..., 1] = dca_v[..., 1] + s_dop * np.random.randn(*nshp)
             if shp[-1] == 3:
                 s_dop1 = self.ati_perf.sigma_dop(
-                    self.obs_geo.inc_m, drtls.db(nrcs_v[..., 2])
+                    t_inc_m, drtls.db(nrcs_v[..., 2])
                 )
                 s_dop2 = self.dca_perf.sigma_dop(
-                    self.obs_geo.inc_m, drtls.db(nrcs_v[..., 2])
+                    t_inc_m, drtls.db(nrcs_v[..., 2])
                 )
                 if best:
                     s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
@@ -285,6 +324,10 @@ class RadarModel(object):
         ndarray
             NRCS measurement uncertainties, with same dimensions as nrcs_v.
         """
+        # if self.obs_geo.degrees:
+        #     t_inc_m = self.obs_geo.inc_m
+        # else:
+        #     t_inc_m = np.degrees(self.obs_geo.inc_m)
         shp = nrcs_v.shape
         rshp = (int(nrcs_v.size / shp[-1]), shp[-1])
         cind = int(self.dual_nesz.nesz.shape[0] / 2)
@@ -327,6 +370,10 @@ class RadarModel(object):
             Doppler measurement uncertainties, with same dimensions as nrcs_v.
 
         """
+        if self.obs_geo.degrees:
+            t_inc_m = self.obs_geo.inc_m
+        else:
+            t_inc_m = np.degrees(self.obs_geo.inc_m)
         shp = nrcs_v.shape
         rshp = (int(nrcs_v.size / shp[-1]), shp[-1])
         if len(shp) == 2:
@@ -336,14 +383,14 @@ class RadarModel(object):
         nrcs_f = nrcs_v.reshape(rshp)
         sigma_dca = np.zeros_like(nrcs_f)
         sigma_dca[:, 0] = self.s1_dca_perf.sigma_dop(
-            self.obs_geo.inc_m, drtls.db(nrcs_f[:, 0]).reshape(mshp)
+            t_inc_m, drtls.db(nrcs_f[:, 0]).reshape(mshp)
         ).flatten()
         sigma_dca[:, 1] = self.ati_perf.sigma_dop(
-            self.obs_geo.inc_m, drtls.db(nrcs_f[:, 1]).reshape(mshp)
+            t_inc_m, drtls.db(nrcs_f[:, 1]).reshape(mshp)
         ).flatten()
         if shp[-1] == 3:
             sigma_dca[:, 2] = self.ati_perf.sigma_dop(
-                self.obs_geo.inc_m, drtls.db(nrcs_f[:, 2]).reshape(mshp)
+                t_inc_m, drtls.db(nrcs_f[:, 2]).reshape(mshp)
             ).flatten()
         return sigma_dca.reshape(shp)
 
@@ -355,24 +402,30 @@ if __name__ == "__main__":
     import drama.geo as geo
     from drama.io import cfg
     import stereoid.utils.config as st_config
+    from drama.geo.bistatic_pol import CompanionPolarizations
 
     paths = st_config.parse(section="Paths")
+
     # %% Prepare....
     datadir = "/Users/plopezdekker/Documents/WORK/STEREOID/DATA/Ocean"
     fname = "C_band_nrcs_dop_ocean_simulation.nc"
     fnameisv = "C_band_isv_ocean_simulation.nc"
     main_dir = "/Users/plopezdekker/Documents/WORK/STEREOID"
     pardir = paths["par"]
-    parfile = os.path.join(pardir, "Hrmny_2020_1.cfg")
+    parfile = os.path.join(pardir, "Hrmny_2021_1.cfg")
     conf = cfg.ConfigFile(parfile)
     along_track_separation = 350e3
-    swth_bst = geo.SingleSwathBistatic(par_file=parfile, dau=along_track_separation)
-    incm = 35
-    obsgeo = ObsGeo.from_swath_geo(incm, swth_bst, ascending=True)
-    obsgeo.inc_m = np.array([34, 35, 36])  # .reshape((1,3))
-    obsgeo.set_swath(35, np.array([0, 10e3, 20e3]))  # .reshape((1,3)))
+    #swth_bst = geo.SingleSwathBistatic(par_file=parfile, dau=along_track_separation)
+    swth_bst = CompanionPolarizations(par_file=parfile, companion_delay=along_track_separation/7.4e3)
+    #%%
+    incm = np.radians(35)
+    obsgeo = ObsGeo.from_companion_polarizations(incm, swth_bst, ascending=True)
+    obsgeo.inc_m = np.array(np.radians([34, 35, 36]))  # .reshape((1,3))
+    obsgeo.set_swath(incm, np.array([0, 10e3, 20e3]))  # .reshape((1,3)))
+    obsgeo.degrees
     obsgeo.bist_ang
-    obsgeo.inc_m
+    np.degrees(obsgeo.inc_m)
+    obsgeo.h_orb
     # %%
     inc_v = np.linspace(20, 50)
     la_v = geo.inc_to_look(np.radians(inc_v), 693e3)
@@ -381,9 +434,7 @@ if __name__ == "__main__":
     s1_nesz = NESZdata(la_v, inc_v, nesz, nesz, [0], conf, "IWS", 0)
     dual_nesz = NESZdata(la_v, inc_v, nesz + 3, nesz + 3, [0], conf, "IWS", 0)
     ati_nesz = NESZdata(la_v, inc_v, nesz + 6, nesz + 6, [0], conf, "IWS", 0)
-    radar = RadarModel(
-        obsgeo, sentinel_nesz=s1_nesz, dual_nesz=dual_nesz, ati_nesz=ati_nesz, b_ati=6
-    )
+    radar = RadarModel(obsgeo, sentinel_nesz=s1_nesz, dual_nesz=dual_nesz, ati_nesz=ati_nesz, b_ati=6)
     nrcs = np.array([[0.1, 0.1, 0.1], [0.01, 0.01, 0.05], [0.01, 0.01, 0.05]])
     print(radar.sigma_dop(nrcs) * 0.054 / 2)
     print(radar.sigma_nrcs(nrcs))
