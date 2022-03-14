@@ -26,6 +26,7 @@ import stereoid.oceans.read_scenario_California as read_scenario_California
 import stereoid.oceans.forward_models.wrappers as wrappers
 from stereoid.oceans import (ObsGeoAngles, ObsGeo, RadarModel)
 from stereoid.oceans.forward_models import SAR_spectra as SAR_model
+from stereoid.polarimetry import pol_rotations as polrot
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -439,10 +440,12 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
     nrcs_mono, dop_mono, q = wrappers.make_grids_mono(SHP)
 
     # bistatic (heading)
-    nrcs_bi1, dop_bi1, qb1 = wrappers.make_grids_bistatic(SHP)
-
+    nrcs_me1, dop_bi1, qb1 = wrappers.make_grids_bistatic(SHP)
+    cov_bi1 = np.zeros(SHP + (2,2))
+    cov_bi2 = np.zeros(SHP + (2,2))
+    cov_mono = np.zeros(SHP + (2,))
     # bistatic (trailing)
-    nrcs_bi2, dop_bi2, qb2 = wrappers.make_grids_bistatic(SHP)
+    nrcs_me2, dop_bi2, qb2 = wrappers.make_grids_bistatic(SHP)
 
     # Change referentiel for direction of waves from SWAN:
     ws_dir = 90 - (ws.dir - 180)
@@ -467,24 +470,25 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
         # AT: REVIEW calculate the bistatic angle from the equivalent monostatic
         # index here so we don't have to keep indexing later
         obs_geo_c_angles_j, obs_geo_d_angles_j = obs_geo_pair.concordia.get_angles_at_index([0, j]), obs_geo_pair.discordia.get_angles_at_index([0, j])
-        inc_me = obs_geo_concordia.swth_geo.inc2me_inc(numpy.deg2rad(obs_geo_c_angles_j.inc_m))
-        bistatic_angle_me = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_me) / 2
+        inc_tx = obs_geo_c_angles_j.inc_m
+        inc_me = obs_geo_concordia.swth_geo.inc2me_inc(inc_tx) # Here I am assuming that it is all radians
+        bistatic_angle_me = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
         obs_geo_me_angles = ObsGeoAngles(inc_me, None, bistatic_angle_me)
         kx_h = (wn['k_x']*numpy.cos(bistatic_angle_me) - wn['k_y']*numpy.sin(bistatic_angle_me))
         ky_h = (wn['k_y']*numpy.cos(bistatic_angle_me) + wn['k_x']*numpy.sin(bistatic_angle_me))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
         uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
         vtx_h, wts_h = wrappers.interp_weights(xy, uv)
-        kr_c = 2 * k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_me)
+        kr_c = 2 * k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
 
-        bistatic_angle_me_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_me) / 2
+        bistatic_angle_me_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
         obs_geo_me_angles_d = ObsGeoAngles(inc_me, None, bistatic_angle_me_d)
         kx_t = (wn['k_x']*numpy.cos(bistatic_angle_me_d) - wn['k_y']*numpy.sin(bistatic_angle_me_d))
         ky_t = (wn['k_y']*numpy.cos(bistatic_angle_me_d) + wn['k_x']*numpy.sin(bistatic_angle_me_d))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
         uv = numpy.column_stack((kx_t.flatten(), ky_t.flatten()))
         vtx_t, wts_t = wrappers.interp_weights(xy, uv)
-        kr_d = 2 * k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_me)
+        kr_d = 2 * k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
 
         for i in range(0, SHP[0]):  # goes over each row (y-direction)
             # long-wave spectrum
@@ -560,7 +564,8 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
             Sb = Sb.reshape(wn['k'].shape)
 
             # call the bistatic wrapper
-            bkscatt = wrappers.backscatter_Doppler_bistatic
+            #bkscatt = wrappers.backscatter_Doppler_bistatic
+            bkscatt = wrappers.backscatter_Doppler_nonoeq
             # TODO: here we will need to pass the actual monostatic equivalent
             # angle of incidence
             # AT: REVIEW passing the monostatic equivalent inc angle
@@ -568,7 +573,7 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
                                      wn['phi_w'], obs_geo_me_angles,obs_geo_c_angles_j, nwnd_mean,
                                      fetch, pol, degrees=False, k_r = kr_c)
             for key in nrcs_bi1.keys():
-                nrcs_bi1[key][i, j] = ij_sbi[key]
+                nrcs_me1[key][i, j] = ij_sbi[key]
                 dop_bi1[key][i, j] = ij_dbi[key]
 
             # - bistatic trailing - #
@@ -583,10 +588,31 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
                                      fetch, pol, degrees=False, k_r = kr_c)
 
             for key in nrcs_bi2.keys():
-                nrcs_bi2[key][i, j] = ij_sbi[key]
+                nrcs_me2[key][i, j] = ij_sbi[key]
                 dop_bi2[key][i, j] = ij_dbi[key]
-
-    return nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2
+        # Here I have a fixe geometry, i.e. all point are at the same range
+        # LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross',
+        #          'specular_cross', 'wave_breaking_cross']
+        # 1st satellite
+        sigma_r = nrcs_me1['Bragg'][:, j]
+        sigma_s = nrcs_me1['specular'][:, j] + nrcs_me1['wave_breaking'][:, j]
+        sigma_cp = nrcs_me1['wave_breaking_cross'][:, j]
+        cov_bi1[:, j, : ,:] = polrot.monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc_tx,
+                                                     obs_geo_concordia.swth_geo, txpol=pol, method='fp')
+        sigma_r = nrcs_me2['Bragg'][:, j]
+        sigma_s = nrcs_me2['specular'][:, j] + nrcs_me1['wave_breaking'][:, j]
+        sigma_cp = nrcs_me2['wave_breaking_cross'][:, j]
+        cov_bi2[:, j, : ,:] = polrot.monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc_tx,
+                                                     obs_geo_discordia.swth_geo, txpol=pol, method='fp')
+    if pol == 'V'or pol == 'v':
+        cov_mono[:, :, 1] = ((nrcs_mono['Bragg'] + nrcs_mono['specular'][:, j]) * (1-q)
+                             + nrcs_mono['wave_breaking'][:, j] * q)
+        cov_mono[:, :, 0] = nrcs_mono['wave_breaking_cross'] * q
+    else:
+        cov_mono[:, :, 0] = ((nrcs_mono['Bragg'] + nrcs_mono['specular'][:, j]) * (1-q)
+                             + nrcs_mono['wave_breaking'][:, j] * q)
+        cov_mono[:, :, 1] = nrcs_mono['wave_breaking_cross'] * q
+    return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
 
 
 def sum_items(dic: dict, cross=False) -> numpy.ndarray:
