@@ -271,9 +271,10 @@ if __name__ == '__main__':
     #polandgeo.inc2IOrot(np.radians(30))
     #polandgeo.inc2Elfouhailiyrot(np.radians(30))
     inc = np.radians(np.linspace(30,45))
+    inc = np.radians(45)
     sigma_r = np.linspace(0.1, 0.05) * 0 +0.5
     sigma_s = np.zeros_like(inc) + 0.0
-    sigma_cp = np.zeros_like(inc) +0.1
+    sigma_cp = np.zeros_like(inc) +0.001
     cov_IO = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='fp')
     ind = 30
     print("FP approach")
@@ -282,7 +283,7 @@ if __name__ == '__main__':
     eigv = np.linalg.eig(cov_IO[ind])[1]
     print(eigv)
     print(np.degrees(np.arctan2(-eigv[0,np.argmax(np.linalg.eigvals(cov_IO[ind]))], -eigv[1,np.argmax(np.linalg.eigvals(cov_IO[ind]))])))
-
+    cov_IO.shape
     print("DP approach")
     cov_IO2 = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='dp')
     print(cov_IO2[ind])
