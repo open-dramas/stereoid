@@ -175,6 +175,91 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs
 
     return s_bi, d_bi
 
+
+def backscatter_Doppler_nonoeq(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_geo_angles,
+                                 U_mean, fetch, pol, degrees=True,k_r=0):
+    """ This function calculates the contributions to the NRCS and Doppler for the
+        monostatic-equivalent system, i.e. without considering the bistatic polarizations,
+        which are handled separately. """
+
+    # for now turn swell and currents off
+    v_c = 0
+    phi_c = 0
+    k_sw = 1
+    phi_sw = 1
+    A_sw = 0.0001
+
+    # polarimetry for rotations
+    if pol == 'V':
+        pol_in = 90
+    if pol == 'H':
+        pol_in = 0
+
+    # bistatic backscatter (RIM)
+    # start_time = time.time()
+    # TODO: pass the monostatic equivalent incident angle instead of the mean of the two.
+    # AT: REVIEW
+    # TODO: also pass scaled k_r as to functions (right now they are computed inside function)
+    # inc_me = obs_geo.swth_geo.inc2me_inc(np.deg2rad(obs_geo.inc_m))
+    # bistatic_me = obs_geo.swth_geo.inc2bistatic_angle_az(inc_me)
+    # inc_me = np.rad2deg(inc_me)
+    # bistatic_me = np.rad2deg(bistatic_me)
+    inc_me = obs_geo_me_angles.inc_m
+    bistatic_me = obs_geo_angles.bist_ang
+    st_sp, st_br, st_wb, qt = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta=inc_me,
+                                                                 alpha = bistatic_me, pol = pol,
+                                                                 u_10 = U_mean, degrees=degrees,
+                                                                 k_r=k_r )
+    _, st_wbcr = backscatter.backscatter_crosspol( S, k_x, k_y, dks, theta=inc_me,
+                                                   alpha = bistatic_me, u_10 = U_mean, fetch = fetch, degrees=degrees,
+                                                   k_r=k_r )
+    # print('RIM: ' + str(start_time-time.time()))
+
+    # bistatic polarization rotations
+    # start_time = time.time()
+
+
+    # bistatic scattering (specular, Bragg, wave breaking)
+    sb1_sp = st_sp * (1 - qt)
+    sb1_br = st_br * (1 - qt)
+    sb1_wb = st_wb * qt
+    sb1_spcr = st_sp * (1 - qt)
+    sb1_brcr = st_br * (1 - qt)
+    sb1_wbcr =  st_wbcr * qt
+    s_me = {'Bragg': sb1_br, 'specular': sb1_sp, 'wave_breaking': sb1_wb,
+            'Bragg_cross': sb1_brcr, 'specular_cross': sb1_spcr,
+            'wave_breaking_cross': sb1_wbcr}
+
+    # ratio of scattering (this is fake, but it does not matter)
+    rat = [0, 0, 0]
+
+    # bistatic Doppler RIM (DopRIM)
+    # start_time = time.time()
+    # AT: REVIEW use the ME inc angle.
+    _, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, inc_me,
+                                                                obs_geo_angles.bist_ang, v_c, phi_c, k_sw, phi_sw, A_sw,
+                                                                phi_w, U_mean, pol = pol, rat = rat )
+    # print('DopRIM: ' + str(start_time-time.time()))
+
+    # bistatic Doppler co-pol
+    rat = np.array( [ sb1_sp, sb1_br, sb1_wb ] ) / (
+                sb1_sp + sb1_br + sb1_wb)
+    db1_sp = rat[ 0 ] * (c_sp_bar + c_sp)  # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
+    db1_br = rat[ 1 ] * (c_br_bar + c_br)
+    db1_wb = rat[ 2 ] * (c_wb_bar + c_wb)
+
+    # bistatic Doppler cross-pol
+    rat = np.array( [ sb1_spcr, sb1_brcr, sb1_wbcr ] ) / (
+                sb1_spcr + sb1_brcr + sb1_wbcr)
+    db1_spcr = 0
+    db1_brcr = 0
+    db1_wbcr = rat[ 2 ] * (c_wb_bar + c_wb)
+    d_bi = {'Bragg': db1_br, 'specular': db1_sp, 'wave_breaking': db1_wb,
+            'Bragg_cross': db1_brcr, 'specular_cross': db1_spcr,
+            'wave_breaking_cross': db1_wbcr}
+
+    return s_me, d_bi
+
 # this breaks up the griddata interpolator to get indices
 # got this from: https://stackoverflow.com/questions/20915502/speedup-scipy-griddata-for-multiple-interpolations-between-two-irregular-grids
 def interp_weights(xy, uv,d=2):
