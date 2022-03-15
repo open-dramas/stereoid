@@ -645,18 +645,18 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
         dopd["HB"]["O"][:, j] = numpy.angle(xcov_bi2[:, 1, 1]) * 100 * kr_d / 2/numpy.pi * numpy.sin(inc_me_d)
         covd["HB"][:, j] = cov_bi2[:, 0, 1]
     if pol == 'V'or pol == 'v':
-        nrcsd["HA"]["H"] = nrcs_mono['wave_breaking_cross'] * q
-        nrcsd["HA"]["V"] = ((nrcs_mono['Bragg'] + nrcs_mono['specular'][:, j]) * (1-q)
+        nrcsd["S1"]["H"] = nrcs_mono['wave_breaking_cross'] * q
+        nrcsd["S1"]["V"] = ((nrcs_mono['Bragg'] + nrcs_mono['specular'][:, j]) * (1-q)
                             + nrcs_mono['wave_breaking'][:, j] * q)
-        dopd["HA"]["H"] = dop_mono['wave_breaking_cross'] * k0 / numpy.pi * numpy.sin(obs_geo_concordia._inc_m)
-        dopd["HA"]["V"] = (((dop_mono['Bragg'] + dop_mono['specular'][:, j])
+        dopd["S1"]["H"] = dop_mono['wave_breaking_cross'] * k0 / numpy.pi * numpy.sin(obs_geo_concordia._inc_m)
+        dopd["S1"]["V"] = (((dop_mono['Bragg'] + dop_mono['specular'][:, j])
                             + dop_mono['wave_breaking'][:, j])* k0 / numpy.pi * numpy.sin(obs_geo_concordia._inc_m))
     else:
-        nrcsd["HA"]["V"] = nrcs_mono['wave_breaking_cross'] * q
-        nrcsd["HA"]["H"] = ((nrcs_mono['Bragg'] + nrcs_mono['specular'][:, j]) * (1-q)
+        nrcsd["S1"]["V"] = nrcs_mono['wave_breaking_cross'] * q
+        nrcsd["S1"]["H"] = ((nrcs_mono['Bragg'] + nrcs_mono['specular'][:, j]) * (1-q)
                             + nrcs_mono['wave_breaking'][:, j] * q)
-        dopd["HA"]["V"] = dop_mono['wave_breaking_cross'] * k0 / numpy.pi * numpy.sin(obs_geo_concordia._inc_m)
-        dopd["HA"]["H"] = (((dop_mono['Bragg'] + dop_mono['specular'][:, j])
+        dopd["S1"]["V"] = dop_mono['wave_breaking_cross'] * k0 / numpy.pi * numpy.sin(obs_geo_concordia._inc_m)
+        dopd["S1"]["H"] = (((dop_mono['Bragg'] + dop_mono['specular'][:, j])
                             + dop_mono['wave_breaking'][:, j]) * k0 / numpy.pi * numpy.sin(obs_geo_concordia._inc_m))
     #return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     return nrcsd, covd, dopd, q
