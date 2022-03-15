@@ -88,7 +88,12 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     phi_q = polgeo.inc2PRProt(theta_i, ascending=ascending)
     phi_IO = polgeo.inc2IOrot(theta_i, ascending=ascending)
     r_fp = fullpol_rotation_matrix(-phi_p, -(phi_q - phi_IO))
-    cov_mM = np.zeros(sigma_vv_r.shape + (4,4))
+    if np.iscomplexobj(sigma_vv_r):
+        complexcov = True
+        cov_mM = np.zeros(sigma_vv_r.shape + (4,4), dtype=complex)
+    else:
+        complexcov = False
+        cov_mM = np.zeros(sigma_vv_r.shape + (4,4))
     # Add Bragg-like component
     sigma_norm_r = sigma_vv_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
     cov_mM[...,0, 0] = sigma_norm_r * (polgeo.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2)
@@ -114,7 +119,7 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     cov_mM[...,1, 1] =  1.1*sigma_cp#[..., np.newaxis, np.newaxis]
     cov_mM[...,2, 2] =  sigma_cp#[..., np.newaxis, np.newaxis]
     cov_mM[...,1, 2] =  np.sqrt(1.1) * sigma_cp#[..., np.newaxis, np.newaxis]
-    cov_mM[...,2, 1] =  np.sqrt(1.1) * sigma_cp#[..., np.newaxis, np.newaxis]
+    cov_mM[...,2, 1] =  np.sqrt(1.1) * sigma_cp
     # Now we rotate from minor-mayor basis to HV-IO
     aux = np.einsum("...ij,...jk->...ik", r_fp, cov_mM)
     cov_HV2IO = np.einsum("...ij,...kj->...ik", aux, r_fp)
@@ -271,11 +276,16 @@ if __name__ == '__main__':
     #polandgeo.inc2IOrot(np.radians(30))
     #polandgeo.inc2Elfouhailiyrot(np.radians(30))
     inc = np.radians(np.linspace(30,45))
-    inc = np.radians(45)
+    inc = np.radians(35)
     sigma_r = np.linspace(0.1, 0.05) * 0 +0.5
-    sigma_s = np.zeros_like(inc) + 0.0
-    sigma_cp = np.zeros_like(inc) +0.001
+    sigma_s = np.zeros_like(inc) + 0.5
+    sigma_cp = np.zeros_like(inc) +0.00001
+
+    wdop_r = sigma_r *  np.exp(1j*0.1)
+    wdop_s = sigma_s *  np.exp(1j*0.2)
+    wdop_cp = sigma_cp *  np.exp(1j*0.1)
     cov_IO = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='fp')
+    xcov_IO = monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo, txpol='v', method='fp')
     ind = 30
     print("FP approach")
     print(cov_IO[ind])
@@ -291,7 +301,11 @@ if __name__ == '__main__':
     eigv = np.linalg.eig(cov_IO2[ind])[1]
     print(eigv)
     print(np.degrees(np.arctan2(-eigv[0,np.argmax(np.linalg.eigvals(cov_IO[ind]))], -eigv[1,np.argmax(np.linalg.eigvals(cov_IO[ind]))])))
+    print("xCov")
+    print(np.angle(xcov_IO[ind]))
+    print(np.abs(xcov_IO[ind]))
 
+    np.iscomplexobj(sigma_r)
     # %%
     r_fp = fullpol_rotation_matrix(0.1, -0.2)
     r_fp_r = fullpol_rotation_matrix(-0.1, 0.2)
