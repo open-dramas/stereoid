@@ -441,9 +441,21 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
 
     # bistatic (heading)
     nrcs_me1, dop_bi1, qb1 = wrappers.make_grids_bistatic(SHP)
-    cov_bi1 = np.zeros(SHP + (2,2))
-    cov_bi2 = np.zeros(SHP + (2,2))
-    cov_mono = np.zeros(SHP + (2,))
+    # Products as specified in Product Specification Document. xarrays would be better
+    nrcsd = {"S1": {}, "HA": {}, "HB": {}}
+    dopd = {"S1": {}, "HA": {}, "HB": {}}
+    covd  = {"S1": numpy.zeros(SHP, dtype=complex), "HA": numpy.zeros(SHP, dtype=complex), "HB": numpy.zeros(SHP, dtype=complex)}
+    for key in nrcsd.keys():
+        if key == "S1":
+            # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
+            nrcsd[key] = {"H" : numpy.zeros(SHP), "V" : numpy.zeros(SHP)}
+            dopd[key] = {"H" : numpy.zeros(SHP), "V" : numpy.zeros(SHP)}
+        else:
+            nrcsd[key] = {"I" : numpy.zeros(SHP), "O" : numpy.zeros(SHP)}
+            dopd[key] = {"I" : numpy.zeros(SHP), "O" : numpy.zeros(SHP)}
+    #cov_bi1 = np.zeros(SHP + (2,2))
+    #cov_bi2 = np.zeros(SHP + (2,2))
+    #cov_mono = np.zeros(SHP + (2,))
     # bistatic (trailing)
     nrcs_me2, dop_bi2, qb2 = wrappers.make_grids_bistatic(SHP)
 
@@ -457,7 +469,7 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
     (obs_geo_concordia, obs_geo_discordia) = (obs_geo_pair.concordia, obs_geo_pair.discordia)
     # loop over all pixels
     # goes over each column (x-direction)
-    k0 = np.pi * 2 * f0 / 3e8
+    k0 = numpy.pi * 2 * f0 / 3e8
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
         if numpy.mod(j, 10) == 0:
             logger.debug(f'line {j:04d} / {SHP[1]}')
@@ -471,7 +483,9 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
         # index here so we don't have to keep indexing later
         obs_geo_c_angles_j, obs_geo_d_angles_j = obs_geo_pair.concordia.get_angles_at_index([0, j]), obs_geo_pair.discordia.get_angles_at_index([0, j])
         inc_tx = obs_geo_c_angles_j.inc_m
+        # print("Tx inc: %f" % numpy.degrees(inc_tx))
         inc_me = obs_geo_concordia.swth_geo.inc2me_inc(inc_tx) # Here I am assuming that it is all radians
+        # print("ME inc: %f" % numpy.degrees(inc_me))
         bistatic_angle_me = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
         obs_geo_me_angles = ObsGeoAngles(inc_me, None, bistatic_angle_me)
         kx_h = (wn['k_x']*numpy.cos(bistatic_angle_me) - wn['k_y']*numpy.sin(bistatic_angle_me))
@@ -480,9 +494,9 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
         uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
         vtx_h, wts_h = wrappers.interp_weights(xy, uv)
         kr_c = 2 * k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
-
+        inc_me_d = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx)
         bistatic_angle_me_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
-        obs_geo_me_angles_d = ObsGeoAngles(inc_me, None, bistatic_angle_me_d)
+        obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
         kx_t = (wn['k_x']*numpy.cos(bistatic_angle_me_d) - wn['k_y']*numpy.sin(bistatic_angle_me_d))
         ky_t = (wn['k_y']*numpy.cos(bistatic_angle_me_d) + wn['k_x']*numpy.sin(bistatic_angle_me_d))
         xy = numpy.column_stack((wn['k_x'].flatten(), wn['k_y'].flatten()))
@@ -565,14 +579,14 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
 
             # call the bistatic wrapper
             #bkscatt = wrappers.backscatter_Doppler_bistatic
-            bkscatt = wrappers.backscatter_Doppler_nonoeq
+            bkscatt = wrappers.backscatter_Doppler_monoeq
             # TODO: here we will need to pass the actual monostatic equivalent
             # angle of incidence
             # AT: REVIEW passing the monostatic equivalent inc angle
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
                                      wn['phi_w'], obs_geo_me_angles,obs_geo_c_angles_j, nwnd_mean,
                                      fetch, pol, degrees=False, k_r = kr_c)
-            for key in nrcs_bi1.keys():
+            for key in nrcs_me1.keys():
                 nrcs_me1[key][i, j] = ij_sbi[key]
                 dop_bi1[key][i, j] = ij_dbi[key]
 
@@ -585,9 +599,9 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
             # respect to the heading satellite)
             ij_sbi, ij_dbi = bkscatt(Sb, wn['k_x'], wn['k_y'], wn['dks'],
                                      wn['phi_w'], obs_geo_me_angles_d, obs_geo_d_angles_j, nwnd_mean,
-                                     fetch, pol, degrees=False, k_r = kr_c)
+                                     fetch, pol, degrees=False, k_r = kr_d)
 
-            for key in nrcs_bi2.keys():
+            for key in nrcs_me2.keys():
                 nrcs_me2[key][i, j] = ij_sbi[key]
                 dop_bi2[key][i, j] = ij_dbi[key]
         # Here I have a fixe geometry, i.e. all point are at the same range
@@ -597,23 +611,55 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
         sigma_r = nrcs_me1['Bragg'][:, j]
         sigma_s = nrcs_me1['specular'][:, j] + nrcs_me1['wave_breaking'][:, j]
         sigma_cp = nrcs_me1['wave_breaking_cross'][:, j]
-        cov_bi1[:, j, : ,:] = polrot.monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc_tx,
-                                                     obs_geo_concordia.swth_geo, txpol=pol, method='fp')
+        cov_bi1 = polrot.monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc_tx,
+                                         obs_geo_concordia.swth_geo, txpol=pol, method='fp')
+        # PLD: we compute a phasor with the amplitude set by the corresponding NRCS
+        # and a small phase proportional to the Doppler velocity of the component
+        # The factor 100 is arbitrary, but it should be fine
+        wdop_r = sigma_r * numpy.exp(1j*dop_bi1['Bragg'][:, j]/100)
+        wdop_s = (nrcs_me1['specular'][:, j] * numpy.exp(1j*dop_bi1['specular'][:, j]/100)
+                  + nrcs_me1['wave_breaking'][:, j] * numpy.exp(1j*dop_bi1['wave_breaking'][:, j]/100))
+        wdop_cp = nrcs_me1['wave_breaking_cross'][:, j] * numpy.exp(1j*dop_bi1['wave_breaking_cross'][:, j]/100)
+        xcov_bi1 = polrot.monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc_tx,
+                                          obs_geo_concordia.swth_geo, txpol=pol, method='fp')
+        nrcsd["HA"]["I"][:, j] = cov_bi1[:, 0, 0]
+        nrcsd["HA"]["O"][:, j] = cov_bi1[:, 1, 1]
+        dopd["HA"]["I"][:, j] = numpy.angle(xcov_bi1[:, 0, 0]) * 100 * kr_c / 2/numpy.pi * numpy.sin(inc_me)
+        dopd["HA"]["O"][:, j] = numpy.angle(xcov_bi1[:, 1, 1]) * 100 * kr_c / 2/numpy.pi * numpy.sin(inc_me)
+        covd["HA"][:, j] = cov_bi1[:, 0, 1]
         sigma_r = nrcs_me2['Bragg'][:, j]
         sigma_s = nrcs_me2['specular'][:, j] + nrcs_me1['wave_breaking'][:, j]
         sigma_cp = nrcs_me2['wave_breaking_cross'][:, j]
-        cov_bi2[:, j, : ,:] = polrot.monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc_tx,
-                                                     obs_geo_discordia.swth_geo, txpol=pol, method='fp')
+        #cov_bi2[:, j, : ,:]
+        cov_bi2= polrot.monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc_tx,
+                                        obs_geo_discordia.swth_geo, txpol=pol, method='fp')
+        wdop_r = sigma_r * numpy.exp(1j*dop_bi2['Bragg'][:, j]/100)
+        wdop_s = (nrcs_me2['specular'][:, j] * numpy.exp(1j*dop_bi2['specular'][:, j]/100)
+                  + nrcs_me2['wave_breaking'][:, j] * numpy.exp(1j*dop_bi2['wave_breaking'][:, j]/100))
+        wdop_cp = nrcs_me2['wave_breaking_cross'][:, j] * numpy.exp(1j*dop_bi2['wave_breaking_cross'][:, j]/100)
+        xcov_bi2 = polrot.monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc_tx,
+                                          obs_geo_discordia.swth_geo, txpol=pol, method='fp')
+        nrcsd["HB"]["I"][:, j] = cov_bi2[:, 0, 0]
+        nrcsd["HB"]["O"][:, j] = cov_bi2[:, 1, 1]
+        dopd["HB"]["I"][:, j] = numpy.angle(xcov_bi2[:, 0, 0]) * 100 * kr_d / 2/numpy.pi * numpy.sin(inc_me_d)
+        dopd["HB"]["O"][:, j] = numpy.angle(xcov_bi2[:, 1, 1]) * 100 * kr_d / 2/numpy.pi * numpy.sin(inc_me_d)
+        covd["HB"][:, j] = cov_bi2[:, 0, 1]
     if pol == 'V'or pol == 'v':
-        cov_mono[:, :, 1] = ((nrcs_mono['Bragg'] + nrcs_mono['specular'][:, j]) * (1-q)
-                             + nrcs_mono['wave_breaking'][:, j] * q)
-        cov_mono[:, :, 0] = nrcs_mono['wave_breaking_cross'] * q
+        nrcsd["HA"]["H"] = nrcs_mono['wave_breaking_cross'] * q
+        nrcsd["HA"]["V"] = ((nrcs_mono['Bragg'] + nrcs_mono['specular'][:, j]) * (1-q)
+                            + nrcs_mono['wave_breaking'][:, j] * q)
+        dopd["HA"]["H"] = dop_mono['wave_breaking_cross'] * k0 / numpy.pi * numpy.sin(obs_geo_concordia._inc_m)
+        dopd["HA"]["V"] = (((dop_mono['Bragg'] + dop_mono['specular'][:, j])
+                            + dop_mono['wave_breaking'][:, j])* k0 / numpy.pi * numpy.sin(obs_geo_concordia._inc_m))
     else:
-        cov_mono[:, :, 0] = ((nrcs_mono['Bragg'] + nrcs_mono['specular'][:, j]) * (1-q)
-                             + nrcs_mono['wave_breaking'][:, j] * q)
-        cov_mono[:, :, 1] = nrcs_mono['wave_breaking_cross'] * q
-    return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
-
+        nrcsd["HA"]["V"] = nrcs_mono['wave_breaking_cross'] * q
+        nrcsd["HA"]["H"] = ((nrcs_mono['Bragg'] + nrcs_mono['specular'][:, j]) * (1-q)
+                            + nrcs_mono['wave_breaking'][:, j] * q)
+        dopd["HA"]["V"] = dop_mono['wave_breaking_cross'] * k0 / numpy.pi * numpy.sin(obs_geo_concordia._inc_m)
+        dopd["HA"]["H"] = (((dop_mono['Bragg'] + dop_mono['specular'][:, j])
+                            + dop_mono['wave_breaking'][:, j]) * k0 / numpy.pi * numpy.sin(obs_geo_concordia._inc_m))
+    #return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
+    return nrcsd, covd, dopd, q
 
 def sum_items(dic: dict, cross=False) -> numpy.ndarray:
     if cross is True:
@@ -675,8 +721,8 @@ def run_stereoid_fwd(par):
     shp1 = model_shape[1]
     _spac = numpy.arange(shp1).reshape((1, shp1)) * model['dx']
     # set_swath modifies the properties of obs_geo!
-    obs_geo.concordia.set_swath(par.incident_angle, _spac)
-    obs_geo.discordia.set_swath(par.incident_angle, _spac)
+    obs_geo.concordia.set_swath(numpy.radians(par.incident_angle), _spac)
+    obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
 
     # Spectrum for short waves
     logger.info('Spectrum for short waves')
@@ -688,10 +734,10 @@ def run_stereoid_fwd(par):
     logger.info('Polarimetrics backscatter and Doppler')
     _res = backscatter_doppler(ws, model, obs_geo, mod_transfer, wn, pol='V',
                                progress_bar=par.progress_bar, fetch=par.fetch)
-    nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
-    _tmpdic = {'nrcs_mono': nrcs_mono, 'dop_mono': dop_mono, 'q': q,
-               'nrcs_bi1': nrcs_bi1, 'dop_bi1': dop_bi1,
-               'nrcs_bi2': nrcs_bi2, 'dop_bi2': dop_bi2, 'wn': wn,
+    #nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
+    nrcsd, covd, dopd, q = _res
+    _tmpdic = {'nrcs': nrcsd, 'dop': dopd, 'cov': covd, 'q': q,
+               'wn': wn,
                'model': model}
     nfile = f'{os.path.splitext(par.obs_file)[0]}_tmp.pyo'
     os.makedirs(par.main_out, exist_ok=True)
@@ -706,29 +752,29 @@ def run_stereoid_fwd(par):
     # A bit of thinking and validation required.
     f0 = 5.4E9
     wl = cnst.c / f0
-    nrcs_co = {}
-    nrcs_co['mono'] = (nrcs_mono['Bragg'] + nrcs_mono['specular'] * (1 - q)
-                       + q * nrcs_mono['wave_breaking'])
-    nrcs_co['bi1'] = sum_items(nrcs_bi1, cross=False)
-    nrcs_co['bi2'] = sum_items(nrcs_bi2, cross=False)
-    nrcs_cr = {}
-    nrcs_cr['mono'] = q * nrcs_mono['wave_breaking_cross']
-    nrcs_cr['bi1'] = sum_items(nrcs_bi1, cross=True)
-    nrcs_cr['bi2'] = sum_items(nrcs_bi2, cross=False)
-    dop_co = {}
-    _inc = numpy.deg2rad(obs_geo.concordia.inc_m[0])
-    dop_co['mono'] = (sum_items(dop_mono, cross=False) / wl * 2
-                      * numpy.sin(_inc))
-    dop_co['bi1'] = sum_items(dop_bi1, cross=False) / wl * 2 * numpy.sin(_inc)
-    dop_co['bi2'] = sum_items(dop_bi2, cross=False) / wl * 2 * numpy.sin(_inc)
-    dop_cr = {}
-    dop_cr['mono'] = sum_items(dop_mono, cross=True) / wl * 2 * numpy.cos(_inc)
-    dop_cr['bi1'] = sum_items(dop_bi1, cross=True) / wl * 2 * numpy.cos(_inc)
-    dop_cr['bi2'] = sum_items(dop_bi2, cross=True) / wl * 2 * numpy.cos(_inc)
+    # nrcs_co = {}
+    # nrcs_co['mono'] = (nrcs_mono['Bragg'] + nrcs_mono['specular'] * (1 - q)
+    #                    + q * nrcs_mono['wave_breaking'])
+    # nrcs_co['bi1'] = sum_items(nrcs_bi1, cross=False)
+    # nrcs_co['bi2'] = sum_items(nrcs_bi2, cross=False)
+    # nrcs_cr = {}
+    # nrcs_cr['mono'] = q * nrcs_mono['wave_breaking_cross']
+    # nrcs_cr['bi1'] = sum_items(nrcs_bi1, cross=True)
+    # nrcs_cr['bi2'] = sum_items(nrcs_bi2, cross=False)
+    # dop_co = {}
+    # _inc = numpy.deg2rad(obs_geo.concordia.inc_m[0])
+    # dop_co['mono'] = (sum_items(dop_mono, cross=False) / wl * 2
+    #                   * numpy.sin(_inc))
+    # dop_co['bi1'] = sum_items(dop_bi1, cross=False) / wl * 2 * numpy.sin(_inc)
+    # dop_co['bi2'] = sum_items(dop_bi2, cross=False) / wl * 2 * numpy.sin(_inc)
+    # dop_cr = {}
+    # dop_cr['mono'] = sum_items(dop_mono, cross=True) / wl * 2 * numpy.cos(_inc)
+    # dop_cr['bi1'] = sum_items(dop_bi1, cross=True) / wl * 2 * numpy.cos(_inc)
+    # dop_cr['bi2'] = sum_items(dop_bi2, cross=True) / wl * 2 * numpy.cos(_inc)
     #  ToDo: Add errors cf Radar model
 
-    dic_final = {'wn': wn, 'model': model, 'nrcs_co': nrcs_co,
-                 'nrcs_cr': nrcs_cr, 'dop_co': dop_co, 'dop_cr': dop_cr}
+    dic_final = {'wn': wn, 'model': model,
+                'nrcs': nrcsd, 'dop': dopd, 'cov': covd}
     if par.noise is True:
         # REVIEW I'm only passing one of the two ObsGeos. Should we consider
         # both geometries for the noise?
