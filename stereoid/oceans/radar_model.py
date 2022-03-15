@@ -1,6 +1,7 @@
 import os
 from typing import TypeVar, Type, Union
 from collections import namedtuple
+from typing import Optional, Union, Tuple, TypeVar, Type
 
 import numpy as np
 import numpy.typing as npt
@@ -216,13 +217,14 @@ class RadarModel(object):
         if type(ati_nesz) == NESZdata:
             self.ati_nesz = ati_nesz
         if self.degrees:
-            self.inc2s1_nesz = interp.interp1d(self.s1_nesz.inc_v, self.s1_nesz.nesz)
-            self.inc2dual_nesz = interp.interp1d(self.dual_nesz.inc_v, self.dual_nesz.nesz)
-            self.inc2ati_nesz = interp.interp1d(self.ati_nesz.inc_v, self.ati_nesz.nesz)
-        else:
             self.inc2s1_nesz = interp.interp1d(np.radians(self.s1_nesz.inc_v), self.s1_nesz.nesz)
             self.inc2dual_nesz = interp.interp1d(np.radians(self.dual_nesz.inc_v), self.dual_nesz.nesz)
             self.inc2ati_nesz = interp.interp1d(np.radians(self.ati_nesz.inc_v), self.ati_nesz.nesz)
+        else:
+            self.inc2s1_nesz = interp.interp1d(self.s1_nesz.inc_v, self.s1_nesz.nesz)
+            self.inc2dual_nesz = interp.interp1d(self.dual_nesz.inc_v, self.dual_nesz.nesz)
+            self.inc2ati_nesz = interp.interp1d(self.ati_nesz.inc_v, self.ati_nesz.nesz)
+
         self.ati_perf = None
         self.dca_perf = None
         self.s1_dca_perf = None
@@ -266,9 +268,9 @@ class RadarModel(object):
 
     def add_errors(self, nrcs_v, dca_v, isv_im_v, noise=True, best=True):
         if self.obs_geo.degrees:
-            t_inc_m = self.obs_geo.inc_m
-        else:
             t_inc_m = np.degrees(self.obs_geo.inc_m)
+        else:
+            t_inc_m = self.obs_geo.inc_m
         if type(nrcs_v) is dict:
             return self.add_errors_dict(nrcs_v, dca_v, isv_im_v, t_inc_m, noise=noise, best=best)
         else:
@@ -492,9 +494,9 @@ class RadarModel(object):
 
         """
         if self.obs_geo.degrees:
-            t_inc_m = self.obs_geo.inc_m
+            t_inc_m = np.degrees(self.obs_geo.inc_m)    
         else:
-            t_inc_m = np.degrees(self.obs_geo.inc_m)
+            t_inc_m = self.obs_geo.inc_m
         listkey = list(nrcs_v.keys())
         shp = nrcs_v[listkey[0]].shape
         rshp = nrcs_v[listkey[0]].size
