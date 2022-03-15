@@ -96,8 +96,8 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
         cov_mM = np.zeros(sigma_vv_r.shape + (4,4))
     # Add Bragg-like component
     sigma_norm_r = sigma_vv_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
-    cov_mM[...,0, 0] = sigma_norm_r * (polgeo.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2)
-    cov_mM[...,3, 3] = sigma_norm_r * (polgeo.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2)
+    cov_mM[...,0, 0] = sigma_norm_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='m', ascending=ascending)**2)
+    cov_mM[...,3, 3] = sigma_norm_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='M', ascending=ascending)**2)
     # Here we assume full correlation
     cov_mM[...,0, 3] = np.sqrt(cov_mM[...,0, 0] * cov_mM[...,3, 3])
     cov_mM[...,3, 0] = cov_mM[...,0, 3]
