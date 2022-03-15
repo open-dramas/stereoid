@@ -176,7 +176,7 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs
     return s_bi, d_bi
 
 
-def backscatter_Doppler_nonoeq(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_geo_angles,
+def backscatter_Doppler_monoeq(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_geo_angles,
                                  U_mean, fetch, pol, degrees=True,k_r=0):
     """ This function calculates the contributions to the NRCS and Doppler for the
         monostatic-equivalent system, i.e. without considering the bistatic polarizations,
