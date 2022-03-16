@@ -11,7 +11,7 @@ resdir = paths["results"]
 scns_dir =  os.path.join(datadir, "Ocean/Scenarios")
 
 progress_bar = True
-noise = False
+noise = True
 
 # -- Satellite parameters
 # distance between satellites
@@ -62,4 +62,5 @@ pattern = f'{model_run}_{run}_{sc_run}_{int(dau/1000):03d}'
 sigma_file = os.path.join(main_out, f'Backscatter_{pattern}.nc')
 Doppler_file = os.path.join(main_out, f'Doppler_{pattern}.nc')
 spectra_file = os.path.join(main_out, f'Spectra_{pattern}_{spec_samp:02d}.nc')
+obs_nonoise_file = os.path.join(main_out, f'All_obs_nonoise_{pattern}_{spec_samp:02d}')
 obs_file = os.path.join(main_out, f'All_obs_{pattern}_{spec_samp:02d}')
