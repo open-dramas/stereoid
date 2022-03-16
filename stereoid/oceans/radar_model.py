@@ -94,7 +94,7 @@ class ObsGeo(object):
             inc_b = swath_geo.inc2slave_inc(inc_m_r, ascending=ascending)
             bist_ang = swath_geo.inc2bistatic_angle_az(inc_m_r, ascending=ascending)
 
-        return cls(inc_m, inc_b, bist_ang, swath_geo, ascending, degrees)
+        return cls(inc_m, inc_b, bist_ang, swath_geo, ascending, degrees=degrees)
 
     @classmethod
     def from_companion_polarizations(
@@ -115,7 +115,7 @@ class ObsGeo(object):
         else:
             inc_b = companion_pol.inc2slave_inc(inc_m, ascending=ascending)
             bist_ang = companion_pol.inc2bistatic_angle_az(inc_m, ascending)
-        return cls(inc_m, inc_b, bist_ang, companion_pol, ascending, degrees)
+        return cls(inc_m, inc_b, bist_ang, companion_pol, ascending, degrees=degrees)
 
     def radians(self, dd):
         """
