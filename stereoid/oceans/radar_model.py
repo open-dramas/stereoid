@@ -285,7 +285,7 @@ class RadarModel(object):
 
         if isinstance(ati_nesz, NESZdata):
             self.ati_nesz = ati_nesz
-        if self.degrees:
+        if not self.degrees:
             self.inc2s1_nesz = interp.interp1d(
                 np.radians(self.s1_nesz.inc_v), self.s1_nesz.nesz
             )
@@ -345,7 +345,7 @@ class RadarModel(object):
 
     def add_errors(self, nrcs_v, dca_v, isv_im_v, noise=True, best=True):
         if self.obs_geo.degrees:
-            t_inc_m = np.degrees(self.obs_geo.inc_m)
+            t_inc_m = np.radians(self.obs_geo.inc_m)
         else:
             t_inc_m = self.obs_geo.inc_m
         if isinstance(nrcs_v, dict):
@@ -404,34 +404,68 @@ class RadarModel(object):
         """
         Add instrument errors to input data.
         """
-        listkey = list(nrcs_v.keys())
-        nshp = nrcs_v[listkey[0]].shape
+        # listkey = list(nrcs_v.keys())
+        # nshp = nrcs_v[listkey[0]].shape
         # dca_f = dca_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
         # nrcs_f = nrcs_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
-        dca_o = {}
-        isv_im_v = {}
+        nrcsd_o = {}  # {"S1": {}, "HA": {}, "HB": {}}
+        dopd_o = {}  # {"S1": {}, "HA": {}, "HB": {}}
+        covd_o = (
+            {}
+        )  # {"S1": numpy.zeros(SHP, dtype=complex), "HA": numpy.zeros(SHP, dtype=complex), "HB": numpy.zeros(SHP, dtype=complex)}
+        # for key in nrcsd.keys():
+        #     if key == "S1":
+        #         # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
+        #         nrcsd[key] = {"H" : numpy.zeros(SHP), "V" : numpy.zeros(SHP)}
+        #         dopd[key] = {"H" : numpy.zeros(SHP), "V" : numpy.zeros(SHP)}
+        #     else:
+        #         nrcsd[key] = {"I" : numpy.zeros(SHP), "O" : numpy.zeros(SHP)}
+        #         dopd[key] = {"I" : numpy.zeros(SHP), "O" : numpy.zeros(SHP)}
         if noise:
-            for key in listkey:
-                if "mono" in key:
-                    s_dop = self.s1_dca_perf.sigma_dop(t_inc_m, drtls.db(nrcs_v[key]))
-                elif "bi" in key:
-                    s_dop1 = self.ati_perf.sigma_dop(t_inc_m, drtls.db(nrcs_v[key]))
-                    s_dop2 = self.dca_perf.sigma_dop(t_inc_m, drtls.db(nrcs_v[key]))
-                    if best:
-                        s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
-                    else:
-                        s_dop = s_dop1
+            for satkey in nrcs_v.keys():
+                dopd_o[satkey] = {}
+                nrcsd_o[satkey] = {}
+                if satkey == "S1":
+                    for polkey in nrcs_v["S1"].keys():
+                        nshp = nrcs_v[satkey][polkey].shape
+                        s_dop = self.s1_dca_perf.sigma_dop(
+                            np.degrees(t_inc_m), drtls.db(nrcs_v["S1"][polkey])
+                        )
+                        dopd_o["S1"][polkey] = dca_v["S1"][
+                            polkey
+                        ] + s_dop * np.random.randn(*nshp)
+                        s_nrcs = self.sigma_nrcs_single(
+                            nrcs_v["S1"][polkey], satkey, polkey
+                        )
+                        nrcsd_o["S1"][polkey] = nrcs_v["S1"][
+                            polkey
+                        ] + s_nrcs * np.random.randn(*nshp)
                 else:
-                    logger.info(f"{key} unkown to compute nrcs and Doppler " "noise")
-                dca_o[key] = dca_v[key] + s_dop * np.random.randn(*nshp)
-            nrcs_o = {}
-            for key in listkey:
-                nrcs_o[key] = nrcs_v[key] + np.random.randn(
-                    *nshp
-                ) * self.sigma_nrcs_dict(nrcs_v[key])
+                    for polkey in nrcs_v[satkey].keys():
+                        nshp = nrcs_v[satkey][polkey].shape
+                        s_dop1 = self.ati_perf.sigma_dop(
+                            np.degrees(t_inc_m), drtls.db(nrcs_v[satkey][polkey])
+                        )
+                        s_dop2 = self.dca_perf.sigma_dop(
+                            np.degrees(t_inc_m), drtls.db(nrcs_v[satkey][polkey])
+                        )
+                        if best:
+                            s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
+                        else:
+                            s_dop = s_dop1
+                        dopd_o[satkey][polkey] = dca_v[satkey][
+                            polkey
+                        ] + s_dop * np.random.randn(*nshp)
+                        s_nrcs = self.sigma_nrcs_single(
+                            nrcs_v[satkey][polkey], satkey, polkey
+                        )
+                        nrcsd_o[satkey][polkey] = nrcs_v[satkey][
+                            polkey
+                        ] + s_nrcs * np.random.randn(*nshp)
         else:
-            nrcs_o = nrcs_v
-        return nrcs_o, dca_o, isv_im_v
+            nrcsd_o = nrcs_v
+            dopd_o = dca_v
+        return nrcsd_o, dopd_o, isv_im_v
 
     def sigma_nrcs(self, nrcs_v):
         """
@@ -479,40 +513,33 @@ class RadarModel(object):
         sigma_nrcs = alpha_p * nrcs_
         return sigma_nrcs.reshape(nrcs_v.shape)
 
-    def sigma_nrcs_dict(self, nrcs_v: dict) -> dict:
+    def sigma_nrcs_single(
+        self, nrcs_v: np.ndarray, satkey: str, polkey: str
+    ) -> np.ndarray:
         """Compute SNR driven NRCS uncertainty.
 
         Parameters
         ----------
         nrcs_v : ndarray
-            NRCS values, last dimension should have two or three elements,
-            corresonding to the Sentinel-1 and one or two companions.
+            NRCS values
 
         Returns
         -------
         ndarray
             NRCS measurement uncertainties, with same dimensions as nrcs_v.
         """
-        listkey = list(nrcs_v.keys())
-        shp = nrcs_v[listkey[0]].shape
-        rshp = nrcs_v[listkey[0]].size
+        shp = nrcs_v.shape
+
         cind = int(self.dual_nesz.nesz.shape[0] / 2)
         n_looks = self.prod_res**2 / self.az_res / self.grg_res
-        sigma_nrcs = {}
-        for key in listkey:
-            if "mono" in key:
-                nesz = 10 ** (self.inc2s1_nesz(self.obs_geo.inc_m)[cind] / 10)
-            else:
-                nesz = 10 ** (self.inc2dual_nesz(self.obs_geo.inc_m)[cind] / 10)
-            if isinstance(nesz, np.ndarray):
-                nrcs_ = nrcs_v[key]
-                nesz_ = nesz
-            else:
-                nrcs_ = nrcs_v[key].reshape(rshp)
-                nesz_ = np.array(nesz)
-            snrs = nrcs_ / nesz_
-            alpha_p = np.sqrt(1 / n_looks * ((1 + 1 / snrs) ** 2 + 1 / snrs**2))
-            sigma_nrcs[key] = (alpha_p * nrcs_).reshape(shp)
+        if satkey == "S1":
+            nesz = 10 ** (self.inc2s1_nesz(self.obs_geo.inc_m)[cind] / 10)
+        else:
+            nesz = 10 ** (self.inc2dual_nesz(self.obs_geo.inc_m)[cind] / 10)
+
+        snrs = nrcs_v / nesz
+        alpha_p = np.sqrt(1 / n_looks * ((1 + 1 / snrs) ** 2 + 1 / snrs**2))
+        sigma_nrcs = alpha_p * nrcs_v  # .reshape(shp)
         return sigma_nrcs
 
     def sigma_dop(self, nrcs_v):
