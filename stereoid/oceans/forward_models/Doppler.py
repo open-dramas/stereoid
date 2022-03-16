@@ -11,8 +11,8 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 
 # this is the implementation for a multi-wave system as defined in Hansen et al. (2012), equations refer to this paper
 # for bi-static variants, rotate the input spectrum, wind direction, current direction and swell direction by -alpha_p/2 or alpha_p/2
-def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w, u_10, pol = 'V',
-            rat = np.array( [ 0.1, 0.8, 0.1 ] ) ):
+def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w, u_10, pol = 'V', k_r = 0,
+            rat = np.array( [ 0.1, 0.8, 0.1 ] ), degrees=False ):
     # S: wave spectrum (only wind waves up to 1/4 of the radar wave number)
     # kx,ky: wavenumbers
     # dks: wavenumber sample spacing dk*dk (can vary if the distance between kx and ky varies)
@@ -30,16 +30,23 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     # fetch[deg]: local wind fetch
 
     # convert to radians
-    alpha_p = np.deg2rad( alpha_p )
-    phi_c = np.deg2rad( phi_c )
-    theta = np.deg2rad( theta )
-    phi_sw = np.deg2rad( phi_sw )
-    phi_w = np.deg2rad( phi_w )
-
+    if degrees:
+        alpha = np.deg2rad( alpha_p )
+        phi_c = np.deg2rad( phi_c )
+        theta = np.deg2rad( theta )
+        phi_sw = np.deg2rad( phi_sw )
+        phi_w = np.deg2rad( phi_w )
+    else:
+        alpha = alpha_p
     # radar wavelength
-    k_r = 2 * np.pi / co.la_r
-    if alpha_p != 0:  # for bistatic systems
-        k_r = k_r * np.cos( alpha_p / 2 )
+    if k_r == 0:
+        la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
+        k_r = 2 * np.pi / la_r  # radar wave number
+        # PLD: I moved the next inside the if clause, because we will pass
+        # the correcty bistatically scalled k_r to the function instead
+        # of computing it (wrongly)
+        if alpha != 0:
+            k_r = k_r * np.cos( alpha / 2 )
 
     # some computations
     u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )  # drag velocity
@@ -255,4 +262,3 @@ if __name__ == '__main__':
         plt.ylim( -3, 3 )
     plt.legend()
     plt.show()
-

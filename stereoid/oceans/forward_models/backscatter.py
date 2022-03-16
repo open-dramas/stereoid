@@ -10,7 +10,7 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 # Kudryavtsev et al. (2005) backscatter
 # for a bistatic system, a polarization rotation is required for each scattering mechanism 'backscatter_Kudry2005'
 # for bi-static variants, rotate the input spectrum and wind speed by -alpha/2 or alpha/2
-def backscatter_Kudry2005( S, kx, ky, dks, phi_w, theta = 35, alpha = 0, pol = 'V', u_10 = 10, k_r = 0 ):
+def backscatter_Kudry2005( S, kx, ky, dks, phi_w, theta = 35, alpha = 0, pol = 'V', u_10 = 10, k_r = 0, degrees=True ):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
     # dks: two-dimensional wave number resolution of the spectrum
@@ -22,9 +22,10 @@ def backscatter_Kudry2005( S, kx, ky, dks, phi_w, theta = 35, alpha = 0, pol = '
     # alpha: bistatic angle [deg]
 
     # to radians
-    theta = np.deg2rad( theta )
-    phi_w = np.deg2rad( phi_w )
-    alpha = np.deg2rad( alpha )
+    if degrees:
+        theta = np.deg2rad( theta )
+        phi_w = np.deg2rad( phi_w )
+        alpha = np.deg2rad( alpha )
     u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
 
     # angular frequency and some conversions
@@ -129,7 +130,7 @@ def backscatter_Kudry2005( S, kx, ky, dks, phi_w, theta = 35, alpha = 0, pol = '
 
 
 # this is based on Kudryavtsev et al. (2019)
-def backscatter_crosspol( S, kx, ky, dks, theta = 35, alpha = 0, u_10 = 20, k_r = 0, fetch = 500E3 ):
+def backscatter_crosspol( S, kx, ky, dks, theta = 35, alpha = 0, u_10 = 20, k_r = 0, fetch = 500E3, degrees=True ):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
     # dks: two-dimensional wave number resolution of the spectrum
@@ -141,8 +142,9 @@ def backscatter_crosspol( S, kx, ky, dks, theta = 35, alpha = 0, u_10 = 20, k_r 
     # fetch: fetch [m]
 
     # to radians
-    theta = np.deg2rad( theta )
-    alpha = np.deg2rad( alpha )
+    if degrees:
+        theta = np.deg2rad( theta )
+        alpha = np.deg2rad( alpha )
 
     # angular frequency and some conversions
     k = np.sqrt( kx ** 2 + ky ** 2 )
