@@ -661,6 +661,7 @@ def backscatter_doppler(ws, model: dict, obs_geo_pair: ObsGeoPair,
     #return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     return nrcsd, covd, dopd, q
 
+# This one is no longer used, so we will go.
 def sum_items(dic: dict, cross=False) -> numpy.ndarray:
     if cross is True:
         _res = sum(dic[item] for item in dic if 'cross' in item)
@@ -691,8 +692,8 @@ def add_noise(nrcs: dict, dop: dict, dx: float, par,
                         az_res=par.az_res, prod_res=dx,
                         b_ati=par.b_ati)
     isv = {}
-    nrcs_co_o, dca_co_o, isv_co_o = radarm.add_errors(nrcs, dop, isv)
-    return nrcs_co_o, dca_co_o, isv_co_o, dic_geom
+    nrcs_o, dop_o, isv_o = radarm.add_errors(nrcs, dop, isv)
+    return nrcs_o, dop_o, isv_o, dic_geom
 
 
 def run_stereoid_fwd(par):
@@ -775,21 +776,21 @@ def run_stereoid_fwd(par):
 
     dic_final = {'wn': wn, 'model': model,
                 'nrcs': nrcsd, 'dop': dopd, 'cov': covd}
+    nfile = f'{par.obs_nonoise_file}.pyo'
+    with open(nfile, "wb") as pf:
+        pickle.dump(dic_final, pf)
     if par.noise is True:
         # REVIEW I'm only passing one of the two ObsGeos. Should we consider
         # both geometries for the noise?
         dgeom = {'obs_geo': obs_geo.concordia, 'fstr_dual': fstr_dual,
                  'fstr_ati': fstr_ati, 'fstr_s1': fstr_s1}
-        nrcs_co_o, dop_co_o, isv_co_o, dgeom = add_noise(nrcs_co, dop_co,
-                                                         model['dx'], par,
-                                                         dic_geom=dgeom)
-        nrcs_cr_o, dop_cr_o, isv_co_o, dgeom = add_noise(nrcs_cr, dop_cr,
-                                                         model['dx'], par,
-                                                         dic_geom=dgeom)
-        dic_final['nrcs_co_o'] = nrcs_co_o
-        dic_final['nrcs_cr_o'] = nrcs_cr_o
-        dic_final['dop_co_o'] = dop_co_o
-        dic_final['dop_cr_o'] = dop_cr_o
+        nrcsd_o, dopd_o, isv_o, dgeom = add_noise(nrcsd, dopd,
+                                                  model['dx'], par,
+                                                  dic_geom=dgeom)
+
+        dic_final['nrcs'] = nrcsd_o
+        dic_final['dop'] = dopd_o
+
 
     nfile = f'{par.obs_file}.pyo'
     with open(nfile, "wb") as pf:
