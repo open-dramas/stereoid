@@ -1,5 +1,5 @@
 import os
-from typing import TypeVar, Type, Union
+import logging
 from collections import namedtuple
 from typing import Optional, Union, Tuple, TypeVar, Type
 
@@ -9,6 +9,7 @@ import scipy.interpolate as interp
 
 import drama.utils as drtls
 from drama.performance.sar import NESZdata
+import drama.geo as geo
 from drama.geo import QuickRadarGeometry
 from drama.geo.derived_geo import BistaticRadarGeometry
 from stereoid.oceans import ATIPerf, DCAPerf
@@ -16,22 +17,46 @@ from stereoid.oceans import ATIPerf, DCAPerf
 
 __author__ = "Paco Lopez Dekker"
 __email__ = "F.LopezDekker@tudeft.nl"
-
+# Define logger level for debug purposes
+logger = logging.getLogger(__name__)
 T = TypeVar("T")
 ObsGeoAngles = namedtuple('ObsGeoAngles', ['inc_m', 'inc_b', 'bist_ang'])
 
 
 class ObsGeo(object):
-    # TODO: basically use CompanionPolarizations object to initialize this.
-    # probably keep it as one instance of ObsGeo per Harmony satellite
-    # the alternative would be to add some of the functionality in ObsGeo
-    # to CompanionPolarizations/BistaticRadarGeometry. Note that the geometry
-    # is latitude dependent, which is handles in those classes but currently not in
-    # ObsGeo
-    # AT: REVIEW
     def __init__(
-        self, inc_m, inc_b, bist_ang, swth_geo=None, ascending=True, h_orb=693e3, degrees=False
+        self, inc_m: float, inc_b: float, bist_ang: float, swth_geo:
+        Optional[Union[geo.SingleSwathBistatic, BistaticRadarGeometry]] = None,
+        ascending: Optional[bool] = True, h_orb: Optional[float] = 693e3,
+        degrees: Optional[bool] = False
     ):
+        '''
+        `ObsGeo` holds variables that relate to the observation geometry of a bistatic radar.
+
+        It is typically initialised using a SingleSwath instance or a
+        BistaticRadarGeometry instance. Altering the incidence angle of the
+        observation geometry triggers recalculation and update of the bistatic
+        angle and the incidence angle of the secondary radar.
+
+        Parameters
+        ----------
+        inc_m: float
+            Incident angle of the main satellite.
+        inc_b: float
+            Incident angle of the secondary satellite.
+        bist_ang: float
+            Bistatic angle between the two satellites.
+        swth_geo: geo.SingleSwathBistatic or BistaticRadarGeometry (and subclasses)
+            Object that describes the geometry of the swath (Default is None).
+        ascending: boolean
+            Whether the pass is ascending or descending (Default is True).
+        h_orb: float
+             Orbit height (Default value is 693e3 m).
+        degrees: bool
+            Sets whether the input arguments `inc_m`, `inc_b` and `bist_ang` are
+            handled as angles in radians (default) or in degrees (Default value
+            is False).
+        '''
         self.swth_geo = swth_geo
         self.ascending = ascending
         self.inc_b = inc_b
@@ -80,30 +105,59 @@ class ObsGeo(object):
         else:
             inc_b = companion_pol.inc2slave_inc(inc_m, ascending=ascending)
             bist_ang = companion_pol.inc2bistatic_angle_az(inc_m, ascending)
-        return cls(inc_m, inc_b, bist_ang, companion_pol, ascending, degrees=degrees)
-
-    @property
-    def inc_m(self):
-        return self._inc_m
+        return cls(inc_m, inc_b, bist_ang, companion_pol, ascending, degrees)
 
     def radians(self, dd):
-        """ Only transform if we are working in degrees """
+        """
+        Checks if the class is instantiated with `degrees` set, potentially
+        converts `dd` to radians and returns angle `dd`.
+        The method only converts if we are working in degrees (`self.degrees` is
+        set), in which case it is assumed that `dd` is passed in degrees.
+
+        Parameters
+        ----------
+        dd : float or ndarray
+            The angle that is to be converted to radians (could potentially
+            already be in radians).
+
+        Returns
+        -------
+        float or ndarray
+            `dd` in radians.
+        """
         if self.degrees:
             return np.radians(dd)
         else:
             return dd
 
     def opdegrees(self, dd):
+        """
+        Optionally converts `dd` to degrees, depending on whether `self.degrees`
+        is set.
+
+        Parameters
+        ----------
+        dd : float or ndarray
+            The angle that is to be converted.
+
+        Returns
+        -------
+        float or ndarray
+            `dd` potentially converted to degrees.
+        """
         if self.degrees:
             return np.degrees(dd)
         else:
             return dd
 
+    @property
+    def inc_m(self):
+        return self._inc_m
+
     @inc_m.setter
     def inc_m(self, inc_m):
         self._inc_m = inc_m
         if self.swth_geo is not None:
-
             inc_m_r = self.radians(inc_m)
             self.inc_b = self.opdegrees(
                 self.swth_geo.inc2slave_inc(inc_m_r, ascending=self.ascending)
@@ -113,14 +167,21 @@ class ObsGeo(object):
             )
 
     def set_swath(self, inc_near, gr_v):
-        """Sets geometry for a set of gr_ponts w.r.t. to a incident angle
+        """
+        Sets the observation geometry for a set of ground range points with
+        respect to the swath's near-range incident angle.
+
+        The method computes the array of incidence angles that is defined by
+        `inc_near` and the ground range vector `gr_v` and sets `inc_m` to this
+        array. Setting `inc_m` calls the property's setter which recomputes
+        `inc_b` and `bist_ang` to match the new main incidence angle.
 
         Parameters
         ----------
         inc_near: float
             incident angle at begin of swath
-        gr_v: np.array
-            matrix of ground ranges, with zero at inc_near
+        gr_v: ndarray
+            matrix of ground ranges, with zero at `inc_near`
         """
         qgeo = QuickRadarGeometry(self.h_orb, degrees=self.degrees)
         gr0 = qgeo.inc_to_gr(inc_near)
@@ -148,7 +209,8 @@ class RadarModel(object):
         ati_name="tud_2020_half",
         degrees=False
     ):
-        """Implements STEREOID/Harmomy multistatic radar model.
+        """
+        Implements the STEREOID/Harmomy multistatic radar model.
 
         Parameters
         ----------
@@ -161,46 +223,43 @@ class RadarModel(object):
         ati_fls : dict or None, optional
             Dictionary of files with calculated companion ATI (single phase center) performances.
         sentinel_nesz : NESZdata or None, optional
-            Supersedes NESZ in sentinel_fls
+            Supersedes NESZ in sentinel_fls.
         dual_nesz : NESZdata or None, optional.
             Supersedes NESZ in dual_fls.
         ati_nesz : NESZdata or None, optional
             Supersedes NESZ in ati_fls.
         az_res : float
-            Azimuth resolution, defaults to 20 m (IWS)
+            Azimuth resolution, (Defaults to 20 m (IWS)).
         grg_res : float
-            Ground range resolution, defaults to 5 m.
+            Ground range resolution, (Defaults to 5 m).
         b_ati : float
-            Along-track short baseline, defaults to 4.5 m.
+            Along-track short baseline, (Defaults to 4.5 m).
         prod_res : float
-            Product resolution, defaults to 2e3 m.
-        dual_name : name of dual antenna configuration in case dual_nesz is given
-        ati_name : name of single antenna configuration in case ati_nesz is given
-        degrees : True if we want to input degrees (defaults to False)
-
-        Returns
-        -------
-        type
-            Description of returned object.
-
+            Product resolution, (Defaults to 2e3 m).
+        dual_name : str
+            name of dual antenna configuration in case dual_nesz is given.
+        ati_name : str
+            name of single antenna configuration in case ati_nesz is given.
+        degrees : bool
+            True if we want to input degrees (defaults to False).
         """
         self.obs_geo = obs_geo
         self.b_ati = b_ati
         self.degrees = degrees
         # if provided, read NESZs from corresponding files
-        if type(sentinel_fls) == dict:
+        if isinstance(sentinel_fls, dict):
             self.s1_nesz = NESZdata.from_file(sentinel_fls["nesz"])
             self.txname = sentinel_fls["txname"]
         else:
             self.txname = "sentinel"
 
-        if type(dual_fls) == dict:
+        if isinstance(dual_fls, dict):
             self.dual_nesz = NESZdata.from_file(dual_fls["nesz"])
             self.rx_dual_name = dual_fls["rxname"]
         else:
             self.rx_dual_name = dual_name
 
-        if type(ati_fls) == dict:
+        if isinstance(ati_fls, dict):
             self.ati_nesz = NESZdata.from_file(ati_fls["nesz"])
             self.rx_ati_name = ati_fls["rxname"]
         else:
@@ -208,13 +267,13 @@ class RadarModel(object):
         # TODO read ambiguities, etc.
 
         # if provided use provided NESZ data
-        if type(sentinel_nesz) == NESZdata:
+        if isinstance(sentinel_nesz, NESZdata):
             self.s1_nesz = sentinel_nesz
 
-        if type(dual_nesz) == NESZdata:
+        if isinstance(dual_nesz, NESZdata):
             self.dual_nesz = dual_nesz
 
-        if type(ati_nesz) == NESZdata:
+        if isinstance(ati_nesz, NESZdata):
             self.ati_nesz = ati_nesz
         if self.degrees:
             self.inc2s1_nesz = interp.interp1d(np.radians(self.s1_nesz.inc_v), self.s1_nesz.nesz)
@@ -271,13 +330,15 @@ class RadarModel(object):
             t_inc_m = np.degrees(self.obs_geo.inc_m)
         else:
             t_inc_m = self.obs_geo.inc_m
-        if type(nrcs_v) is dict:
+        if isinstance(nrcs_v, dict):
             return self.add_errors_dict(nrcs_v, dca_v, isv_im_v, t_inc_m, noise=noise, best=best)
         else:
             return self.add_errors_arr(nrcs_v, dca_v, isv_im_v, t_inc_m, noise=noise, best=best)
 
     def add_errors_arr(self, nrcs_v, dca_v, isv_im_v, t_inc_m, noise=True, best=True):
-        """Add instrument errors to input data."""
+        """
+        Add instrument errors to input data.
+        """
         shp = nrcs_v.shape
         nshp = nrcs_v[..., 0].shape
         # dca_f = dca_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
@@ -322,7 +383,9 @@ class RadarModel(object):
     def add_errors_dict(self, nrcs_v: dict, dca_v: dict, isv_im_v: dict, t_inc_m:np.ndarray,
                         noise: Optional[bool] = True, best: Optional[bool] = True
                         ) -> Tuple[dict, dict, dict]:
-        """Add instrument errors to input data."""
+        """
+        Add instrument errors to input data.
+        """
         listkey = list(nrcs_v.keys())
         nshp = nrcs_v[listkey[0]].shape
         # dca_f = dca_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
@@ -356,7 +419,8 @@ class RadarModel(object):
         return nrcs_o, dca_o, isv_im_v
 
     def sigma_nrcs(self, nrcs_v):
-        """Compute SNR driven NRCS uncertainty.
+        """
+        Compute SNR driven NRCS uncertainty.
 
         Parameters
         ----------
@@ -381,7 +445,7 @@ class RadarModel(object):
         # nesz_hrmny = np.mean(10**(self.dual_nesz.nesz[:, incind] / 10))
         # nesz_S1 = np.mean(10**(self.s1_nesz.nesz[:, incind]/10))
         nesz_S1 = 10 ** (self.inc2s1_nesz(self.obs_geo.inc_m)[cind] / 10)
-        if type(nesz_hrmny) == np.ndarray:
+        if isinstance(nesz_hrmny, np.ndarray):
             if nrcs_v.shape[-1] == 2:
                 neszs = np.stack((nesz_S1, nesz_hrmny), axis=-1)
             else:
@@ -425,7 +489,7 @@ class RadarModel(object):
                 nesz = 10**(self.inc2s1_nesz(self.obs_geo.inc_m)[cind] / 10)
             else:
                 nesz = 10**(self.inc2dual_nesz(self.obs_geo.inc_m)[cind] / 10)
-            if type(nesz) == np.ndarray:
+            if isinstance(nesz, np.ndarray):
                 nrcs_ = nrcs_v[key]
                 nesz_ = nesz
             else:
@@ -451,7 +515,7 @@ class RadarModel(object):
             Doppler measurement uncertainties, with same dimensions as nrcs_v.
 
         """
-        if type(nrcs_v) is dict:
+        if isinstance(nrcs_v, dict):
             return self.sigma_dop_dict(nrcs_v)
         # Otherwise we run the rest of the np.ndarray based code
         if self.obs_geo.degrees:
@@ -494,7 +558,7 @@ class RadarModel(object):
 
         """
         if self.obs_geo.degrees:
-            t_inc_m = np.degrees(self.obs_geo.inc_m)    
+            t_inc_m = np.degrees(self.obs_geo.inc_m)
         else:
             t_inc_m = self.obs_geo.inc_m
         listkey = list(nrcs_v.keys())
