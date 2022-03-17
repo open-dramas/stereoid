@@ -440,7 +440,7 @@ def spectrum_short_waves_swan(
     # mean wind direction
     # scene size cannot be too big
     wave_number = wave_number_grids(lambda_min, lambda_max, n_k)
-    phi_w = numpy.rad2deg(numpy.mean(numpy.arctan2(model["wnd_v"], model["wnd_u"])))
+    phi_w = (numpy.mean(numpy.arctan2(model["wnd_v"], model["wnd_u"])))
 
     wave_number["phi_w"] = phi_w
     # (short-wave) spectrum from Kudry1999, Kudry2003, Kudry2005 based on
@@ -468,7 +468,7 @@ def spectrum_short_waves_swan(
     # This wind modulation transfer function should be applied to the
     # curvature spectrum 'Bm'
     Tw = hr_var.Johannessen2005_wind(
-        wave_number["k_x"], wave_number["k_y"], U_mean, phi_w, m_star=0.9
+        wave_number["k_x"], wave_number["k_y"], U_mean, np.degrees(phi_w), m_star=0.9
     )
     mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
     return mod_transfer, wave_number

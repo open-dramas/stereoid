@@ -225,7 +225,7 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks, S=0 ):
     # kx,ky [rad/m]: two-dimension wave numbers
     # u_10 [m/s]: wind speed
     # fetch [m]: fetch length for the non-equilibrium part of the spectrum
-    # phi_w [deg]: wind direction
+    # phi_w [rad]: wind direction
     # dks [(rad/m)^2]: two-dimensional grid resolution
     # S: Cartesian long-wave spectrum (non-equilibrium waves), optional: if set, set fetch=0
     # if you set fetch=0, we take the non-equilibrium spectrum S from the input
@@ -235,7 +235,7 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks, S=0 ):
     warnings.simplefilter( action = "ignore", category = RuntimeWarning )
 
     # conversion of angles
-    phi_w = np.deg2rad( phi_w )
+    #phi_w = np.deg2rad( phi_w )
 
     # wave numbers
     k = np.sqrt( kx ** 2 + ky ** 2 )
