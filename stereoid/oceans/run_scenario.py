@@ -481,6 +481,7 @@ def backscatter_doppler(
     mod_transfer: dict,
     wn: dict,
     pol: Optional[str] = "V",
+    rxpol: Optional[str] = "mM",
     swell: Optional[bool] = False,
     neq_spec: Optional[str] = "SWAN",
     progress_bar: Optional[bool] = True,
@@ -502,12 +503,19 @@ def backscatter_doppler(
     # polarimetry for rotations
     # pol='V'
     SHP = model["sst"].shape
-
+    if rxpol == 'mM':
+        polbase = ['m', 'M']
+    elif rxpol == 'IO':
+        polbase = ['I', 'O']
+    else:
+        logger.info("Unknown rxpol, defaulting to mM")
+        rxpol = 'mM'
+        polbase = ['m', 'M']
     # monostatic
     nrcs_mono, dop_mono, q = wrappers.make_grids_mono(SHP)
 
     # bistatic (heading)
-    nrcs_me1, dop_bi1, qb1 = wrappers.make_grids_bistatic(SHP)
+    nrcs_me1, dop_me1, qb1 = wrappers.make_grids_bistatic(SHP)
     # Products as specified in Product Specification Document. xarrays would be better
     nrcsd = {"S1": {}, "HA": {}, "HB": {}}
     dopd = {"S1": {}, "HA": {}, "HB": {}}
@@ -522,13 +530,13 @@ def backscatter_doppler(
             nrcsd[key] = {"H": numpy.zeros(SHP), "V": numpy.zeros(SHP)}
             dopd[key] = {"H": numpy.zeros(SHP), "V": numpy.zeros(SHP)}
         else:
-            nrcsd[key] = {"I": numpy.zeros(SHP), "O": numpy.zeros(SHP)}
-            dopd[key] = {"I": numpy.zeros(SHP), "O": numpy.zeros(SHP)}
+            nrcsd[key] = {polbase[0]: numpy.zeros(SHP), polbase[1]: numpy.zeros(SHP)}
+            dopd[key] = {polbase[0]: numpy.zeros(SHP), polbase[1]: numpy.zeros(SHP)}
     # cov_bi1 = np.zeros(SHP + (2,2))
     # cov_bi2 = np.zeros(SHP + (2,2))
     # cov_mono = np.zeros(SHP + (2,))
     # bistatic (trailing)
-    nrcs_me2, dop_bi2, qb2 = wrappers.make_grids_bistatic(SHP)
+    nrcs_me2, dop_me2, qb2 = wrappers.make_grids_bistatic(SHP)
 
     # Change referentiel for direction of waves from SWAN:
     ws_dir = 90 - (ws.dir - 180)
@@ -705,7 +713,8 @@ def backscatter_doppler(
             )
             for key in nrcs_me1.keys():
                 nrcs_me1[key][i, j] = ij_sbi[key]
-                dop_bi1[key][i, j] = ij_dbi[key]
+            for key in dop_me1.keys():
+                dop_me1[key][i, j] = ij_dbi[key]
 
             # - bistatic trailing - #
             # rotate the spectrum
@@ -731,7 +740,8 @@ def backscatter_doppler(
 
             for key in nrcs_me2.keys():
                 nrcs_me2[key][i, j] = ij_sbi[key]
-                dop_bi2[key][i, j] = ij_dbi[key]
+            for key in dop_me2.keys():
+                dop_me2[key][i, j] = ij_dbi[key]
         # Here I have a fixe geometry, i.e. all point are at the same range
         # LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross',
         #          'specular_cross', 'wave_breaking_cross']
@@ -746,32 +756,37 @@ def backscatter_doppler(
             inc_tx,
             obs_geo_concordia.swth_geo,
             txpol=pol,
+            rxpol=rxpol,
             method="fp",
         )
         # PLD: we compute a phasor with the amplitude set by the corresponding NRCS
         # and a small phase proportional to the Doppler velocity of the component
         # The factor 100 is arbitrary, but it should be fine
-        wdop_r = sigma_r * numpy.exp(1j * dop_bi1["Bragg"][:, j] / 100)
+        wdop_r_MM = sigma_r * numpy.exp(1j * dop_me1["Bragg_vv"][:, j] / 100)
+        #print("%f" % numpy.angle(wdop_r_MM[0]))
+        wdop_r_mm = sigma_r * numpy.exp(1j * dop_me1["Bragg_hh"][:, j] / 100)
         wdop_s = nrcs_me1["specular"][:, j] * numpy.exp(
-            1j * dop_bi1["specular"][:, j] / 100
+            1j * dop_me1["specular"][:, j] / 100
         ) + nrcs_me1["wave_breaking"][:, j] * numpy.exp(
-            1j * dop_bi1["wave_breaking"][:, j] / 100
+            1j * dop_me1["wave_breaking"][:, j] / 100
         )
         wdop_cp = nrcs_me1["wave_breaking_cross"][:, j] * numpy.exp(
-            1j * dop_bi1["wave_breaking_cross"][:, j] / 100
+            1j * dop_me1["wave_breaking_cross"][:, j] / 100
         )
         xcov_bi1 = polrot.monoeq2bistatic(
-            wdop_r,
+            wdop_r_MM,
             wdop_s,
             wdop_cp,
             inc_tx,
             obs_geo_concordia.swth_geo,
+            sigma_hh_r = wdop_r_mm,  # PLD: This should work, buit it is evil.
             txpol=pol,
+            rxpol=rxpol,
             method="fp",
         )
-        nrcsd["HA"]["I"][:, j] = cov_bi1[:, 0, 0]
-        nrcsd["HA"]["O"][:, j] = cov_bi1[:, 1, 1]
-        dopd["HA"]["I"][:, j] = (
+        nrcsd["HA"][polbase[0]][:, j] = cov_bi1[:, 0, 0]
+        nrcsd["HA"][polbase[1]][:, j] = cov_bi1[:, 1, 1]
+        dopd["HA"][polbase[0]][:, j] = (
             numpy.angle(xcov_bi1[:, 0, 0])
             * 100
             * kr_c
@@ -779,7 +794,7 @@ def backscatter_doppler(
             / numpy.pi
             * numpy.sin(inc_me)
         )
-        dopd["HA"]["O"][:, j] = (
+        dopd["HA"][polbase[1]][:, j] = (
             numpy.angle(xcov_bi1[:, 1, 1])
             * 100
             * kr_c
@@ -799,29 +814,35 @@ def backscatter_doppler(
             inc_tx,
             obs_geo_discordia.swth_geo,
             txpol=pol,
+            rxpol=rxpol,
             method="fp",
         )
-        wdop_r = sigma_r * numpy.exp(1j * dop_bi2["Bragg"][:, j] / 100)
+        wdop_r_MM = sigma_r * numpy.exp(1j * dop_me2["Bragg_vv"][:, j] / 100)
+        #print("%f" % numpy.angle(wdop_r_MM[0]))
+        wdop_r_mm = sigma_r * numpy.exp(1j * dop_me2["Bragg_hh"][:, j] / 100)
         wdop_s = nrcs_me2["specular"][:, j] * numpy.exp(
-            1j * dop_bi2["specular"][:, j] / 100
+            1j * dop_me2["specular"][:, j] / 100
         ) + nrcs_me2["wave_breaking"][:, j] * numpy.exp(
-            1j * dop_bi2["wave_breaking"][:, j] / 100
+            1j * dop_me2["wave_breaking"][:, j] / 100
         )
         wdop_cp = nrcs_me2["wave_breaking_cross"][:, j] * numpy.exp(
-            1j * dop_bi2["wave_breaking_cross"][:, j] / 100
+            1j * dop_me2["wave_breaking_cross"][:, j] / 100
         )
         xcov_bi2 = polrot.monoeq2bistatic(
-            wdop_r,
+            wdop_r_MM,
             wdop_s,
             wdop_cp,
             inc_tx,
             obs_geo_discordia.swth_geo,
+            sigma_hh_r = wdop_r_mm,  # PLD: This should work, buit it is evil.
             txpol=pol,
+            rxpol=rxpol,
             method="fp",
+
         )
-        nrcsd["HB"]["I"][:, j] = cov_bi2[:, 0, 0]
-        nrcsd["HB"]["O"][:, j] = cov_bi2[:, 1, 1]
-        dopd["HB"]["I"][:, j] = (
+        nrcsd["HB"][polbase[0]][:, j] = cov_bi2[:, 0, 0]
+        nrcsd["HB"][polbase[1]][:, j] = cov_bi2[:, 1, 1]
+        dopd["HB"][polbase[0]][:, j] = (
             numpy.angle(xcov_bi2[:, 0, 0])
             * 100
             * kr_d
@@ -829,7 +850,7 @@ def backscatter_doppler(
             / numpy.pi
             * numpy.sin(inc_me_d)
         )
-        dopd["HB"]["O"][:, j] = (
+        dopd["HB"][polbase[1]][:, j] = (
             numpy.angle(xcov_bi2[:, 1, 1])
             * 100
             * kr_d
@@ -838,6 +859,8 @@ def backscatter_doppler(
             * numpy.sin(inc_me_d)
         )
         covd["HB"][:, j] = cov_bi2[:, 0, 1]
+
+
     if pol == "V" or pol == "v":
         nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
         nrcsd["S1"]["V"] = (nrcs_mono["Bragg"] + nrcs_mono["specular"][:, j]) * (
@@ -969,7 +992,8 @@ def run_stereoid_fwd(par):
         obs_geo,
         mod_transfer,
         wn,
-        pol="V",
+        pol=par.txpol,
+        rxpol=par.rxpolbase,
         progress_bar=par.progress_bar,
         fetch=par.fetch,
     )
