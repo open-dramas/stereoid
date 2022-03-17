@@ -468,7 +468,7 @@ def spectrum_short_waves_swan(
     # This wind modulation transfer function should be applied to the
     # curvature spectrum 'Bm'
     Tw = hr_var.Johannessen2005_wind(
-        wave_number["k_x"], wave_number["k_y"], U_mean, np.degrees(phi_w), m_star=0.9
+        wave_number["k_x"], wave_number["k_y"], U_mean, numpy.degrees(phi_w), m_star=0.9
     )
     mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
     return mod_transfer, wave_number
