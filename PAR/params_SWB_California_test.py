@@ -28,6 +28,10 @@ az_res_dct = {"WM": 5, "IWS": 20}
 az_res = az_res_dct[mode]
 b_ati = 9
 
+# polarizations
+txpol = 'V'
+rxpolbase = 'mM'
+
 # -- Dynamical model parameters
 # paths for ocean model
 model_run = 'California'

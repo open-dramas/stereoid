@@ -47,7 +47,7 @@ def fullpol_rotation_matrix(dphi_p, dphi_q):
     r_fp[...,2:4, 2:4] = rq[..., 1, 1, np.newaxis, np.newaxis] * rp
     return r_fp
 
-def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', ascending=True):
+def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=None, txpol='V', ascending=True, rxpol='IO'):
     """Short summary.
 
     Parameters
@@ -86,8 +86,11 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
                                                 theta_i_me)
     phi_p = polgeo.inc2PTProt(theta_i, ascending=ascending)
     phi_q = polgeo.inc2PRProt(theta_i, ascending=ascending)
-    phi_IO = polgeo.inc2IOrot(theta_i, ascending=ascending)
-    r_fp = fullpol_rotation_matrix(-phi_p, -(phi_q - phi_IO))
+    if rxpol == 'mM':
+        r_fp = fullpol_rotation_matrix(-phi_p, 0)
+    else:
+        phi_IO = polgeo.inc2IOrot(theta_i, ascending=ascending)
+        r_fp = fullpol_rotation_matrix(-phi_p, -(phi_q - phi_IO))
     if np.iscomplexobj(sigma_vv_r):
         complexcov = True
         cov_mM = np.zeros(sigma_vv_r.shape + (4,4), dtype=complex)
@@ -95,9 +98,16 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
         complexcov = False
         cov_mM = np.zeros(sigma_vv_r.shape + (4,4))
     # Add Bragg-like component
-    sigma_norm_r = sigma_vv_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
-    cov_mM[...,0, 0] = sigma_norm_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='m', ascending=ascending)**2)
-    cov_mM[...,3, 3] = sigma_norm_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='M', ascending=ascending)**2)
+    sigma_norm_vv_r = sigma_vv_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
+    if sigma_hh_r is None:
+        sigma_norm_hh_r = sigma_norm_vv_r
+    else:
+        # This is conceptually wrong and will only work if the user knows what he/she is doing
+        # it is intended to for Doppler computations.
+        sigma_norm_hh_r = sigma_hh_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
+
+    cov_mM[...,0, 0] = sigma_norm_hh_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='m', ascending=ascending)**2)
+    cov_mM[...,3, 3] = sigma_norm_vv_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='M', ascending=ascending)**2)
     # Here we assume full correlation
     cov_mM[...,0, 3] = np.sqrt(cov_mM[...,0, 0] * cov_mM[...,3, 3])
     cov_mM[...,3, 0] = cov_mM[...,0, 3]
@@ -214,7 +224,7 @@ def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     return cov_r_IO + cov_s_IO + cov_s_cp
 
 
-def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', ascending=True, method='dp'):
+def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=None, txpol='V', ascending=True, method='fp', rxpol='IO'):
     """Short summary.
 
     Parameters
@@ -229,6 +239,8 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', a
         Angle of incidence of transmitted signal, in radians
     polgeo : CompanionPolarizations
         Intance of CompanionPolarizations, which contains all relevant geometry.
+    sigma_hh_r : float or np.ndarray
+        optional and delicate (Bragg-like) NRCS for the equivalent monostatic case assuming HH polarization.
     txpol : string
         This can be 'v' (default). 'h' or 'H', or anything else, which will be interpreted
         as full-pol.
@@ -249,7 +261,7 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', a
     if not (txpol in ['v', 'V', 'h', "H"]):
         method = 'fp'
     if method in ['fp', 'FP']:
-        return monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol, ascending)
+        return monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r, txpol, ascending, rxpol)
     else:
         return monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol, ascending)
 
@@ -271,22 +283,25 @@ if __name__ == '__main__':
     parfile = os.path.join(pardir, parfile_name)
     companion_delay = 350e3/7e3
     polandgeo = CompanionPolarizations(par_file=parfile, companion_delay = companion_delay)
-    # polandgeo_2 = CompanionPolarizations(par_file=parfile, companion_delay = -companion_delay)
+    polandgeo_2 = CompanionPolarizations(par_file=parfile, companion_delay = -companion_delay)
     # %%
     #polandgeo.inc2IOrot(np.radians(30))
     #polandgeo.inc2Elfouhailiyrot(np.radians(30))
     inc = np.radians(np.linspace(30,45))
-    inc = np.radians(35)
+    inc = np.radians(40)
     sigma_r = np.linspace(0.1, 0.05) * 0 +0.5
-    sigma_s = np.zeros_like(inc) + 0.5
-    sigma_cp = np.zeros_like(inc) +0.00001
+    sigma_s = np.zeros_like(inc) + 0.2
+    sigma_cp = np.zeros_like(inc) +0.1
 
     wdop_r = sigma_r *  np.exp(1j*0.1)
+    wdop_r_h = sigma_r *  np.exp(1j*0.1)
     wdop_s = sigma_s *  np.exp(1j*0.2)
-    wdop_cp = sigma_cp *  np.exp(1j*0.1)
+    wdop_cp = sigma_cp *  np.exp(1j*0.2)
     cov_IO = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='fp')
-    xcov_IO = monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo, txpol='v', method='fp')
-    ind = 30
+    xcov_mM = monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='mM')
+    xcov_mM2 = monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo_2, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='mM')
+    xcov_IO= monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='IO')
+    ind = 10
     print("FP approach")
     print(cov_IO[ind])
     print(np.linalg.eigvals(cov_IO[ind]))
@@ -301,10 +316,16 @@ if __name__ == '__main__':
     eigv = np.linalg.eig(cov_IO2[ind])[1]
     print(eigv)
     print(np.degrees(np.arctan2(-eigv[0,np.argmax(np.linalg.eigvals(cov_IO[ind]))], -eigv[1,np.argmax(np.linalg.eigvals(cov_IO[ind]))])))
-    print("xCov")
-    print(np.angle(xcov_IO[ind]))
+    print("xCov IO")
+    print(np.angle(xcov_IO[ind]))# - np.array([[0,-np.pi],[-np.pi,0]]))
     print(np.abs(xcov_IO[ind]))
-
+    print("xCov mM")
+    print(np.angle(xcov_mM[ind]))
+    print(np.abs(xcov_mM[ind]))
+    print("xCov mM2")
+    print(np.angle(xcov_mM2[ind]))
+    print(np.abs(xcov_mM2[ind]))
+    10*np.log10(0.664/0.645)
     np.iscomplexobj(sigma_r)
     # %%
     r_fp = fullpol_rotation_matrix(0.1, -0.2)
