@@ -5,17 +5,21 @@ from drama import constants as cnst
 from drama import utils as drtls
 from scipy import ndimage
 import os
+from typing import Tuple, Optional
 
 #  to ignore the warnings by nan
 import warnings
 
-warnings.simplefilter(action = "ignore", category = RuntimeWarning)
+warnings.simplefilter(action="ignore", category=RuntimeWarning)
 
-def read_scenario_California(matfile, smp_out=None, rot_angle=0):
+
+def read_scenario_California(matfile: str, smp_out: Optional[float] = None,
+                             rot_angle: Optional[float] = 0
+                             ) -> Tuple[dict, float]:
     """
     Read tsc and wind from mat file (in Claudia Pasquero's format)
     :param matfile:
-    :return:
+    :return: dic
     """
     scn = spio.loadmat(matfile)
     # crop data to get same dimension for both u and v
@@ -26,7 +30,6 @@ def read_scenario_California(matfile, smp_out=None, rot_angle=0):
 
     scn['v'] = scn['v'][0:-1, :]
     scn['sv'] = scn['sv'][0:-1, :]
-
 
     tsc_v = np.zeros(scn['u'].shape + (2,))
     wind_v = np.zeros_like(tsc_v)
@@ -50,6 +53,8 @@ def read_scenario_California(matfile, smp_out=None, rot_angle=0):
                 np.radians(scn['oclat_u'][1, 0] - scn['oclat_u'][0, 0]) * cnst.r_earth) ** 2)
     # print(dx)
     # print(dy)
+    lon = scn['oclon_u']
+    lat = scn['oclat_u']
     sst = scn['sst']
     if smp_out is None:
         smp_out = dx
@@ -65,6 +70,10 @@ def read_scenario_California(matfile, smp_out=None, rot_angle=0):
                                   yo, axis=0, extrapolate=True)
         sst = drtls.linresample(drtls.linresample(sst, xo, axis=1, extrapolate=True),
                                 yo, axis=0, extrapolate=True)
+        lon = drtls.linresample(drtls.linresample(lon, xo, axis=1, extrapolate=True),
+                                yo, axis=0, extrapolate=True)
+        lat = drtls.linresample(drtls.linresample(lat, xo, axis=1, extrapolate=True),
+                                yo, axis=0, extrapolate=True)
     wind_v = np.transpose(wind_v, axes=[1, 0, 2])
     tsc_v = np.transpose(tsc_v, axes=[1, 0, 2])
     sst = np.transpose(sst)
@@ -77,16 +86,22 @@ def read_scenario_California(matfile, smp_out=None, rot_angle=0):
         tsc_v = np.stack([ndimage.rotate(tsc_v[:, :, 0], rot_angle),
                           ndimage.rotate(tsc_v[:, :, 1], rot_angle)], axis=-1)
         sst = ndimage.rotate(sst, rot_angle)
+    dic_out = {'tsc': tsc_v, 'wnd': wind_v, 'sst': sst,
+               'lon': lon, 'lat': lat}
+    return dic_out, smp_out
 
-    return tsc_v, wind_v, sst, smp_out
-#%%
+
 if __name__ == '__main__':
     main_dir = "/Users/plopezdekker/Documents/WORK/STEREOID"
     pardir = os.path.join(main_dir, 'PAR')
     datadir = '/Users/plopezdekker/Documents/WORK/STEREOID/DATA/Ocean/Scenarios'
     # scn_file = 'sample_sfc_velocity_wind.mat
     scn_file = 'California/ocean_lionel.mat'
-    tsc, wind, sst, dx = read_scenario_California(os.path.join(datadir, scn_file), smp_out=1e3)
+    dic_out, dx = read_scenario_California(os.path.join(datadir, scn_file), smp_out=1e3)
+    sst = dic_out['sst']
+    wind = dic_out['wnd']
+    tsc = dic_out['tsc']
+
     # %%
     plt.figure()
     plt.imshow(sst, origin='lower')
@@ -94,6 +109,9 @@ if __name__ == '__main__':
     sst.min()
     # %%
     tsc, wind, sst, dx = read_scenario_California(os.path.join(datadir, scn_file), smp_out=1e3, rot_angle=-10)
+    sst = dic_out['sst']
+    wind = dic_out['wnd']
+    tsc = dic_out['tsc']
     plt.figure()
     plt.imshow(sst, origin='lower')
     plt.colorbar()
