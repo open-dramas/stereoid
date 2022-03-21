@@ -617,7 +617,8 @@ def backscatter_doppler(
                 E, ws.freq.values, ws_dir.values, wn["k_x"], wn["k_y"], wn["dks"]
             )
             B_lw = wn["k"] ** 4 * S_lw
-
+            # Local wind
+            nwnd_local = model["wnd_norm"][i, j]
             if swell is True:
                 logger.info("Warning swell currently not added to wave " "spectrum!")
 
@@ -681,6 +682,7 @@ def backscatter_doppler(
                 nwnd_mean,
                 fetch,
                 degrees=False,
+                u10_local=nwnd_local,
             )
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
@@ -702,7 +704,7 @@ def backscatter_doppler(
                 wn["k_x"],
                 wn["k_y"],
                 wn["dks"],
-                wn["phi_w"],
+                wn["phi_w"] + bistatic_angle_me,
                 obs_geo_me_angles,
                 obs_geo_c_angles_j,
                 nwnd_mean,
@@ -710,6 +712,7 @@ def backscatter_doppler(
                 pol,
                 degrees=False,
                 k_r=kr_c,
+                u10_local=nwnd_local,
             )
             for key in nrcs_me1.keys():
                 nrcs_me1[key][i, j] = ij_sbi[key]
@@ -728,7 +731,7 @@ def backscatter_doppler(
                 wn["k_x"],
                 wn["k_y"],
                 wn["dks"],
-                wn["phi_w"],
+                wn["phi_w"] + bistatic_angle_me_d,
                 obs_geo_me_angles_d,
                 obs_geo_d_angles_j,
                 nwnd_mean,
@@ -736,6 +739,7 @@ def backscatter_doppler(
                 pol,
                 degrees=False,
                 k_r=kr_d,
+                u10_local=nwnd_local,
             )
 
             for key in nrcs_me2.keys():

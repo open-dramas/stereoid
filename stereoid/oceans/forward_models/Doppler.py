@@ -12,7 +12,7 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 # this is the implementation for a multi-wave system as defined in Hansen et al. (2012), equations refer to this paper
 # for bi-static variants, rotate the input spectrum, wind direction, current direction and swell direction by -alpha_p/2 or alpha_p/2
 def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w, u_10, pol = 'V', k_r = 0,
-            rat = np.array( [ 0.1, 0.8, 0.1 ] ), degrees=False ):
+            rat = np.array( [ 0.1, 0.8, 0.1 ] ), degrees=False, u_10_local=0 ):
     # S: wave spectrum (only wind waves up to 1/4 of the radar wave number)
     # kx,ky: wavenumbers
     # dks: wavenumber sample spacing dk*dk (can vary if the distance between kx and ky varies)
@@ -26,7 +26,7 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     # A_sw[m]: swell amplitude
     # pol: incident polarization
     # phi_w[deg]: local wind direction (we can get a first estimate of wind-speed/direction from three lines-of-sight backscatter)
-    # u_10[deg]: local wind speed
+    # u_10[deg]:  wind speed
     # fetch[deg]: local wind fetch
 
     # convert to radians
@@ -147,7 +147,13 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     ## mean doppler contributions from scattering facets
     # equation 15 for sp, equation 19 for wb and phase velocity for br (see between equation 8-9)
     # FIXME: check the correct orientation
-    c_br_bar = 1.0 * C_br * np.cos( phi_w )
+    # PLD 21/03/2022
+    # c_br_bar = 1.0 * C_br * np.cos( phi_w )
+    # We remove this phase velocity component, which assumes that ressonant waves follow the
+    # disperssion relation.
+    # c_br_bar = 1.0 * C_br * np.cos( phi_w )
+    # Instead, we assume an effective drift
+    c_br_bar = co.u10_to_driftvel * np.cos(phi_w) * u_10_local
 
     I_lim = np.logical_and( k > 0, k < k_wb )
     c_wb_bar = np.sum( np.cos( phi_k[ I_lim ] - 0 ) * C[ I_lim ] * k_inv[ I_lim ] * Lambda[ I_lim ] * dks[ I_lim ] ) / \
@@ -170,21 +176,21 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
 
 # Dual-pol version of DopRIM
 def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w, u_10, k_r = 0,
-            rat = np.array( [ 0.1, 0.8, 0.1 ] ), degrees=False ):
+            rat = np.array( [ 0.1, 0.8, 0.1 ] ), degrees=False, u_10_local=0 ):
     # S: wave spectrum (only wind waves up to 1/4 of the radar wave number)
     # kx,ky: wavenumbers
     # dks: wavenumber sample spacing dk*dk (can vary if the distance between kx and ky varies)
-    # theta[deg]: radar incident angle
-    # alpha_p[deg]: bistatic angle
+    # theta[rad]: radar incident angle
+    # alpha_p[rad]: bistatic angle
     # rat: ratio of specular, Bragg and breaking reflections
     # v_c[m/s]: current velocity (current properties is one thing we want to get)
-    # phi_c[deg]: current direction
+    # phi_c[rad]: current direction
     # k_sw[m/s]: swell phase velocity velocity
-    # phi_sw[deg]: swell direction direction (we can get swell properties from SAR spectra)
+    # phi_sw[rad]: swell direction direction (we can get swell properties from SAR spectra)
     # A_sw[m]: swell amplitude
-    # phi_w[deg]: local wind direction (we can get a first estimate of wind-speed/direction from three lines-of-sight backscatter)
-    # u_10[deg]: local wind speed
-    # fetch[deg]: local wind fetch
+    # phi_w[rad]: local wind direction (we can get a first estimate of wind-speed/direction from three lines-of-sight backscatter)
+    # u_10[m/s]: local wind speed
+    # fetch[m]: local wind fetch
 
     # convert to radians
     if degrees:
@@ -317,7 +323,12 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     ## mean doppler contributions from scattering facets
     # equation 15 for sp, equation 19 for wb and phase velocity for br (see between equation 8-9)
     # FIXME: check the correct orientation
-    c_br_bar = 1.0 * C_br * np.cos( phi_w )
+    # PLD 21/03/2022
+    # We remove this phase velocity component, which assumes that ressonant waves follow the
+    # disperssion relation.
+    # c_br_bar = 1.0 * C_br * np.cos( phi_w )
+    # Instead, we assume an effective drift
+    c_br_bar = co.u10_to_driftvel * np.cos(phi_w) * u_10_local
 
     I_lim = np.logical_and( k > 0, k < k_wb )
     c_wb_bar = np.sum( np.cos( phi_k[ I_lim ] - 0 ) * C[ I_lim ] * k_inv[ I_lim ] * Lambda[ I_lim ] * dks[ I_lim ] ) / \

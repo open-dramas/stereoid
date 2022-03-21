@@ -34,3 +34,4 @@ class constants:
     tau_sp=2 # Specular reflections (not used, calculated somewhere)
     c_sn=4.5E-3 # cross-pol parameter for Bragg scattering (eq. A4, Kudryavtsev et al. 2019)
     Cm_b = 0.03  # mean value of C_b over transition interval (below A14, Yurovskaya et al. (2013))
+    u10_to_driftvel = 0.011  # relation between U10 and effective surface drift velocity, Quilfen '98'

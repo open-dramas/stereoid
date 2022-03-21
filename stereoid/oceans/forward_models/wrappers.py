@@ -44,7 +44,7 @@ def make_grids_bistatic(shape: np.ndarray, nrcs_list_key: Optional[list]=LIST_BI
 
 
 def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
-                             fetch, degrees=True):
+                             fetch, degrees=True, u10_local=0):
 
     # for now turn swell and currents off
     v_c = 0
@@ -74,7 +74,8 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
                                                                 phi_c, k_sw,
                                                                 phi_sw, A_sw,
                                                                 phi_w, U_mean,
-                                                                pol ='V', rat=rat)
+                                                                pol ='V', rat=rat,
+                                                                u_10_local=u10_local)
 
     # monostatic Doppler components (specular, Bragg, wave breaking)
     # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
@@ -87,7 +88,7 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
     return s_mono, d_mono, q
 
 def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_geo_angles,
-                                 U_mean, fetch, pol, degrees=True,k_r=0):
+                                 U_mean, fetch, pol, degrees=True,k_r=0, u10_local=0):
 
     # for now turn swell and currents off
     v_c = 0
@@ -157,7 +158,8 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs
     # AT: REVIEW use the ME inc angle.
     _, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, inc_me,
                                                                 obs_geo_angles.bist_ang, v_c, phi_c, k_sw, phi_sw, A_sw,
-                                                                phi_w, U_mean, pol = pol, rat = rat )
+                                                                phi_w, U_mean, pol = pol, rat = rat,
+                                                                u_10_local=u10_local )
     # print('DopRIM: ' + str(start_time-time.time()))
 
     # bistatic Doppler co-pol
@@ -181,7 +183,7 @@ def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs
 
 
 def backscatter_Doppler_monoeq(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_geo_angles,
-                                 U_mean, fetch, pol, degrees=True,k_r=0):
+                                 U_mean, fetch, pol, degrees=True, k_r=0, u10_local=0):
     """ This function calculates the contributions to the NRCS and Doppler for the
         monostatic-equivalent system, i.e. without considering the bistatic polarizations,
         which are handled separately. """
@@ -243,7 +245,8 @@ def backscatter_Doppler_monoeq(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_g
     (c_sp_bar, c_wb_bar, c_br_bar,
      c_sp, c_wb, c_br_hh, c_br_vv) = DopRIM_DP(S, k_x, k_y, dks, inc_me,
                                                obs_geo_angles.bist_ang, v_c, phi_c, k_sw, phi_sw, A_sw,
-                                               phi_w, U_mean, rat = rat, k_r=k_r)
+                                               phi_w, U_mean, rat = rat, k_r=k_r,
+                                               u_10_local=u10_local)
     # print('DopRIM: ' + str(start_time-time.time()))
 
     # bistatic Doppler co-pol

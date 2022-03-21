@@ -10,7 +10,8 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 # Kudryavtsev et al. (2005) backscatter
 # for a bistatic system, a polarization rotation is required for each scattering mechanism 'backscatter_Kudry2005'
 # for bi-static variants, rotate the input spectrum and wind speed by -alpha/2 or alpha/2
-def backscatter_Kudry2005( S, kx, ky, dks, phi_w, theta = 35, alpha = 0, pol = 'V', u_10 = 10, k_r = 0, degrees=True ):
+def backscatter_Kudry2005(S, kx, ky, dks,
+                          phi_w=0, theta = 35, alpha = 0, pol = 'V', u_10 = 10, k_r = 0, degrees=True ):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
     # dks: two-dimensional wave number resolution of the spectrum
