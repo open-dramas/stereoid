@@ -2,6 +2,7 @@ import pickle
 import argparse
 import os
 import sys
+import numpy
 from typing import Optional
 from matplotlib import pyplot
 
@@ -41,17 +42,15 @@ def plot_output(sfile: str, output_dir: str, list_plot: list,
         if dmax is not None:
             _max = dmax[key]
         for i, isat in enumerate(LSAT):
-            if isat == 'S1':
-                pol = ('H', 'V')
-            else:
-                pol = ('I', 'O')
+            pol = list(dic[key][isat].keys())
             for j, ipol in enumerate(pol):
                 C = ax[j][i].pcolormesh(lon, lat, dic[key][isat][ipol],
                                         vmin=_min, vmax=_max)
                 ax[j][i].set_title(f'{isat} {ipol}')
-        fig.subplots_adjust(right=0.8)
-        cbar_ax = fig.add_axes([0.85, 0.15, 0.05, 0.7])
-        fig.colorbar(C, cax=cbar_ax)
+                pyplot.colorbar(C, ax=ax[j][i])
+        #fig.subplots_adjust(right=0.8)
+        #cbar_ax = fig.add_axes([0.85, 0.15, 0.05, 0.7])
+        #fig.colorbar(C, cax=cbar_ax)
         pyplot.savefig(os.path.join(output_dir, f'{key}_{dic["bname"]}.png'))
 
 
