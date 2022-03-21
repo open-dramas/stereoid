@@ -45,10 +45,10 @@ def build_geometry(par_geometry, incident, dau=300e3):
     # since the geometry for the two Harmonies is not symmetric
     # AT: REVIEW
     cp_concordia = CompanionPolarizations(
-        par_file=par_geometry, companion_delay=dau / 7.4e3
+        par_file=par_geometry, companion_delay=-dau / 7.4e3
     )
     cp_discordia = CompanionPolarizations(
-        par_file=par_geometry, companion_delay=-dau / 7.4e3
+        par_file=par_geometry, companion_delay=dau / 7.4e3
     )
 
     # Observation geometry calculated from orbit
