@@ -2,7 +2,6 @@ import pickle
 import argparse
 import os
 import sys
-import numpy
 from typing import Optional
 
 from matplotlib import pyplot
