@@ -89,19 +89,17 @@ def read_scene(scn_file, size_cut, read_function):
     """
     # TODO: we should refactor this, California cannot be hard coded as only option
     # AT: REVIEW
-    tsc_all, wind_all, sst_all, dx = read_function(scn_file, smp_out=1e3, rot_angle=0)
+    model_all, dx = read_function(scn_file, smp_out=1e3, rot_angle=0)
     # Cut model:
     # ToDo: Handle irregular grid
-    tsc, wind, sst, xs, ys = cut_scene(
-        tsc_all, wind_all, sst_all, dx, size_cut[0], size_cut[1]
-    )
-    model = {
-        "tsc_u": tsc[:, :, 0],
-        "tsc_v": tsc[:, :, 1],
-        "wnd_u": wind[:, :, 0],
-        "wnd_v": wind[:, :, 1],
-        "sst": sst,
-    }
+    model = cut_scene(model_all, dx, size_cut[1], size_cut[1])
+    for key in list(model.keys()):
+        _shp = len(numpy.shape(model[key]))
+        if _shp == 3:
+            model[f'{key}_u'] = model[key][:, :, 0]
+            model[f'{key}_v'] = model[key][:, :, 1]
+            del model[key]
+
     model["wnd_norm"] = numpy.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
 
     # Project current to estimate roughly interior currents:
@@ -129,7 +127,7 @@ def read_scene(scn_file, size_cut, read_function):
     return model, mean_model
 
 
-def cut_scene(tsc_all, wind_all, sst_all, dx, sizeaz, sizer):
+def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list) -> dict:
     """Cut scene from Ocean dynamics model to IWS range
     Input: Current, wind, sst, grid spacing in km
     Output: Cut current, wind, sst, size of domain in x and y
@@ -138,12 +136,18 @@ def cut_scene(tsc_all, wind_all, sst_all, dx, sizeaz, sizer):
     dy = dx * 1.0
     slicex = slice(int(sizeaz[0] / dy), int(sizeaz[1] / dy))
     slicey = slice(int(sizer[0] / dx), int(sizer[1] / dx))
-    tsc = tsc_all[slicex, slicey, :]
-    wind = wind_all[slicex, slicey, :]
-    sst = sst_all[slicex, slicey]
-    xs = dx * numpy.arange(tsc.shape[1])
-    ys = dy * numpy.arange(tsc.shape[0])
-    return tsc, wind, sst, xs, ys
+    dic_out = {}
+    for key, var in dic_model.items():
+        _shp = len(numpy.shape(var))
+        if _shp == 2:
+            dic_out[key] = dic_model[key][slicex, slicey]
+        elif _shp == 3:
+            dic_out[key] = dic_model[key][slicex, slicey, :]
+        else:
+            logger.debug(f'{key} shape not handled by cut_scene function')
+    # xs = dx * numpy.arange(tsc.shape[1])
+    # ys = dy * numpy.arange(tsc.shape[0])
+    return dic_out
 
 
 def construct_swan_filepath(
@@ -257,7 +261,7 @@ def read_swan_spectra(
     return ws
 
 
-def project_deep_currents(tsc_u, tsc_v):
+def project_deep_currents(tsc_u: numpy.ndarray, tsc_v: numpy.ndarray):
     # currents at a bit of depth (I assume a ratio of 1/100 depth vs
     # horizontal scales)
     ic_u = numpy.zeros(tsc_u.shape)
@@ -268,7 +272,7 @@ def project_deep_currents(tsc_u, tsc_v):
     return ic_u, ic_v
 
 
-def wave_number_grids(lambda_min, lambda_max, n_k):
+def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int) -> dict:
     """Wavelengths and wave number on grids"""
     g = 9.81
     k_min = 2 * numpy.pi / lambda_max  # minimum wave number
@@ -296,15 +300,15 @@ def wave_number_grids(lambda_min, lambda_max, n_k):
     return {"k_x": k_x, "k_y": k_y, "k": k, "omega": omega, "phi": phi, "dks": dks}
 
 
-def wave_number_grids_sar(numberofk, lambda_max):
+def wave_number_grids_sar(numberofk: int, lambda_max: float) -> dict:
     # wave numbers for SAR spectra
     # wave numbers in a Cartesian grids (kx=cross,ky=along)
     g = 9.81
     Nk = numberofk
     kx = numpy.ones((1, Nk))
     dk = 2 * numpy.pi / lambda_max  # fundamental frequency
-    kx[0, 0 : int(Nk / 2)] = dk * numpy.arange(0, Nk / 2)
-    kx[0, int(Nk / 2) :] = dk * numpy.arange(-Nk / 2, 0)
+    kx[0, 0: int(Nk / 2)] = dk * numpy.arange(0, Nk / 2)
+    kx[0, int(Nk / 2):] = dk * numpy.arange(-Nk / 2, 0)
     kx = numpy.dot(numpy.ones((Nk, 1)), kx)
     ky = numpy.transpose(kx)
     k = numpy.sqrt(kx**2 + ky**2)
@@ -312,7 +316,7 @@ def wave_number_grids_sar(numberofk, lambda_max):
     phi = numpy.arctan2(ky, kx)
     # 0 is cross-track direction waves, 90 along-track
     dks = dk * dk * numpy.ones(kx.shape)
-    return kx, ky, k, omega, phi, dks
+    return {"k_x": kx, "k_y": ky, "k": k, "omega": omega, "phi": phi, "dks": dks}
 
 
 def make_SAR_spectra(
@@ -332,8 +336,8 @@ def make_SAR_spectra(
     # )
     mshp = model_shp / spec_samp
     # compute one SAR spectrum per [spec_samp] km x [spec_samp] km
-    kx, ky, k, omega, phi, dks = wave_number_grids_sar(numberofk, lambda_max)
-    kshp = k.shape
+    dw = wave_number_grids_sar(numberofk, lambda_max)
+    kshp = dw["k"].shape
     pg = progress_bar
     S_SAR_M = numpy.zeros((int(mshp[0]), int(mshp[1]), kshp[0], kshp[1]))
     S_SAR_F = numpy.zeros((int(mshp[0]), int(mshp[1]), kshp[0], kshp[1]))
@@ -351,7 +355,7 @@ def make_SAR_spectra(
             E = ws.efth[0, j + i * mshp[1], :, :]
             E = numpy.array(E.values)
             S = spectral_conv.SWAN2Cartesian(
-                E, ws.freq.values, ws_dir.values, kx, ky, dks
+                E, ws.freq.values, ws_dir.values, dw["k_x"], dw["k_y"], dw["dks"]
             )
             S[0, 0] = 0
 
@@ -359,7 +363,7 @@ def make_SAR_spectra(
                 logger.info("Warning swell not added to wave spectrum!")
 
             # scaling to work with Fourier transforms
-            S = S * dks * dks * numberofk * numberofk
+            S = S * dw["dks"] * dw["dks"] * numberofk * numberofk
 
             # observations geometry (can be approximated with a flat-Earth)
             # TODO: tx and rx range are actually correctly calculated in
@@ -385,8 +389,8 @@ def make_SAR_spectra(
             # Monostatic (note that R_t equals R_r)
             S_SAR_M[ii, jj, :, :] = _sar_spec(
                 S,
-                kx,
-                ky,
+                dw["k_x"],
+                dw["k_y"],
                 theta_t=obs_geo_c_angles_j.inc_m,
                 theta_r=obs_geo_c_angles_j.inc_m,
                 R_t=Rt_c,
@@ -399,8 +403,8 @@ def make_SAR_spectra(
             Rr_c = obs_geo_concordia.swth_geo.inc2r_r(obs_geo_c_angles_j.inc_m)
             S_SAR_F[ii, jj, :, :] = _sar_spec(
                 S,
-                kx,
-                ky,
+                dw["k_x"],
+                dw["k_y"],
                 theta_t=obs_geo_c_angles_j.inc_m,
                 theta_r=obs_geo_c_angles_j.inc_b,
                 R_t=Rt_c,
@@ -415,8 +419,8 @@ def make_SAR_spectra(
             Rr_d = obs_geo_discordia.swth_geo.inc2r_r(obs_geo_d_angles_j.inc_m)
             S_SAR_B[ii, jj, :, :] = _sar_spec(
                 S,
-                kx,
-                ky,
+                dw["k_x"],
+                dw["k_y"],
                 theta_t=obs_geo_d_angles_j.inc_m,
                 theta_r=obs_geo_d_angles_j.inc_b,
                 R_t=Rt_d,
@@ -433,7 +437,7 @@ def spectrum_short_waves_swan(
     lambda_max: float,
     n_k: int,
     fetch: Optional[float] = 100e3,
-):
+) -> Tuple[dict, dict]:
     """Get reference spectrum from SWAN or other implemented model"""
     # neq_spec = 'SWAN'
 
@@ -487,7 +491,7 @@ def backscatter_doppler(
     progress_bar: Optional[bool] = True,
     fetch: Optional[float] = 100e3,
     f0: Optional[float] = 5.4e9,
-):
+) -> Tuple[dict, dict, dict, numpy.ndarray]:
     """Polarimetric bistatic backscatter and Doppler
     ws: Wave spectra object from SWAN
     Model data: tsc, wnd, sst, anomalies,
@@ -1003,18 +1007,8 @@ def run_stereoid_fwd(par):
     )
     # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
     nrcsd, covd, dopd, q = _res
-    _tmpdic = {
-        "nrcs": nrcsd,
-        "dop": dopd,
-        "cov": covd,
-        "q": q,
-        "wn": wn,
-        "model": model,
-    }
-    nfile = f"{os.path.splitext(par.obs_file)[0]}_tmp.pyo"
+
     os.makedirs(par.main_out, exist_ok=True)
-    with open(nfile, "wb") as pf:
-        pickle.dump(_tmpdic, pf)
     # Co and cross backscatter and Doppler
     # TODO we will use the monoeq2bistatic function to create the covariance
     # matrices with the correct correlation between the polarizations
@@ -1022,28 +1016,6 @@ def run_stereoid_fwd(par):
     # implemented for the diagonal elements of the covariance but not for
     # the cross terms, where the expected value is zero but the variance isn't.
     # A bit of thinking and validation required.
-    f0 = 5.4e9
-    wl = cnst.c / f0
-    # nrcs_co = {}
-    # nrcs_co['mono'] = (nrcs_mono['Bragg'] + nrcs_mono['specular'] * (1 - q)
-    #                    + q * nrcs_mono['wave_breaking'])
-    # nrcs_co['bi1'] = sum_items(nrcs_bi1, cross=False)
-    # nrcs_co['bi2'] = sum_items(nrcs_bi2, cross=False)
-    # nrcs_cr = {}
-    # nrcs_cr['mono'] = q * nrcs_mono['wave_breaking_cross']
-    # nrcs_cr['bi1'] = sum_items(nrcs_bi1, cross=True)
-    # nrcs_cr['bi2'] = sum_items(nrcs_bi2, cross=False)
-    # dop_co = {}
-    # _inc = numpy.deg2rad(obs_geo.concordia.inc_m[0])
-    # dop_co['mono'] = (sum_items(dop_mono, cross=False) / wl * 2
-    #                   * numpy.sin(_inc))
-    # dop_co['bi1'] = sum_items(dop_bi1, cross=False) / wl * 2 * numpy.sin(_inc)
-    # dop_co['bi2'] = sum_items(dop_bi2, cross=False) / wl * 2 * numpy.sin(_inc)
-    # dop_cr = {}
-    # dop_cr['mono'] = sum_items(dop_mono, cross=True) / wl * 2 * numpy.cos(_inc)
-    # dop_cr['bi1'] = sum_items(dop_bi1, cross=True) / wl * 2 * numpy.cos(_inc)
-    # dop_cr['bi2'] = sum_items(dop_bi2, cross=True) / wl * 2 * numpy.cos(_inc)
-    #  ToDo: Add errors cf Radar model
 
     dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd, "cov": covd}
     nfile = f"{par.obs_nonoise_file}.pyo"
