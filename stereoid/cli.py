@@ -6,10 +6,10 @@ author: Lucile Gaultier
 import sys
 import argparse
 import logging
-import os.path
 
 import stereoid.utils.tools as tools
 import stereoid.oceans.run_scenario as run_scenario
+
 
 def setup_arg_parser():
     parser = argparse.ArgumentParser()
@@ -18,6 +18,7 @@ def setup_arg_parser():
     parser.add_argument('--debug', action='store_true', default=False,
                         help='Display debug log messages')
     return parser
+
 
 def partition_swan():
     """
@@ -48,24 +49,14 @@ def partition_swan():
     p = tools.load_python_file(file_param)
 
     # Read model Data and SWAN spectra
+
     try:
-        if args.partition:
-            main_logger.debug('Partitioning the SWAN dataset.')
-            sizeaz = p.sizeaz
-            sizer = p.sizer
-            ws = run_scenario.partition_swan_spectra(p.swan_file, p.swan_dir, sizeaz, sizer)
-        else:
-            import wavespectra
-            main_logger.debug('Converting the entire SWAN dataset to netCDF.')
-            ws = wavespectra.read_swan(p.swan_file, dirorder=True, as_site=True)
-            out_file = run_scenario.construct_swan_filepath(p.swan_file, p.swan_dir, None, None)
-            main_logger.debug(f'Saving output to netcdf at {out_file}')
-            ws.to_netcdf(out_file)
+        run_scenario.run_partition_swan(p, args.partition)
     except KeyboardInterrupt:
         main_logger.error('\nInterrupted by user (Ctrl+C)')
         sys.exit(1)
-    main_logger.info('Finished reading SWAN spectra')
     sys.exit(0)
+
 
 def run_harmony_fwd():
     """
@@ -89,7 +80,7 @@ def run_harmony_fwd():
     file_param = args.params_file
     p = tools.load_python_file(file_param)
     try:
-        run_scenario.run_stereoid_fwd(p) #, args.die_on_error)
+        run_scenario.run_stereoid_fwd(p)  # , args.die_on_error)
     except KeyboardInterrupt:
         main_logger.error('\nInterrupted by user (Ctrl+C)')
         sys.exit(1)
