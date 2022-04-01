@@ -4,6 +4,7 @@ import os
 import sys
 import numpy
 from typing import Optional
+
 from matplotlib import pyplot
 
 
@@ -90,5 +91,8 @@ if __name__ == '__main__':
         print('Please specify a parameter file')
         sys.exit(1)
     p = tools.load_python_file(args.params_file)
-    plot_output(f'{p.obs_file}.pyo', '/tmp', LPLOT)
-    plot_model(f'{p.obs_file}.pyo', '/tmp', MPLOT)
+    test_dir = p.resdir / "swb_tests"
+    test_dir.mkdir(exist_ok=True)
+    print(f"Saving figures in {test_dir}.")
+    plot_output(f'{p.obs_file}.pyo', test_dir, LPLOT)
+    plot_model(f'{p.obs_file}.pyo', test_dir, MPLOT)
