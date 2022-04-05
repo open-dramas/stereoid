@@ -85,3 +85,32 @@ def run_harmony_fwd():
         main_logger.error('\nInterrupted by user (Ctrl+C)')
         sys.exit(1)
     sys.exit(0)
+
+
+def compute_lut():
+    """
+    Run the scientific workbench for Harmony.
+    """
+    main_logger = logging.getLogger()
+    main_logger.handlers = []
+    handler = logging.StreamHandler()
+    handler.setLevel(logging.DEBUG)
+    main_logger.addHandler(handler)
+    main_logger.setLevel(logging.INFO)
+
+    parser = setup_arg_parser()
+    args = parser.parse_args()
+    if args.params_file is None:
+        main_logger.error('Please specify a parameter file')
+        sys.exit(1)
+    if args.debug is True:
+        main_logger.setLevel(logging.DEBUG)
+
+    file_param = args.params_file
+    p = tools.load_python_file(file_param)
+    try:
+        run_scenario.compute_lut(p)  # , args.die_on_error)
+    except KeyboardInterrupt:
+        main_logger.error('\nInterrupted by user (Ctrl+C)')
+        sys.exit(1)
+    sys.exit(0)

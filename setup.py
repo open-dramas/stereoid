@@ -27,7 +27,8 @@ optional_dependencies = {'plot': ['matplotlib', ],
                          }
 
 cmds = ['harmulator_fwd = {}.cli:run_harmony_fwd'.format(__package_name__),
-        'partition_swan = {}.cli:partition_swan'.format(__package_name__),]
+        'partition_swan = {}.cli:partition_swan'.format(__package_name__),
+        'compute_lut = {}.cli:compute_lut'.format(__package_name__),]
 setuptools.setup(
     name=__package_name__,
     version="0.2",

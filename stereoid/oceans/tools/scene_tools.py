@@ -263,3 +263,14 @@ def project_deep_currents(tsc_u: numpy.ndarray, tsc_v: numpy.ndarray):
     ic_u = scipy.signal.convolve2d(tsc_u, numpy.ones((3, 3)) / 3 / 3, "same")
     ic_v = scipy.signal.convolve2d(tsc_v, numpy.ones((3, 3)) / 3 / 3, "same")
     return ic_u, ic_v
+
+
+def generate_wind(nb_points: int, wnd_norm: float) -> dict:
+    model = {}
+    #model["wnd_norm"] = numpy.array([numpy.arange(0, 30, 2),] * nb_points).T
+    model["wnd_dir"] = numpy.array([numpy.arange(0, 361, 15),] * nb_points).T
+    model["wnd_norm"] = numpy.full(model["wnd_dir"].shape, wnd_norm)
+    model["wnd_u"] = wnd_norm * numpy.cos(numpy.deg2rad(model["wnd_dir"]))
+    model["wnd_v"] = wnd_norm * numpy.sin(numpy.deg2rad(model["wnd_dir"]))
+    model["wnd_anomaly"] = model["wnd_norm"] - numpy.mean(model["wnd_norm"])
+    return model

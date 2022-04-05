@@ -11,6 +11,7 @@ import stereoid.oceans.tools.scene_tools as scene_tools
 import stereoid.oceans.tools.spectrum_tools as spectrum_tools
 import stereoid.oceans.tools.backscatter_doppler_tools as bkscatter_doppler
 import stereoid.oceans.tools.observation_tools as obs_tools
+import stereoid.oceans.tools.write_tools as write_tools
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -155,3 +156,82 @@ def run_partition_swan(par, partition: bool):
         logger.debug(f'Saving output to netcdf at {out_file}')
         ws.to_netcdf(out_file)
         logger.info('Finished reading SWAN spectra')
+
+
+def compute_lut(par):
+    logger.info("Build observation and geometry")
+    # Observation geometry
+    obs_geo = obs_tools.build_geometry(par.parfile, par.incident_angle,
+                                       dau=par.dau)
+
+    # Observation Performance
+    fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
+
+    # Specification for the case of the LUT:
+    range_resolution = 250
+    nb_points = 2 # 10
+    ws = None
+    # inverses wave age
+    iwa = 1 / numpy.arange(0.1, 0.9, 0.1) # inverse wave age
+    # dimensionless fetch scalar
+    X_0 = 22E3
+    g = 9.81
+
+    _spac = numpy.arange(nb_points).reshape((1, nb_points)) * range_resolution
+    # set_swath modifies the properties of obs_geo!
+    obs_geo.concordia.set_swath(numpy.radians(par.incident_angle), _spac)
+    obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
+
+    for _wnd_norm in range(5, 6, 1): #22, 2):
+        for _iwa in iwa[3:4]:
+            # compute fetch from iwa
+            X = numpy.arctanh((_iwa / 0.84 ) ** (-1/0.75)) ** (1 / 0.4) * X_0
+            k_0 = g / _wnd_norm ** 2
+            fetch = X / k_0 *10**3
+
+
+
+            # model dict should contain wnd_u, wnd_v, wnd_norm, wnd_anomaly
+            model = scene_tools.generate_wind(nb_points, _wnd_norm)
+            # Spectrum for short waves
+            logger.info("Spectrum for short waves")
+            mod_transfer, wn = spectrum_tools.spectrum_short_waves_swan(
+                model, par.lambda_min, par.lambda_max, par.n_k, fetch=fetch
+            )
+
+            # Polarimetric bistatics backscatter and Doppler
+            logger.info("Polarimetrics backscatter and Doppler")
+            _res = bkscatter_doppler.backscatter_doppler(
+                ws,
+                model,
+                obs_geo,
+                mod_transfer,
+                wn,
+                pol=par.txpol,
+                neq_spec='',
+                rxpol=par.rxpolbase,
+                progress_bar=par.progress_bar,
+                fetch=fetch,
+            )
+            # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
+            nrcsd, covd, dopd, q = _res
+
+            os.makedirs(par.main_out, exist_ok=True)
+            # Co and cross backscatter and Doppler
+            # TODO we will use the monoeq2bistatic function to create the covariance
+            # matrices with the correct correlation between the polarizations
+            # We will also have to think a bit how we treat the noise, which is now
+            # implemented for the diagonal elements of the covariance but not for
+            # the cross terms, where the expected value is zero but the variance isn't.
+            # A bit of thinking and validation required.
+
+            dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
+                         "cov": covd}
+            print(fetch)
+            _pat = f"{par.obs_nonoise_file}_wind_{int(_wnd_norm):02d}_fetch_{int(fetch/100):03d}"
+            nfile = f"{_pat}.pyo"
+            with open(nfile, "wb") as pf:
+                pickle.dump(dic_final, pf)
+            nfile = f"{_pat}.nc"
+            write_tools.save_lut(nfile, dic_final, fetch, iwa)
+
