@@ -44,7 +44,7 @@ def backscatter_doppler(
 
     # polarimetry for rotations
     # pol='V'
-    SHP = model["sst"].shape
+    SHP = model["wnd_norm"].shape
     if rxpol == 'mM':
         polbase = ['m', 'M']
     elif rxpol == 'IO':
@@ -81,7 +81,6 @@ def backscatter_doppler(
     nrcs_me2, dop_me2, qb2 = wrappers.make_grids_bistatic(SHP)
 
     # Change referentiel for direction of waves from SWAN:
-    ws_dir = 90 - (ws.dir - 180)
     nwnd_mean = numpy.mean(model["wnd_norm"])
     if neq_spec == "SWAN":
         logger.info(
@@ -153,11 +152,15 @@ def backscatter_doppler(
             # long-wave spectrum
             # I think this should work, but be careful
             # TO DO check
-            E = ws.efth[0, j + i * SHP[1], :, :]
-            E = numpy.array(E.values)
-            S_lw = spectral_conv.SWAN2Cartesian(
-                E, ws.freq.values, ws_dir.values, wn["k_x"], wn["k_y"], wn["dks"]
-            )
+            if ws is None:
+                S_lw = 0
+            else:
+                ws_dir = 90 - (ws.dir - 180)
+                E = ws.efth[0, j + i * SHP[1], :, :]
+                E = numpy.array(E.values)
+                S_lw = spectral_conv.SWAN2Cartesian(
+                    E, ws.freq.values, ws_dir.values, wn["k_x"], wn["k_y"], wn["dks"]
+                )
             B_lw = wn["k"] ** 4 * S_lw
             # Local wind
             nwnd_local = model["wnd_norm"][i, j]
@@ -181,7 +184,7 @@ def backscatter_doppler(
                 N = Nm + dN
                 # curvature after current
                 B_sw = N / wn["omega"] * wn["k"]
-            if neq_spec != "SWAN":
+            else:
                 if j == 0 and i == 0:
                     logger.info(
                         "Non_equilibrium from Elfouhaily \n"
@@ -191,12 +194,17 @@ def backscatter_doppler(
                         "currents and local wind \n"
                     )
                 # alterations from the current
-                dN = (
-                    mod_transfer["ux"] * model["dudx"][i, j]
-                    + mod_transfer["vx"] * model["dvdx"][i, j]
-                    + mod_transfer["uy"] * model["dudy"][i, j]
-                    + mod_transfer["vy"] * model["dvdy"][i, j]
-                )
+                Kudry = swave_spectra.Kudry_spec
+                Bm, B_neq, B_eq, I_swpc = Kudry(
+                    wn["k_x"], wn["k_y"], nwnd_mean, 0, wn["phi_w"], wn["dks"])
+                Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
+                dN = 0
+                #dN = (
+                #    mod_transfer["ux"] * model["dudx"][i, j]
+                #    + mod_transfer["vx"] * model["dvdx"][i, j]
+                #    + mod_transfer["uy"] * model["dudy"][i, j]
+                #    + mod_transfer["vy"] * model["dvdy"][i, j]
+                #)
                 # alternations from the wind
                 dB = mod_transfer["wnd"] * model["wnd_anomaly"][i, j] / nwnd_mean * Bm
                 N = Nm + dN  # wave action after current
