@@ -135,8 +135,8 @@ def compute_lut(par):
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
 
     # Specification for the case of the LUT:
-    range_resolution = 250
-    nb_points = 2 # 10
+    range_resolution = 25e3
+    nb_points =  6 #10
     ws = None
     # inverses wave age
     iwa = 1 / numpy.arange(0.1, 0.9, 0.1) # inverse wave age
@@ -195,7 +195,9 @@ def compute_lut(par):
             dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
                          "cov": covd}
             print(fetch)
-            _pat = f"{par.obs_nonoise_file}wind_{int(_wnd_norm):02d}_fetch_{int(fetch/100):03d}"
+            iwn = int(_wnd_norm)
+            fkm = int(fetch/1000)
+            _pat = f"{par.obs_nonoise_file}wind_{iwn:02d}_fetch_{fkm:03d}"
             nfile = f"{_pat}.pyo"
             with open(nfile, "wb") as pf:
                 pickle.dump(dic_final, pf)
