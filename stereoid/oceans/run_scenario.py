@@ -149,12 +149,12 @@ def compute_lut(par):
     obs_geo.concordia.set_swath(numpy.radians(par.incident_angle), _spac)
     obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
 
-    for _wnd_norm in range(5, 6, 1): #22, 2):
-        for _iwa in iwa[3:4]:
+    for _wnd_norm in range(15, 16, 1): #22, 2):
+        for _iwa in iwa[2:5]:
             # compute fetch from iwa
             X = numpy.arctanh((_iwa / 0.84 ) ** (-1/0.75)) ** (1 / 0.4) * X_0
             k_0 = g / _wnd_norm ** 2
-            fetch = X / k_0 *10**3
+            fetch = X / k_0
 
 
 
@@ -195,7 +195,7 @@ def compute_lut(par):
             dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
                          "cov": covd}
             print(fetch)
-            _pat = f"{par.obs_nonoise_file}_wind_{int(_wnd_norm):02d}_fetch_{int(fetch/100):03d}"
+            _pat = f"{par.obs_nonoise_file}wind_{int(_wnd_norm):02d}_fetch_{int(fetch/100):03d}"
             nfile = f"{_pat}.pyo"
             with open(nfile, "wb") as pf:
                 pickle.dump(dic_final, pf)
