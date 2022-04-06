@@ -4,8 +4,10 @@ import os
 import datetime
 
 def save_lut(filename: str, dic: dict, fetch: float, incidence: numpy.array):
+    _path, _bn = os.path.split(filename)
     for phyvar in ('nrcs', 'dop'):
-        _filename = f"{phyvar}_{filename}"
+        _filename = os.path.join(_path, f"{phyvar}_{_bn}")
+        print(_filename)
         try:
             os.remove(_filename)
         except OSError:
