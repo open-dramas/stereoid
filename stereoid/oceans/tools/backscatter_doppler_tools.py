@@ -61,12 +61,14 @@ def backscatter_doppler(
     # Products as specified in Product Specification Document. xarrays would be better
     nrcsd = {"S1": {}, "HA": {}, "HB": {}}
     dopd = {"S1": {}, "HA": {}, "HB": {}}
+    geom = {"S1": {}, "HA": {}, "HB": {}}
     covd = {
         "S1": numpy.zeros(SHP, dtype=complex),
         "HA": numpy.zeros(SHP, dtype=complex),
         "HB": numpy.zeros(SHP, dtype=complex),
     }
     for key in nrcsd.keys():
+        geom[key] = {"incidence": numpy.zeros((SHP[0])), "other": numpy.zeros((SHP[0]))}
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
             nrcsd[key] = {"H": numpy.zeros(SHP), "V": numpy.zeros(SHP)}
@@ -176,9 +178,10 @@ def backscatter_doppler(
 
             # short-wave spectrum
             if neq_spec == "SWAN":
+                wnd_dir = wn["phi_w"]
                 Kudry = swave_spectra.Kudry_spec
                 Bm, B_neq, B_eq, I_swpc = Kudry(
-                    wn["k_x"], wn["k_y"], nwnd_mean, 0, wn["phi_w"], wn["dks"], S=S_lw
+                    wn["k_x"], wn["k_y"], nwnd_mean, 0, wnd_dir, wn["dks"], S=S_lw
                 )
                 Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
                 dN = (
@@ -200,24 +203,11 @@ def backscatter_doppler(
                         "Transfer functions to alter short-waves by "
                         "currents and local wind \n"
                     )
-                # alterations from the current
-                Kudry = swave_spectra.Kudry_spec
-                Bm, B_neq, B_eq, I_swpc = Kudry(
-                    wn["k_x"], wn["k_y"], nwnd_mean, 0, wn["phi_w"], wn["dks"])
-                Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
-                dN = 0
-                #dN = (
-                #    mod_transfer["ux"] * model["dudx"][i, j]
-                #    + mod_transfer["vx"] * model["dvdx"][i, j]
-                #    + mod_transfer["uy"] * model["dudy"][i, j]
-                #    + mod_transfer["vy"] * model["dvdy"][i, j]
-                #)
-                # alternations from the wind
-                dB = mod_transfer["wnd"] * model["wnd_anomaly"][i, j] / nwnd_mean * Bm
-                N = Nm + dN  # wave action after current
-                # curvature after current + wind
-                B_sw = N / wn["omega"] * wn["k"] + dB
-
+                wnd_dir = numpy.deg2rad(model["wnd_dir"][i, j])
+                wnd_anomaly = model["wnd_anomaly"][i, j]
+                wnd_transfer = mod_transfer["wnd"]
+                B_sw = Kudry_sw_noswan(wn, nwnd_mean, fetch, wnd_dir,
+                                       wnd_anomaly, wnd_transfer)
             # merge wave spectra
             I_kp = numpy.argmax(S_lw)
             k_p = numpy.sqrt(
@@ -234,7 +224,8 @@ def backscatter_doppler(
                 wn["k_x"],
                 wn["k_y"],
                 wn["dks"],
-                wn["phi_w"],
+                #wn["phi_w"],
+                wnd_dir,
                 obs_geo_c_angles_j,
                 nwnd_mean,
                 fetch,
@@ -261,7 +252,8 @@ def backscatter_doppler(
                 wn["k_x"],
                 wn["k_y"],
                 wn["dks"],
-                wn["phi_w"] + bistatic_angle_me,
+                #wn["phi_w"]
+                wnd_dir + bistatic_angle_me,
                 obs_geo_me_angles,
                 obs_geo_c_angles_j,
                 nwnd_mean,
@@ -288,7 +280,8 @@ def backscatter_doppler(
                 wn["k_x"],
                 wn["k_y"],
                 wn["dks"],
-                wn["phi_w"] + bistatic_angle_me_d,
+                #wn["phi_w"]
+                wnd_dir + bistatic_angle_me_d,
                 obs_geo_me_angles_d,
                 obs_geo_d_angles_j,
                 nwnd_mean,
@@ -420,12 +413,12 @@ def backscatter_doppler(
             * numpy.sin(inc_me_d)
         )
         covd["HB"][:, j] = cov_bi2[:, 0, 1]
+        #geom["HA"]["incidence"][j] = obs_geo_c_angles_j
+        #geom["HB"]["incidence"][j] = obs_geo_d_angles_j
 
     if pol == "V" or pol == "v":
         nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
-        nrcsd["S1"]["V"] = (nrcs_mono["Bragg"] + nrcs_mono["specular"][:, j]) * (
-            1 - q
-        ) + nrcs_mono["wave_breaking"][:, j] * q
+        nrcsd["S1"]["V"] = (nrcs_mono["Bragg"] + nrcs_mono["specular"]* (1 - q) + nrcs_mono["wave_breaking"] * q)
         dopd["S1"]["H"] = (
             dop_mono["wave_breaking_cross"]
             * k0
@@ -434,8 +427,8 @@ def backscatter_doppler(
         )
         dopd["S1"]["V"] = (
             (
-                (dop_mono["Bragg"] + dop_mono["specular"][:, j])
-                + dop_mono["wave_breaking"][:, j]
+                (dop_mono["Bragg"] + dop_mono["specular"])
+                + dop_mono["wave_breaking"]
             )
             * k0
             / numpy.pi
@@ -443,9 +436,9 @@ def backscatter_doppler(
         )
     else:
         nrcsd["S1"]["V"] = nrcs_mono["wave_breaking_cross"] * q
-        nrcsd["S1"]["H"] = (nrcs_mono["Bragg"] + nrcs_mono["specular"][:, j]) * (
+        nrcsd["S1"]["H"] = (nrcs_mono["Bragg"] + nrcs_mono["specular"]) * (
             1 - q
-        ) + nrcs_mono["wave_breaking"][:, j] * q
+        ) + nrcs_mono["wave_breaking"] * q
         dopd["S1"]["V"] = (
             dop_mono["wave_breaking_cross"]
             * k0
@@ -454,8 +447,8 @@ def backscatter_doppler(
         )
         dopd["S1"]["H"] = (
             (
-                (dop_mono["Bragg"] + dop_mono["specular"][:, j])
-                + dop_mono["wave_breaking"][:, j]
+                (dop_mono["Bragg"] + dop_mono["specular"])
+                + dop_mono["wave_breaking"]
             )
             * k0
             / numpy.pi
@@ -464,6 +457,28 @@ def backscatter_doppler(
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     return nrcsd, covd, dopd, q
 
+
+def Kudry_sw_noswan(wn: dict, nwnd_mean: float, fetch: float, theta: float,
+                    wnd_anomaly: float, wnd_transfer: float):
+    Kudry = swave_spectra.Kudry_spec
+
+    Bm, B_neq, B_eq, I_swpc = Kudry(
+        wn["k_x"], wn["k_y"], nwnd_mean, fetch, theta, wn["dks"])
+    Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
+    # alterations from the current to be impolemented
+    dN = 0
+    #dN = (
+    #    mod_transfer["ux"] * model["dudx"][i, j]
+    #    + mod_transfer["vx"] * model["dvdx"][i, j]
+    #    + mod_transfer["uy"] * model["dudy"][i, j]
+    #    + mod_transfer["vy"] * model["dvdy"][i, j]
+    #)
+    # alternations from the wind
+    dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
+    N = Nm + dN  # wave action after current
+    # curvature after current + wind
+    B_sw = N / wn["omega"] * wn["k"] + dB
+    return B_sw
 
 # This one is no longer used, so we will go.
 def sum_items(dic: dict, cross=False) -> numpy.ndarray:
