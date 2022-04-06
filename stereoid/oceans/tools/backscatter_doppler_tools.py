@@ -61,12 +61,14 @@ def backscatter_doppler(
     # Products as specified in Product Specification Document. xarrays would be better
     nrcsd = {"S1": {}, "HA": {}, "HB": {}}
     dopd = {"S1": {}, "HA": {}, "HB": {}}
+    geom = {"S1": {}, "HA": {}, "HB": {}}
     covd = {
         "S1": numpy.zeros(SHP, dtype=complex),
         "HA": numpy.zeros(SHP, dtype=complex),
         "HB": numpy.zeros(SHP, dtype=complex),
     }
     for key in nrcsd.keys():
+        geom[key] = {"incidence": numpy.zeros((SHP[0])), "other": numpy.zeros((SHP[0]))}
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
             nrcsd[key] = {"H": numpy.zeros(SHP), "V": numpy.zeros(SHP)}
