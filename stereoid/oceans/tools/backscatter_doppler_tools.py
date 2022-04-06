@@ -61,14 +61,12 @@ def backscatter_doppler(
     # Products as specified in Product Specification Document. xarrays would be better
     nrcsd = {"S1": {}, "HA": {}, "HB": {}}
     dopd = {"S1": {}, "HA": {}, "HB": {}}
-    geom = {"S1": {}, "HA": {}, "HB": {}}
     covd = {
         "S1": numpy.zeros(SHP, dtype=complex),
         "HA": numpy.zeros(SHP, dtype=complex),
         "HB": numpy.zeros(SHP, dtype=complex),
     }
     for key in nrcsd.keys():
-        geom[key] = {"incidence": numpy.zeros((SHP[0])), "other": numpy.zeros((SHP[0]))}
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
             nrcsd[key] = {"H": numpy.zeros(SHP), "V": numpy.zeros(SHP)}
@@ -94,6 +92,7 @@ def backscatter_doppler(
         obs_geo_pair.concordia,
         obs_geo_pair.discordia,
     )
+    inc_out = numpy.zeros(SHP)
     # loop over all pixels
     # goes over each column (x-direction)
     k0 = numpy.pi * 2 * f0 / 3e8
@@ -408,8 +407,7 @@ def backscatter_doppler(
             * numpy.sin(inc_me_d)
         )
         covd["HB"][:, j] = cov_bi2[:, 0, 1]
-        #geom["HA"]["incidence"][j] = obs_geo_c_angles_j
-        #geom["HB"]["incidence"][j] = obs_geo_d_angles_j
+        inc_out[j] = inc_tx
 
     if pol == "V" or pol == "v":
         nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
@@ -449,6 +447,7 @@ def backscatter_doppler(
             / numpy.pi
             * numpy.sin(obs_geo_concordia._inc_m)
         )
+    nrcsd["S1"]["incidence"] = numpy.rad2deg(inc_tx)
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     return nrcsd, covd, dopd, q
 
