@@ -159,7 +159,10 @@ def run_partition_swan(par, partition: bool):
 
 
 def compute_lut(par):
+    import multiprocessing
     from multiprocessing import Process
+    THREADS = 10
+    #pool = multiprocessing.Pool(THREADS)
 
     logger.info("Build observation and geometry")
     # Observation geometry
@@ -170,8 +173,8 @@ def compute_lut(par):
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
 
     # Specification for the case of the LUT:
-    range_resolution = 250e3
-    nb_points =  11
+    range_length = 250e3
+    nb_points = 10
     ws = None
     list_key_param = ["lambda_min", "lambda_max", "n_k", "txpol", "rxpolbase",
                       "progress_bar", "obs_nonoise_file", "main_out"]
@@ -181,18 +184,25 @@ def compute_lut(par):
     # inverses wave age
     iwa = 1 / numpy.arange(0.1, 0.9, 0.1) # inverse wave age
 
-    _spac = numpy.arange(nb_points).reshape((1, nb_points)) * range_resolution
+
+    #_spac = numpy.arange(nb_points).reshape((1, nb_points)) * range_resolution
+    _spac = numpy.linspace(0, range_length, num=nb_points).reshape((1, nb_points))
     # set_swath modifies the properties of obs_geo!
     obs_geo.concordia.set_swath(numpy.radians(par.incident_angle), _spac)
     obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
     procs = []
-    for _wnd_norm in range(15, 16, 1): #22, 2):
-        for _iwa in iwa[2:5]:
-            proc = Process(target=worker_lut, args=(_wnd_norm,_iwa, nb_points,
-                                                    from_param, obs_geo))
+    jobs = []
+    for _wnd_norm in range(5, 10, 2): #22, 2):
+        for _iwa in iwa:
+            job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
+            #jobs.append(job)
+            #worker_lut(_wnd_norm, _iwa, nb_points, from_param, obs_geo)
+            proc = Process(target=worker_lut, args=job)
             procs.append(proc)
             proc.start()
-
+#    print(jobs[0], jobs[1])
+#    pool.map(worker_lut, jobs)
+#    pool.close()
     # complete the processes
     for proc in procs:
         proc.join()
