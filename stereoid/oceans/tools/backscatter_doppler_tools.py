@@ -194,6 +194,12 @@ def backscatter_doppler(
                 N = Nm + dN
                 # curvature after current
                 B_sw = N / wn["omega"] * wn["k"]
+                # merge wave spectra
+                I_kp = numpy.argmax(S_lw)
+                k_p = numpy.sqrt(
+                    wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
+                )
+                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], 10 * k_p)
             else:
                 if j == 0 and i == 0:
                     logger.info(
@@ -206,14 +212,10 @@ def backscatter_doppler(
                 wnd_dir = numpy.deg2rad(model["wnd_dir"][i, j])
                 wnd_anomaly = model["wnd_anomaly"][i, j]
                 wnd_transfer = mod_transfer["wnd"]
-                B_sw = Kudry_sw_noswan(wn, nwnd_mean, fetch, wnd_dir,
+                B_sw = get_Kudry_spect(wn, nwnd_mean, fetch, wnd_dir,
                                        wnd_anomaly, wnd_transfer)
-            # merge wave spectra
-            I_kp = numpy.argmax(S_lw)
-            k_p = numpy.sqrt(
-                wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
-            )
-            B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], 10 * k_p)
+                B = B_sw
+
             S = numpy.where(B > 0, wn["k"] ** -4 * B, 0)
 
             # - monostatic - #
@@ -458,7 +460,7 @@ def backscatter_doppler(
     return nrcsd, covd, dopd, q
 
 
-def Kudry_sw_noswan(wn: dict, nwnd_mean: float, fetch: float, theta: float,
+def get_Kudry_spect(wn: dict, nwnd_mean: float, fetch: float, theta: float,
                     wnd_anomaly: float, wnd_transfer: float):
     Kudry = swave_spectra.Kudry_spec
 
