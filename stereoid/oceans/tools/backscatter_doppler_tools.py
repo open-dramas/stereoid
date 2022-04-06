@@ -92,7 +92,7 @@ def backscatter_doppler(
         obs_geo_pair.concordia,
         obs_geo_pair.discordia,
     )
-    inc_out = numpy.zeros(SHP)
+    inc_out = numpy.zeros((SHP[1]))
     # loop over all pixels
     # goes over each column (x-direction)
     k0 = numpy.pi * 2 * f0 / 3e8
@@ -116,6 +116,9 @@ def backscatter_doppler(
             [0, j]
         )
         inc_tx = obs_geo_c_angles_j.inc_m
+        print(numpy.rad2deg(inc_tx))
+        #if numpy.isnan(obs_geo_c_angles_j): sys.exit(1)
+        #if numpy.isnan(obs_geo_d_angles_j): sys.exit(1)
         # print("Tx inc: %f" % numpy.degrees(inc_tx))
         inc_me = obs_geo_concordia.swth_geo.inc2me_inc(
             inc_tx
@@ -447,7 +450,7 @@ def backscatter_doppler(
             / numpy.pi
             * numpy.sin(obs_geo_concordia._inc_m)
         )
-    nrcsd["S1"]["incidence"] = numpy.rad2deg(inc_tx)
+    nrcsd["S1"]["incidence"] = numpy.rad2deg(inc_out)
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     return nrcsd, covd, dopd, q
 
