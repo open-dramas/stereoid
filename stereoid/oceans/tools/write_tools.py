@@ -26,15 +26,17 @@ def save_lut(filename: str, dic: dict, fetch: float, incidence: numpy.array):
             long_name = 'Doppler for satellite '
         for sat in dic[phyvar].keys():
             for pol in dic[phyvar][sat].keys():
+                if pol == "incidence":
+                    continue
                 _name = f"{phyvar}_{sat}_{pol}"
                 _tmp = handler.createVariable(_name, 'f4', ('direction', 'incidence'))
                 _tmp.unit = unit
                 _tmp.long_name = f"{long_name} {sat} with polarization {pol}"
                 _tmp[:] = dic[phyvar][sat][pol]
-        #_tmp = handler.createVariable('incidence', 'f4', ('incidence',))
-        #_tmp.unit = 'degree'
-        #_tmp.long_name = 'Incidence'
-        #_tmp[:] = incidence
+        _tmp = handler.createVariable('incidence', 'f4', ('incidence',))
+        _tmp.unit = 'degree'
+        _tmp.long_name = 'Incidence'
+        _tmp[:] = incidence
         _tmp = handler.createVariable('wind_direction', 'f4', ('direction',))
         _tmp.unit = 'degree'
         _tmp.long_name = 'Wind direction counter clockwise from the across track direction'
