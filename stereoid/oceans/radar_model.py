@@ -72,13 +72,14 @@ class ObsGeo(object):
         self.degrees = degrees
 
     def get_angles_at_index(self, key):
-        angles = (self.inc_b, self.bist_ang, self.inc_m)
+        # fields of ObsGeoAngles are: inc_m, inc_b, bist_ang
+        angles = (self.inc_m, self.inc_b, self.bist_ang)
         indexed_angles = []
         for angle in angles:
             try:
                 indexed_angles.append(angle[tuple(key)])
             except TypeError:  # object is not subscriptable
-                pass  # index only properties that are arrays
+                indexed_angles.append(angle) # index only properties that are arrays
         return ObsGeoAngles(*indexed_angles)
 
     @classmethod
