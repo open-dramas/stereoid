@@ -55,6 +55,7 @@ def run_stereoid_fwd(par):
         model, par.lambda_min, par.lambda_max, par.n_k, fetch=par.fetch
     )
 
+
     # Polarimetric bistatics backscatter and Doppler
     logger.info("Polarimetrics backscatter and Doppler")
     _res = bkscatter_doppler.backscatter_doppler(
@@ -70,7 +71,16 @@ def run_stereoid_fwd(par):
     )
     # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
     nrcsd, covd, dopd, q = _res
-
+    _tmpdic = {
+        "nrcs": nrcsd,
+        "dop": dopd,
+        "cov": covd,
+        "q": q,
+        "wn": wn,
+        "model": model,
+    }
+    
+    nfile = f"{os.path.splitext(par.obs_file)[0]}_tmp.pyo"
     os.makedirs(par.main_out, exist_ok=True)
     # Co and cross backscatter and Doppler
     # TODO we will use the monoeq2bistatic function to create the covariance
@@ -105,20 +115,27 @@ def run_stereoid_fwd(par):
         pickle.dump(dic_final, pf)
 
 
-def run_partition_swan(par, partition: bool):
-    if partition:
-        logger.debug('Partitioning the SWAN dataset.')
-        sizeaz = par.sizeaz
-        sizer = par.sizer
-        ws = scene_tools.partition_swan_spectra(par.swan_file, par.swan_dir,
-                                                sizeaz, sizer)
-    else:
-        import wavespectra
-        logger.debug('Converting the entire SWAN dataset to netCDF.')
-        ws = wavespectra.read_swan(par.swan_file, dirorder=True, as_site=True)
-        out_file = scene_tools.construct_swan_filepath(par.swan_file,
-                                                       par.swan_dir,
-                                                       None, None)
-        logger.debug(f'Saving output to netcdf at {out_file}')
-        ws.to_netcdf(out_file)
-        logger.info('Finished reading SWAN spectra')
+    # Polarimetric SAR cross-spectra backscatter and Doppler
+    logger.info("Polarimetrics backscatter and Doppler")
+    _specres=spectrum_tools.make_SAR_spectra(
+        ws,
+        model,
+        par.SAR_spectra_lambda_max,
+        mod_transfer,
+        wn,
+        obs_geo,
+        par.spec_samp,
+        par.SAR_spectra_looks,
+    )
+
+    #return _specres
+
+
+if __name__ == '__main__':
+    import numpy as np
+    from matplotlib import pyplot as plt
+    import stereoid.utils.tools as tools
+
+
+
+

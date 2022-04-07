@@ -822,6 +822,74 @@ def elfouhaily( psi_i, phi_i, theta_i,
     return pol_ang_1, pol_ang_2, pol_ang, P_s_1, P_s_2, P_s
 
 
+def elfouhaily_coefficient( psi_i, phi_i, theta_i,
+                            phi_s, theta_s, k_r ):
+    """
+    Compute the polarization angle of the wave scattered by a perfectly
+    conducting surface (with respect to the incident wave polarization), based
+    on:
+        Elfouhaily, T. et al, A new bistatic model for electromagnetic
+        scattering from perfectly conducting random surfaces, Waves in Random
+        Media, 1999.
+
+    Parameters
+    ----------
+    psi_i : float
+        polarization orientation of the incident field. psi=0,90 -> H,V
+    phi_i : float
+        azimuth angle of the source
+    theta_i : float
+        elevation angle of the source
+    phi_s : float
+        azimuth angle of the receiver
+    theta_s : float
+        elevation angle of the receiver
+    k_r : float
+        radar wave number
+
+    Returns
+    -------
+    sigma_pq : float
+        NRCS
+    """
+    # v_i = np.zeros(3)
+    v_i1 = - np.sin( np.radians( theta_i ) ) * np.sin( np.radians( phi_i ) )
+    v_i2 = np.sin( np.radians( theta_i ) ) * np.cos( np.radians( phi_i ) )
+    v_i3 = -np.cos( np.radians( theta_i ) )
+    v_i = np.stack( (v_i1, v_i2, v_i3), axis = -1 )
+    # Compute scattering (STEREOID) plane normal
+    # v_s = np.zeros(3)
+    v_s1 = np.sin( np.radians( theta_s ) ) * np.sin( np.radians( phi_s ) )
+    v_s2 = - np.sin( np.radians( theta_s ) ) * np.cos( np.radians( phi_s ) )
+    v_s3 = np.cos( np.radians( theta_s ) )
+    v_s = np.stack( (v_s1, v_s2, v_s3), axis = -1 )
+
+    # Wave vector difference
+    q = v_s - v_i
+    q_h = q.copy()
+    q_h[ ..., 2 ] = 0
+
+    Q_h = (v_s / (v_s[ ..., 2 ])[ ..., np.newaxis ] + v_i / (v_i[ ..., 2 ])[ ..., np.newaxis ]) / 2
+    Q_h[ ..., 2 ] = 0
+    # Incidence field polarization vector
+    p_i_v = np.cross( v_i, np.array( [ 0., 0., 1. ] ) )
+    p_i_h = np.cross( v_i, p_i_v )
+    p_i_v = p_i_v / np.linalg.norm( p_i_v, axis = -1 )[ ..., np.newaxis ]
+    p_i_h = p_i_h / np.linalg.norm( p_i_h, axis = -1 )[ ..., np.newaxis ]
+
+    # incoming polarization vector
+    P_i = (np.cos( np.radians( psi_i ) )[ ..., np.newaxis ] * p_i_h
+           + np.sin( np.radians( psi_i ) )[ ..., np.newaxis ] * p_i_v)
+
+    # get scattered polarization vectors
+    pol_ang_1, pol_ang_2, pol_ang, P_s_1, P_s_2, P_s = elfouhaily( psi_i, phi_i, theta_i, phi_s, theta_s )
+
+    # scattering coefficient
+    g_pq = ( k_r * q[ 2 ] ) ** 2 * np.sum( P_i * P_s ) ** 2
+
+    return g_pq
+
+
 def field_to_ellipse( E_h, E_v, psi_i = 0 ):
     """
     Compute orientation and ellipticity of the polarized field component
