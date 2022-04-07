@@ -84,7 +84,7 @@ def backscatter_doppler(
 
     # Change referentiel for direction of waves from SWAN:
     nwnd_mean = numpy.mean(model["wnd_norm"])
-    wnd_dir_mean = numpy.mean(numpy.deg2rad( model[ "wnd_dir" ] ))
+    wnd_dir_mean = numpy.mean(numpy.deg2rad(model["wnd_dir"]))
     if spec_type == "SWAN_noneq":
         logger.info(
             "Non_equilibrium spectrum from SWAN \n"
@@ -165,13 +165,14 @@ def backscatter_doppler(
         uv = numpy.column_stack((kx_t.flatten(), ky_t.flatten()))
         vtx_t, wts_t = wrappers.interp_weights(xy, uv)
         kr_d = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
+        Kudry = swave_spectra.Kudry_spec
 
         # make a reference equilibrium spectrum, which will be modulated later
-        if neq_spec != 'SWAN':
+        if  'SWAN' not in spec_type:
             nwnd_mean = numpy.mean( model[ "wnd_norm" ] )
             dwnd_mean = numpy.mean( wn[ "phi_w" ] )
             Bm, B_neq, B_eq, I_swpc = Kudry(
-                wn[ "k_x" ], wn[ "k_y" ], nwnd_mean, 0, wn[ "phi_w" ], wn[ "dks" ] )
+                wn["k_x"], wn["k_y"], nwnd_mean, 0, wn["phi_w"], wn["dks"] )
 
         for i in range(0, SHP[0]):  # goes over each row (y-direction)
             # long-wave spectrum
@@ -189,14 +190,13 @@ def backscatter_doppler(
             B_lw = wn["k"] ** 4 * S_lw
             # Local wind
             nwnd_local = model["wnd_norm"][i, j]
-            wnd_dir = numpy.deg2rad( model[ "wnd_dir" ][ i, j ] )
+            wnd_dir = numpy.deg2rad( model["wnd_dir"][ i, j] )
             if swell is True:
                 logger.info("Warning swell currently not added to wave " "spectrum!")
 
             # short-wave spectrum
             if spec_type == "SWAN_noneq":
                 wnd_dir = wn["phi_w"]
-                Kudry = swave_spectra.Kudry_spec
 
                 # here we create a local short-wave spectrum which is not altered by currents
                 # it requies local wind speed and direction
@@ -234,7 +234,6 @@ def backscatter_doppler(
                 # this creates a mean Kudry spectrum using non-local wind speed and direction
                 # the non-equilibrium part of the spectrum comes from a mean Elfouhaily spectrum
                 # this should be altered by wind and current transfer functions
-                Kudry = swave_spectra.Kudry_spec
                 Bm, B_neq, B_eq, I_swpc = Kudry(
                     wn[ "k_x" ], wn[ "k_y" ], nwnd_mean, fetch, wnd_dir_mean, wn[ "dks" ] )
 
@@ -263,7 +262,6 @@ def backscatter_doppler(
             else:
                 # this creates a Kudry spectrum using LUT wind speed, direction and fetch
                 # the non-equilibrium part of the spectrum comes from an Elfouhaily spectrum
-                Kudry = swave_spectra.Kudry_spec
                 Bm, B_neq, B_eq, I_swpc = Kudry(wn[ "k_x" ], wn[ "k_y" ], nwnd_local, fetch, wnd_dir, wn[ "dks" ] )
                 B = Bm * 1.0
 

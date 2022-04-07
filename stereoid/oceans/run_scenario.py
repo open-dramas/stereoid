@@ -65,6 +65,7 @@ def run_stereoid_fwd(par):
         obs_geo,
         mod_transfer,
         wn,
+        spec_type="SWAN_noneq",
         pol=par.txpol,
         rxpol=par.rxpolbase,
         progress_bar=par.progress_bar,
@@ -118,7 +119,7 @@ def run_stereoid_fwd(par):
 
     # Polarimetric SAR cross-spectra backscatter and Doppler
     logger.info("Polarimetrics backscatter and Doppler")
-    _specres=spectrum_tools.make_SAR_spectra(
+    _specres = spectrum_tools.make_SAR_spectra(
         ws,
         model,
         par.SAR_spectra_lambda_max,
@@ -191,7 +192,7 @@ def compute_lut(par):
     obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
     procs = []
     jobs = []
-    for _wnd_norm in range(5, 10, 2): #22, 2):
+    for _wnd_norm in range(10, 12, 2): #22, 2):
         for _iwa in iwa:
             job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
             jobs.append(job)
@@ -237,7 +238,7 @@ def worker_lut(*args):
         mod_transfer,
         wn,
         pol=par["txpol"],
-        neq_spec='',
+        spec_type="LUT",
         rxpol=par["rxpolbase"],
         progress_bar=par["progress_bar"],
         fetch=fetch,

@@ -15,64 +15,8 @@ try:
 except ModuleNotFoundError:
     has_pydap = False
 
-import stereoid.sar_performance as sar_perf
-
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
-ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
-
-
-def build_geometry(par_geometry, incident, dau=300e3):
-    """
-    Compute geometry and performance.
-    """
-
-    # Geometry and Performance
-    # TODO: see notes in ObsGeo, this needs to be
-    # initialized with CompanionPolarizations, and we need two instances
-    # since the geometry for the two Harmonies is not symmetric
-    # AT: REVIEW
-    cp_concordia = CompanionPolarizations(
-        par_file=par_geometry, companion_delay=-dau / 7.4e3
-    )
-    cp_discordia = CompanionPolarizations(
-        par_file=par_geometry, companion_delay=dau / 7.4e3
-    )
-    # a hack to get the spectral support for S1
-    cp_sentinel1 = CompanionPolarizations(
-        par_file = par_geometry, companion_delay = None
-    )
-
-    # Observation geometry calculated from orbit
-    obs_geo_concordia = ObsGeo.from_companion_polarizations(
-        incident, cp_concordia, True
-    )
-    obs_geo_discordia = ObsGeo.from_companion_polarizations(
-        incident, cp_discordia, True
-    )
-    # a hack to get the spectral support for S1
-    obs_geo_sentinel1 = ObsGeo.from_companion_polarizations(
-        incident, cp_sentinel1, True
-    )
-    return ObsGeoTrio(obs_geo_concordia, obs_geo_discordia, obs_geo_sentinel1)
-
-
-def build_performance_file(par):
-    fstr_dual = sar_perf.sarperf_files(
-        par.path, par.rx_cpc_name, mode=par.mode, runid=par.run_id, parpath=par.parfile
-    )
-    fstr_ati = sar_perf.sarperf_files(
-        par.path, par.rx_ipc_name, mode=par.mode, runid=par.run_id, parpath=par.parfile
-    )
-    fstr_s1 = sar_perf.sarperf_files(
-        par.path,
-        "sentinel",
-        is_bistatic=False,
-        mode=par.mode,
-        runid=par.run_id,
-        parpath=par.parfile,
-    )
-    return fstr_dual, fstr_ati, fstr_s1
 
 
 def read_scene(scn_file, size_cut, read_function):
@@ -85,21 +29,20 @@ def read_scene(scn_file, size_cut, read_function):
     """
     # TODO: we should refactor this, California cannot be hard coded as only option
     # AT: REVIEW
-    dic_out, dx = read_function(scn_file, smp_out=1e3, rot_angle=0)
-    tsc_all, wind_all, sst_all = dic_out["tsc"], dic_out["wnd"], dic_out["sst"]
+    model_all, dx = read_function(scn_file, smp_out=1e3, rot_angle=0)
     # Cut model:
     # ToDo: Handle irregular grid
-    tsc, wind, sst, xs, ys = cut_scene(
-        tsc_all, wind_all, sst_all, dx, size_cut[0], size_cut[1]
-    )
-    model = {
-        "tsc_u": tsc[:, :, 0],
-        "tsc_v": tsc[:, :, 1],
-        "wnd_u": wind[:, :, 0],
-        "wnd_v": wind[:, :, 1],
-        "sst": sst,
-    }
+    model = cut_scene(model_all, dx, size_cut[1], size_cut[1])
+    for key in list(model.keys()):
+        _shp = len(numpy.shape(model[key]))
+        if _shp == 3:
+            model[f'{key}_u'] = model[key][:, :, 0]
+            model[f'{key}_v'] = model[key][:, :, 1]
+            del model[key]
+
     model["wnd_norm"] = numpy.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
+    model["wnd_dir"] = numpy.rad2deg(numpy.arctan(model["wnd_v"], model["wnd_u"]))
+    print(model["wnd_dir"])
 
     # Project current to estimate roughly interior currents:
     model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
@@ -126,7 +69,7 @@ def read_scene(scn_file, size_cut, read_function):
     return model, mean_model
 
 
-def cut_scene(tsc_all, wind_all, sst_all, dx, sizeaz, sizer):
+def cut_scene(dic_model, dx, sizeaz, sizer):
     """Cut scene from Ocean dynamics model to IWS range
     Input: Current, wind, sst, grid spacing in km
     Output: Cut current, wind, sst, size of domain in x and y
@@ -135,12 +78,18 @@ def cut_scene(tsc_all, wind_all, sst_all, dx, sizeaz, sizer):
     dy = dx * 1.0
     slicex = slice(int(sizeaz[0] / dy), int(sizeaz[1] / dy))
     slicey = slice(int(sizer[0] / dx), int(sizer[1] / dx))
-    tsc = tsc_all[slicex, slicey, :]
-    wind = wind_all[slicex, slicey, :]
-    sst = sst_all[slicex, slicey]
-    xs = dx * numpy.arange(tsc.shape[1])
-    ys = dy * numpy.arange(tsc.shape[0])
-    return tsc, wind, sst, xs, ys
+    dic_out = {}
+    for key, var in dic_model.items():
+        _shp = len(numpy.shape(var))
+        if _shp == 2:
+            dic_out[key] = dic_model[key][slicex, slicey]
+        elif _shp == 3:
+            dic_out[key] = dic_model[key][slicex, slicey, :]
+        else:
+            logger.debug(f'{key} shape not handled by cut_scene function')
+    # xs = dx * numpy.arange(tsc.shape[1])
+    # ys = dy * numpy.arange(tsc.shape[0])
+    return dic_out
 
 
 def construct_swan_filepath(

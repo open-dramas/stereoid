@@ -48,6 +48,8 @@ def plot_output(
             _max = dmax[key]
         for i, isat in enumerate(LSAT):
             pol = list(dic[key][isat].keys())
+            if "incidence" in pol:
+                pol.remove("incidence")
             for j, ipol in enumerate(pol):
                 C = ax[j][i].pcolormesh(
                     lon, lat, dic[key][isat][ipol], vmin=_min, vmax=_max
@@ -106,8 +108,8 @@ if __name__ == "__main__":
         print("Please specify a parameter file")
         sys.exit(1)
     p = tools.load_python_file(args.params_file)
-    test_dir = "/tmp" #p.resdir / "swb_tests"
-    #os.mkdir(test_dir, exist_ok=True)
+    test_dir = p.resdir / "swb_tests"
+    os.mkdir(test_dir, exist_ok=True)
     print(f"Saving figures in {test_dir}.")
     plot_output(f"{p.obs_file}.pyo", test_dir, LPLOT)
     plot_model(f"{p.obs_file}.pyo", test_dir, MPLOT)
