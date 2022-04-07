@@ -283,7 +283,7 @@ if __name__ == '__main__':
     parfile = os.path.join(pardir, parfile_name)
     companion_delay = 350e3/7e3
     polandgeo = CompanionPolarizations(par_file=parfile, companion_delay = companion_delay)
-    polandgeo_2 = CompanionPolarizations(par_file=parfile, companion_delay = -companion_delay)
+    #polandgeo_2 = CompanionPolarizations(par_file=parfile, companion_delay = -companion_delay)
     # %%
     #polandgeo.inc2IOrot(np.radians(30))
     #polandgeo.inc2Elfouhailiyrot(np.radians(30))
@@ -298,9 +298,9 @@ if __name__ == '__main__':
     wdop_s = sigma_s *  np.exp(1j*0.2)
     wdop_cp = sigma_cp *  np.exp(1j*0.2)
     cov_IO = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='fp')
-    xcov_mM = monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='mM')
-    xcov_mM2 = monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo_2, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='mM')
-    xcov_IO= monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='IO')
+    #xcov_mM = monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='mM')
+    #xcov_mM2 = monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo_2, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='mM')
+    #xcov_IO= monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='IO')
     ind = 10
     print("FP approach")
     print(cov_IO[ind])

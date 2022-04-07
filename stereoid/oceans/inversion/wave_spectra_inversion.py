@@ -2,21 +2,84 @@ __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
 import numpy as np
-import netCDF4
 from stereoid.oceans.waves.wave_spectra import elfouhaily
 from stereoid.oceans.waves.wave_spectra import elfouhaily_spread
 import stereoid.oceans.GMF.cmod5n as cmod5n
 
+def estimate_model_parameters(y,A):
+    """
+    Parameters
+    ----------
+    y: model input (example k_s*np.sin(phi_s))
+    A: design matrix with spectral parameters (moments, cutoff or a combination)
 
-# FIXME: this does nothing at the moment
-def remove_speckle_bias( SAR_spec, kx, ky ):
-    # kx,ky: wave numbers (two-dimensional)
-    # SAR_spec: 3 x two-dimensional wave spectrum
-    SAR_spec = SAR_spec * 1.0
+    Returns
+    -------
+    xhat: model parameters
+    yhat: model fit
+    ehat: residuals
+    sigma: fit standard deviation
+    dof: degrees-of-freedom
+    """
 
-    return 0
+    # degrees of freedom
+    shp = A.shape
+    dof = shp[0] - shp[1]
+
+    # least-squares
+    xhat = np.linalg.lstsq( A, y )
+    yhat = A.dot( xhat[ 0 ] )
+    ehat = y - yhat
+
+    # standard deviation
+    sigma=np.sum(ehat**2)
+
+    return xhat, yhat, ehat, sigma, dof
+
+def apply_model(A, xhat, y=np.zeros(2)):
+    """
+    Parameters
+    ----------
+    xhat: model parameters
+    A: design matrix with spectral parameters (moments, cutoff or a combination)
+
+    Optional input
+    ----------
+    y: model input (example k_s*np.sin(phi_s))
+
+    ---------------------------------------------------------------
+    Returns
+    -------
+    yhat: model fit
+
+    Optional returns
+    ----------
+    ehat: residuals
+    sigma: fit standard deviation
+    dof: degrees-of-freedom
+    """
+
+    # degrees of freedom
+    shp = A.shape
+    dof = shp[0] - shp[1]
+
+    # errors
+    yhat = A.dot( xhat )
+
+    if np.mean(y ** 2) != 0:
+        ehat = y - yhat
+
+        # standard deviation
+        sigma=np.sum(ehat**2)
+
+        return yhat, ehat, sigma, dof
+
+    if np.mean( y ** 2 ) == 0:
+        return yhat
 
 
+
+'''
 # first guess of the wave spectrum
 def first_guess_wave_spectrum( SAR_spec, kx, ky, u10, phi_w, IWA, phi_s, k_s, k_w, theta, R, V, mu = 0.5, mtf = 'Schulz' ):
     # kx,ky: wave numbers (two-dimensional)
@@ -91,134 +154,10 @@ def first_guess_wave_spectrum( SAR_spec, kx, ky, u10, phi_w, IWA, phi_s, k_s, k_
     S[ I ] = S[ I ] + S_temp[ I ]
 
     return S
-
+'''
 
 if __name__ == "__main__":
     from matplotlib import pyplot as plt
     from matplotlib.colors import LogNorm
     from stereoid.oceans.forward_models import SAR_spectra as SAR_model
 
-    # initial settings
-    phi_w = np.deg2rad( 30 )
-    u10 = 10
-    IWA = 1.2
-
-    # wave numbers in a Cartesian grids (kx=cross,ky=along)
-    g = 9.81
-    Nk = 256
-    lambda_max = 1500  # maximum wavelength (size of image)
-    kx = np.ones( (1, Nk) )
-    dk = 2 * np.pi / lambda_max  # fundamental frequency
-    fs = lambda_max / Nk  # sampling rate
-    kx[ 0, 0:int( Nk / 2 ) ] = dk * np.arange( 0, Nk / 2 )
-    kx[ 0, int( Nk / 2 ): ] = dk * np.arange( -Nk / 2, 0 )
-    kx = np.dot( np.ones( (Nk, 1) ), kx )
-    ky = np.transpose( kx )
-    lambda_y = 2 * np.pi / ky
-    lambda_x = 2 * np.pi / kx
-    k = np.sqrt( kx ** 2 + ky ** 2 )
-    omega = np.sqrt( g * k )  # angular velocity
-    phi = np.arctan2( ky, kx )  # 0 is cross-track direction waves, 90 along-track
-
-    # compute fetch from inverse wave age
-    X_0 = 22E3
-    X = np.arctanh( (IWA / 0.84) ** (-1 / 0.75) ) ** (1 / 0.4) * X_0
-    k_0 = g / u10 ** 2
-    fetch = X / k_0
-    print( fetch )
-
-    # wave-number spectrum
-    Sp = elfouhaily( k, u10, fetch )
-
-    # directional distribution
-    dphi = (phi_w - phi + np.pi) % (2 * np.pi) - np.pi  # including unwrapping
-    D = elfouhaily_spread( k, dphi, u10, fetch )
-
-    # two dimensional spectrum
-    S = Sp * D / k
-    S[ 0, 0 ] = 0
-    print( np.sqrt( np.sum( S * dk * dk ) ) * 4 )
-
-    # swell spectrum
-    phi_s = np.deg2rad( 45 )  # np.deg2rad(15) # wave direction
-    f_p = 0.08  # peak frequency
-    sigma_f = 0.007  # spread in frequency
-    sigma_phi = np.deg2rad( 10 )  # np.deg2rad(5) # spreadk in direction
-    Hs = 2  # significant wave height
-    k_p = (f_p * 2 * np.pi) ** 2 / g
-    lambda_p = (2 * np.pi) / k_p
-    print( lambda_p )
-
-    # frequency spectrum
-    f = 0.5 / np.pi * np.sqrt( g * k )
-    fac_f = 0.25 / np.pi * np.sqrt( g / k )
-    amp = (Hs / 4) ** 2 / (sigma_f * np.sqrt( 2 * np.pi ))
-    Sp = (amp * np.exp( -(f - f_p) ** 2 / (2 * sigma_f ** 2) ) + 1E-5) * fac_f
-
-    # directional distribution
-    dphi = (phi_s - phi + np.pi) % (2 * np.pi) - np.pi  # including unwrapping
-    D = np.exp( -dphi ** 2 / (2 * sigma_phi ** 2) ) / (2 * np.pi * sigma_phi ** 2) ** 0.5  # directional component
-
-    # two dimensional spectrum
-    S = S + Sp * D / k
-    S[ 0, 0 ] = 0
-
-    plt.imshow( np.fft.fftshift( S ), origin = 'lower', cmap = 'Reds', norm = LogNorm( 1, 1000 ) )
-    plt.show()
-    print( np.sqrt( np.sum( S * dk * dk ) ) * 4 )
-
-    # scaling for input into fft (2*pi-scaling inside of the correlation functions)
-    S = S * dk * dk * Nk * Nk
-
-    # forward model of a SAR spectrum
-    #rho_II, rho_yy, rho_Iy, rho_yI = SAR_model.corr_func( S, kx, ky, dk, theta = 35 )
-    #S_SAR = SAR_model.SAR_spec( rho_II, rho_yy, rho_Iy, rho_yI, kx, ky )
-    #S_SAR = np.absolute( S_SAR )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
-    #S_SAR[ 0, 0 ] = 0
-
-    #plt.imshow( np.fft.fftshift( S_SAR ), origin = 'lower', cmap = 'Purples', norm = LogNorm( 10, 10000 ) )
-    #plt.colorbar()
-    #plt.show()
-
-    # make three dimensional matrix and do a first guess
-    #print(np.rad2deg( phi_s))
-    #SAR_spec = np.dstack( [ S_SAR, S_SAR, S_SAR ] )
-    #k_w=0.02 # estimated width of swell spectrum
-    #S_first = first_guess_wave_spectrum( SAR_spec, kx, ky, u10, np.rad2deg( phi_w ), IWA, np.rad2deg( phi_s), k_p, k_w, 35, 9E5, 7E3 )
-
-    # first guess
-    #plt.imshow( np.fft.fftshift( S_first ), origin = 'lower', cmap = 'Reds', norm = LogNorm( 1, 1000 ) )
-    #plt.show()
-
-    # bistatic
-    II, yy, xx, Iy, yI, Ix, xI, xy, yx = SAR_model.corr_func_bist( S, kx, ky, theta_t = 35, theta_r = 35, R_t = 850E3,
-                                                                   R_r = 850E3, alpha = 0 )
-    S_SAR = SAR_model.SAR_spec_bist( II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky )
-    S_SAR = np.absolute( S_SAR )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
-    S_SAR[ 0, 0 ] = 0
-
-    plt.imshow( np.fft.fftshift( S_SAR ), origin = 'lower', cmap = 'Purples', norm = LogNorm( 10, 10000 ) )
-    plt.colorbar()
-    plt.show()
-
-    # bistatic
-    II, yy, xx, Iy, yI, Ix, xI, xy, yx = SAR_model.corr_func_bist( S, kx, ky, theta_t = 35, theta_r = 39, R_t = 850E3,
-                                                                   R_r = 905E3, alpha = -32 )
-    S_SAR = SAR_model.SAR_spec_bist( II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky )
-    S_SAR = np.absolute( S_SAR )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
-    S_SAR[ 0, 0 ] = 0
-
-    plt.imshow( np.fft.fftshift( S_SAR ), origin = 'lower', cmap = 'Purples', norm = LogNorm( 10, 10000 ) )
-    plt.colorbar()
-    plt.show()
-
-    # bistatic
-    II, yy, xx, Iy, yI, Ix, xI, xy, yx = SAR_model.corr_func_bist( S, kx, ky, theta_t = 35, theta_r = 39, R_t = 850E3,
-                                                                   R_r = 905E3, alpha = 32 )
-    S_SAR = SAR_model.SAR_spec_bist( II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky )
-    S_SAR = np.absolute( S_SAR )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
-    S_SAR[ 0, 0 ] = 0
-
-    plt.imshow( np.fft.fftshift( S_SAR ), origin = 'lower', cmap = 'Purples', norm = LogNorm( 10, 10000 ) )
-    plt.colorbar()
-    plt.show()

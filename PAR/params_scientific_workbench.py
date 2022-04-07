@@ -21,6 +21,10 @@ az_res_dct = {"WM": 5, "IWS": 20}
 az_res = az_res_dct[mode]
 b_ati = 9
 
+# polarizations
+txpol = 'V'
+rxpolbase = 'mM'
+
 # -- Dynamical model parameters
 # paths for ocean model
 model_run = 'California'
@@ -35,8 +39,6 @@ run='R13'
 swan_dir = os.path.join(path, 'RESULTS', 'SWAN')
 swan_file = os.path.join(swan_dir, f'specCal_{run}.xarray')
 read_from_netcdf = True
-# Spatial sampling of spectra
-spec_samp=10 # in case of 1000 m resolution, 10 = each 10 km one spectrum
 # Minimum Wave length
 lambda_min = 0.005
 # Maximum Wave length
@@ -45,6 +47,14 @@ lambda_max = 500
 n_k = 128
 # Fetch for short waves
 fetch = 100E3
+
+# -- SAR spectrum parameters
+# Maximum wavelength in SAR spectra (inherent scene size)
+SAR_spectra_lambda_max = 2000
+# Spatial sampling of spectra
+spec_samp=10 # in case of 1000 m resolution, 10 = each 10 km one spectrum
+# Number of looks (should be coupled to SAR_spectra_lambda_max and spec_samp)
+SAR_spectra_looks = 25
 
 # -- Output parameters
 # output paths

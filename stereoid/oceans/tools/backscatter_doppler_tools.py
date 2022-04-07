@@ -13,13 +13,13 @@ import stereoid.oceans.tools.observation_tools as obs_tools
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
-ObsGeoPair = namedtuple("ObsGeoPair", ["concordia", "discordia"])
+ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 
 
 def backscatter_doppler(
     ws,
     model: dict,
-    obs_geo_pair: ObsGeoPair,
+    obs_geo_trio: ObsGeoTrio,
     mod_transfer: dict,
     wn: dict,
     pol: Optional[str] = "V",
@@ -29,7 +29,7 @@ def backscatter_doppler(
     progress_bar: Optional[bool] = True,
     fetch: Optional[float] = 100e3,
     f0: Optional[float] = 5.4e9,
-) -> Tuple[dict, dict, dict, numpy.ndarray]:
+):
     """Polarimetric bistatic backscatter and Doppler
     ws: Wave spectra object from SWAN
     Model data: tsc, wnd, sst, anomalies,
@@ -90,8 +90,8 @@ def backscatter_doppler(
             "Transfer functions to alter short-waves by currents"
         )
     (obs_geo_concordia, obs_geo_discordia) = (
-        obs_geo_pair.concordia,
-        obs_geo_pair.discordia,
+        obs_geo_trio.concordia,
+        obs_geo_trio.discordia,
     )
     # loop over all pixels
     # goes over each column (x-direction)
@@ -110,9 +110,9 @@ def backscatter_doppler(
         (
             obs_geo_c_angles_j,
             obs_geo_d_angles_j,
-        ) = obs_geo_pair.concordia.get_angles_at_index(
+        ) = obs_geo_trio.concordia.get_angles_at_index(
             [0, j]
-        ), obs_geo_pair.discordia.get_angles_at_index(
+        ), obs_geo_trio.discordia.get_angles_at_index(
             [0, j]
         )
         inc_tx = obs_geo_c_angles_j.inc_m
@@ -148,6 +148,13 @@ def backscatter_doppler(
         uv = numpy.column_stack((kx_t.flatten(), ky_t.flatten()))
         vtx_t, wts_t = wrappers.interp_weights(xy, uv)
         kr_d = 2 * k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
+
+        # make a reference equilibrium spectrum, which will be modulated later
+        if neq_spec != 'SWAN':
+            nwnd_mean = numpy.mean( model[ "wnd_norm" ] )
+            dwnd_mean = numpy.mean( wn[ "phi_w" ] )
+            Bm, B_neq, B_eq, I_swpc = Kudry(
+                wn[ "k_x" ], wn[ "k_y" ], nwnd_mean, 0, wn[ "phi_w" ], wn[ "dks" ] )
 
         for i in range(0, SHP[0]):  # goes over each row (y-direction)
             # long-wave spectrum

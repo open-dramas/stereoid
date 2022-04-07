@@ -318,7 +318,7 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
                    k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )  # k_wb/10 is the limit
 
     c_sp = C_sw * (np.cos( 0 - phi_sw ) * (-Mt_sp / np.tan( theta ) + np.real( Mh_sp )) + np.imag( Mh_sp ) / np.tan(
-        theta )) * sL_sw ** 2  # this one is currently turned off
+        theta )) * sL_sw ** 2
 
     ## mean doppler contributions from scattering facets
     # equation 15 for sp, equation 19 for wb and phase velocity for br (see between equation 8-9)
@@ -341,6 +341,89 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
                np.sum( np.sin( phi_k[ I_lim ] ) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )
 
     return c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_hh, c_br_vv
+
+# for bi-static variants, rotate the input spectrum, wind direction, current direction and swell direction by -alpha_p/2 or alpha_p/2
+def tilt_transfer_func(S, kx, ky, dks, theta, k_r):
+    """
+
+    Parameters
+    ----------
+    S: Kudryavtsev two-dimensional Cartesian wave spectrum
+    kx: cross-track wave number
+    ky: along-track wave number
+    theta: incident angle of monostatic equivalent
+    k_r: radar wave number of monostatic equivalent
+
+    Returns
+    -------
+    Mt:
+        tilt modulation transfer functions
+    """
+
+    # angular frequency and some conversions
+    k = np.sqrt( kx ** 2 + ky ** 2 )
+    phi_k = np.arctan2( ky, kx )  # wave directions
+
+    # limits, peak and Bragg wave number
+    k_d = co.d * k_r
+    k_br = 2 * k_r * np.sin( theta )
+
+    # large-scale wave mss (the assumption is that phi_r=0, the radar direction is 0 degrees)
+    # based on eq. 16 in Hansen et al. (2012) and eq. 13 in Kudry et al. (2005)
+    I_lim = np.logical_and( k > 0, k < k_d )
+    sL_i = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.cos( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    sL_ci = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.sin( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+
+    # dtheta
+    dtheta = 1E-5
+
+    ## specular (eq. 8, Kudry et al, 2003)
+    I_lim = k > k_d
+    h_s = np.sqrt( np.sum( S[ I_lim ] * dks[ I_lim ] ) )  # below eq. 5 Kudry et al. (2005)
+    tmp = np.exp( -k_r ** 2 * h_s ** 2 )
+    Rvv2 = (Fresnel_coeff_normal( pol = 'V', eps_w = co.eps_w ) * tmp) ** 2  # Fresnel coefficients
+    # Rhh2 = (Fresnel_coeff_normal( pol = 'H', eps_w = co.eps_w ) * tmp)**2
+    sL_ci_sL_i_2 = 2 * sL_ci * sL_i
+    tmp = np.exp( -np.tan( theta ) ** 2 / (2 * sL_sp ** 2) ) / (np.cos( theta ) ** 4 * sL_ci_sL_i_2)
+    sigma_0sp_vv = Rvv2 * tmp
+    # sigma_0sp_hh = Rhh2 * tmp
+    tmp = np.exp( -np.tan( theta + dtheta ) ** 2 / (2 * sL_sp ** 2) ) / (np.cos( theta + dtheta ) ** 4 * sL_ci_sL_i_2)
+    dsigma_0sp_vv = Rvv2 * tmp - sigma_0sp_vv
+    # dsigma_0sp_hh = Rhh2 * tmp - sigma_0sp_hh
+
+    ## Bragg scattering (eq. A5, Kudry et al, 2003)
+    Sr_temp = 0.5 * S[ int( (len( ky ) - 1) / 2 ), : ] + 0.5 * np.flip( S[ int( (len( ky ) - 1) / 2 ), : ] )
+    k_b0 = 1.0 * k_br  # radar Bragg number
+    kx_temp = kx[ int( (len( ky ) - 1) / 2 ), : ]  # go to logaritmic domain for better interpolation
+    Sr0 = 10 ** np.interp( np.log10( k_b0 ), np.log10( kx_temp[ kx_temp > 0 ] ), np.log10( Sr_temp[ kx_temp > 0 ] ) )
+    # scattering coefficients
+    Gp0_vv = scattering_coeff( theta, pol = "V" )
+    Gp0_hh = scattering_coeff( theta, pol = "H" )
+    tmp = 16 * np.pi * k_r ** 4 * Sr0
+    sigma_0br_vv = Gp0_vv ** 2 * tmp
+    sigma_0br_hh = Gp0_hh ** 2 * tmp
+    k_b0 = 2 * k_r * np.sin( theta + dtheta )
+    Sr0 = 10 ** np.interp( np.log10( k_b0 ), np.log10( kx_temp[ kx_temp > 0 ] ), np.log10( Sr_temp[ kx_temp > 0 ] ) )
+    Gp0_vv = scattering_coeff( theta + dtheta, pol = "V" )
+    Gp0_hh = scattering_coeff( theta + dtheta, pol = "H" )
+    tmp = 16 * np.pi * k_r ** 4 * Sr0
+    dsigma_0br_vv = Gp0_vv ** 2 * tmp - sigma_0br_vv
+    dsigma_0br_hh = Gp0_hh ** 2 * tmp - sigma_0br_hh
+
+    ## wave breaking (eq. 60, Kudry et al, 2003)
+    sigma_0wb = (1 / np.cos( theta ) ** 4 * np.exp( -np.tan( theta ) ** 2 / co.s_wb ** 2 ) + co.eps_wb) / co.s_wb ** 2
+    dsigma_0wb = (1 / np.cos( theta + dtheta ) ** 4 * np.exp(
+        -np.tan( theta + dtheta ) ** 2 / co.s_wb ** 2 ) + co.eps_wb) / co.s_wb ** 2 - sigma_0wb
+
+    # these tilt functions are k-independent
+    Mt_sp = 1 / sigma_0sp_vv * dsigma_0sp_vv / dtheta  # scalar
+    Mt_br_vv = 1 / sigma_0br_vv * dsigma_0br_vv / dtheta
+    Mt_br_hh = 1 / sigma_0br_hh * dsigma_0br_hh / dtheta  # scalar
+    Mt_wb = 1 / sigma_0wb * dsigma_0wb / dtheta  # scalar
+
+    return Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb
+
 
 if __name__ == '__main__':
     import numpy as np

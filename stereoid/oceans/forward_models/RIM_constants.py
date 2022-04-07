@@ -30,7 +30,7 @@ class constants:
     B_wb = 1E-2 # Kudry et al. (2019)
     m_k = -9/2 # Hansen et al. (2012)
     tau_wb=10 # Relaxation parameters: wave breaking (not sure what to set)
-    tau_br=0.5 # Bragg
+    tau_br=0.5 # Bragg (this might be k-dependent Kudry et al. (1997), it differs from mu in Schulz et al. (2005))
     tau_sp=2 # Specular reflections (not used, calculated somewhere)
     c_sn=4.5E-3 # cross-pol parameter for Bragg scattering (eq. A4, Kudryavtsev et al. 2019)
     Cm_b = 0.03  # mean value of C_b over transition interval (below A14, Yurovskaya et al. (2013))

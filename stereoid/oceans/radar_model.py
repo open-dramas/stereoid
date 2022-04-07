@@ -619,6 +619,97 @@ class RadarModel(object):
             sigma_dca[key] = sigma_dca[key].reshape(shp)
         return sigma_dca
 
+class SpectralNoiseModel(object):
+    def __init__(
+        self,
+        obs_geo_bist,
+        az_res=20,
+        grg_res=5,
+        degrees=False,
+    ):
+        """
+        Parameters
+        ----------
+        obs_geo:
+        az_res:
+        grg_res:
+        degrees:
+        """
+        self.obs_geo_bist = obs_geo_bist
+        self.az_res = az_res
+        self.grg_res = grg_res
+        self.degrees = degrees
+
+    # Goldfinger 1982
+    # assumption is that neighbouring intensities are uncorrelated, which is not true
+    def add_noise_Goldfinger(self, S, kx, ky, n ):
+        """
+        # S: SAR spectrum
+        # kx,ky: across-track and along-track wave numbers
+        # n: number of independent looks
+        """
+
+        # some values
+        dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
+        dky = ky[ 1, 0 ] - ky[ 0, 0 ]
+        A = 2 * np.pi / dkx * 2 * np.pi / dky  # surface area
+        shp = S.shape
+
+        # DC is removed, but would be by definition 1 * surface area
+        I = 1
+        DC = I * A
+
+        # first mean, then the biased spectrum
+        S_bar = (np.sum( S ) + DC) / shp[ 0 ] / shp[ 1 ]
+        Sc = S + S_bar / n
+
+        # the uncertainty on the co-spectra (for I and Q of the cross-spectra use sqrt(2)*sigma_Sc)
+        sigma_Sc = Sc / np.sqrt( n )
+
+        return Sc, sigma_Sc
+
+    # Correlated noise
+    # assumption is that neighbouring intensities are uncorrelated, which is not true
+    def add_noise_correlated(self, S, kx, ky, n, inc_m ):
+        """
+        # S: SAR spectrum
+        # kx,ky: across-track and along-track wave numbers
+        # n: number of independent looks
+        # inc_m: radians
+        """
+
+        # some values
+        dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
+        dky = ky[ 1, 0 ] - ky[ 0, 0 ]
+        A = 2 * np.pi / dkx * 2 * np.pi / dky  # surface area
+        shp = S.shape
+
+        # DC is removed, but would be by definition 1 * surface area
+        I = 1
+        DC = I * A
+
+        # we add back DC to the spectrum
+        S[ 0, 0 ] = DC
+
+        # spectral mask
+        bsgeo=self.obs_geo_bist
+        specmask = bsgeo.spectral_mask(inc_m, self.az_res, drg=self.grg_res, baseband=False, ascending=True,Nx=shp[1],Ny=shp[0])
+
+        # the pyramid should be convoluted with the spectrum S
+        # FIXME: carefully check this normalization
+        # in case of uncorrelated samples the pyramid becomes flat and has the value 1
+        pyramid = np.real(np.fft.ifft2(np.fft.fft2(specmask["mask"])**2)) / shp[1] / shp[0]
+
+        # to scale it properly for uncorrelated samples, as in Goldfinger, we need again the division '/ shp[1] / shp[0]'
+        # we have to take the convolution of the pyramid with the spectrum (can actually be done in one step)
+        S_bar = np.fft.ifft2(np.fft.fft2(S)*np.fft.fft2(pyramid)) / shp[ 0 ] / shp[ 1 ]
+        Sc = S + S_bar / n
+        Sc[0,0]=0
+
+        # the uncertainty on the co-spectra (for I and Q of the cross-spectra use sqrt(2)*sigma_Sc)
+        sigma_Sc = Sc / np.sqrt( n )
+
+        return Sc, sigma_Sc
 
 # %%
 

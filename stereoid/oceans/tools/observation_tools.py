@@ -8,7 +8,7 @@ from stereoid.oceans import ObsGeo
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
-ObsGeoPair = namedtuple("ObsGeoPair", ["concordia", "discordia"])
+ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 
 
 def build_geometry(par_geometry, incident, dau=300e3):
@@ -27,6 +27,10 @@ def build_geometry(par_geometry, incident, dau=300e3):
     cp_discordia = CompanionPolarizations(
         par_file=par_geometry, companion_delay=dau / 7.4e3
     )
+    # a hack to get the spectral support for S1
+    cp_sentinel1 = CompanionPolarizations(
+        par_file = par_geometry, companion_delay = None
+    )
 
     # Observation geometry calculated from orbit
     obs_geo_concordia = ObsGeo.from_companion_polarizations(
@@ -35,7 +39,11 @@ def build_geometry(par_geometry, incident, dau=300e3):
     obs_geo_discordia = ObsGeo.from_companion_polarizations(
         incident, cp_discordia, True
     )
-    return ObsGeoPair(obs_geo_concordia, obs_geo_discordia)
+    # a hack to get the spectral support for S1
+    obs_geo_sentinel1 = ObsGeo.from_companion_polarizations(
+        incident, cp_sentinel1, True
+    )
+    return ObsGeoTrio(obs_geo_concordia, obs_geo_discordia, obs_geo_sentinel1)
 
 
 def build_performance_file(par):
