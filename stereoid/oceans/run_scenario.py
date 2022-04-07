@@ -138,4 +138,20 @@ if __name__ == '__main__':
 
 
 
-
+def run_partition_swan(par, partition: bool):
+    if partition:
+        logger.debug('Partitioning the SWAN dataset.')
+        sizeaz = par.sizeaz
+        sizer = par.sizer
+        ws = scene_tools.partition_swan_spectra(par.swan_file, par.swan_dir,
+                                                sizeaz, sizer)
+    else:
+        import wavespectra
+        logger.debug('Converting the entire SWAN dataset to netCDF.')
+        ws = wavespectra.read_swan(par.swan_file, dirorder=True, as_site=True)
+        out_file = scene_tools.construct_swan_filepath(par.swan_file,
+                                                       par.swan_dir,
+                                                       None, None)
+        logger.debug(f'Saving output to netcdf at {out_file}')
+        ws.to_netcdf(out_file)
+        logger.info('Finished reading SWAN spectra')
