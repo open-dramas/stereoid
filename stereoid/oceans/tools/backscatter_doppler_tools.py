@@ -131,7 +131,6 @@ def backscatter_doppler(
             [0, j]
         )
         inc_tx = obs_geo_c_angles_j.inc_m
-        print(numpy.rad2deg(inc_tx))
         #if numpy.isnan(obs_geo_c_angles_j): sys.exit(1)
         #if numpy.isnan(obs_geo_d_angles_j): sys.exit(1)
         # print("Tx inc: %f" % numpy.degrees(inc_tx))
@@ -150,7 +149,7 @@ def backscatter_doppler(
         xy = numpy.column_stack((wn["k_x"].flatten(), wn["k_y"].flatten()))
         uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
         vtx_h, wts_h = wrappers.interp_weights(xy, uv)
-        kr_c = 2 * k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
+        kr_c = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
         inc_me_d = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx)
         bistatic_angle_me_d = (
             obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
@@ -165,7 +164,7 @@ def backscatter_doppler(
         xy = numpy.column_stack((wn["k_x"].flatten(), wn["k_y"].flatten()))
         uv = numpy.column_stack((kx_t.flatten(), ky_t.flatten()))
         vtx_t, wts_t = wrappers.interp_weights(xy, uv)
-        kr_d = 2 * k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
+        kr_d = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
 
         for i in range(0, SHP[0]):  # goes over each row (y-direction)
             # long-wave spectrum
