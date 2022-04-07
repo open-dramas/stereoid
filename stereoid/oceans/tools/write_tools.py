@@ -51,6 +51,7 @@ def save_lut(filename: str, dic: dict, fetch: float, incidence: numpy.array):
         _tmp[:] = fetch
 
 
-        #handler.created_time = datetime.today()
+        handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
         handler.description = "Look up tables for Harmony project build using stereoid tools"
+
         handler.close()

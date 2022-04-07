@@ -256,7 +256,6 @@ def worker_lut(*args):
 
     dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
                  "cov": covd}
-    print(fetch)
     iwn = int(_wnd_norm)
     fm = int(fetch)
     _obsf = par["obs_nonoise_file"]
