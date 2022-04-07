@@ -167,13 +167,6 @@ def backscatter_doppler(
         kr_d = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
         Kudry = swave_spectra.Kudry_spec
 
-        # make a reference equilibrium spectrum, which will be modulated later
-        if  'SWAN' not in spec_type:
-            nwnd_mean = numpy.mean( model[ "wnd_norm" ] )
-            dwnd_mean = numpy.mean( wn[ "phi_w" ] )
-            Bm, B_neq, B_eq, I_swpc = Kudry(
-                wn["k_x"], wn["k_y"], nwnd_mean, 0, wn["phi_w"], wn["dks"] )
-
         for i in range(0, SHP[0]):  # goes over each row (y-direction)
             # long-wave spectrum
             # I think this should work, but be careful
@@ -262,7 +255,7 @@ def backscatter_doppler(
             else:
                 # this creates a Kudry spectrum using LUT wind speed, direction and fetch
                 # the non-equilibrium part of the spectrum comes from an Elfouhaily spectrum
-                Bm, B_neq, B_eq, I_swpc = Kudry(wn[ "k_x" ], wn[ "k_y" ], nwnd_local, fetch, wnd_dir, wn[ "dks" ] )
+                Bm, B_neq, B_eq, I_swpc = Kudry(wn[ "k_x" ], wn[ "k_y" ], nwnd_local, fetch, wnd_dir, wn[ "dks" ])
                 B = Bm * 1.0
 
             S = numpy.where(B > 0, wn["k"] ** -4 * B, 0)
