@@ -85,7 +85,8 @@ def read_scene(scn_file, size_cut, read_function):
     """
     # TODO: we should refactor this, California cannot be hard coded as only option
     # AT: REVIEW
-    tsc_all, wind_all, sst_all, dx = read_function(scn_file, smp_out=1e3, rot_angle=0)
+    dic_out, dx = read_function(scn_file, smp_out=1e3, rot_angle=0)
+    tsc_all, wind_all, sst_all = dic_out["tsc"], dic_out["wnd"], dic_out["sst"]
     # Cut model:
     # ToDo: Handle irregular grid
     tsc, wind, sst, xs, ys = cut_scene(
