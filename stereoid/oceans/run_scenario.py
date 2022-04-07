@@ -158,7 +158,7 @@ def compute_lut(par):
     obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
     procs = []
     jobs = []
-    for _wnd_norm in range(8, 10, 2): #22, 2):
+    for _wnd_norm in range(4, 22, 2): #22, 2):
         for _iwa in iwa:
             job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
             jobs.append(job)
@@ -223,7 +223,6 @@ def worker_lut(*args):
 
     dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
                  "cov": covd}
-    print(fetch)
     iwn = int(_wnd_norm)
     fm = int(fetch)
     _obsf = par["obs_nonoise_file"]

@@ -118,7 +118,6 @@ def backscatter_doppler(
             [0, j]
         )
         inc_tx = obs_geo_c_angles_j.inc_m
-        print(numpy.rad2deg(inc_tx))
         #if numpy.isnan(obs_geo_c_angles_j): sys.exit(1)
         #if numpy.isnan(obs_geo_d_angles_j): sys.exit(1)
         # print("Tx inc: %f" % numpy.degrees(inc_tx))
