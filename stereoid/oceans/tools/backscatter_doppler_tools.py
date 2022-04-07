@@ -190,7 +190,7 @@ def backscatter_doppler(
             B_lw = wn["k"] ** 4 * S_lw
             # Local wind
             nwnd_local = model["wnd_norm"][i, j]
-            wnd_dir = numpy.deg2rad( model["wnd_dir"][ i, j] )
+            wnd_dir = numpy.deg2rad( model["wnd_dir"][i, j] )
             if swell is True:
                 logger.info("Warning swell currently not added to wave " "spectrum!")
 
