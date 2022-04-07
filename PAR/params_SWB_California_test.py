@@ -1,13 +1,13 @@
 import os
 import stereoid.utils.config as st_config
 # Set this to the directory of your data and model results
-paths = st_config.parse(section="Paths")
+#paths = st_config.parse(section="Paths")
 # Main project path
-path = paths["main"]
+path = '/mnt/data/Harmony/' #paths["main"]
 # Path to PAR file
-pardir = paths["par"]
-datadir= paths["data"]
-resdir = paths["results"]
+pardir = '/home/lgaultier/src/stereoid/PAR' #paths["par"]
+datadir= '/home/lgaultier/src/stereoid/test/assets' #paths["data"]
+resdir = '/mnt/data/Harmony/RESULTS/Scenario/California'
 scns_dir =  os.path.join(datadir, "Ocean/Scenarios")
 
 progress_bar = True
@@ -60,7 +60,8 @@ fetch = 100E3
 # -- Output parameters
 # output paths
 sc_run='S01'
-main_out = os.path.join(resdir, 'OceanE2e', 'Scenarios', model_run)
+#main_out = os.path.join(resdir, 'OceanE2e', 'Scenarios', model_run)
+main_out = '/mnt/data/Harmony/RESULTS/Scenarios/California'
 os.makedirs(main_out, exist_ok=True)
 pattern = f'{model_run}_{run}_{sc_run}_{int(dau/1000):03d}'
 sigma_file = os.path.join(main_out, f'Backscatter_{pattern}.nc')
