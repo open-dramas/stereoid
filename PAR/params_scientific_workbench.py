@@ -1,7 +1,7 @@
 import os
 
 # Set this to the directory of your data and model results
-path = None
+path = '/mnt/data/Harmony'
 progress_bar = True
 noise = False
 
@@ -36,7 +36,8 @@ sizer = [300E3, 310E3]
 # -- Wave model parameters
 # paths to SWAN wave spectra
 run='R13'
-swan_dir = os.path.join(path, 'RESULTS', 'SWAN')
+#swan_dir = os.path.join(path, 'RESULTS', 'SWAN')
+swan_dir = '/home/lgaultier/src/stereoid/assets/test'
 swan_file = os.path.join(swan_dir, f'specCal_{run}.xarray')
 read_from_netcdf = True
 # Minimum Wave length
@@ -66,3 +67,4 @@ sigma_file = os.path.join(main_out, f'Backscatter_{pattern}.nc')
 Doppler_file = os.path.join(main_out, f'Doppler_{pattern}.nc')
 spectra_file = os.path.join(main_out, f'Spectra_{pattern}_{spec_samp:02d}.nc')
 obs_file = os.path.join(main_out, f'All_obs_{pattern}_{spec_samp:02d}')
+obs_nonoise_file = os.path.join(main_out, f'All_obs_nonoise_{pattern}_{spec_samp:02d}')
