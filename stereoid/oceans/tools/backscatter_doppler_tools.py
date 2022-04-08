@@ -138,10 +138,10 @@ def backscatter_doppler(
         # print("ME inc: %f" % numpy.degrees(inc_me))
         bistatic_angle_me = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
         obs_geo_me_angles = ObsGeoAngles(inc_me, None, bistatic_angle_me)
-        kx_h = wn["k_x"] * numpy.cos(bistatic_angle_me) - wn["k_y"] * numpy.sin(
+        kx_h = wn["k_x"] * numpy.cos(bistatic_angle_me) + wn["k_y"] * numpy.sin(
             bistatic_angle_me
         )
-        ky_h = wn["k_y"] * numpy.cos(bistatic_angle_me) + wn["k_x"] * numpy.sin(
+        ky_h = wn["k_y"] * numpy.cos(bistatic_angle_me) - wn["k_x"] * numpy.sin(
             bistatic_angle_me
         )
         xy = numpy.column_stack((wn["k_x"].flatten(), wn["k_y"].flatten()))
@@ -153,10 +153,10 @@ def backscatter_doppler(
             obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
         )
         obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
-        kx_t = wn["k_x"] * numpy.cos(bistatic_angle_me_d) - wn["k_y"] * numpy.sin(
+        kx_t = wn["k_x"] * numpy.cos(bistatic_angle_me_d) + wn["k_y"] * numpy.sin(
             bistatic_angle_me_d
         )
-        ky_t = wn["k_y"] * numpy.cos(bistatic_angle_me_d) + wn["k_x"] * numpy.sin(
+        ky_t = wn["k_y"] * numpy.cos(bistatic_angle_me_d) - wn["k_x"] * numpy.sin(
             bistatic_angle_me_d
         )
         xy = numpy.column_stack((wn["k_x"].flatten(), wn["k_y"].flatten()))
