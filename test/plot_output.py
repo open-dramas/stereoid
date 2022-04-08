@@ -111,7 +111,7 @@ if __name__ == "__main__":
         sys.exit(1)
     p = tools.load_python_file(args.params_file)
     test_dir = p.resdir / "swb_tests"
-    os.mkdir(test_dir, exist_ok=True)
+    test_dir.mkdir(exist_ok=True)
     print(f"Saving figures in {test_dir}.")
     plot_output(f"{p.obs_file}.pyo", test_dir, LPLOT)
     plot_model(f"{p.obs_file}.pyo", test_dir, MPLOT)
