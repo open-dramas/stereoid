@@ -380,18 +380,16 @@ def backscatter_doppler(
         nrcsd["HA"][polbase[0]][:, j] = cov_bi1[:, 0, 0]
         nrcsd["HA"][polbase[1]][:, j] = cov_bi1[:, 1, 1]
         dopd["HA"][polbase[0]][:, j] = (
-            numpy.angle(xcov_bi1[:, 0, 0])
+            numpy.angle(-xcov_bi1[:, 0, 0])
             * 100
             * kr_c
-            / 2
             / numpy.pi
             * numpy.sin(inc_me)
         )
         dopd["HA"][polbase[1]][:, j] = (
-            numpy.angle(xcov_bi1[:, 1, 1])
+            numpy.angle(-xcov_bi1[:, 1, 1])
             * 100
             * kr_c
-            / 2
             / numpy.pi
             * numpy.sin(inc_me)
         )
@@ -436,18 +434,16 @@ def backscatter_doppler(
         nrcsd["HB"][polbase[0]][:, j] = cov_bi2[:, 0, 0]
         nrcsd["HB"][polbase[1]][:, j] = cov_bi2[:, 1, 1]
         dopd["HB"][polbase[0]][:, j] = (
-            numpy.angle(xcov_bi2[:, 0, 0])
+            numpy.angle(-xcov_bi2[:, 0, 0])
             * 100
             * kr_d
-            / 2
             / numpy.pi
             * numpy.sin(inc_me_d)
         )
         dopd["HB"][polbase[1]][:, j] = (
-            numpy.angle(xcov_bi2[:, 1, 1])
+            numpy.angle(-xcov_bi2[:, 1, 1])
             * 100
             * kr_d
-            / 2
             / numpy.pi
             * numpy.sin(inc_me_d)
         )
@@ -459,15 +455,15 @@ def backscatter_doppler(
         nrcsd["S1"]["V"] = (nrcs_mono["Bragg"] + nrcs_mono["specular"]
                             * (1 - q) + nrcs_mono["wave_breaking"] * q)
         dopd["S1"]["H"] = (
-            dop_mono["wave_breaking_cross"]
+            -dop_mono["wave_breaking_cross"]
             * k0
             / numpy.pi
             * numpy.sin(obs_geo_concordia._inc_m)
         )
         dopd["S1"]["V"] = (
             (
-                (dop_mono["Bragg"] + dop_mono["specular"])
-                + dop_mono["wave_breaking"]
+                (-dop_mono["Bragg"] - dop_mono["specular"])
+                - dop_mono["wave_breaking"]
             )
             * k0
             / numpy.pi
@@ -479,15 +475,15 @@ def backscatter_doppler(
             1 - q
         ) + nrcs_mono["wave_breaking"] * q
         dopd["S1"]["V"] = (
-            dop_mono["wave_breaking_cross"]
+            -dop_mono["wave_breaking_cross"]
             * k0
             / numpy.pi
             * numpy.sin(obs_geo_concordia._inc_m)
         )
         dopd["S1"]["H"] = (
             (
-                (dop_mono["Bragg"] + dop_mono["specular"])
-                + dop_mono["wave_breaking"]
+                (-dop_mono["Bragg"] - dop_mono["specular"])
+                - dop_mono["wave_breaking"]
             )
             * k0
             / numpy.pi
