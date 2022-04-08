@@ -47,7 +47,11 @@ def plot_output(
         if dmax is not None:
             _max = dmax[key]
         for i, isat in enumerate(LSAT):
+            if isat == "incidence":
+                continue
             pol = list(dic[key][isat].keys())
+            if "incidence" in pol:
+                pol.remove("incidence")
             for j, ipol in enumerate(pol):
                 C = ax[j][i].pcolormesh(
                     lon, lat, dic[key][isat][ipol], vmin=_min, vmax=_max

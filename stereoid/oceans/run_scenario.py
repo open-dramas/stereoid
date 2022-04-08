@@ -1,8 +1,6 @@
 import os
 import logging
 import pickle
-from collections import namedtuple
-from typing import Optional
 
 import numpy
 import xarray as xr
@@ -11,6 +9,7 @@ import stereoid.oceans.tools.scene_tools as scene_tools
 import stereoid.oceans.tools.spectrum_tools as spectrum_tools
 import stereoid.oceans.tools.backscatter_doppler_tools as bkscatter_doppler
 import stereoid.oceans.tools.observation_tools as obs_tools
+import stereoid.oceans.tools.write_tools as write_tools
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -55,7 +54,6 @@ def run_stereoid_fwd(par):
         model, par.lambda_min, par.lambda_max, par.n_k, fetch=par.fetch
     )
 
-
     # Polarimetric bistatics backscatter and Doppler
     logger.info("Polarimetrics backscatter and Doppler")
     _res = bkscatter_doppler.backscatter_doppler(
@@ -64,6 +62,7 @@ def run_stereoid_fwd(par):
         obs_geo,
         mod_transfer,
         wn,
+        spec_type="SWAN_noneq",
         pol=par.txpol,
         rxpol=par.rxpolbase,
         progress_bar=par.progress_bar,
@@ -71,16 +70,6 @@ def run_stereoid_fwd(par):
     )
     # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
     nrcsd, covd, dopd, q = _res
-    _tmpdic = {
-        "nrcs": nrcsd,
-        "dop": dopd,
-        "cov": covd,
-        "q": q,
-        "wn": wn,
-        "model": model,
-    }
-    
-    nfile = f"{os.path.splitext(par.obs_file)[0]}_tmp.pyo"
     os.makedirs(par.main_out, exist_ok=True)
     # Co and cross backscatter and Doppler
     # TODO we will use the monoeq2bistatic function to create the covariance
@@ -114,10 +103,9 @@ def run_stereoid_fwd(par):
     with open(nfile, "wb") as pf:
         pickle.dump(dic_final, pf)
 
-
     # Polarimetric SAR cross-spectra backscatter and Doppler
     logger.info("Polarimetrics backscatter and Doppler")
-    _specres=spectrum_tools.make_SAR_spectra(
+    _specres = spectrum_tools.make_SAR_spectra(
         ws,
         model,
         par.SAR_spectra_lambda_max,
@@ -127,15 +115,7 @@ def run_stereoid_fwd(par):
         par.spec_samp,
         par.SAR_spectra_looks,
     )
-
-    #return _specres
-
-
-if __name__ == '__main__':
-    import numpy as np
-    from matplotlib import pyplot as plt
-    import stereoid.utils.tools as tools
-
+    # TODO return _specres
 
 
 def run_partition_swan(par, partition: bool):
@@ -155,3 +135,100 @@ def run_partition_swan(par, partition: bool):
         logger.debug(f'Saving output to netcdf at {out_file}')
         ws.to_netcdf(out_file)
         logger.info('Finished reading SWAN spectra')
+
+
+def compute_lut(par):
+    import multiprocessing
+    THREADS = 10
+    pool = multiprocessing.Pool(THREADS)
+
+    logger.info("Build observation and geometry")
+    # Observation geometry
+    obs_geo = obs_tools.build_geometry(par.parfile, par.incident_angle,
+                                       dau=par.dau)
+
+    # Observation Performance
+    fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
+
+    # Specification for the case of the LUT:
+    range_length = 250e3
+    nb_points = 10
+    list_key_param = ["lambda_min", "lambda_max", "n_k", "txpol", "rxpolbase",
+                      "progress_bar", "obs_nonoise_file", "main_out"]
+    from_param = {}
+    for key in list_key_param:
+        from_param[key] = getattr(par, key)
+    # inverses wave age
+    iwa = 1 / numpy.arange(0.1, 0.9, 0.1)
+
+    _spac = numpy.linspace(0, range_length, num=nb_points).reshape((1, nb_points))
+    # set_swath modifies the properties of obs_geo!
+    obs_geo.concordia.set_swath(numpy.radians(par.incident_angle), _spac)
+    obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
+    jobs = []
+    for _wnd_norm in range(4, 22, 2):
+        for _iwa in iwa:
+            job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
+            jobs.append(job)
+    pool.map(worker_lut, jobs)
+    pool.close()
+
+
+def worker_lut(*args):
+    _wnd_norm, _iwa, nb_points, par, obs_geo = args[0]
+    # dimensionless fetch scalar
+    X_0 = 22E3
+    g = 9.81
+    # compute fetch from iwa
+    X = numpy.arctanh((_iwa / 0.84) ** (-1/0.75)) ** (1 / 0.4) * X_0
+    k_0 = g / _wnd_norm ** 2
+    fetch = X / k_0
+    ws = None
+
+    # model dict should contain wnd_u, wnd_v, wnd_norm, wnd_anomaly
+    model = scene_tools.generate_wind(nb_points, _wnd_norm)
+    # Spectrum for short waves
+    logger.info("Spectrum for short waves")
+    mod_transfer, wn = spectrum_tools.spectrum_short_waves_swan(
+        model, par["lambda_min"], par["lambda_max"], par["n_k"], fetch=fetch
+    )
+
+    # Polarimetric bistatics backscatter and Doppler
+    logger.info("Polarimetrics backscatter and Doppler")
+    _res = bkscatter_doppler.backscatter_doppler(
+        ws,
+        model,
+        obs_geo,
+        mod_transfer,
+        wn,
+        pol=par["txpol"],
+        spec_type="LUT",
+        rxpol=par["rxpolbase"],
+        progress_bar=par["progress_bar"],
+        fetch=fetch,
+    )
+    # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
+    nrcsd, covd, dopd, q = _res
+
+    os.makedirs(par["main_out"], exist_ok=True)
+    # Co and cross backscatter and Doppler
+    # TODO we will use the monoeq2bistatic function to create the covariance
+    # matrices with the correct correlation between the polarizations
+    # We will also have to think a bit how we treat the noise, which is now
+    # implemented for the diagonal elements of the covariance but not for
+    # the cross terms, where the expected value is zero but the variance isn't.
+    # A bit of thinking and validation required.
+    incidence = nrcsd["incidence"]
+    nrcsd.pop("incidence", None)
+
+    dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
+                 "cov": covd}
+    iwn = int(_wnd_norm)
+    fm = int(fetch)
+    _obsf = par["obs_nonoise_file"]
+    _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:05d}"
+    nfile = f"{_pat}.pyo"
+    with open(nfile, "wb") as pf:
+        pickle.dump(dic_final, pf)
+    nfile = f"{_pat}.nc"
+    write_tools.save_lut(nfile, dic_final, fetch, incidence)
