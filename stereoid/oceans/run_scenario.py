@@ -218,6 +218,8 @@ def worker_lut(*args):
     # implemented for the diagonal elements of the covariance but not for
     # the cross terms, where the expected value is zero but the variance isn't.
     # A bit of thinking and validation required.
+    incidence = nrcsd["incidence"]
+    nrcsd.pop("incidence", None)
 
     dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
                  "cov": covd}
@@ -229,5 +231,4 @@ def worker_lut(*args):
     with open(nfile, "wb") as pf:
         pickle.dump(dic_final, pf)
     nfile = f"{_pat}.nc"
-    incidence = nrcsd["S1"]["incidence"]
     write_tools.save_lut(nfile, dic_final, fetch, incidence)

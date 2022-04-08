@@ -26,9 +26,9 @@ def save_lut(filename: str, dic: dict, fetch: float, incidence: numpy.array):
             unit = 'Hz'
             long_name = 'Doppler for satellite '
         for sat in dic[phyvar].keys():
+            if sat == "incidence":
+                continue
             for pol in dic[phyvar][sat].keys():
-                if pol == "incidence":
-                    continue
                 _name = f"{phyvar}_{sat}_{pol}"
                 _tmp = handler.createVariable(_name, 'f4', ('direction', 'incidence'))
                 _tmp.unit = unit

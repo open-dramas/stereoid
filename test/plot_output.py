@@ -47,6 +47,8 @@ def plot_output(
         if dmax is not None:
             _max = dmax[key]
         for i, isat in enumerate(LSAT):
+            if isat == "incidence":
+                continue
             pol = list(dic[key][isat].keys())
             if "incidence" in pol:
                 pol.remove("incidence")

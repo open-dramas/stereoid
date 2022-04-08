@@ -493,7 +493,7 @@ def backscatter_doppler(
             / numpy.pi
             * numpy.sin(obs_geo_concordia._inc_m)
         )
-    nrcsd["S1"]["incidence"] = numpy.rad2deg(inc_out)
+    nrcsd["incidence"] = numpy.rad2deg(inc_out)
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     return nrcsd, covd, dopd, q
 
@@ -527,6 +527,7 @@ def sum_items(dic: dict, cross=False) -> numpy.ndarray:
 def add_noise(
     nrcs: dict, dop: dict, dx: float, par, dic_geom: Optional[dict] = {}
 ) -> None:
+    nrcs.pop("incidence", None)
     if "obs_geo" in dic_geom.keys():
         obs_geo = dic_geom["obs_geo"]
     else:
