@@ -257,8 +257,11 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks, S=0 ):
     alpha, n, C_b = tuning_param_wb( u_star, C, k )
 
     ## non-equilibrium from Elfouhaily et al. (1999)
-    dphi = phi_k - phi_w
-    dphi[ dphi < -np.pi ] = dphi[ dphi < -np.pi ] + np.pi * 2
+    # dphi = phi_k - phi_w
+    # dphi[ dphi < -np.pi ] = dphi[ dphi < -np.pi ] + np.pi * 2
+    # PLD 2022/08/04 fixed wrapping of angles to make sure dphi is always betweem
+    # -pi and pi
+    dphi = np.angle(np.exp(1j*(phi_k - phi_w)))
     if fetch != 0:
         S = np.where( k > 0, elfouhaily_spread( k, dphi, u_10, fetch ) * elfouhaily( k, u_10, fetch ) / k, 0 )
     B_neq = k ** 4 * S
