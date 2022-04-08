@@ -1,6 +1,5 @@
 import logging
 from collections import namedtuple
-from typing import Optional
 
 from drama.geo.bistatic_pol import CompanionPolarizations
 import stereoid.sar_performance as sar_perf
@@ -29,7 +28,7 @@ def build_geometry(par_geometry, incident, dau=300e3):
     )
     # a hack to get the spectral support for S1
     cp_sentinel1 = CompanionPolarizations(
-        par_file = par_geometry, companion_delay = None
+        par_file=par_geometry, companion_delay=None
     )
 
     # Observation geometry calculated from orbit

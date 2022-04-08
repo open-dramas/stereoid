@@ -1,8 +1,6 @@
 import os
 import logging
 import pickle
-from collections import namedtuple
-from typing import Optional
 
 import numpy
 import xarray as xr
@@ -56,7 +54,6 @@ def run_stereoid_fwd(par):
         model, par.lambda_min, par.lambda_max, par.n_k, fetch=par.fetch
     )
 
-
     # Polarimetric bistatics backscatter and Doppler
     logger.info("Polarimetrics backscatter and Doppler")
     _res = bkscatter_doppler.backscatter_doppler(
@@ -73,16 +70,6 @@ def run_stereoid_fwd(par):
     )
     # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
     nrcsd, covd, dopd, q = _res
-    _tmpdic = {
-        "nrcs": nrcsd,
-        "dop": dopd,
-        "cov": covd,
-        "q": q,
-        "wn": wn,
-        "model": model,
-    }
-    
-    nfile = f"{os.path.splitext(par.obs_file)[0]}_tmp.pyo"
     os.makedirs(par.main_out, exist_ok=True)
     # Co and cross backscatter and Doppler
     # TODO we will use the monoeq2bistatic function to create the covariance
@@ -116,7 +103,6 @@ def run_stereoid_fwd(par):
     with open(nfile, "wb") as pf:
         pickle.dump(dic_final, pf)
 
-
     # Polarimetric SAR cross-spectra backscatter and Doppler
     logger.info("Polarimetrics backscatter and Doppler")
     _specres = spectrum_tools.make_SAR_spectra(
@@ -129,15 +115,7 @@ def run_stereoid_fwd(par):
         par.spec_samp,
         par.SAR_spectra_looks,
     )
-
-    #return _specres
-
-
-if __name__ == '__main__':
-    import numpy as np
-    from matplotlib import pyplot as plt
-    import stereoid.utils.tools as tools
-
+    # TODO return _specres
 
 
 def run_partition_swan(par, partition: bool):
@@ -161,7 +139,6 @@ def run_partition_swan(par, partition: bool):
 
 def compute_lut(par):
     import multiprocessing
-    #from multiprocessing import Process
     THREADS = 10
     pool = multiprocessing.Pool(THREADS)
 
@@ -176,47 +153,34 @@ def compute_lut(par):
     # Specification for the case of the LUT:
     range_length = 250e3
     nb_points = 10
-    ws = None
     list_key_param = ["lambda_min", "lambda_max", "n_k", "txpol", "rxpolbase",
                       "progress_bar", "obs_nonoise_file", "main_out"]
     from_param = {}
     for key in list_key_param:
         from_param[key] = getattr(par, key)
     # inverses wave age
-    iwa = 1 / numpy.arange(0.1, 0.9, 0.1) # inverse wave age
-
+    iwa = 1 / numpy.arange(0.1, 0.9, 0.1)
 
     _spac = numpy.linspace(0, range_length, num=nb_points).reshape((1, nb_points))
     # set_swath modifies the properties of obs_geo!
     obs_geo.concordia.set_swath(numpy.radians(par.incident_angle), _spac)
     obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
-    procs = []
     jobs = []
-    for _wnd_norm in range(4, 22, 2): #22, 2):
+    for _wnd_norm in range(4, 22, 2):
         for _iwa in iwa:
             job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
             jobs.append(job)
-            #worker_lut(_wnd_norm, _iwa, nb_points, from_param, obs_geo)
-            #proc = Process(target=worker_lut, args=job)
-            #procs.append(proc)
-            #proc.start()
-#    print(jobs[0], jobs[1])
     pool.map(worker_lut, jobs)
     pool.close()
-    # complete the processes
-#    for proc in procs:
-#        proc.join()
 
 
-#def worker_lut(_wnd_norm: float,_iwa: float, nb_points: int,
-#               par: dict, obs_geo):
 def worker_lut(*args):
     _wnd_norm, _iwa, nb_points, par, obs_geo = args[0]
     # dimensionless fetch scalar
     X_0 = 22E3
     g = 9.81
     # compute fetch from iwa
-    X = numpy.arctanh((_iwa / 0.84 ) ** (-1/0.75)) ** (1 / 0.4) * X_0
+    X = numpy.arctanh((_iwa / 0.84) ** (-1/0.75)) ** (1 / 0.4) * X_0
     k_0 = g / _wnd_norm ** 2
     fetch = X / k_0
     ws = None
@@ -267,4 +231,3 @@ def worker_lut(*args):
     nfile = f"{_pat}.nc"
     incidence = nrcsd["S1"]["incidence"]
     write_tools.save_lut(nfile, dic_final, fetch, incidence)
-

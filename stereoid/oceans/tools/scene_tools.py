@@ -1,12 +1,9 @@
 import os
 import logging
-from collections import namedtuple
 from typing import Sequence
 
 import numpy
 import scipy
-from drama.geo.bistatic_pol import CompanionPolarizations
-from stereoid.oceans import ObsGeo
 
 # wavespectra is an optional package
 try:
@@ -216,8 +213,8 @@ def project_deep_currents(tsc_u: numpy.ndarray, tsc_v: numpy.ndarray):
 
 def generate_wind(nb_points: int, wnd_norm: float) -> dict:
     model = {}
-    #model["wnd_norm"] = numpy.array([numpy.arange(0, 30, 2),] * nb_points).T
-    model["wnd_dir"] = numpy.array([numpy.arange(0, 361, 15),] * nb_points).T
+    # model["wnd_norm"] = numpy.array([numpy.arange(0, 30, 2),] * nb_points).T
+    model["wnd_dir"] = numpy.array([numpy.arange(0, 361, 15), ] * nb_points).T
     model["wnd_norm"] = numpy.full(model["wnd_dir"].shape, wnd_norm)
     model["wnd_u"] = wnd_norm * numpy.cos(numpy.deg2rad(model["wnd_dir"]))
     model["wnd_v"] = wnd_norm * numpy.sin(numpy.deg2rad(model["wnd_dir"]))

@@ -131,8 +131,6 @@ def backscatter_doppler(
             [0, j]
         )
         inc_tx = obs_geo_c_angles_j.inc_m
-        #if numpy.isnan(obs_geo_c_angles_j): sys.exit(1)
-        #if numpy.isnan(obs_geo_d_angles_j): sys.exit(1)
         # print("Tx inc: %f" % numpy.degrees(inc_tx))
         inc_me = obs_geo_concordia.swth_geo.inc2me_inc(
             inc_tx
@@ -183,7 +181,7 @@ def backscatter_doppler(
             B_lw = wn["k"] ** 4 * S_lw
             # Local wind
             nwnd_local = model["wnd_norm"][i, j]
-            wnd_dir = numpy.deg2rad( model["wnd_dir"][i, j] )
+            wnd_dir = numpy.deg2rad(model["wnd_dir"][i, j])
             if swell is True:
                 logger.info("Warning swell currently not added to wave " "spectrum!")
 
@@ -212,13 +210,13 @@ def backscatter_doppler(
                 # curvature after current
                 B_sw = N / wn["omega"] * wn["k"]
 
-
                 # the long waves of SWAN are merged with the short waves
-                I_kp = numpy.argmax( S_lw )
+                I_kp = numpy.argmax(S_lw)
                 k_p = numpy.sqrt(
-                    wn[ "k_x" ].ravel()[ I_kp ] ** 2 + wn[ "k_y" ].ravel()[ I_kp ] ** 2
+                    wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
                 )
-                B = swave_spectra.merge_spectra( B_lw, B_sw, wn[ "k_x" ], wn[ "k_y" ], 10 * k_p )
+                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"],
+                                                wn["k_y"], 10 * k_p)
 
             elif spec_type == 'Elf_noneq':
                 wnd_anomaly = model["wnd_anomaly"][i, j]
@@ -228,34 +226,34 @@ def backscatter_doppler(
                 # the non-equilibrium part of the spectrum comes from a mean Elfouhaily spectrum
                 # this should be altered by wind and current transfer functions
                 Bm, B_neq, B_eq, I_swpc = Kudry(
-                    wn[ "k_x" ], wn[ "k_y" ], nwnd_mean, fetch, wnd_dir_mean, wn[ "dks" ] )
+                    wn["k_x"], wn["k_y"], nwnd_mean, fetch, wnd_dir_mean, wn["dks"])
 
                 # the effects of currents and wind anomalies on the short waves are captured using transfer functions
                 # the transfer functions do not consider relaxation, so only apply this to short waves
-                Nm = numpy.where( wn[ "k" ] > 0, wn[ "omega" ] / wn[ "k" ] * Bm, 0 )
+                Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
                 dN = (
-                        mod_transfer[ "ux" ] * model[ "dudx" ][ i, j ]
-                        + mod_transfer[ "vx" ] * model[ "dvdx" ][ i, j ]
-                        + mod_transfer[ "uy" ] * model[ "dudy" ][ i, j ]
-                        + mod_transfer[ "vy" ] * model[ "dvdy" ][ i, j ]
+                        mod_transfer["ux"] * model["dudx"][i, j]
+                        + mod_transfer["vx"] * model["dvdx"][i, j]
+                        + mod_transfer["uy"] * model["dudy"][i, j]
+                        + mod_transfer["vy"] * model["dvdy"][i, j]
                 )
                 # alternations from the wind
                 # this is a strange, because it has no direction, but it appears to work (Kudry2005)
                 dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
                 N = Nm + dN  # wave action after current
                 # curvature after current + wind
-                B_sw = N / wn[ "omega" ] * wn[ "k" ] + dB
+                B_sw = N / wn["omega"] * wn["k"] + dB
 
                 # the long waves of SWAN are merged with the short waves
-                I_kp = numpy.argmax( S_lw )
+                I_kp = numpy.argmax(S_lw)
                 k_p = numpy.sqrt(
-                    wn[ "k_x" ].ravel()[ I_kp ] ** 2 + wn[ "k_y" ].ravel()[ I_kp ] ** 2
+                    wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
                 )
-                B = swave_spectra.merge_spectra( B_lw, B_sw, wn[ "k_x" ], wn[ "k_y" ], 10 * k_p )
+                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], 10 * k_p)
             else:
                 # this creates a Kudry spectrum using LUT wind speed, direction and fetch
                 # the non-equilibrium part of the spectrum comes from an Elfouhaily spectrum
-                Bm, B_neq, B_eq, I_swpc = Kudry(wn[ "k_x" ], wn[ "k_y" ], nwnd_local, fetch, wnd_dir, wn[ "dks" ])
+                Bm, B_neq, B_eq, I_swpc = Kudry(wn["k_x"], wn["k_y"], nwnd_local, fetch, wnd_dir, wn["dks"])
                 B = Bm * 1.0
 
             S = numpy.where(B > 0, wn["k"] ** -4 * B, 0)
@@ -268,7 +266,6 @@ def backscatter_doppler(
                 wn["k_x"],
                 wn["k_y"],
                 wn["dks"],
-                #wn["phi_w"],
                 wnd_dir,
                 obs_geo_c_angles_j,
                 nwnd_mean,
@@ -296,7 +293,6 @@ def backscatter_doppler(
                 wn["k_x"],
                 wn["k_y"],
                 wn["dks"],
-                #wn["phi_w"]
                 wnd_dir + bistatic_angle_me,
                 obs_geo_me_angles,
                 obs_geo_c_angles_j,
@@ -324,7 +320,6 @@ def backscatter_doppler(
                 wn["k_x"],
                 wn["k_y"],
                 wn["dks"],
-                #wn["phi_w"]
                 wnd_dir + bistatic_angle_me_d,
                 obs_geo_me_angles_d,
                 obs_geo_d_angles_j,
@@ -461,7 +456,8 @@ def backscatter_doppler(
 
     if pol == "V" or pol == "v":
         nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
-        nrcsd["S1"]["V"] = (nrcs_mono["Bragg"] + nrcs_mono["specular"]* (1 - q) + nrcs_mono["wave_breaking"] * q)
+        nrcsd["S1"]["V"] = (nrcs_mono["Bragg"] + nrcs_mono["specular"]
+                            * (1 - q) + nrcs_mono["wave_breaking"] * q)
         dopd["S1"]["H"] = (
             dop_mono["wave_breaking_cross"]
             * k0
@@ -511,18 +507,13 @@ def get_Kudry_spect(wn: dict, nwnd_mean: float, fetch: float, theta: float,
     Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
     # alterations from the current to be impolemented
     dN = 0
-    #dN = (
-    #    mod_transfer["ux"] * model["dudx"][i, j]
-    #    + mod_transfer["vx"] * model["dvdx"][i, j]
-    #    + mod_transfer["uy"] * model["dudy"][i, j]
-    #    + mod_transfer["vy"] * model["dvdy"][i, j]
-    #)
     # alternations from the wind
     dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
     N = Nm + dN  # wave action after current
     # curvature after current + wind
     B_sw = N / wn["omega"] * wn["k"] + dB
     return B_sw
+
 
 # This one is no longer used, so we will go.
 def sum_items(dic: dict, cross=False) -> numpy.ndarray:

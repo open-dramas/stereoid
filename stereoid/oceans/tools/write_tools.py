@@ -3,6 +3,7 @@ import numpy
 import os
 import datetime
 
+
 def save_lut(filename: str, dic: dict, fetch: float, incidence: numpy.array):
     _path, _bn = os.path.split(filename)
     for phyvar in ('nrcs', 'dop'):
@@ -49,7 +50,6 @@ def save_lut(filename: str, dic: dict, fetch: float, incidence: numpy.array):
         _tmp.unit = 'm'
         _tmp.long_name = 'Fetch distance'
         _tmp[:] = fetch
-
 
         handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
         handler.description = "Look up tables for Harmony project build using stereoid tools"
