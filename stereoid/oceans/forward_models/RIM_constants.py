@@ -7,7 +7,7 @@ class constants:
     gamma = 0.07275  # surface tension
     eps_w = np.complex( 73, 18 )  # dielectric constant water
     c = 3E8 # speed-of-light
-    f_c = 9.6E9 #5.405E9  # carrier frequency (hardcoded)
+    f_c = 5.4E9 #5.405E9  # carrier frequency (hardcoded)
     la_r = 0.056  # wavelength C-band radar (hardcoded)
     s_wb = np.sqrt( 0.19 )  # square of the mean square slope of enhanced surface roughness (Kudryavtsev et al, 2003)
     eps_wb = 5E-3  # ratio of vert. to horiz. scale of breaking zone (Kudry et al, 2003)
