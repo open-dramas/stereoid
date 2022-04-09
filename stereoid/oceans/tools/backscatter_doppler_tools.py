@@ -298,7 +298,7 @@ def backscatter_doppler(
                 obs_geo_c_angles_j,
                 nwnd_mean,
                 fetch,
-                pol,
+                'V',
                 degrees=False,
                 k_r=kr_c,
                 u10_local=nwnd_local,
@@ -315,6 +315,7 @@ def backscatter_doppler(
 
             # call the bistatic wrapper (simply flip the bistatic angle with
             # respect to the heading satellite)
+            # pol is set to 'V' because it is taken care of later
             ij_sbi, ij_dbi = bkscatt(
                 Sb,
                 wn["k_x"],
@@ -325,7 +326,7 @@ def backscatter_doppler(
                 obs_geo_d_angles_j,
                 nwnd_mean,
                 fetch,
-                pol,
+                'V',
                 degrees=False,
                 k_r=kr_d,
                 u10_local=nwnd_local,
