@@ -159,19 +159,21 @@ def compute_lut(par):
     for key in list_key_param:
         from_param[key] = getattr(par, key)
     # inverses wave age
-    iwa = 1 / numpy.arange(0.1, 0.9, 0.1)
+    iwa = numpy.arange(0.84, 2, 0.05)
 
     _spac = numpy.linspace(0, range_length, num=nb_points).reshape((1, nb_points))
     # set_swath modifies the properties of obs_geo!
     obs_geo.concordia.set_swath(numpy.radians(par.incident_angle), _spac)
     obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
     jobs = []
-    for _wnd_norm in range(4, 22, 2):
+    for _wnd_norm in range(5, 22, 2):
         for _iwa in iwa:
             job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
             jobs.append(job)
     pool.map(worker_lut, jobs)
     pool.close()
+    write_tools.aggregate_luts(f"dop_{par.obs_nonoise_file}", par.main_out)
+    write_tools.aggregate_luts(f"nrcs_{par.obs_nonoise_file}", par.main_out)
 
 
 def worker_lut(*args):
@@ -184,6 +186,8 @@ def worker_lut(*args):
     k_0 = g / _wnd_norm ** 2
     fetch = X / k_0
     ws = None
+    if ~numpy.isfinite(fetch):
+        return None
 
     # model dict should contain wnd_u, wnd_v, wnd_norm, wnd_anomaly
     model = scene_tools.generate_wind(nb_points, _wnd_norm)
@@ -226,7 +230,7 @@ def worker_lut(*args):
     iwn = int(_wnd_norm)
     fm = int(fetch)
     _obsf = par["obs_nonoise_file"]
-    _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:05d}"
+    _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:06d}"
     nfile = f"{_pat}.pyo"
     with open(nfile, "wb") as pf:
         pickle.dump(dic_final, pf)
