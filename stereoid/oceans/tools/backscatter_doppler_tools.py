@@ -452,7 +452,7 @@ def backscatter_doppler(
 
     if pol == "V" or pol == "v":
         nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
-        nrcsd["S1"]["V"] = (nrcs_mono["Bragg"] + nrcs_mono["specular"]
+        nrcsd["S1"]["V"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
                             * (1 - q) + nrcs_mono["wave_breaking"] * q)
         dopd["S1"]["H"] = (
             -dop_mono["wave_breaking_cross"]
@@ -471,9 +471,8 @@ def backscatter_doppler(
         )
     else:
         nrcsd["S1"]["V"] = nrcs_mono["wave_breaking_cross"] * q
-        nrcsd["S1"]["H"] = (nrcs_mono["Bragg"] + nrcs_mono["specular"]) * (
-            1 - q
-        ) + nrcs_mono["wave_breaking"] * q
+        nrcsd["S1"]["H"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
+                            * (1 - q) + nrcs_mono["wave_breaking"] * q)
         dopd["S1"]["V"] = (
             -dop_mono["wave_breaking_cross"]
             * k0
