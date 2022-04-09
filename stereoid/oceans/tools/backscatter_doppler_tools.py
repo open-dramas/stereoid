@@ -380,15 +380,15 @@ def backscatter_doppler(
         nrcsd["HA"][polbase[0]][:, j] = cov_bi1[:, 0, 0]
         nrcsd["HA"][polbase[1]][:, j] = cov_bi1[:, 1, 1]
         dopd["HA"][polbase[0]][:, j] = (
-            numpy.angle(-xcov_bi1[:, 0, 0])
-            * 100
+            numpy.angle(xcov_bi1[:, 0, 0])
+            * (-100)
             * kr_c
             / numpy.pi
             * numpy.sin(inc_me)
         )
         dopd["HA"][polbase[1]][:, j] = (
-            numpy.angle(-xcov_bi1[:, 1, 1])
-            * 100
+            numpy.angle(xcov_bi1[:, 1, 1])
+            * (-100)
             * kr_c
             / numpy.pi
             * numpy.sin(inc_me)
@@ -434,15 +434,15 @@ def backscatter_doppler(
         nrcsd["HB"][polbase[0]][:, j] = cov_bi2[:, 0, 0]
         nrcsd["HB"][polbase[1]][:, j] = cov_bi2[:, 1, 1]
         dopd["HB"][polbase[0]][:, j] = (
-            numpy.angle(-xcov_bi2[:, 0, 0])
-            * 100
+            numpy.angle(xcov_bi2[:, 0, 0])
+            * (-100)
             * kr_d
             / numpy.pi
             * numpy.sin(inc_me_d)
         )
         dopd["HB"][polbase[1]][:, j] = (
-            numpy.angle(-xcov_bi2[:, 1, 1])
-            * 100
+            numpy.angle(xcov_bi2[:, 1, 1])
+            * (-100)
             * kr_d
             / numpy.pi
             * numpy.sin(inc_me_d)
