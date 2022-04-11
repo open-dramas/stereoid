@@ -82,9 +82,9 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     bist_ang_c = obs_geo_concordia.swth_geo.inc2bistatic_angle_az( inc_m )
     alpha_rot_c = np.arctan2( np.sin( bist_ang_c ) * np.sin( inc_b_c ),
                             (np.sin( inc_m ) + np.cos( bist_ang_c ) * np.sin( inc_b_c )) )
-    inc_me_c = (inc_b_c + inc_m)/2#obs_geo_concordia.swth_geo.inc2me_inc( inc_m )
-    kx_h = kx_ku * np.cos( alpha_rot_c ) - ky_ku * np.sin( alpha_rot_c )
-    ky_h = ky_ku * np.cos( alpha_rot_c ) + kx_ku * np.sin( alpha_rot_c )
+    inc_me_c = obs_geo_concordia.swth_geo.inc2me_inc( inc_m )
+    kx_h = kx_ku * np.cos( alpha_rot_c ) + ky_ku * np.sin( alpha_rot_c )
+    ky_h = ky_ku * np.cos( alpha_rot_c ) - kx_ku * np.sin( alpha_rot_c )
     xy = np.column_stack( (kx_ku.flatten(), ky_ku.flatten()) )
     uv = np.column_stack( (kx_h.flatten(), ky_h.flatten()) )
     vtx_h, wts_h = griddata_step1( xy, uv )
@@ -93,7 +93,7 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     bist_ang_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az( inc_m )
     alpha_rot_d = np.arctan2( np.sin( bist_ang_d ) * np.sin( inc_b_d ),
                             (np.sin( inc_m ) + np.cos( bist_ang_d ) * np.sin( inc_b_d )) )
-    inc_me_d = (inc_b_d + inc_m)/2 #obs_geo_concordia.swth_geo.inc2me_inc( inc_m )
+    inc_me_d = obs_geo_concordia.swth_geo.inc2me_inc( inc_m )
     kx_t = kx_ku * np.cos( alpha_rot_d ) + ky_ku * np.sin( alpha_rot_d )
     ky_t = ky_ku * np.cos( alpha_rot_d ) - kx_ku * np.sin( alpha_rot_d )
     xy = np.column_stack( (kx_ku.flatten(), ky_ku.flatten()) )
@@ -634,7 +634,7 @@ def transfer_func_RAR_bist( kx, ky, theta_t, theta_r, alpha, mtf = 'Schulz', phi
     T_I = np.zeros( k.shape )
     theta_m = theta_t / 2 + theta_r / 2  # FIXME: monostatic equivalent approximation
     alpha_m = np.arctan2( np.sin( alpha ) * np.sin( theta_r ), np.sin( theta_t ) + np.cos( alpha ) * np.sin( theta_r ) )
-    k_l = (kx * np.cos( alpha_m ) - ky * np.sin( alpha_m )) * np.cos( alpha / 2 )
+    k_l = (kx * np.cos( alpha_m ) - ky * np.sin( alpha_m )) #* np.cos( alpha / 2 )
     if mtf == 'Schulz':  # this is based on Schulz-Stellenfleth et al. (2002/2005)
         # FIXME Be careful, this one should be rigorously checked
         # I guss that (kx * np.cos( alpha / 2 ) - ky * np.sin( alpha / 2 )) ** 2 has to be scaled with np.cos( alpha / 2 )
@@ -688,7 +688,12 @@ def transfer_func_RAR_bist( kx, ky, theta_t, theta_r, alpha, mtf = 'Schulz', phi
 
     if mtf == 'RIM':  # this mtf is derived from Hansen et al. (2012) [consistency SWB]
         # radar wave number scaled to the monostatic equivalent
-        k_r = 2 * np.pi / co.la_r * np.cos( alpha / 2 )
+        # FIXME: carefully check this
+        alpha_p=np.arccos(1/np.sin(theta_t)/(1/(np.sin(theta_r)*np.cos(alpha))))
+        k_r = 2 * np.pi / co.la_r * np.cos( alpha_p / 2 )
+        #print(np.degrees(alpha),np.degrees(alpha_p),np.degrees(theta_t),np.degrees(theta_r))
+        #print(1/np.sin(theta_t)/(1/(np.sin(theta_r)*np.cos(alpha))))
+        #print(1/np.sin(theta_t), 1/(np.sin(theta_r)*np.cos(alpha)))
 
         # get tilt transfer functions
         Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func( S_ku, kx_ku, ky_ku, dks_ku, theta_m, k_r )
@@ -1088,12 +1093,12 @@ def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vt
 
     # rotate grid for the bistatic forms
     if obsgeo.bist_ang != 0:
-        kx_h = kx * np.cos( alpha_rot ) + ky * np.sin( alpha_rot )
-        ky_h = ky * np.cos( alpha_rot ) - kx * np.sin( alpha_rot )
+        kx_h = kx * np.cos( alpha_rot ) - ky * np.sin( alpha_rot )
+        ky_h = ky * np.cos( alpha_rot ) + kx * np.sin( alpha_rot )
         if vtx.shape[ 0 ] == 3:
             xy = np.column_stack( (kx.flatten(), ky.flatten()) )
             uv = np.column_stack( (kx_h.flatten(), ky_h.flatten()) )
-            vtx, wts = griddata_step1( xy, uv )
+            vtx, wts = griddata_step1( uv, xy )
         S_rot = griddata_step2( S.flatten(), vtx, wts )
         S = S_rot.reshape( S.shape )
         S[np.absolute(ky_h) > np.max(ky)]=0
