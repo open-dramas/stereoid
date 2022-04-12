@@ -1091,6 +1091,11 @@ def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vt
             np.sin( obsgeo.inc_m ) + np.cos( obsgeo.bist_ang ) * np.sin( obsgeo.inc_b ) )
     #print(np.rad2deg(alpha_rot),np.rad2deg(obsgeo.inc_m),np.rad2deg(obsgeo.inc_b),np.rad2deg(obsgeo.bist_ang))
 
+    # this is for the monostatic case
+    S_rot = S*1.0
+    kx_h=kx*1.0
+    ky_h=ky*1.0
+
     # rotate grid for the bistatic forms
     if obsgeo.bist_ang != 0:
         kx_h = kx * np.cos( alpha_rot ) - ky * np.sin( alpha_rot )
@@ -1100,13 +1105,13 @@ def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vt
             uv = np.column_stack( (kx_h.flatten(), ky_h.flatten()) )
             vtx, wts = griddata_step1( uv, xy )
         S_rot = griddata_step2( S.flatten(), vtx, wts )
-        S = S_rot.reshape( S.shape )
-        S[np.absolute(ky_h) > np.max(ky)]=0
-        S[np.absolute(kx_h) > np.max(kx)]=0
+        S_rot = S_rot.reshape( S.shape )
+        S_rot[np.absolute(ky_h) > np.max(ky)]=0
+        S_rot[np.absolute(kx_h) > np.max(kx)]=0
 
     if compute_cutoff == 1:
         # get one-dimensional cross-correlation
-        rho = np.fft.ifft2( S )
+        rho = np.fft.ifft2( S_rot )
         rho = np.fft.ifftshift( np.real( rho ) )
         rho_y = np.sum( rho, axis = 1 )
         rho_y = rho_y / np.max( rho_y )
@@ -1122,13 +1127,24 @@ def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vt
 
     if compute_macs == 1:
         # MACS region
-        kx_lim1 = 2 * np.pi / 20
-        kx_lim2 = 2 * np.pi / 15
-        ky_lim = 2 * np.pi / 600
-        I_macs = np.logical_and( np.absolute( ky ) < ky_lim, np.logical_and( kx > kx_lim1, kx < kx_lim2 ) )
+        #kx_lim1 = 2 * np.pi / 20
+        #kx_lim2 = 2 * np.pi / 15
+        #ky_lim = 2 * np.pi / 600
+        #I_macs = np.logical_and( np.absolute( ky ) < ky_lim, np.logical_and( kx > kx_lim1, kx < kx_lim2 ) )
 
         # compute MACS
-        macs = np.sum( S[ I_macs ] ) * dkx * dky
+        #macs = np.sum( S[ I_macs ] ) * dkx * dky
+
+        # Gaussian weighting for MACS
+        kx_0 = 2 * np.pi / 17.5
+        sigma_kx = 0.05
+        sigma_ky = 2 * np.pi / 600
+        macs_filt = np.exp( -(ky_h) ** 2 / sigma_ky ** 2 ) * np.exp( -(kx_h - kx_0) ** 2 / sigma_kx ** 2 )
+        macs_filt = macs_filt / np.sum( macs_filt )
+
+        # compute MACS
+        macs=np.sum(S_rot*macs_filt*dky*dkx)
+
 
     return cutoff, macs
 
