@@ -111,17 +111,20 @@ def wind_wave_correction( obsgeo, inc_m, kx, ky, kx_ku, ky_ku, u10, phi_w, fetch
         print("This option is currently not implemented!")
 
     # 'long-wave' spectrum for the SAR spectra
+    SHP=kx.shape
+    dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
+    dky = ky[ 1, 0 ] - ky[ 0, 0 ]
     k = np.sqrt(kx**2+ky**2)
     phi_k = np.arctan2(ky,kx)
     dphi = phi_k - phi_w
     dphi = np.angle(np.exp(1j * dphi))
     S = np.where( k > 0, elfouhaily_spread( k, dphi, u10, fetch ) * elfouhaily( k, u10, fetch ) / k, 0 )
+    S = S * dkx * dky * SHP[0] * SHP[1] # normalization for the ffts
 
     # 'short-wave' spectrum for the modulation transfer functions
     k_ku = np.sqrt(kx_ku**2 + ky_ku**2)
     dk_ku = np.gradient( kx_ku[ 0, : ] )
     dks_ku = np.outer( dk_ku, dk_ku )
-    print(dks_ku.shape)
     B, _, _, _ = Kudry_spec( kx_ku, ky_ku, u10, fetch, phi_w, dks_ku )
     S_ku = np.where( k_ku > 0, B * k_ku ** -4, 0 )
 

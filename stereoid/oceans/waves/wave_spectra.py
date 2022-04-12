@@ -258,7 +258,7 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks, S=0 ):
 
     ## non-equilibrium from Elfouhaily et al. (1999)
     dphi = phi_k - phi_w
-    dphi[ dphi < -np.pi ] = dphi[ dphi < -np.pi ] + np.pi * 2
+    dphi = np.angle(np.exp(1j * dphi))
     if fetch != 0:
         S = np.where( k > 0, elfouhaily_spread( k, dphi, u_10, fetch ) * elfouhaily( k, u_10, fetch ) / k, 0 )
     B_neq = k ** 4 * S
