@@ -19,7 +19,9 @@ import stereoid.oceans.forward_models.wrappers as wrappers
 from stereoid.oceans import ObsGeoAngles
 from stereoid.polarimetry import pol_rotations as polrot
 
+
 # FIXME: only works for 'V' transmit now
+#FIXME: The noise of kx,ky should be 'conjugately' replicated for the co-spectra (for SWB, we only use the cr_spectra)
 # run multistatic SAR spectra for the Harmony scientific work bench
 def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n, cross = 1, noise = 1,
                      ord = 5 ):
@@ -45,7 +47,7 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     -------
 
     """
-    SHP=S.shape
+    SHP = S.shape
     dy = ky[ 1, 0 ] - ky[ 0, 0 ]
     dx = kx[ 0, 1 ] - kx[ 0, 0 ]
 
@@ -75,13 +77,11 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
     k_r = 2 * np.pi / la_r
 
-
-
     # for rotation of the short-wave spectrum
     inc_b_c = obs_geo_concordia.swth_geo.inc2slave_inc( inc_m )
     bist_ang_c = obs_geo_concordia.swth_geo.inc2bistatic_angle_az( inc_m )
     alpha_rot_c = np.arctan2( np.sin( bist_ang_c ) * np.sin( inc_b_c ),
-                            (np.sin( inc_m ) + np.cos( bist_ang_c ) * np.sin( inc_b_c )) )
+                              (np.sin( inc_m ) + np.cos( bist_ang_c ) * np.sin( inc_b_c )) )
     inc_me_c = obs_geo_concordia.swth_geo.inc2me_inc( inc_m )
     kx_h = kx_ku * np.cos( alpha_rot_c ) + ky_ku * np.sin( alpha_rot_c )
     ky_h = ky_ku * np.cos( alpha_rot_c ) - kx_ku * np.sin( alpha_rot_c )
@@ -92,7 +92,7 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     inc_b_d = obs_geo_discordia.swth_geo.inc2slave_inc( inc_m )
     bist_ang_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az( inc_m )
     alpha_rot_d = np.arctan2( np.sin( bist_ang_d ) * np.sin( inc_b_d ),
-                            (np.sin( inc_m ) + np.cos( bist_ang_d ) * np.sin( inc_b_d )) )
+                              (np.sin( inc_m ) + np.cos( bist_ang_d ) * np.sin( inc_b_d )) )
     inc_me_d = obs_geo_concordia.swth_geo.inc2me_inc( inc_m )
     kx_t = kx_ku * np.cos( alpha_rot_d ) + ky_ku * np.sin( alpha_rot_d )
     ky_t = ky_ku * np.cos( alpha_rot_d ) - kx_ku * np.sin( alpha_rot_d )
@@ -103,7 +103,7 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     # to degrees
     inc_m = np.degrees( inc_m )
     inc_b_c = np.degrees( inc_b_c )
-    inc_me_c = np.degrees (inc_me_c)
+    inc_me_c = np.degrees( inc_me_c )
     bist_ang_c = np.degrees( bist_ang_c )
     alpha_rot_c = np.degrees( alpha_rot_c )
     inc_b_d = np.degrees( inc_b_d )
@@ -119,23 +119,24 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
 
     ########## monostatic ##########
     # ranges for the monostatic and the first bistatic
-    Rt = obs_geo_concordia.swth_geo.inc2r_t( np.deg2rad(inc_m) )
+    Rt = obs_geo_concordia.swth_geo.inc2r_t( np.deg2rad( inc_m ) )
 
     # compute monostatic scattering coefficients
-    pol='V' # dummy
-    fetch=100E3 # dummy
-    obsgeo_angles=ObsGeoAngles( np.degrees(inc_m), None, 0 )
+    pol = 'V'  # dummy
+    fetch = 100E3  # dummy
+    obsgeo_angles = ObsGeoAngles( np.degrees( inc_m ), None, 0 )
     # FIXME: this wrapper implicitely assumes 'V' as transmit pol
-    s_mono, d_mono, q = wrappers.backscatter_Doppler_mono( S_ku, kx_ku, ky_ku, dks_ku, phi_w, obsgeo_angles, u10, fetch )
+    s_mono, d_mono, q = wrappers.backscatter_Doppler_mono( S_ku, kx_ku, ky_ku, dks_ku, phi_w, obsgeo_angles, u10,
+                                                           fetch )
 
     # compute RAR transfer functions
     T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist( kx, ky, inc_m, inc_m, 0, mtf = 'RIM', S_ku = S_ku,
                                                            kx_ku = kx_ku,
                                                            ky_ku = ky_ku, dks_ku = dks_ku )
 
-    nrcs_co=(s_mono[ "Bragg"] + s_mono[ "specular"])*(1-q) + s_mono["wave_breaking"]*q
-    rat=np.array([s_mono[ "specular"]*(1-q),s_mono[ "Bragg"]*(1-q),s_mono["wave_breaking"]*q])/nrcs_co
-
+    nrcs_co = (s_mono[ "Bragg" ] + s_mono[ "specular" ]) * (1 - q) + s_mono[ "wave_breaking" ] * q
+    rat = np.array(
+        [ s_mono[ "specular" ] * (1 - q), s_mono[ "Bragg" ] * (1 - q), s_mono[ "wave_breaking" ] * q ] ) / nrcs_co
 
     # compute co-spectra
     TV_I = rat[ 0 ] * T_sp + rat[ 1 ] * T_br_vv + rat[ 2 ] * T_wb
@@ -144,7 +145,7 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     MV = np.absolute( MV )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
     MV[ 0, 0 ] = 0
 
-    TH_I = T_wb*1.0
+    TH_I = T_wb * 1.0
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist( S, kx, ky, TH_I, inc_m, inc_m, 0, Rt, Rt )
     MH = SAR_spec_bist( II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord = ord )
     MH = np.absolute( MH )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
@@ -154,11 +155,11 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     if noise == 1:
         # spectral noise model
         shp = S.shape
-        SNM = SpectralNoiseModel( obsgeo.sentinel1.swth_geo, az_res=dy, grg_res=dx )
+        SNM = SpectralNoiseModel( obsgeo.sentinel1.swth_geo, az_res = dy, grg_res = dx )
 
-        Sc, sigma_SV = SNM.add_noise_correlated( MV, kx, ky, n, np.deg2rad(inc_m) )
+        Sc, sigma_SV = SNM.add_noise_correlated( MV, kx, ky, n, np.deg2rad( inc_m ) )
         MV = Sc + np.random.randn( shp[ 0 ], shp[ 1 ] ) * sigma_SV
-        Sc, sigma_SH = SNM.add_noise_correlated( MH, kx, ky, n, np.deg2rad(inc_m) )
+        Sc, sigma_SH = SNM.add_noise_correlated( MH, kx, ky, n, np.deg2rad( inc_m ) )
         MH = Sc + np.random.randn( shp[ 0 ], shp[ 1 ] ) * sigma_SH
 
     # two mono-static cospectra
@@ -191,28 +192,28 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
 
     # angles and ranges
     Rr = obs_geo_concordia.swth_geo.inc2r_r( np.deg2rad( inc_m ) )
-    obsgeo_me = ObsGeoAngles( inc_me_c , None, alpha_rot_c )
-    k_rc = k_r * obs_geo_concordia.swth_geo.inc2me_k_scaling( np.deg2rad ( inc_m ) )
-
+    obsgeo_me = ObsGeoAngles( inc_me_c, None, alpha_rot_c )
+    k_rc = k_r * obs_geo_concordia.swth_geo.inc2me_k_scaling( np.deg2rad( inc_m ) )
 
     s_me, d_bi = wrappers.backscatter_Doppler_monoeq( S_ku, kx_ku, ky_ku, dks_ku, phi_w, obsgeo_me, obsgeo_angles,
                                                       u10, fetch, pol, k_r = k_rc )
 
     # compute RAR transfer functions
-    T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist( kx, ky, inc_m, inc_b_c, bist_ang_c, mtf = 'RIM', S_ku = S_ku_rot,
+    T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist( kx, ky, inc_m, inc_b_c, bist_ang_c, mtf = 'RIM',
+                                                           S_ku = S_ku_rot,
                                                            kx_ku = kx_ku, ky_ku = ky_ku, dks_ku = dks_ku )
 
     # polarimetry (I think this will only work without any cross-terms, which we do not use)
-    T_r_MM = s_me['Bragg'] * np.exp( 1j * np.absolute(T_br_vv) / 100 )
-    T_r_mm = s_me['Bragg'] * np.exp( 1j * np.absolute(T_br_hh) / 100 )
-    T_s = s_me[ "specular" ] * np.exp(1j * np.absolute(T_sp) / 100) \
-          + s_me[ "wave_breaking" ] * np.exp(1j * np.absolute(T_wb) / 100)
-    T_cp = s_me[ "wave_breaking_cross" ] * np.exp(1j * np.absolute(T_wb) / 100)
+    T_r_MM = s_me[ 'Bragg' ] * np.exp( 1j * np.absolute( T_br_vv ) / 100 )
+    T_r_mm = s_me[ 'Bragg' ] * np.exp( 1j * np.absolute( T_br_hh ) / 100 )
+    T_s = s_me[ "specular" ] * np.exp( 1j * np.absolute( T_sp ) / 100 ) \
+          + s_me[ "wave_breaking" ] * np.exp( 1j * np.absolute( T_wb ) / 100 )
+    T_cp = s_me[ "wave_breaking_cross" ] * np.exp( 1j * np.absolute( T_wb ) / 100 )
     xcov_bi1 = polrot.monoeq2bistatic(
         T_r_MM,
         T_s,
         T_cp,
-        np.deg2rad(inc_m),
+        np.deg2rad( inc_m ),
         obs_geo_concordia.swth_geo,
         sigma_hh_r = T_r_mm,  # PLD: This should work, buit it is evil.
         txpol = pol,
@@ -236,16 +237,16 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     # add noise to the co-spectrum
     if noise == 1:
         shp = S.shape
-        SNM = SpectralNoiseModel( obsgeo.concordia.swth_geo, az_res=dy, grg_res=dx )
+        SNM = SpectralNoiseModel( obsgeo.concordia.swth_geo, az_res = dy, grg_res = dx )
 
-        Sc, sigma_Sm = SNM.add_noise_correlated( Fm, kx, ky, n, np.deg2rad(inc_m) )
+        Sc, sigma_Sm = SNM.add_noise_correlated( Fm, kx, ky, n, np.deg2rad( inc_m ) )
         Fm = Sc + np.random.randn( shp[ 0 ], shp[ 1 ] ) * sigma_Sm
-        Sc, sigma_SM = SNM.add_noise_correlated( FM, kx, ky, n, np.deg2rad(inc_m) )
+        Sc, sigma_SM = SNM.add_noise_correlated( FM, kx, ky, n, np.deg2rad( inc_m ) )
         FM = Sc + np.random.randn( shp[ 0 ], shp[ 1 ] ) * sigma_SM
 
     # two mono-static cospectra
-    SAR_cospectra[ "HA" ][ polbase[0] ] = Fm
-    SAR_cospectra[ "HA" ][ polbase[1] ] = FM
+    SAR_cospectra[ "HA" ][ polbase[ 0 ] ] = Fm
+    SAR_cospectra[ "HA" ][ polbase[ 1 ] ] = FM
 
     # compute cross-spectrum
     if cross == 1:
@@ -275,38 +276,38 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
 
     # angles and ranges
     Rr = obs_geo_discordia.swth_geo.inc2r_r( np.deg2rad( inc_m ) )
-    obsgeo_me = ObsGeoAngles( inc_me_d , None, alpha_rot_d )
+    obsgeo_me = ObsGeoAngles( inc_me_d, None, alpha_rot_d )
     k_rc = k_r * obs_geo_discordia.swth_geo.inc2me_k_scaling( np.deg2rad( inc_m ) )
-    #print(inc_m,inc_b_d,bist_ang_d)
-    #print(obsgeo_me.inc_m, obsgeo_me.bist_ang)
+    # print(inc_m,inc_b_d,bist_ang_d)
+    # print(obsgeo_me.inc_m, obsgeo_me.bist_ang)
 
     s_me, d_bi = wrappers.backscatter_Doppler_monoeq( S_ku, kx_ku, ky_ku, dks_ku, phi_w, obsgeo_me, obsgeo_angles,
-                                             u10, fetch, pol, k_r = k_rc )
+                                                      u10, fetch, pol, k_r = k_rc )
 
     # compute RAR transfer functions
     T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist( kx, ky, inc_m, inc_b_d, bist_ang_d, mtf = 'RIM',
                                                            S_ku = S_ku_rot,
                                                            kx_ku = kx_ku, ky_ku = ky_ku, dks_ku = dks_ku )
 
-    #from matplotlib import pyplot as plt
-    #plt.figure( figsize = (15, 5) )
-    #plt.subplot(1,1,1)
-    #plt.imshow( np.fft.fftshift( np.absolute(T_br_hh) ) )
-    #plt.colorbar(orientation='horizontal')
-    #plt.subplot( 1, 3, 2 )
-    #plt.imshow( np.fft.fftshift( np.absolute(T_br_vv) ) )
-    #plt.colorbar(orientation='horizontal')
-    #plt.subplot( 1, 3, 3 )
-    #plt.imshow( np.fft.fftshift( np.absolute(T_wb) ) )
-    #plt.colorbar(orientation='horizontal')
-    #plt.show()
+    # from matplotlib import pyplot as plt
+    # plt.figure( figsize = (15, 5) )
+    # plt.subplot(1,1,1)
+    # plt.imshow( np.fft.fftshift( np.absolute(T_br_hh) ) )
+    # plt.colorbar(orientation='horizontal')
+    # plt.subplot( 1, 3, 2 )
+    # plt.imshow( np.fft.fftshift( np.absolute(T_br_vv) ) )
+    # plt.colorbar(orientation='horizontal')
+    # plt.subplot( 1, 3, 3 )
+    # plt.imshow( np.fft.fftshift( np.absolute(T_wb) ) )
+    # plt.colorbar(orientation='horizontal')
+    # plt.show()
 
     # polarimetry (I think this will only work without any cross-terms, which we do not use)
-    T_r_MM = s_me[ 'Bragg' ] * np.exp( 1j * np.absolute(T_br_vv) / 100 )
-    T_r_mm = s_me[ 'Bragg' ] * np.exp( 1j * np.absolute(T_br_hh) / 100 )
-    T_s = s_me[ "specular" ] * np.exp( 1j * np.absolute(T_sp) / 100 ) \
-          + s_me[ "wave_breaking" ] * np.exp( 1j * np.absolute(T_wb) / 100 )
-    T_cp = s_me[ "wave_breaking_cross" ] * np.exp( 1j * np.absolute(T_wb) / 100 )
+    T_r_MM = s_me[ 'Bragg' ] * np.exp( 1j * np.absolute( T_br_vv ) / 100 )
+    T_r_mm = s_me[ 'Bragg' ] * np.exp( 1j * np.absolute( T_br_hh ) / 100 )
+    T_s = s_me[ "specular" ] * np.exp( 1j * np.absolute( T_sp ) / 100 ) \
+          + s_me[ "wave_breaking" ] * np.exp( 1j * np.absolute( T_wb ) / 100 )
+    T_cp = s_me[ "wave_breaking_cross" ] * np.exp( 1j * np.absolute( T_wb ) / 100 )
     xcov_bi2 = polrot.monoeq2bistatic(
         T_r_MM,
         T_s,
@@ -319,10 +320,10 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
         method = "fp",
     )
 
-    #plt.figure( figsize = (15, 5) )
-    #plt.imshow( np.fft.fftshift( np.absolute( np.angle( xcov_bi2[ :, :, 0, 0 ] ) * 100 ) ) )
-    #plt.colorbar( orientation = 'horizontal' )
-    #plt.show()
+    # plt.figure( figsize = (15, 5) )
+    # plt.imshow( np.fft.fftshift( np.absolute( np.angle( xcov_bi2[ :, :, 0, 0 ] ) * 100 ) ) )
+    # plt.colorbar( orientation = 'horizontal' )
+    # plt.show()
     # FIXME: at the Bragg transfer functions there is a line at kx=0, we have to check what this is
 
     # compute co-spectra
@@ -338,15 +339,15 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     BM = np.absolute( BM )  # probably some rounding issues, or problems at (kx,ky==0.5ks)
     BM[ 0, 0 ] = 0
 
-    #from matplotlib import pyplot as plt
-    #plt.figure(figsize=(10,10))
-    #plt.imshow(np.fft.fftshift(Bm))
-    #plt.show()
+    # from matplotlib import pyplot as plt
+    # plt.figure(figsize=(10,10))
+    # plt.imshow(np.fft.fftshift(Bm))
+    # plt.show()
 
     # add noise to the co-spectrum
     if noise == 1:
         shp = S.shape
-        SNM = SpectralNoiseModel( obsgeo.discordia.swth_geo, az_res=dy, grg_res=dx )
+        SNM = SpectralNoiseModel( obsgeo.discordia.swth_geo, az_res = dy, grg_res = dx )
 
         Sc, sigma_Sm = SNM.add_noise_correlated( Bm, kx, ky, n, np.deg2rad( inc_m ) )
         Bm = Sc + np.random.randn( shp[ 0 ], shp[ 1 ] ) * sigma_Sm
@@ -379,15 +380,15 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
         SAR_crspectra[ "HB" ][ polbase[ 0 ] ] = Bm_cr
         SAR_crspectra[ "HB" ][ polbase[ 1 ] ] = BM_cr
 
-        #from matplotlib import pyplot as plt
-        #plt.figure(figsize=(10,5))
-        #plt.subplot(1,2,1)
-        #plt.imshow(np.fft.fftshift(np.real(Bm_cr)))
-        #plt.colorbar(orientation='horizontal')
-        #plt.subplot( 1, 2, 2 )
-        #plt.imshow(np.fft.fftshift(np.imag(Bm_cr)),vmin=-50,vmax=50)
-        #plt.colorbar(orientation='horizontal')
-        #plt.show()
+        # from matplotlib import pyplot as plt
+        # plt.figure(figsize=(10,5))
+        # plt.subplot(1,2,1)
+        # plt.imshow(np.fft.fftshift(np.real(Bm_cr)))
+        # plt.colorbar(orientation='horizontal')
+        # plt.subplot( 1, 2, 2 )
+        # plt.imshow(np.fft.fftshift(np.imag(Bm_cr)),vmin=-50,vmax=50)
+        # plt.colorbar(orientation='horizontal')
+        # plt.show()
 
     if cross == 1:
         return SAR_cospectra, SAR_crspectra
@@ -634,7 +635,7 @@ def transfer_func_RAR_bist( kx, ky, theta_t, theta_r, alpha, mtf = 'Schulz', phi
     T_I = np.zeros( k.shape )
     theta_m = theta_t / 2 + theta_r / 2  # FIXME: monostatic equivalent approximation
     alpha_m = np.arctan2( np.sin( alpha ) * np.sin( theta_r ), np.sin( theta_t ) + np.cos( alpha ) * np.sin( theta_r ) )
-    k_l = (kx * np.cos( alpha_m ) - ky * np.sin( alpha_m )) #* np.cos( alpha / 2 )
+    k_l = (kx * np.cos( alpha_m ) - ky * np.sin( alpha_m ))  # * np.cos( alpha / 2 )
     if mtf == 'Schulz':  # this is based on Schulz-Stellenfleth et al. (2002/2005)
         # FIXME Be careful, this one should be rigorously checked
         # I guss that (kx * np.cos( alpha / 2 ) - ky * np.sin( alpha / 2 )) ** 2 has to be scaled with np.cos( alpha / 2 )
@@ -689,11 +690,11 @@ def transfer_func_RAR_bist( kx, ky, theta_t, theta_r, alpha, mtf = 'Schulz', phi
     if mtf == 'RIM':  # this mtf is derived from Hansen et al. (2012) [consistency SWB]
         # radar wave number scaled to the monostatic equivalent
         # FIXME: carefully check this
-        alpha_p=np.arccos(1/np.sin(theta_t)/(1/(np.sin(theta_r)*np.cos(alpha))))
+        alpha_p = np.arccos( 1 / np.sin( theta_t ) / (1 / (np.sin( theta_r ) * np.cos( alpha ))) )
         k_r = 2 * np.pi / co.la_r * np.cos( alpha_p / 2 )
-        #print(np.degrees(alpha),np.degrees(alpha_p),np.degrees(theta_t),np.degrees(theta_r))
-        #print(1/np.sin(theta_t)/(1/(np.sin(theta_r)*np.cos(alpha))))
-        #print(1/np.sin(theta_t), 1/(np.sin(theta_r)*np.cos(alpha)))
+        # print(np.degrees(alpha),np.degrees(alpha_p),np.degrees(theta_t),np.degrees(theta_r))
+        # print(1/np.sin(theta_t)/(1/(np.sin(theta_r)*np.cos(alpha))))
+        # print(1/np.sin(theta_t), 1/(np.sin(theta_r)*np.cos(alpha)))
 
         # get tilt transfer functions
         Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func( S_ku, kx_ku, ky_ku, dks_ku, theta_m, k_r )
@@ -1030,6 +1031,8 @@ def add_noise_Goldfinger( S, kx, ky, n ):
     sigma_Sc = Sc / np.sqrt( n )
 
     return Sc, sigma_Sc
+
+
 #
 #
 ############################ \Deprecated ##########################
@@ -1060,7 +1063,8 @@ def remove_bias_Goldfinger( Sc, kx, ky, n ):
     return S
 
 
-def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vtx = np.zeros((3,3)), wts = np.zeros((3,3)) ):
+def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vtx = np.zeros( (3, 3) ),
+                     wts = np.zeros( (3, 3) ) ):
     """
 
     Parameters
@@ -1078,6 +1082,8 @@ def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vt
     macs
 
     """
+    macs = 0
+    cutoff = 0
 
     # shape of ky and some spectrum properties
     shp = ky.shape
@@ -1087,14 +1093,14 @@ def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vt
     y = np.linspace( -y_max / 2, y_max / 2, shp[ 0 ] )
 
     # effective range direction
-    alpha_rot = np.arctan2( np.sin( obsgeo.bist_ang ) * np.sin( obsgeo.inc_b ) ,
-            np.sin( obsgeo.inc_m ) + np.cos( obsgeo.bist_ang ) * np.sin( obsgeo.inc_b ) )
-    #print(np.rad2deg(alpha_rot),np.rad2deg(obsgeo.inc_m),np.rad2deg(obsgeo.inc_b),np.rad2deg(obsgeo.bist_ang))
+    alpha_rot = np.arctan2( np.sin( obsgeo.bist_ang ) * np.sin( obsgeo.inc_b ),
+                            np.sin( obsgeo.inc_m ) + np.cos( obsgeo.bist_ang ) * np.sin( obsgeo.inc_b ) )
+    # print(np.rad2deg(alpha_rot),np.rad2deg(obsgeo.inc_m),np.rad2deg(obsgeo.inc_b),np.rad2deg(obsgeo.bist_ang))
 
     # this is for the monostatic case
-    S_rot = S*1.0
-    kx_h=kx*1.0
-    ky_h=ky*1.0
+    S_rot = S * 1.0
+    kx_h = kx * 1.0
+    ky_h = ky * 1.0
 
     # rotate grid for the bistatic forms
     if obsgeo.bist_ang != 0:
@@ -1106,9 +1112,12 @@ def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vt
             vtx, wts = griddata_step1( uv, xy )
         S_rot = griddata_step2( S.flatten(), vtx, wts )
         S_rot = S_rot.reshape( S.shape )
-        S_rot[np.absolute(ky_h) > np.max(ky)]=0
-        S_rot[np.absolute(kx_h) > np.max(kx)]=0
+        S_rot[ np.absolute( ky_h ) > np.max( ky ) ] = 0
+        S_rot[ np.absolute( kx_h ) > np.max( kx ) ] = 0
 
+    # from matplotlib import pyplot as plt
+    # plt.imshow( np.fft.fftshift( np.absolute( S_rot ) ), origin = 'lower', cmap = 'Reds', vmax=1E3 )
+    # plt.show()
     if compute_cutoff == 1:
         # get one-dimensional cross-correlation
         rho = np.fft.ifft2( S_rot )
@@ -1119,21 +1128,21 @@ def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vt
         # compute cut-off
         p0 = [ 0., 100. ]  # initial settings
         Fcoeff, var_matrix = curve_fit( fit_cut_off, y, rho_y, p0 = p0 )
-        cutoff = np.real(Fcoeff[ 1 ])
-        #print(cutoff,S[0,0])
-        #from matplotlib import pyplot as plt
-        #plt.plot(y,rho_y)
-        #plt.show()
+        cutoff = np.real( Fcoeff[ 1 ] )
+        # print(cutoff,S[0,0])
+        # from matplotlib import pyplot as plt
+        # plt.plot(y,rho_y)
+        # plt.show()
 
     if compute_macs == 1:
         # MACS region
-        #kx_lim1 = 2 * np.pi / 20
-        #kx_lim2 = 2 * np.pi / 15
-        #ky_lim = 2 * np.pi / 600
-        #I_macs = np.logical_and( np.absolute( ky ) < ky_lim, np.logical_and( kx > kx_lim1, kx < kx_lim2 ) )
+        # kx_lim1 = 2 * np.pi / 20
+        # kx_lim2 = 2 * np.pi / 15
+        # ky_lim = 2 * np.pi / 600
+        # I_macs = np.logical_and( np.absolute( ky ) < ky_lim, np.logical_and( kx > kx_lim1, kx < kx_lim2 ) )
 
         # compute MACS
-        #macs = np.sum( S[ I_macs ] ) * dkx * dky
+        # macs = np.sum( S[ I_macs ] ) * dkx * dky
 
         # Gaussian weighting for MACS
         kx_0 = 2 * np.pi / 17.5
@@ -1141,10 +1150,11 @@ def cutoff_and_macs( S, kx, ky, obsgeo, compute_macs = 1, compute_cutoff = 1, vt
         sigma_ky = 2 * np.pi / 600
         macs_filt = np.exp( -(ky_h) ** 2 / sigma_ky ** 2 ) * np.exp( -(kx_h - kx_0) ** 2 / sigma_kx ** 2 )
         macs_filt = macs_filt / np.sum( macs_filt )
-
+        # from matplotlib import pyplot as plt
+        # plt.imshow( np.fft.fftshift( macs_filt ), origin = 'lower' )
+        # plt.show()
         # compute MACS
-        macs=np.sum(S_rot*macs_filt*dky*dkx)
-
+        macs = np.sum( S * macs_filt * dky * dkx )
 
     return cutoff, macs
 
@@ -1185,4 +1195,3 @@ if __name__ == '__main__':
     k_p = (f_p * 2 * np.pi) ** 2 / g
     lambda_p = (2 * np.pi) / k_p
     # print(lambda_p)
-
