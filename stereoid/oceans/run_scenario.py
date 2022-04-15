@@ -15,8 +15,43 @@ import stereoid.oceans.tools.write_tools as write_tools
 logger = logging.getLogger(__name__)
 
 
+def make_default(p):
+    p.noise = getattr(p, 'noise', False)
+    p.progress_bar = getattr(p, 'progress_bar', True)
+    p.nprocessor = getattr(p, 'nprocessor', 1)
+
+    # LUT
+    p.lut_wind_range = getattr(p, 'lut_wind_range', (4, 25, 1))
+    p.lut_iwa_range = getattr(p, 'lut_iwa_range', (0.84, 2, 0.05))
+    p.lut_incidence_range = getattr(p, 'lut_incidence_range', (250e3, 10))
+
+    # Polarization
+    p.txpol = getattr(p, 'txpol', 'V')
+    p.rxpolbase = getattr(p, 'rxpolbase', 'mM')
+
+    # Wave model parameters
+    p.run = getattr(p, 'run', 'R13')
+    p.read_from_netcdf = getattr(p, 'read_from_netcdf', True)
+    p.spec_samp = getattr(p, 'spec_samp', 10)
+    p.lambda_range = getattr(p, 'lambda_range', None)
+    if p.lambda_range is None:
+        p.lambda_min = getattr(p, 'lambda_min', None)
+        p.lambda_max = getattr(p, 'lambda_max', None)
+        p.n_k = getattr(p, 'n_k', None)
+        p.lambda_range = (p.lambda_min, p.lambda_max, p.n_k)
+    if None in p.lambda_range:
+        p.lambda_range = getattr(p, 'lambda_range', (0.01, 1000, 200))
+    p.lambda_min, p.lambda_max, p.n_k = p.lambda_range
+    p.fetch = getattr(p, 'fetch', 100e3)
+
+    # Output parameters
+    main_out = getattr(p, 'main_out', './')
+    p.obs_nonoise_file = getattr(p, 'obs_nonoise_file', 'default_harmony')
+
+
 def run_stereoid_fwd(par):
     logger.info("Build observation and geometry")
+    make_default(par)
     # Observation geometry
     obs_geo = obs_tools.build_geometry(par.parfile, par.incident_angle,
                                        dau=par.dau)
@@ -141,6 +176,8 @@ def compute_lut(par):
     import multiprocessing
     THREADS = 10
     pool = multiprocessing.Pool(THREADS)
+    make_default(par)
+    par.save_iwa = True
 
     logger.info("Build observation and geometry")
     # Observation geometry
@@ -151,29 +188,42 @@ def compute_lut(par):
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
 
     # Specification for the case of the LUT:
-    range_length = 250e3
-    nb_points = 10
+    range_length, nb_points = par.lut_incidence_range
     list_key_param = ["lambda_min", "lambda_max", "n_k", "txpol", "rxpolbase",
-                      "progress_bar", "obs_nonoise_file", "main_out"]
+                      "progress_bar", "obs_nonoise_file", "main_out",
+                      "save_iwa"]
     from_param = {}
     for key in list_key_param:
         from_param[key] = getattr(par, key)
     # inverses wave age
-    iwa = numpy.arange(0.84, 2, 0.05)
+    iwa = numpy.arange(par.lut_iwa_range[0], par.lut_iwa_range[1],
+                       par.lut_iwa_range[2])
 
-    _spac = numpy.linspace(0, range_length, num=nb_points).reshape((1, nb_points))
+    _spac = numpy.linspace(0, range_length,
+                           num=nb_points).reshape((1, nb_points))
     # set_swath modifies the properties of obs_geo!
     obs_geo.concordia.set_swath(numpy.radians(par.incident_angle), _spac)
     obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
     jobs = []
-    for _wnd_norm in range(5, 22, 2):
+    wi = par.lut_wind_range
+    for _wnd_norm in range(wi[0], wi[1], wi[2]):
         for _iwa in iwa:
             job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
             jobs.append(job)
     pool.map(worker_lut, jobs)
     pool.close()
-    write_tools.aggregate_luts(f"dop_{par.obs_nonoise_file}", par.main_out)
-    write_tools.aggregate_luts(f"nrcs_{par.obs_nonoise_file}", par.main_out)
+    if par.save_iwa is False:
+        _pattern = "wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
+        _pat = f"dop_{par.obs_nonoise_file}"
+        write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
+        _pat = f"nrcs_{par.obs_nonoise_file}"
+        write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
+    else:
+        pattern = "wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
+        _pat = f"dop_{par.obs_nonoise_file}"
+        write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
+        _pat = f"nrcs_{par.obs_nonoise_file}"
+        write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
 
 
 def worker_lut(*args):
@@ -229,10 +279,20 @@ def worker_lut(*args):
                  "cov": covd}
     iwn = int(_wnd_norm)
     fm = int(fetch)
+    wan = int(_iwa*100)
+    dic_dim = {'wind_direction': dic_final['model']['wnd_dir'][:, 0],
+               'incidence': incidence,
+               'wind_norm': dic_final['model']['wnd_norm'][0, 0],
+               'fetch': fetch,
+               'wave_age': _iwa,
+               }
     _obsf = par["obs_nonoise_file"]
-    _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:06d}"
+    if par["save_iwa"]:
+        _pat = f"{_obsf}wind_{iwn:02d}_iwa_{wan:03d}"
+    else:
+        _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:06d}"
     nfile = f"{_pat}.pyo"
     with open(nfile, "wb") as pf:
         pickle.dump(dic_final, pf)
     nfile = f"{_pat}.nc"
-    write_tools.save_lut(nfile, dic_final, fetch, incidence)
+    write_tools.save_lut(nfile, dic_final, dic_dim)

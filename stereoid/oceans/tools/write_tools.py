@@ -3,13 +3,54 @@ import numpy
 import os
 import re
 import datetime
+import logging
 
 
-def save_lut(filename: str, dic: dict, fetch: float, incidence: numpy.array):
+DIM_DIRECTION = 'direction'
+DIM_INCIDENCE = 'incidence'
+DIM_1 = 'nc'
+FILL_VALUE = 1.0e+36
+
+# Define logger level for debug purposes
+logger = logging.getLogger(__name__)
+
+def set_attributes():
+    dic_attr = {}
+    _tmp = 'Wind direction counter clockwise from the across track direction'
+    dic_attr['wind_direction'] = {'long_name': _tmp,
+                           'unit': 'degree',
+                           'type': 'f4',
+                           'dimension': (DIM_DIRECTION,),
+                           'fill_value': FILL_VALUE}
+    dic_attr['incidence'] = {'long_name': 'Incidence angle',
+                             'unit': 'degree',
+                             'type': 'f4',
+                             'dimension': (DIM_INCIDENCE, ),
+                             'fill_value': FILL_VALUE}
+    dic_attr['wind_norm'] = {'long_name': 'Wind norm',
+                             'unit': 'm/s',
+                             'type': 'f4',
+                             'dimension': (DIM_1,),
+                             'fill_value': FILL_VALUE}
+    dic_attr['fetch'] = {'long_name': 'Fetch distance',
+                         'unit': 'degree',
+                         'type': 'f4',
+                         'dimension': (DIM_1,),
+                         'fill_value': FILL_VALUE}
+
+    dic_attr['wave_age'] = {'long_name': 'Inverse Wave age',
+                            'unit': '',
+                            'type': 'f4',
+                            'dimension': (DIM_1,),
+                            'fill_value': FILL_VALUE}
+    return dic_attr
+
+
+def save_lut(filename: str, dic: dict, dic_dim: dict):
+    # : fetch: float, incidence: numpy.array):
     _path, _bn = os.path.split(filename)
     for phyvar in ('nrcs', 'dop'):
         _filename = os.path.join(_path, f"{phyvar}_{_bn}")
-        print(_filename)
         try:
             os.remove(_filename)
         except OSError:
@@ -17,9 +58,9 @@ def save_lut(filename: str, dic: dict, fetch: float, incidence: numpy.array):
 
         handler = netCDF4.Dataset(_filename, 'w')
         _shp = dic['nrcs']['HB']['M'].shape
-        handler.createDimension('incidence', _shp[1])
-        handler.createDimension('direction', _shp[0])
-        handler.createDimension('nc', 1)
+        handler.createDimension(DIM_INCIDENCE, _shp[1])
+        handler.createDimension(DIM_DIRECTION, _shp[0])
+        handler.createDimension(DIM_1, 1)
         if phyvar == 'nrcs':
             unit = 'dB'
             long_name = 'Backscatter for satellite '
@@ -31,26 +72,20 @@ def save_lut(filename: str, dic: dict, fetch: float, incidence: numpy.array):
                 continue
             for pol in dic[phyvar][sat].keys():
                 _name = f"{phyvar}_{sat}_{pol}"
-                _tmp = handler.createVariable(_name, 'f4', ('direction', 'incidence'))
+                _tmp = handler.createVariable(_name, 'f4',
+                                              (DIM_DIRECTION, DIM_INCIDENCE))
                 _tmp.unit = unit
                 _tmp.long_name = f"{long_name} {sat} with polarization {pol}"
                 _tmp[:] = dic[phyvar][sat][pol]
-        _tmp = handler.createVariable('incidence', 'f4', ('incidence',))
-        _tmp.unit = 'degree'
-        _tmp.long_name = 'Incidence'
-        _tmp[:] = incidence
-        _tmp = handler.createVariable('wind_direction', 'f4', ('direction',))
-        _tmp.unit = 'degree'
-        _tmp.long_name = 'Wind direction counter clockwise from the across track direction'
-        _tmp[:] = dic['model']['wnd_dir'][:, 0]
-        _tmp = handler.createVariable('wind_norm', 'f4', ('nc',))
-        _tmp.unit = 'm/s'
-        _tmp.long_name = 'Wind norm'
-        _tmp[:] = dic['model']['wnd_norm'][0, 0]
-        _tmp = handler.createVariable('fetch', 'f4', ('nc',))
-        _tmp.unit = 'm'
-        _tmp.long_name = 'Fetch distance'
-        _tmp[:] = fetch
+        list_var = ['incidence', 'wind_direction', 'wind_norm', 'fetch',
+                    'wave_age']
+        dicattr = set_attributes()
+        for key in list_var:
+            _tmp = handler.createVariable(key, dicattr[key]['type'],
+                                          dicattr[key]['dimension'])
+            _tmp.unit = dicattr[key]['unit']
+            _tmp.long_name = dicattr[key]['unit']
+            _tmp[:] = dic_dim[key]
 
         handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
         handler.description = "Look up tables for Harmony project build using stereoid tools"
@@ -58,19 +93,11 @@ def save_lut(filename: str, dic: dict, fetch: float, incidence: numpy.array):
         handler.close()
 
 
-def aggregate_luts(_pat: str, path: str):
-
-    pattern = _pat + "_wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
-    ofile = os.path.join(path, f'{_pat}.nc')
-    try:
-        os.remove(ofile)
-    except OSError:
-        pass
-
+def search_file(pattern: str, path: str, key: str):
     regex = re.compile(pattern).search
     listfile = []
     listwind = []
-    listfetch = []
+    listkey = []
 
     for dir_path, _, filenames in os.walk(path):
         for filename in filenames:
@@ -78,16 +105,31 @@ def aggregate_luts(_pat: str, path: str):
             if match:
                 listfile.append(filename)
                 listwind.append(int(match.group("wind")))
-                listfetch.append(int(match.group("fetch")))
+                listkey.append(int(match.group(key)))
 
     _ind = numpy.argsort(listfile)
     listfile = numpy.array(listfile)[_ind]
     listwind = numpy.array(listwind)[_ind]
-    listfetch = numpy.array(listfetch)[_ind]
+    listkey = numpy.array(listkey)[_ind]
+    return listfile, listwind, listkey
+
+
+def aggregate_luts_fetch(_pat: str, _pattern:str, path: str):
+
+    ofile = os.path.join(path, f'{_pat}.nc')
+    try:
+        os.remove(ofile)
+    except OSError:
+        pass
+
+    pattern = _pattern
+    listfile, listwind, listfetch = search_file(pattern, path, "fetch")
 
     _tmpdic = {}
-    fill_value = 1.0e+36
     first = True
+    if not listfile.size:
+        logger.error(f'no file {pattern} found in {path}')
+        sys.exit(1)
     for filename in listfile:
         handler = netCDF4.Dataset(os.path.join(path, filename), 'r')
         for key in handler.variables.keys():
@@ -108,14 +150,15 @@ def aggregate_luts(_pat: str, path: str):
             metadata = {}
             for attrname in handler.ncattrs():
                 metadata[attrname] = getattr(handler, attrname)
+            listkey = list(handler.variables.keys())
         handler.close()
         first = False
     ddict = {}
-    for key in handler.variables.keys():
+    for key in listkey:
         ddict[key] = {}
-        ddict[key]['_FillValue'] = fill_value
+        ddict[key]['_FillValue'] = FILL_VALUE
         ddict[key]['array'] = numpy.stack(_tmpdic[key]["array"])
-        ddict[key]['array'][numpy.isnan(ddict[key]['array'])] = fill_value
+        ddict[key]['array'][numpy.isnan(ddict[key]['array'])] = FILL_VALUE
         for attrname in _tmpdic[key].keys():
             if attrname == 'array' or attrname == 'mask':
                 continue
@@ -151,4 +194,125 @@ def aggregate_luts(_pat: str, path: str):
             _tmp[:] = _var[:, 0]
         else:
             _tmp[:] = _var
+    ofid.close()
+
+
+def aggregate_luts_iwa(_pat: str, pattern, path: str):
+
+    ofile = os.path.join(path, f'{_pat}.nc')
+    try:
+        os.remove(ofile)
+    except OSError:
+        pass
+    listfile, listwind, listiwa = search_file(pattern, path, "iwa")
+    _tmpdic = {}
+    dicdim = {}
+    first = True
+    listdim = ['incidence', 'wind_direction', 'wind_norm', 'wave_age']
+    setlistwind = sorted(list(set(listwind)))
+    setlistiwa = sorted(list(set(listiwa)))
+
+    for i, wind in enumerate(setlistwind):
+        for j, iwa in enumerate(setlistiwa):
+            #_indwind = listwind.index(wind)
+            #_ind = listiwa.index(iwa, _indwind, _indwind + len(set(listiwa)))
+            _ind = numpy.where((listwind == wind) & (listiwa ==iwa))
+   # in en, filename in enumerate(listfile):
+            filename = listfile[_ind][0]
+            handler = netCDF4.Dataset(os.path.join(path, filename), 'r')
+            if i==0 and j==0:
+                metadata = {}
+                listkey = list(handler.variables.keys())
+                for attrname in handler.ncattrs():
+                    metadata[attrname] = getattr(handler, attrname)
+                for ndim in listdim:
+                    _var = numpy.ma.array(handler[ndim][:])
+                    dicdim[ndim] = _var
+                #if len(dicdim['wave_age']) != len(set(listiwa)):
+                #    logger.error("Wrong wave age dimension")
+                #    sys.exit(1)
+                #if len(dicdim['wind_norm']) != len(set(listwind)):
+                #    logger.error("Wrong wind norm dimension")
+                #    sys.exit(1)
+                _shape = ((len(setlistwind), len(dicdim['wind_direction']),
+                           len(dicdim['incidence']), len(setlistiwa)))
+            for key in handler.variables.keys():
+                _var = numpy.ma.array(handler[key][:])
+                if i==0 and j==0:
+                    _tmpdic[key] = {}
+                    if key in listdim:
+                        if _var.shape[0] > 1:
+                             _tmpdic[key]['array'] = _var
+                             _tmpdic[key]['mask'] = numpy.full(_var.shape, False)
+                        else:
+                            _tmpdic[key]['array'] = []
+                            _tmpdic[key]['mask'] = []
+                    if len(_var.shape) == 2:
+                        _tmpdic[key]['array'] = numpy.full(_shape, numpy.nan)
+                        _tmpdic[key]['mask'] = numpy.full(_shape, False)
+
+                    for attrname in handler[key].ncattrs():
+                        _tmpdic[key][attrname] = getattr(handler[key], attrname)
+                _mask = numpy.ma.getmaskarray(_var)
+                _var = numpy.ma.masked_where((_mask | numpy.isnan(_var)), _var)
+                if "dop" in key or "nrcs" in key:
+                    _tmpdic[key]['array'][i, :, :, j] = _var
+                    _tmpdic[key]['mask'][i, :, :, j] = _mask
+                else:
+                    if (key == 'wind_norm' and j==0) or (key == 'wave_age' and i == 0):
+                        print(key, i, j, _var, filename)
+                        _tmpdic[key]['array'].append(_var)
+                        _tmpdic[key]['mask'].append(_mask)
+            handler.close()
+    # _tmpdic['wind_norm']['array'] = numpy.array(setlistwind, dtype='float')
+    # _tmpdic['wave_age']['array'] = numpy.array(setlistiwa, dtype='float')
+    ddict = {}
+    for key in listkey:
+        if key == 'fetch':
+             continue
+        ddict[key] = {}
+        ddict[key]['_FillValue'] = FILL_VALUE
+        if key in listdim:
+            if key in ('incidence', 'wind_direction'):
+                print(key, _tmpdic[key]["array"])
+                ddict[key]['array'] = _tmpdic[key]["array"]
+            else:
+                print(key, _tmpdic[key]["array"])
+                ddict[key]['array'] = numpy.stack(_tmpdic[key]["array"])
+        else:
+            print(key)
+            ddict[key]['array'] = _tmpdic[key]["array"]
+            ddict[key]['array'][numpy.isnan(ddict[key]['array'])] = FILL_VALUE
+        for attrname in _tmpdic[key].keys():
+            if attrname == 'array' or attrname == 'mask':
+                continue
+            ddict[key][attrname] = _tmpdic[key][attrname]
+    #for key in ("incidence", "wind_direction"):
+#        ddict[key]["array"] = _tmpdic[key]["array"][0]
+    ofid = netCDF4.Dataset(ofile, 'w')
+    for key in listdim:
+         _tmp = ofid.createDimension(key, len(ddict[key]['array']))
+    for key, value in metadata.items():
+        setattr(ofid, key, value)
+    for key in ddict.keys():
+        print(key)
+        _var = ddict[key]['array']
+        _shape = _var.shape
+        #print(key, _shape, _var)
+        if key in listdim:
+            odim = (key, )
+        else:
+            odim = ('wind_norm', 'wind_direction', 'incidence', 'wave_age')
+        if '_FillValue' in ddict[key].keys():
+            fv = ddict[key]['_FillValue']
+        else:
+            fv = False
+        _tmp = ofid.createVariable(key, _var.dtype, odim, fill_value=fv)
+        for k, v in  ddict[key].items():
+            if k != 'array' and k!= '_FillValue':
+                setattr(_tmp, k, v)
+        #if _shape[1] == 1:
+        #    _tmp[:] = _var[:, 0]
+        #else:
+        _tmp[:] = _var
     ofid.close()
