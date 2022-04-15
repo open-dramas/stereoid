@@ -24,6 +24,7 @@ def make_default(p):
     p.lut_wind_range = getattr(p, 'lut_wind_range', (4, 25, 1))
     p.lut_iwa_range = getattr(p, 'lut_iwa_range', (0.84, 2, 0.05))
     p.lut_incidence_range = getattr(p, 'lut_incidence_range', (250e3, 10))
+    p.save_iwa = getattr(p, 'save_iwa', True)
 
     # Polarization
     p.txpol = getattr(p, 'txpol', 'V')
@@ -177,7 +178,6 @@ def compute_lut(par):
     THREADS = 10
     pool = multiprocessing.Pool(THREADS)
     make_default(par)
-    par.save_iwa = True
 
     logger.info("Build observation and geometry")
     # Observation geometry
@@ -213,7 +213,7 @@ def compute_lut(par):
     pool.map(worker_lut, jobs)
     pool.close()
     if par.save_iwa is False:
-        _pattern = "wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
+        pattern = "wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
         _pat = f"dop_{par.obs_nonoise_file}"
         write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
         _pat = f"nrcs_{par.obs_nonoise_file}"

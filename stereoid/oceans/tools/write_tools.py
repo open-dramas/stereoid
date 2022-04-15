@@ -2,6 +2,7 @@ import netCDF4
 import numpy
 import os
 import re
+import sys
 import datetime
 import logging
 
@@ -14,14 +15,15 @@ FILL_VALUE = 1.0e+36
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 
+
 def set_attributes():
     dic_attr = {}
     _tmp = 'Wind direction counter clockwise from the across track direction'
     dic_attr['wind_direction'] = {'long_name': _tmp,
-                           'unit': 'degree',
-                           'type': 'f4',
-                           'dimension': (DIM_DIRECTION,),
-                           'fill_value': FILL_VALUE}
+                                  'unit': 'degree',
+                                  'type': 'f4',
+                                  'dimension': (DIM_DIRECTION,),
+                                  'fill_value': FILL_VALUE}
     dic_attr['incidence'] = {'long_name': 'Incidence angle',
                              'unit': 'degree',
                              'type': 'f4',
@@ -114,7 +116,7 @@ def search_file(pattern: str, path: str, key: str):
     return listfile, listwind, listkey
 
 
-def aggregate_luts_fetch(_pat: str, _pattern:str, path: str):
+def aggregate_luts_fetch(_pat: str, _pattern: str, path: str):
 
     ofile = os.path.join(path, f'{_pat}.nc')
     try:
@@ -166,9 +168,6 @@ def aggregate_luts_fetch(_pat: str, _pattern:str, path: str):
     for key in ("incidence", "wind_direction"):
         ddict[key]["array"] = _tmpdic[key]["array"][0]
     ofid = netCDF4.Dataset(ofile, 'w')
-    inc = ofid.createDimension('incidence', _shape[1])    # latitude axis\n",
-    wdir = ofid.createDimension('direction', _shape[0])   # longitude axis\n",
-    wf = ofid.createDimension('wind_fetch', len(listfile))
     for key, value in metadata.items():
         setattr(ofid, key, value)
     for key in ddict.keys():
@@ -187,8 +186,8 @@ def aggregate_luts_fetch(_pat: str, _pattern:str, path: str):
         else:
             fv = False
         _tmp = ofid.createVariable(key, _var.dtype, odim, fill_value=fv)
-        for k, v in  ddict[key].items():
-            if k != 'array' and k!= '_FillValue':
+        for k, v in ddict[key].items():
+            if k != 'array' and k != '_FillValue':
                 setattr(_tmp, k, v)
         if _shape[1] == 1:
             _tmp[:] = _var[:, 0]
@@ -207,20 +206,16 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
     listfile, listwind, listiwa = search_file(pattern, path, "iwa")
     _tmpdic = {}
     dicdim = {}
-    first = True
     listdim = ['incidence', 'wind_direction', 'wind_norm', 'wave_age']
     setlistwind = sorted(list(set(listwind)))
     setlistiwa = sorted(list(set(listiwa)))
 
     for i, wind in enumerate(setlistwind):
         for j, iwa in enumerate(setlistiwa):
-            #_indwind = listwind.index(wind)
-            #_ind = listiwa.index(iwa, _indwind, _indwind + len(set(listiwa)))
-            _ind = numpy.where((listwind == wind) & (listiwa ==iwa))
-   # in en, filename in enumerate(listfile):
+            _ind = numpy.where((listwind == wind) & (listiwa == iwa))
             filename = listfile[_ind][0]
             handler = netCDF4.Dataset(os.path.join(path, filename), 'r')
-            if i==0 and j==0:
+            if i == 0 and j == 0:
                 metadata = {}
                 listkey = list(handler.variables.keys())
                 for attrname in handler.ncattrs():
@@ -228,22 +223,16 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
                 for ndim in listdim:
                     _var = numpy.ma.array(handler[ndim][:])
                     dicdim[ndim] = _var
-                #if len(dicdim['wave_age']) != len(set(listiwa)):
-                #    logger.error("Wrong wave age dimension")
-                #    sys.exit(1)
-                #if len(dicdim['wind_norm']) != len(set(listwind)):
-                #    logger.error("Wrong wind norm dimension")
-                #    sys.exit(1)
                 _shape = ((len(setlistwind), len(dicdim['wind_direction']),
                            len(dicdim['incidence']), len(setlistiwa)))
             for key in handler.variables.keys():
                 _var = numpy.ma.array(handler[key][:])
-                if i==0 and j==0:
+                if i == 0 and j == 0:
                     _tmpdic[key] = {}
                     if key in listdim:
                         if _var.shape[0] > 1:
-                             _tmpdic[key]['array'] = _var
-                             _tmpdic[key]['mask'] = numpy.full(_var.shape, False)
+                            _tmpdic[key]['array'] = _var
+                            _tmpdic[key]['mask'] = numpy.full(_var.shape, False)
                         else:
                             _tmpdic[key]['array'] = []
                             _tmpdic[key]['mask'] = []
@@ -259,7 +248,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
                     _tmpdic[key]['array'][i, :, :, j] = _var
                     _tmpdic[key]['mask'][i, :, :, j] = _mask
                 else:
-                    if (key == 'wind_norm' and j==0) or (key == 'wave_age' and i == 0):
+                    if (key == 'wind_norm' and j == 0) or (key == 'wave_age' and i == 0):
                         print(key, i, j, _var, filename)
                         _tmpdic[key]['array'].append(_var)
                         _tmpdic[key]['mask'].append(_mask)
@@ -269,7 +258,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
     ddict = {}
     for key in listkey:
         if key == 'fetch':
-             continue
+            continue
         ddict[key] = {}
         ddict[key]['_FillValue'] = FILL_VALUE
         if key in listdim:
@@ -287,18 +276,15 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
             if attrname == 'array' or attrname == 'mask':
                 continue
             ddict[key][attrname] = _tmpdic[key][attrname]
-    #for key in ("incidence", "wind_direction"):
-#        ddict[key]["array"] = _tmpdic[key]["array"][0]
     ofid = netCDF4.Dataset(ofile, 'w')
     for key in listdim:
-         _tmp = ofid.createDimension(key, len(ddict[key]['array']))
+        _tmp = ofid.createDimension(key, len(ddict[key]['array']))
     for key, value in metadata.items():
         setattr(ofid, key, value)
     for key in ddict.keys():
         print(key)
         _var = ddict[key]['array']
         _shape = _var.shape
-        #print(key, _shape, _var)
         if key in listdim:
             odim = (key, )
         else:
@@ -308,11 +294,8 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
         else:
             fv = False
         _tmp = ofid.createVariable(key, _var.dtype, odim, fill_value=fv)
-        for k, v in  ddict[key].items():
-            if k != 'array' and k!= '_FillValue':
+        for k, v in ddict[key].items():
+            if k != 'array' and k != '_FillValue':
                 setattr(_tmp, k, v)
-        #if _shape[1] == 1:
-        #    _tmp[:] = _var[:, 0]
-        #else:
         _tmp[:] = _var
     ofid.close()
