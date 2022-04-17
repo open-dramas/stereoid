@@ -249,7 +249,6 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
                     _tmpdic[key]['mask'][i, :, :, j] = _mask
                 else:
                     if (key == 'wind_norm' and j == 0) or (key == 'wave_age' and i == 0):
-                        print(key, i, j, _var, filename)
                         _tmpdic[key]['array'].append(_var)
                         _tmpdic[key]['mask'].append(_mask)
             handler.close()
@@ -263,13 +262,10 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
         ddict[key]['_FillValue'] = FILL_VALUE
         if key in listdim:
             if key in ('incidence', 'wind_direction'):
-                print(key, _tmpdic[key]["array"])
                 ddict[key]['array'] = _tmpdic[key]["array"]
             else:
-                print(key, _tmpdic[key]["array"])
                 ddict[key]['array'] = numpy.stack(_tmpdic[key]["array"])
         else:
-            print(key)
             ddict[key]['array'] = _tmpdic[key]["array"]
             ddict[key]['array'][numpy.isnan(ddict[key]['array'])] = FILL_VALUE
         for attrname in _tmpdic[key].keys():
@@ -282,7 +278,6 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
     for key, value in metadata.items():
         setattr(ofid, key, value)
     for key in ddict.keys():
-        print(key)
         _var = ddict[key]['array']
         _shape = _var.shape
         if key in listdim:
