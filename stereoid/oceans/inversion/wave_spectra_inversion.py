@@ -9,7 +9,120 @@ from stereoid.oceans.forward_models import SAR_spectra as SAR_model
 from skimage.feature import peak_local_max
 import heapq
 
+# this function couples swell parameter ('y') to spectral moments by testing various models
+# FIXME: var has no axis 'order' or (Nm). It is possible a design matrix is made with multiple times var in the columns.
+def find_best_fit( y, spectral_moments, cut_off, pols=[0,4,5], Nm=3, NoM=4, NoM_co=2, Na=10):
+    """
 
+    Parameters
+    ----------
+    y: vector of swell parameters (for example: k_s, k_s*cos(phi_s), phi_s, sigma_phi, etc.)
+    spectral_moments: distionary of spectral moments ('Kx','Ky','var',...) with axes [pols,Nm,len(y)]
+    cut_off: cut-offs with axis [pols,len(y)]
+    pols: polarization you want to use, normally 3 sats x 2 pols = 6 pols available
+    Nm: order of the moments/moment arms
+    NoM: number of unw. moments you want to use in the model (total parameters: NoM*len(pols), unless 'var' is a moment)
+    NoM_co: number cut-off weighted moments you want to use
+    Na: number of models to try
+
+    Returns
+    -------
+
+    """
+
+    # spectral moment names
+    moments=list( spectral_moments.keys() )
+    Ns=len(y)
+
+    # this thing searches automatically for the best result
+    save_ind = np.zeros( (len( moments ), Nm, Na) )
+    save_ind_co = np.zeros( (len( moments ), Nm, Na) )
+    sigma_unb = np.zeros( Na )
+    for l in range( 0, Na ):
+        # I gives a selection of moments to be used
+        rnd = np.random.rand( len( moments ), Nm )
+        I = rnd < np.sort( rnd.ravel() )[ NoM ]
+        save_ind[ :, :, l ] = rnd
+
+        # I2 gives a selection of cut-off weighted moments to be used
+        rnd = np.random.rand( len( moments ), Nm )
+        I2 = rnd < np.sort( rnd.ravel() )[ NoM_co ]
+        save_ind_co[ :, :, l ] = rnd
+
+        # construct a design matrix
+        A=construct_model( moments, spectral_moments, cut_off, pols, Nm, Ns, I, I2 )
+
+        # regression
+        xhat, yhat, ehat, sigma, dof=estimate_model_parameters(y,A)
+        sigma_unb[l]=sigma/dof
+
+    # recompute the best model
+    J=np.argmin(sigma_unb)
+    rnd=save_ind[:,:,J]
+    I = rnd < np.sort( rnd.ravel() )[ NoM ]
+    rnd = save_ind_co[ :, :, J ]
+    I2 = rnd < np.sort( rnd.ravel() )[ NoM_co ]
+    A = construct_model( moments, spectral_moments, cut_off, pols, Nm, Ns, I, I2 )
+    xhat, yhat, ehat, sigma, dof = estimate_model_parameters( y, A )
+
+    return xhat, yhat, ehat, sigma, dof
+
+# this method is called by find_best_fit and constructs a design matrix
+def construct_model(moments,spectral_moments,cut_off,pols,Nm,Ns,I,I2):
+    """
+
+    Parameters
+    ----------
+    moments
+    spectral_moments
+    cut_off
+    pols
+    Nm
+    Ns
+    I: indices of moments to be used
+    I2: indices of moments weighted by the cut-off to be used
+
+    Returns
+    -------
+    A
+    """
+    k = 0
+    for i in range( 0, len( moments ) ):
+        for j in range( 0, Nm ):
+            if I[ i, j ]:
+                if k == 0:
+                    k = k + 1
+                    if moments[ i ] == 'var':
+                        A = spectral_moments[ moments[ i ] ][ pols, : ].reshape( Ns, len(pols) )
+                    else:
+                        A = spectral_moments[ moments[ i ] ][ pols, j, : ].T
+                else:
+                    k = k + 1
+                    if moments[ i ] == 'var':
+                        A = np.concatenate( (A, spectral_moments[ moments[ i ] ][ pols, : ].reshape( Ns, len(pols) )),
+                                            axis = 1 )
+                    else:
+                        A = np.concatenate( (A, spectral_moments[ moments[ i ] ][ pols, j, : ].T), axis = 1 )
+
+            if I2[ i, j ]:
+                if k == 0:
+                    k = k + 1
+                    if moments[ i ] == 'var':
+                        A = cut_off[ pols, : ].T ** j
+                    else:
+                        A = spectral_moments[ moments[ i ] ][ pols, j, : ].T * cut_off[ pols, : ].T ** j
+                else:
+                    k = k + 1
+                    if moments[ i ] == 'var':
+                        A = np.concatenate( (A, cut_off[ pols, : ].T ** j), axis = 1 )
+                    else:
+                        A = np.concatenate(
+                            (A, spectral_moments[ moments[ i ] ][ pols, j, : ].T * cut_off[ pols, : ].T ** j),
+                            axis = 1 )
+
+    return A
+
+# do a simple least-squares
 def estimate_model_parameters( y, A ):
     """
     Parameters
@@ -22,7 +135,7 @@ def estimate_model_parameters( y, A ):
     xhat: model parameters
     yhat: model fit
     ehat: residuals
-    sigma: fit standard deviation
+    sigma: fit standard deviation * sqrt(N)
     dof: degrees-of-freedom
     """
 
@@ -40,7 +153,7 @@ def estimate_model_parameters( y, A ):
 
     return xhat, yhat, ehat, sigma, dof
 
-
+# forward model
 def apply_model( A, xhat, y = np.zeros( 2 ) ):
     """
     Parameters
@@ -60,7 +173,7 @@ def apply_model( A, xhat, y = np.zeros( 2 ) ):
     Optional returns
     ----------
     ehat: residuals
-    sigma: fit standard deviation
+    sigma: fit standard deviation * sqrt(N)
     dof: degrees-of-freedom
     """
 
@@ -547,7 +660,6 @@ def compute_spectral_moments( spec, spec_peaks, kx, ky, ord = 3, polbase = [ 'm'
                 spec[ sats[ i ] ][ pols[ i ] ] )
 
     return spec_mom
-
 
 '''
 # first guess of the wave spectrum
