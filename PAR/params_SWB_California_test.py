@@ -15,7 +15,7 @@ noise = True
 
 # -- Satellite parameters
 # distance between satellites
-dau = 300E3 # should be consistent with the PAR file
+dau = 350E3 # should be consistent with the PAR file
 incident_angle = 31
 # Mode for SAR: either WM or IWS
 mode = "IWS"
