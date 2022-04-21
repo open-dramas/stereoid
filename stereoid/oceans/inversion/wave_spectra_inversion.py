@@ -65,7 +65,7 @@ def find_best_fit( y, spectral_moments, cut_off, pols=[0,4,5], Nm=3, NoM=4, NoM_
     A = construct_model( moments, spectral_moments, cut_off, pols, Nm, Ns, I, I2 )
     xhat, yhat, ehat, sigma, dof = estimate_model_parameters( y, A )
 
-    return xhat, yhat, ehat, sigma, dof
+    return xhat, yhat, ehat, sigma, dof, I, I2
 
 # this method is called by find_best_fit and constructs a design matrix
 def construct_model(moments,spectral_moments,cut_off,pols,Nm,Ns,I,I2):
@@ -477,7 +477,7 @@ def swell_peaks_rough( spec, crspec, kx, ky, min_distance, polbase = [ 'm', 'M' 
     """
 
     # direction
-    phi = np.arctan2( ky, kx )
+    #phi = np.arctan2( ky, kx )
 
     # make dict
     spec_peaks = { "S1": { }, "HA": { }, "HB": { } }
@@ -501,10 +501,21 @@ def swell_peaks_rough( spec, crspec, kx, ky, min_distance, polbase = [ 'm', 'M' 
         spec_peaks[ sats[i] ][ pols[i] ] = spec_peaks[ sats[i] ][ pols[i] ][ I[0:2], : ]
 
     # reorder the peaks to their respective direction (so we have matching peaks)
+    print( 'check values' )
     for i in range(0,len(sats)):
-        phi_vals = phi[ spec_peaks[ sats[i] ][ pols[i] ][ :, 0 ], spec_peaks[ sats[i] ][ pols[i] ][ :, 1 ] ]
-        I=np.flip(np.argsort(phi_vals))
-        spec_peaks[ sats[i] ][ pols[i] ] = spec_peaks[ sats[i] ][ pols[i] ][ I, : ]
+        if i == 0:
+            kx_ref = kx[ spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 0 ], spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 1 ] ][
+                0 ]
+            ky_ref = ky[ spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 0 ], spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 1 ] ][
+                0 ]
+            print( spec_peaks[ sats[ i ] ][ pols[ i ] ] )
+        else:
+            kx_p = kx[ spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 0 ], spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 1 ] ]
+            ky_p = ky[ spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 0 ], spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 1 ] ]
+            k_dist=np.sqrt((kx_ref-kx_p)**2 + (ky_ref-ky_p)**2)
+            I=np.argsort(k_dist)
+            spec_peaks[ sats[i] ][ pols[i] ] = spec_peaks[ sats[i] ][ pols[i] ][ I, : ]
+            print( spec_peaks[ sats[i] ][ pols[i] ] )
 
     # use the imaginary values to determine wave direction
     # FIXME: we assume that a negative imaginary value is the wave direction
@@ -516,6 +527,7 @@ def swell_peaks_rough( spec, crspec, kx, ky, min_distance, polbase = [ 'm', 'M' 
     im_vals[3,:] = np.imag(crspec[ 'HA' ][ 'M' ][ spec_peaks[ 'HA' ][ 'M' ][ :, 0 ], spec_peaks[ 'HA' ][ 'M' ][ :, 1 ] ])
     im_vals[4,:] = np.imag(crspec[ 'HB' ][ 'm' ][ spec_peaks[ 'HB' ][ 'm' ][ :, 0 ], spec_peaks[ 'HB' ][ 'm' ][ :, 1 ] ])
     im_vals[5,:] = np.imag(crspec[ 'HB' ][ 'M' ][ spec_peaks[ 'HB' ][ 'M' ][ :, 0 ], spec_peaks[ 'HB' ][ 'M' ][ :, 1 ] ])
+    print(im_vals)
     im_mean=np.mean(im_vals,axis=0)
     spec_peaks[ 'S1' ][ 'V' ] = spec_peaks[ 'S1' ][ 'V' ][ im_mean < 0, : ]
     spec_peaks[ 'S1' ][ 'H' ] = spec_peaks[ 'S1' ][ 'H' ][ im_mean < 0, : ]
@@ -619,7 +631,8 @@ def compute_spectral_moments( spec, spec_peaks, kx, ky, ord = 3, polbase = [ 'm'
 
     # create moment structure (we may now forget about the spectra structure)
     spec_mom = { "K": np.zeros( (Ns, Nm) ), "Kx": np.zeros( (Ns, Nm) ), "Ky": np.zeros( (Ns, Nm) ),
-                 "K_rel": np.zeros( (Ns, Nm) ), "phi_rel": np.zeros( (Ns, Nm) ), "var": np.zeros( Ns ) }
+                 "K_rel": np.zeros( (Ns, Nm) ), "phi_rel": np.zeros( (Ns, Nm) ), "var": np.zeros( Ns ),
+                 "M": np.zeros( (Ns, Nm) ), "Mx": np.zeros( (Ns, Nm) ), "My": np.zeros( (Ns, Nm) ) }
 
     # some spectral information
     k=np.sqrt(kx**2+ky**2)
@@ -644,6 +657,10 @@ def compute_spectral_moments( spec, spec_peaks, kx, ky, ord = 3, polbase = [ 'm'
         phi_ref = np.arctan2( ky_ref, kx_ref )
 
         for j in range(0,Nm):
+            # spectral moment arms
+            spec_mom[ 'M' ][ i ][ j ] = np.sum( spec[ sats[ i ] ][ pols[ i ] ] * k ** (j + 1) )
+            spec_mom[ 'Mx' ][ i ][ j ] = np.sum( spec[ sats[ i ] ][ pols[ i ] ] * kx ** (j + 1) )
+            spec_mom[ 'My' ][ i ][ j ] = np.sum( spec[ sats[ i ] ][ pols[ i ] ] * ky ** (j + 1) )
 
             # spectral moment arms
             spec_mom[ 'K' ][ i ][ j ] = np.sum( spec[ sats[ i ] ][ pols[ i ] ] * k ** (j+1) ) / np.sum(
