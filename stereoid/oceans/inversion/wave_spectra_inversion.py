@@ -7,7 +7,6 @@ from stereoid.oceans.waves.wave_spectra import elfouhaily_spread
 from stereoid.oceans.waves.wave_spectra import Kudry_spec
 from stereoid.oceans.forward_models import SAR_spectra as SAR_model
 from skimage.feature import peak_local_max
-import heapq
 
 # this function couples swell parameter ('y') to spectral moments by testing various models
 # FIXME: var has no axis 'order' or (Nm). It is possible a design matrix is made with multiple times var in the columns.
@@ -53,8 +52,8 @@ def find_best_fit( y, spectral_moments, cut_off, pols=[0,4,5], Nm=3, NoM=4, NoM_
         A=construct_model( moments, spectral_moments, cut_off, pols, Nm, Ns, I, I2 )
 
         # regression
-        xhat, yhat, ehat, sigma, dof=estimate_model_parameters(y,A)
-        sigma_unb[l]=sigma/dof
+        xhat, yhat, ehat, varN, dof=estimate_model_parameters(y,A)
+        sigma_unb[l]=varN/dof
 
     # recompute the best model
     J=np.argmin(sigma_unb)
@@ -63,9 +62,9 @@ def find_best_fit( y, spectral_moments, cut_off, pols=[0,4,5], Nm=3, NoM=4, NoM_
     rnd = save_ind_co[ :, :, J ]
     I2 = rnd < np.sort( rnd.ravel() )[ NoM_co ]
     A = construct_model( moments, spectral_moments, cut_off, pols, Nm, Ns, I, I2 )
-    xhat, yhat, ehat, sigma, dof = estimate_model_parameters( y, A )
+    xhat, yhat, ehat, varN, dof = estimate_model_parameters( y, A )
 
-    return xhat, yhat, ehat, sigma, dof, I, I2
+    return xhat, yhat, ehat, varN, dof, I, I2
 
 # this method is called by find_best_fit and constructs a design matrix
 def construct_model(moments,spectral_moments,cut_off,pols,Nm,Ns,I,I2):
@@ -135,7 +134,7 @@ def estimate_model_parameters( y, A ):
     xhat: model parameters
     yhat: model fit
     ehat: residuals
-    sigma: fit standard deviation * sqrt(N)
+    varN: rms**2 of residuals * N
     dof: degrees-of-freedom
     """
 
@@ -149,9 +148,9 @@ def estimate_model_parameters( y, A ):
     ehat = y - yhat
 
     # standard deviation
-    sigma = np.sum( ehat ** 2 )
+    varN = np.sum( ehat ** 2 )
 
-    return xhat, yhat, ehat, sigma, dof
+    return xhat, yhat, ehat, varN, dof
 
 # forward model
 def apply_model( A, xhat, y = np.zeros( 2 ) ):
@@ -173,7 +172,7 @@ def apply_model( A, xhat, y = np.zeros( 2 ) ):
     Optional returns
     ----------
     ehat: residuals
-    sigma: fit standard deviation * sqrt(N)
+    varN: rms**2 of residuals * N
     dof: degrees-of-freedom
     """
 
@@ -188,9 +187,9 @@ def apply_model( A, xhat, y = np.zeros( 2 ) ):
         ehat = y - yhat
 
         # standard deviation
-        sigma = np.sum( ehat ** 2 )
+        varN = np.sum( ehat ** 2 )
 
-        return yhat, ehat, sigma, dof
+        return yhat, ehat, varN, dof
 
     if np.mean( y ** 2 ) == 0:
         return yhat
@@ -501,21 +500,21 @@ def swell_peaks_rough( spec, crspec, kx, ky, min_distance, polbase = [ 'm', 'M' 
         spec_peaks[ sats[i] ][ pols[i] ] = spec_peaks[ sats[i] ][ pols[i] ][ I[0:2], : ]
 
     # reorder the peaks to their respective direction (so we have matching peaks)
-    print( 'check values' )
+    #print( 'check values' )
     for i in range(0,len(sats)):
         if i == 0:
             kx_ref = kx[ spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 0 ], spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 1 ] ][
                 0 ]
             ky_ref = ky[ spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 0 ], spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 1 ] ][
                 0 ]
-            print( spec_peaks[ sats[ i ] ][ pols[ i ] ] )
+            #print( spec_peaks[ sats[ i ] ][ pols[ i ] ] )
         else:
             kx_p = kx[ spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 0 ], spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 1 ] ]
             ky_p = ky[ spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 0 ], spec_peaks[ sats[ i ] ][ pols[ i ] ][ :, 1 ] ]
             k_dist=np.sqrt((kx_ref-kx_p)**2 + (ky_ref-ky_p)**2)
             I=np.argsort(k_dist)
             spec_peaks[ sats[i] ][ pols[i] ] = spec_peaks[ sats[i] ][ pols[i] ][ I, : ]
-            print( spec_peaks[ sats[i] ][ pols[i] ] )
+            #print( spec_peaks[ sats[i] ][ pols[i] ] )
 
     # use the imaginary values to determine wave direction
     # FIXME: we assume that a negative imaginary value is the wave direction
@@ -527,7 +526,7 @@ def swell_peaks_rough( spec, crspec, kx, ky, min_distance, polbase = [ 'm', 'M' 
     im_vals[3,:] = np.imag(crspec[ 'HA' ][ 'M' ][ spec_peaks[ 'HA' ][ 'M' ][ :, 0 ], spec_peaks[ 'HA' ][ 'M' ][ :, 1 ] ])
     im_vals[4,:] = np.imag(crspec[ 'HB' ][ 'm' ][ spec_peaks[ 'HB' ][ 'm' ][ :, 0 ], spec_peaks[ 'HB' ][ 'm' ][ :, 1 ] ])
     im_vals[5,:] = np.imag(crspec[ 'HB' ][ 'M' ][ spec_peaks[ 'HB' ][ 'M' ][ :, 0 ], spec_peaks[ 'HB' ][ 'M' ][ :, 1 ] ])
-    print(im_vals)
+    #print(im_vals)
     im_mean=np.mean(im_vals,axis=0)
     spec_peaks[ 'S1' ][ 'V' ] = spec_peaks[ 'S1' ][ 'V' ][ im_mean < 0, : ]
     spec_peaks[ 'S1' ][ 'H' ] = spec_peaks[ 'S1' ][ 'H' ][ im_mean < 0, : ]
