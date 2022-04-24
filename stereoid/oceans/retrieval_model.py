@@ -360,9 +360,9 @@ class RetrievalModel(object):
         else:
             weighted = False
         wl = cnst.c / self.f0
-        inc_m_r_ = np.radians(self.obs_geo.inc_m)
-        inc_b_r_ = np.radians(self.obs_geo.inc_b)
-        bist_ang_r_ = np.radians(self.obs_geo.bist_ang)
+        inc_m_r_ = (self.obs_geo.inc_m)
+        inc_b_r_ = (self.obs_geo.inc_b)
+        bist_ang_r_ = (self.obs_geo.bist_ang)
         if type(inc_m_r_) is np.ndarray:
             inc_m_r = inc_m_r_
             inc_b_r = inc_b_r_
@@ -429,9 +429,9 @@ class RetrievalModel(object):
 
     def tscv2doppler(self):
         wl = cnst.c / self.f0
-        inc_m_r = np.radians(self.obs_geo.inc_m)
-        inc_b_r = np.radians(self.obs_geo.inc_b)
-        bist_ang_r = np.radians(self.obs_geo.bist_ang)
+        inc_m_r = (self.obs_geo.inc_m)
+        inc_b_r = (self.obs_geo.inc_b)
+        bist_ang_r = (self.obs_geo.bist_ang)
         if self.stereo:
             a = np.zeros((3, 2))
             a[2, :] = 1 / wl * np.array([np.sin(inc_m_r)
