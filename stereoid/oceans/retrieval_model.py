@@ -79,7 +79,10 @@ class RetrievalModel(object):
     def waveage(self, waveage):
         self.__waveage = waveage
         self.waveage_ind = np.abs(self.fwdm.waveagev - waveage).argmin()
-        self.isv_waveage_ind = np.abs(self.fwdm.isv_waveagev - waveage).argmin()
+        try:
+            self.isv_waveage_ind = np.abs(self.fwdm.isv_waveagev - waveage).argmin()
+        except:
+            print("No ISV data")
         self.luts_ready = False
 
     def prepare_luts(self):
