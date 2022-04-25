@@ -42,3 +42,24 @@ def progress(n0: int, n1: int, step: Optional[int]=1,
 def initialize_parameters(p):
     p.run_id = getattr(p, '', None)
     return None
+
+
+def print_info_spec(spec_type: str):
+    if spec_type == "SWAN_noneq":
+        logger.info(
+            "Non_equilibrium spectrum from SWAN \n"
+            "Local wind used for Kudryavtsev spectrum \n"
+            "Transfer functions to alter short waves by currents"
+        )
+    if spec_type == "Elf_noneq":
+        logger.info(
+            "Non-equilibrium spectrum from Elfouhaily \n"
+            "Non-local wind used for Kudryavtsev spectrum \n"
+            "Transfer functions to alter short waves by currents and wind anomalies"
+        )
+    if spec_type == "LUT":
+        logger.info(
+            "Non_equilibrium spectrum from Elfouhaily \n"
+            "Local wind used for Kudryavtsev spectrum \n"
+            "No transfer functions"
+        )

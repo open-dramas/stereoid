@@ -1,16 +1,20 @@
 import logging
+import numpy
 from collections import namedtuple
+from typing import Tuple, Optional
 
 from drama.geo.bistatic_pol import CompanionPolarizations
 import stereoid.sar_performance as sar_perf
 from stereoid.oceans import ObsGeo
+
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 
 
-def build_geometry(par_geometry, incident, dau=300e3):
+def build_geometry(par_geometry: str, incident: float,
+                   dau: Optional[float] = 300e3):
     """
     Compute geometry and performance.
     """
@@ -61,3 +65,25 @@ def build_performance_file(par):
         parpath=par.parfile,
     )
     return fstr_dual, fstr_ati, fstr_s1
+
+
+def set_polarization(rxpol: str) -> Tuple[str, list]:
+    if rxpol == 'mM':
+        polbase = ['m', 'M']
+    elif rxpol == 'IO':
+        polbase = ['I', 'O']
+    else:
+        logger.info("Unknown rxpol, defaulting to mM")
+        rxpol = 'mM'
+        polbase = ['m', 'M']
+    return rxpol, polbase
+
+
+def compute_rotation(alpha_rot: float, ws: dict
+                     ) -> Tuple[numpy.ndarray, numpy.ndarray]:
+    # rotations with alpha_rot in radians
+    kx_h = ws["k_x"] * numpy.cos(alpha_rot) + ws["k_y"] * numpy.sin(alpha_rot)
+    ky_h = ws["k_y"] * numpy.cos(alpha_rot) - ws["k_x"] * numpy.sin(alpha_rot)
+    xy = numpy.column_stack((ws["k_x"].flatten(), ws["k_y"].flatten()))
+    uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
+    return xy, uv

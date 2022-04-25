@@ -92,6 +92,7 @@ def run_stereoid_fwd(par):
 
     # Polarimetric bistatics backscatter and Doppler
     logger.info("Polarimetrics backscatter and Doppler")
+    '''
     _res = bkscatter_doppler.backscatter_doppler(
         ws,
         model,
@@ -104,7 +105,6 @@ def run_stereoid_fwd(par):
         progress_bar=par.progress_bar,
         fetch=par.fetch,
     )
-    # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
     nrcsd, covd, dopd, q = _res
     os.makedirs(par.main_out, exist_ok=True)
     # Co and cross backscatter and Doppler
@@ -138,18 +138,24 @@ def run_stereoid_fwd(par):
     nfile = f"{par.obs_file}.pyo"
     with open(nfile, "wb") as pf:
         pickle.dump(dic_final, pf)
-
+    '''
     # Polarimetric SAR cross-spectra backscatter and Doppler
     logger.info("Polarimetrics backscatter and Doppler")
     _specres = spectrum_tools.make_SAR_spectra(
         ws,
         model,
-        par.SAR_spectra_lambda_max,
+        obs_geo,
         mod_transfer,
         wn,
-        obs_geo,
         par.spec_samp,
+        par.SAR_spectra_lambda_max,
         par.SAR_spectra_looks,
+        pol = par.txpol,
+        rxpol = par.rxpolbase,
+        swell = False,
+        spec_type = 'SWAN',
+        fetch = par.fetch,
+        progress_bar = True
     )
     # TODO return _specres
 

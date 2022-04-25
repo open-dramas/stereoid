@@ -10,6 +10,7 @@ import stereoid.oceans.waves.high_resolution_var as hr_var
 import stereoid.utils.tools as tools
 from stereoid.oceans.forward_models import SAR_spectra as SAR_model
 from stereoid.oceans import ObsGeoAngles
+import stereoid.oceans.tools.observation_tools as obs_tools
 from stereoid.oceans.forward_models.wrappers import (
     interp_weights as griddata_step1,
     interpolate as griddata_step2,
@@ -18,11 +19,11 @@ from stereoid.oceans.forward_models.wrappers import (
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
+G = 9.81
 
 
-def wave_number_grids(lambda_min, lambda_max, n_k):
+def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int):
     """Wavelengths and wave number on grids"""
-    g = 9.81
     k_min = 2 * numpy.pi / lambda_max  # minimum wave number
     k_max = 2 * numpy.pi / lambda_min  # should at least pass the Bragg wave
     # number
@@ -39,85 +40,217 @@ def wave_number_grids(lambda_min, lambda_max, n_k):
     k_x = numpy.dot(numpy.ones((n_k * 2 + 1, 1)), k_x.reshape(1, n_k * 2 + 1))
     k_y = numpy.transpose(k_x)
     k = numpy.sqrt(k_x ** 2 + k_y ** 2)
-    omega = numpy.where(k > 0, numpy.sqrt(g * k), 0)
+    omega = numpy.where(k > 0, numpy.sqrt(G * k), 0)
     # 0 is cross-track direction waves, 90 along-trac
     phi = numpy.arctan2(k_y, k_x)
     # patch size matrix, Compute the outer product of two vectors.
     dks = numpy.outer(dk, dk)
-    return {"k_x": k_x, "k_y": k_y, "k": k, "omega": omega, "phi": phi, "dks": dks}
+    return {"k_x": k_x, "k_y": k_y, "k": k,
+            "omega": omega, "phi": phi, "dks": dks}
 
 
-def wave_number_grids_sar(scene_size, dx = 5, dy = 20):
+def wave_number_grids_sar(scene_size: int, dx: Optional[float] = 5,
+                          dy: Optional[float] = 20):
     # wave numbers for SAR spectra
     # wave numbers in a Cartesian grids (kx=cross,ky=along)
-    g = 9.81
     Nx = int(scene_size / dx)
     Ny = int(scene_size / dy)
     kx = numpy.ones((1, Nx))
     ky = numpy.ones((Ny, 1))
     dk = 2 * numpy.pi / scene_size  # fundamental frequency
-    kx[0, 0:int(Nx / 2)] = dk * numpy.arange(0, Nx / 2)
+    kx[0, 0: int(Nx / 2)] = dk * numpy.arange(0, Nx / 2)
     kx[0, int(Nx / 2):] = dk * numpy.arange(-Nx / 2, 0)
     kx = numpy.dot(numpy.ones((Ny, 1)), kx)
-    ky[0:int(Ny / 2), 0] = dk * numpy.arange(0, Ny / 2)
+    ky[0: int(Ny / 2), 0] = dk * numpy.arange(0, Ny / 2)
     ky[int(Ny / 2):, 0] = dk * numpy.arange(-Ny / 2, 0)
     ky = numpy.dot(ky, numpy.ones((1, Nx)))
     k = numpy.sqrt(kx ** 2 + ky ** 2)
-    omega = numpy.sqrt(g * k)  # angular velocity
-    phi = numpy.arctan2(ky, kx)  # 0 is cross-track direction waves, 90 along-track
-    shp = k.shape
+    omega = numpy.sqrt(G * k)  # angular velocity
+    # 0 is cross-track direction waves, 90 along-track
+    phi = numpy.arctan2(ky, kx)
 
     # 0 is cross-track direction waves, 90 along-track
     dks = dk * dk * numpy.ones(kx.shape)
-    return kx, ky, k, omega, phi, dks
+    return {"k_x": kx, "k_y": ky, "k": k,
+            "omega": omega, "phi": phi, "dks": dks}
+
+
+def rotation_cutoff(HX_angles, wn_grid: dict
+                    ) -> Tuple[numpy.ndarray, numpy.ndarray]:
+        alpha_rot = numpy.arctan2(numpy.sin(HX_angles.bist_ang) * numpy.sin(HX_angles.inc_b),
+                                  numpy.sin(HX_angles.inc_m) + numpy.cos(HX_angles.bist_ang) * numpy.sin(HX_angles.inc_b))
+        xy, uv = obs_tools.compute_rotation(alpha_rot, wn_grid)
+        vtx, wts = griddata_step1(xy, uv)
+        return vtx, wts
+
+
+def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
+                 mod_transfer: dict, ind: list, fetch: Optional[float] = 100e3,
+                 swell: Optional[bool] = False) -> Tuple[float, float]:
+    # long-wave spectrum
+    # I think this should work, but be careful
+    # TO DO check
+    i, j = ind
+    Kudry = swave_spectra.Kudry_spec
+    if ws is None:
+        S_lw = 0
+    else:
+        ws_dir = 90 - (ws.dir - 180)
+        E = ws.efth[0, j + i * SHP[1], :, :]
+        E = numpy.array(E.values)
+        S_lw = spectral_conv.SWAN2Cartesian(
+            E, ws.freq.values, ws_dir.values, wn["k_x"], wn["k_y"], wn["dks"]
+        )
+    B_lw = wn["k"] ** 4 * S_lw
+    # Local wind
+    nwnd_mean = numpy.mean(model["wnd_norm"])
+    # wnd_dir_mean = numpy.mean(model["wnd_dir_mean"])
+    nwnd_local = model["wnd_norm"][i, j]
+    wnd_dir = numpy.deg2rad(model["wnd_dir"][i, j])
+    if swell is True:
+        logger.info("Warning swell currently not added to wave " "spectrum!")
+
+    # short-wave spectrum
+    if spec_type == "SWAN_noneq":
+        wnd_dir = wn["phi_w"]
+
+        # here we create a local short-wave spectrum which is not altered by currents
+        # it requies local wind speed and direction
+        # the non-equilibrium part for the energy balance comes from SWAN's long waves
+        Bm, B_neq, B_eq, I_swpc = Kudry(
+            wn["k_x"], wn["k_y"], nwnd_local, 0, wnd_dir, wn["dks"], S=S_lw
+        )
+
+        # the effects of currents on the short waves are captured using transfer functions
+        # the transfer functions do not consider relaxation, so only apply this to short waves
+        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
+        dN = (
+            mod_transfer["ux"] * model["dudx"][i, j]
+            + mod_transfer["vx"] * model["dvdx"][i, j]
+            + mod_transfer["uy"] * model["dudy"][i, j]
+            + mod_transfer["vy"] * model["dvdy"][i, j]
+        )
+        # wave action after current
+        N = Nm + dN
+        # curvature after current
+        B_sw = N / wn["omega"] * wn["k"]
+
+        # the long waves of SWAN are merged with the short waves
+        I_kp = numpy.argmax(S_lw)
+        k_p = numpy.sqrt(
+            wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
+        )
+        B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"],
+                                        10 * k_p)
+
+    elif spec_type == 'Elf_noneq':
+        wnd_anomaly = model["wnd_anomaly"][i, j]
+        wnd_transfer = mod_transfer["wnd"]
+
+        # this creates a mean Kudry spectrum using non-local wind speed and direction
+        # the non-equilibrium part of the spectrum comes from a mean Elfouhaily spectrum
+        # this should be altered by wind and current transfer functions
+        Bm, B_neq, B_eq, I_swpc = Kudry(
+            wn["k_x"], wn["k_y"], nwnd_mean, fetch, wnd_dir, wn["dks"])
+
+        # the effects of currents and wind anomalies on the short waves are captured using transfer functions
+        # the transfer functions do not consider relaxation, so only apply this to short waves
+        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
+        dN = (
+                mod_transfer["ux"] * model["dudx"][i, j]
+                + mod_transfer["vx"] * model["dvdx"][i, j]
+                + mod_transfer["uy"] * model["dudy"][i, j]
+                + mod_transfer["vy"] * model["dvdy"][i, j]
+        )
+        # alternations from the wind
+        # this is a strange, because it has no direction, but it appears to work (Kudry2005)
+        dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
+        N = Nm + dN  # wave action after current
+        # curvature after current + wind
+        B_sw = N / wn["omega"] * wn["k"] + dB
+
+        # the long waves of SWAN are merged with the short waves
+        I_kp = numpy.argmax(S_lw)
+        k_p = numpy.sqrt(
+            wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
+        )
+        B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], 10 * k_p)
+    else:
+        # this creates a Kudry spectrum using LUT wind speed, direction and fetch
+        # the non-equilibrium part of the spectrum comes from an Elfouhaily spectrum
+        Bm, B_neq, B_eq, I_swpc = Kudry(wn["k_x"], wn["k_y"], nwnd_local, fetch, wnd_dir, wn["dks"])
+        B = Bm * 1.0
+
+    S = numpy.where(B > 0, wn["k"] ** -4 * B, 0)
+    return B, S
 
 
 def make_SAR_spectra(
         ws,
         model: dict,
-        lambda_max: float,
+        obs_geo_trio: ObsGeoTrio,
         mod_transfer: dict,
         wn: dict,
-        obs_geo_trio: ObsGeoTrio,
         spec_samp: int,
+        lambda_max: float,
         n: int,
+        pol: Optional[str] = "V",
+        rxpol: Optional[str] = "mM",
         swell: Optional[bool] = False,
-        neq_spec: Optional[str] = "SWAN",
+        spec_type: Optional[str] = "SWAN",
+        fetch: Optional[float] = 100e3,
         progress_bar: Optional[bool] = True,
 ) -> tuple[npt.ArrayLike]:
     # override (maybe not necessary, check this)
     # obs_geo.set_swath(
     # incm, np.arange(tsc.shape[1]).reshape((1, tsc.shape[1])) * grid_spacing
-    #)
-    model_shp = model["wnd_u"].shape
-    mshp = (int(numpy.floor(model_shp[0] / spec_samp)), int(numpy.floor(model_shp[1] / spec_samp)))
+    # )
+    model_shp = model["wnd_norm"].shape
+    mshp = (int(numpy.floor(model_shp[0] / spec_samp)),
+            int(numpy.floor(model_shp[1] / spec_samp)))
+    # Polarimetry for rotations
+    rxpol, polbase = obs_tools.set_polarization(rxpol)
     # compute one SAR spectrum per [spec_samp] km x [spec_samp] km
-    kx, ky, k, omega, phi, dks = wave_number_grids_sar(lambda_max)
-    kshp = k.shape
+    wn_grid = wave_number_grids_sar(lambda_max)
+    kshp = wn_grid["k"].shape
     pg = progress_bar
-    ws_dir = 90 - (ws.dir - 180)
 
     # co-spectra
-    polbase = ['m', 'M']
-    co_spec = {"S1": {}, "HA": {}, "HB": {}}
-    cr_spec = {"S1": {}, "HA": {}, "HB": {}}
-    macs = {"S1": {}, "HA": {}, "HB": {}}
-    cutoff = {"S1": {}, "HA": {}, "HB": {}}
-    shp = kx.shape
-    SHPshp = (mshp[0], mshp[1], shp[0], shp[1])
-    for key in co_spec.keys():
+    listsat = ("S1", "HA", "HB")
+    co_spec = {}
+    cr_spec = {}
+    macs = {}
+    cutoff = {}
+
+    for key in listsat:
+        co_spec[key] = {}
+        cr_spec[key] = {}
+        macs[key] = {}
+        cutoff[key] = {}
+
+    # shp = kx.shape
+    SHPshp = (mshp[0], mshp[1], kshp[0], kshp[1])
+    for key in listsat:
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
             co_spec[key] = {"H": numpy.zeros(SHPshp), "V": numpy.zeros(SHPshp)}
-            cr_spec[key] = {"H": numpy.zeros(SHPshp, dtype='complex'), "V": numpy.zeros(SHPshp, dtype='complex')}
-            macs[key] = {"H": numpy.zeros(mshp, dtype='complex'), "V": numpy.zeros(mshp, dtype='complex')}
+            cr_spec[key] = {"H": numpy.zeros(SHPshp, dtype='complex'),
+                            "V": numpy.zeros(SHPshp, dtype='complex')}
+            macs[key] = {"H": numpy.zeros(mshp, dtype='complex'),
+                         "V": numpy.zeros(mshp, dtype='complex')}
             cutoff[key] = {"H": numpy.zeros(mshp), "V": numpy.zeros(mshp)}
         else:
-            co_spec[key] = {polbase[0]: numpy.zeros(SHPshp), polbase[1]: numpy.zeros(SHPshp)}
-            cr_spec[key] = {polbase[0]: numpy.zeros(SHPshp, dtype='complex'), polbase[1]: numpy.zeros(SHPshp, dtype='complex')}
-            macs[key] = {polbase[0]: numpy.zeros(mshp, dtype='complex'), polbase[1]: numpy.zeros(mshp, dtype='complex')}
-            cutoff[key] = {polbase[0]: numpy.zeros(mshp), polbase[1]: numpy.zeros(mshp)}
+            co_spec[key] = {polbase[0]: numpy.zeros(SHPshp),
+                            polbase[1]: numpy.zeros(SHPshp)}
+            cr_spec[key] = {polbase[0]: numpy.zeros(SHPshp, dtype='complex'),
+                            polbase[1]: numpy.zeros(SHPshp, dtype='complex')}
+            macs[key] = {polbase[0]: numpy.zeros(mshp, dtype='complex'),
+                         polbase[1]: numpy.zeros(mshp, dtype='complex')}
+            cutoff[key] = {polbase[0]: numpy.zeros(mshp),
+                           polbase[1]: numpy.zeros(mshp)}
 
+    ws_dir = 90 - (ws.dir - 180)
+    tools.print_info_spec(spec_type)
     # look in two directions through the scene
     for j in tools.progress(0, model_shp[1], step=spec_samp, progress_bar=pg):
 
@@ -139,162 +272,76 @@ def make_SAR_spectra(
         # print(numpy.rad2deg(HA_angles.inc_m),numpy.rad2deg(HA_angles.inc_b),numpy.rad2deg(HA_angles.bist_ang))
 
         # rotations for cutoff computations (heading satellite)
-        alpha_rot = numpy.arctan2(numpy.sin(HA_angles.bist_ang) * numpy.sin(HA_angles.inc_b),
-                                  numpy.sin(HA_angles.inc_m) + numpy.cos(HA_angles.bist_ang) * numpy.sin(HA_angles.inc_b))
-        kx_h = kx * numpy.cos(alpha_rot) + ky * numpy.sin(alpha_rot)
-        ky_h = ky * numpy.cos(alpha_rot) - kx * numpy.sin(alpha_rot)
-        xy = numpy.column_stack((kx.flatten(), ky.flatten()))
-        uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
-        vtx_h, wts_h = griddata_step1(xy, uv)
+        vtx_h, wts_h = rotation_cutoff(HA_angles, wn_grid)
 
         # rotations for cutoff computations (trailing satellite)
-        alpha_rot = numpy.arctan2(numpy.sin(HB_angles.bist_ang) * numpy.sin(HB_angles.inc_b),
-                                numpy.sin(HB_angles.inc_m) + numpy.cos(HB_angles.bist_ang) * numpy.sin(HB_angles.inc_b))
-        kx_t = kx * numpy.cos(alpha_rot) + ky * numpy.sin(alpha_rot)
-        ky_t = ky * numpy.cos(alpha_rot) - kx * numpy.sin(alpha_rot)
-        xy = numpy.column_stack((kx.flatten(), ky.flatten()))
-        uv = numpy.column_stack((kx_t.flatten(), ky_t.flatten()))
-        vtx_t, wts_t = griddata_step1(xy, uv)
-        Kudry = swave_spectra.Kudry_spec
-
-        # make a reference equilibrium spectrum, which will be modulated later
-        if neq_spec != 'SWAN':
-            nwnd_mean = numpy.mean(model["wnd_norm"])
-            dwnd_mean = numpy.mean(wn["phi_w"])
-            Bm, B_neq, B_eq, I_swpc = Kudry(
-                wn["k_x"], wn["k_y"], nwnd_mean, 0, dwnd_mean, wn["dks"])
+        vtx_t, wts_t = rotation_cutoff(HB_angles, wn_grid)
 
         for i in range(0, model_shp[0], spec_samp):
+            B, S_ku = compute_spec(ws, wn, model, mshp, spec_type,
+                                   mod_transfer, (i, j), fetch=fetch)
 
-            E = ws.efth[0, j + i * mshp[1], :, :]
-            E = numpy.array(E.values)
-            S_lw = spectral_conv.SWAN2Cartesian(E, ws.freq.values,
-                                                ws_dir.values, wn["k_x"],
-                                                wn["k_y"], wn["dks"])
-            B_lw = wn["k"] ** 4 * S_lw
-            # Local wind
-            nwnd_local = model["wnd_norm"][i, j]
-            if swell is True:
-                logger.info("Warning swell currently not added to wave spectrum!")
-
-            # short-wave spectrum
-            if neq_spec == "SWAN":
-                Bm, B_neq, B_eq, I_swpc = Kudry(
-                    wn["k_x"], wn["k_y"], nwnd_local, 0, wn["phi_w"], wn["dks"], S=S_lw
-                )
-                Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
-                dN = (
-                        mod_transfer["ux"] * model["dudx"][i, j]
-                        + mod_transfer["vx"] * model["dvdx"][i, j]
-                        + mod_transfer["uy"] * model["dudy"][i, j]
-                        + mod_transfer["vy"] * model["dvdy"][i, j]
-                )
-                # wave action after current
-                N = Nm + dN
-                # curvature after current
-                B_sw = N / wn["omega"] * wn["k"]
-            if neq_spec != "SWAN":
-                if j == 0 and i == 0:
-                    logger.info(
-                        "Non_equilibrium from Elfouhaily \n"
-                        "Non-local wind used for Kudryavtsev spectrum "
-                        "\n"
-                        "Transfer functions to alter short-waves by "
-                        "currents and local wind \n"
-              )
-
-                # alterations from the current
-                dN = (
-                        mod_transfer["ux"] * model["dudx"][i, j]
-                        + mod_transfer["vx"] * model["dvdx"][i, j]
-                        + mod_transfer["uy"] * model["dudy"][i, j]
-                        + mod_transfer["vy"] * model["dvdy"][i, j]
-                )
-                # alternations from the wind
-                dB = mod_transfer["wnd"] * model["wnd_anomaly"][i, j] / nwnd_mean * Bm
-                N = Nm + dN  # wave action after current
-                # curvature after current + wind
-                B_sw = N / wn["omega"] * wn["k"] + dB
-
-            # merge wave spectra
-            I_kp = numpy.argmax(S_lw)
-            k_p = numpy.sqrt(
-                wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
-            )
-            B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], 10 * k_p)
-            S_ku = numpy.where(B > 0, wn["k"] ** -4 * B, 0)
-
-            ## on this grid the SAR spectrum is computed
-            # get long-wave spectrum
-            E = ws.efth[0, j + i * mshp[1], :, :]
-            E = numpy.array(E.values)
-            S = spectral_conv.SWAN2Cartesian(
-                E, ws.freq.values, ws_dir.values, kx, ky, dks
-            )
-            S[0, 0] = 0
-
-            if swell == 1:
-                logger.info("Warning swell not added to wave spectrum!")
+            if spec_type == "LUT":
+                S = numpy.zeros(mshp)
+            else:
+                # # on this grid the SAR spectrum is computed
+                # get long-wave spectrum
+                E = ws.efth[0, j + i * mshp[1], :, :]
+                E = numpy.array(E.values)
+                S = spectral_conv.SWAN2Cartesian(
+                    E, ws.freq.values, ws_dir.values, wn_grid["k_x"],
+                    wn_grid["k_y"], wn_grid["dks"])
+                S[0, 0] = 0
 
             # scaling to work with Fourier transforms
             # S = S * dks * dks * numberofk * numberofk
-            S = S * dks * kshp[0] * kshp[1]  # dks is already the two-dimensional cell size
-
+            S = S * wn_grid["dks"] * kshp[0] * kshp[1]
+            # dks is already the two-dimensional cell size
 
             ii = int(i / spec_samp)
             jj = int(j / spec_samp)
 
-            # we need the short-wave Kudryavtsev spectrum (S_ku) and its wave numbers (kx_ku,ky_ku)
-            cospec_temp, crspec_temp = SAR_model.run_spectra_SWB(obs_geo_trio, inc_tx, S, kx, ky, S_ku, wn["k_x"], wn["k_y"],
-                                                     nwnd_local, wn["phi_w"], n, cross=1, noise=1, ord=4)
+            # we need the short-wave Kudryavtsev spectrum (S_ku)
+            # and its wave numbers (kx_ku, ky_ku)
+            wn_grid["S"] = S
+            wn["S"] = S_ku
+            nwnd_local = model["wnd_norm"][i, j]
+            cospec_tmp, crspec_tmp = SAR_model.run_spectra_SWB(obs_geo_trio,
+                                                               inc_tx, wn_grid,
+                                                               wn, nwnd_local,
+                                                               wn["phi_w"], n,
+                                                               cross=True,
+                                                               noise=True,
+                                                               nord=4,
+                                                               polbase=rxpol)
 
             # co-spectra
-            co_spec['S1']['V'][ii, jj, :, :] = cospec_temp['S1']['V'][:, :]
-            co_spec['S1']['H'][ii, jj, :, :] = cospec_temp['S1']['H'][:, :]
-            co_spec['HA']['m'][ii, jj, :, :] = cospec_temp['HA']['m'][:, :]
-            co_spec['HA']['M'][ii, jj, :, :] = cospec_temp['HA']['M'][:, :]
-            co_spec['HB']['m'][ii, jj, :, :] = cospec_temp['HB']['m'][:, :]
-            co_spec['HB']['M'][ii, jj, :, :] = cospec_temp['HB']['M'][:, :]
-
-            # cr-spectra
-            cr_spec['S1']['V'][ii, jj, :, :] = crspec_temp['S1']['V'][:, :]
-            cr_spec['S1']['H'][ii, jj, :, :] = crspec_temp['S1']['H'][:, :]
-            cr_spec['HA']['m'][ii, jj, :, :] = crspec_temp['HA']['m'][:, :]
-            cr_spec['HA']['M'][ii, jj, :, :] = crspec_temp['HA']['M'][:, :]
-            cr_spec['HB']['m'][ii, jj, :, :] = crspec_temp['HB']['m'][:, :]
-            cr_spec['HB']['M'][ii, jj, :, :] = crspec_temp['HB']['M'][:, :]
+            for sat in cospec_tmp.keys():
+                for pol in cospec_tmp[sat].keys():
+                    # co-spectra
+                    co_spec[sat][pol][ii, jj, :, :] = cospec_tmp[sat][pol][:, :]
+                    # cr-spectra
+                    cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
 
             # cut-off and macs
-            cutoff_temp, macs_temp = SAR_model.cutoff_and_macs(crspec_temp['S1']['V'][:, :], kx, ky, S1_angles,
-                                                      compute_macs=1,
-                                                      compute_cutoff=1)
-            cutoff['S1']['V'][ii, jj] = cutoff_temp
-            macs['S1']['V'][ii, jj] = macs_temp
-            cutoff_temp, macs_temp = SAR_model.cutoff_and_macs(crspec_temp['HA']['m'][:, :], kx, ky, HA_angles,
-                                                      compute_macs=1,
-                                                      compute_cutoff=1, vtx=vtx_h, wts=wts_h)
-            cutoff['HA']['m'][ii, jj] = cutoff_temp
-            macs['HA']['m'][ii, jj] = macs_temp
-            cutoff_temp, macs_temp = SAR_model.cutoff_and_macs(crspec_temp['HB']['m'][:, :], kx, ky, HB_angles,
-                                                      compute_macs=1,
-                                                      compute_cutoff=1, vtx=vtx_t, wts=wts_t)
-            cutoff['HB']['m'][ii, jj] = cutoff_temp
-            macs['HB']['m'][ii, jj] = macs_temp
-            cutoff_temp, macs_temp = SAR_model.cutoff_and_macs(crspec_temp['S1']['H'][:, :], kx, ky, S1_angles,
-                                                      compute_macs=1,
-                                                      compute_cutoff=1)
-            cutoff['S1']['H'][ii, jj] = cutoff_temp
-            macs['S1']['H'][ii, jj] = macs_temp
-            cutoff_temp, macs_temp = SAR_model.cutoff_and_macs(crspec_temp['HA']['M'][:, :], kx, ky, HA_angles,
-                                                      compute_macs=1,
-                                                      compute_cutoff=1, vtx=vtx_h, wts=wts_h)
-            cutoff['HA']['M'][ii, jj] = cutoff_temp
-            macs['HA']['M'][ii, jj] = macs_temp
-            cutoff_temp, macs_temp = SAR_model.cutoff_and_macs(crspec_temp['HB']['M'][:, :], kx, ky, HB_angles,
-                                                      compute_macs=1,
-                                                      compute_cutoff=1, vtx=vtx_t, wts=wts_t)
-            cutoff['HB']['M'][ii, jj] = cutoff_temp
-            macs['HB']['M'][ii, jj] = macs_temp
+            cutoff_macs = SAR_model.cutoff_and_macs
+            for pol in crspec_tmp['S1'].keys():
+                _res = cutoff_macs(crspec_tmp['S1'][pol][:, :],
+                                   wn_grid["k_x"], wn_grid["k_y"], S1_angles,
+                                   compute_macs=1, compute_cutoff=1)
+                cutoff['S1'][pol][ii, jj], macs['S1'][pol][ii, jj] = _res
+            for pol in crspec_tmp['HA'].keys():
+                _res = cutoff_macs(crspec_tmp['HA'][pol][:, :],
+                                   wn_grid["k_x"], wn_grid["k_y"], HA_angles,
+                                   compute_macs=1, compute_cutoff=1,
+                                   vtx=vtx_h, wts=wts_h)
+                cutoff['HA'][pol][ii, jj], macs['HA'][pol][ii, jj] = _res
+            for pol in crspec_tmp['HB'].keys():
+                _res = cutoff_macs(crspec_tmp['HB'][pol][:, :],
+                                   wn_grid["k_x"], wn_grid["k_y"], HB_angles,
+                                   compute_macs=1, compute_cutoff=1,
+                                   vtx=vtx_t, wts=wts_t)
+                cutoff['HB'][pol][ii, jj], macs['HB'][pol][ii, jj] = _res
 
     return co_spec, cr_spec, macs, cutoff
 
