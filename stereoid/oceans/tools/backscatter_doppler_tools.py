@@ -10,10 +10,20 @@ import stereoid.oceans.forward_models.wrappers as wrappers
 from stereoid.oceans import ObsGeoAngles, RadarModel
 from stereoid.polarimetry import pol_rotations as polrot
 import stereoid.oceans.tools.observation_tools as obs_tools
+import stereoid.oceans.tools.spectrum_tools as spec_tools
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
+
+
+def rotation_companion(obs_geo, inc_tx: float, ws: dict
+                       ) -> Tuple[float, numpy.ndarray, numpy.ndarray]:
+    bistatic_angle_me = obs_geo.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
+    xy, uv = obs_tools.compute_rotation(bistatic_angle_me, ws)
+    vtx, wts = wrappers.interp_weights(xy, uv)
+    # kr_c = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
+    return bistatic_angle_me, vtx, wts
 
 
 def backscatter_doppler(
@@ -45,14 +55,7 @@ def backscatter_doppler(
     # polarimetry for rotations
     # pol='V'
     SHP = model["wnd_norm"].shape
-    if rxpol == 'mM':
-        polbase = ['m', 'M']
-    elif rxpol == 'IO':
-        polbase = ['I', 'O']
-    else:
-        logger.info("Unknown rxpol, defaulting to mM")
-        rxpol = 'mM'
-        polbase = ['m', 'M']
+    rxpol, polbase = obs_tools.set_polarization(rxpol)
     # monostatic
     nrcs_mono, dop_mono, q = wrappers.make_grids_mono(SHP)
 
@@ -84,25 +87,8 @@ def backscatter_doppler(
 
     # Change referentiel for direction of waves from SWAN:
     nwnd_mean = numpy.mean(model["wnd_norm"])
+    tools.print_info_spec(spec_type)
     wnd_dir_mean = numpy.mean(numpy.deg2rad(model["wnd_dir"]))
-    if spec_type == "SWAN_noneq":
-        logger.info(
-            "Non_equilibrium spectrum from SWAN \n"
-            "Local wind used for Kudryavtsev spectrum \n"
-            "Transfer functions to alter short waves by currents"
-        )
-    if spec_type == "Elf_noneq":
-        logger.info(
-            "Non-equilibrium spectrum from Elfouhaily \n"
-            "Non-local wind used for Kudryavtsev spectrum \n"
-            "Transfer functions to alter short waves by currents and wind anomalies"
-        )
-    if spec_type == "LUT":
-        logger.info(
-            "Non_equilibrium spectrum from Elfouhaily \n"
-            "Local wind used for Kudryavtsev spectrum \n"
-            "No transfer functions"
-        )
     (obs_geo_concordia, obs_geo_discordia) = (
         obs_geo_trio.concordia,
         obs_geo_trio.discordia,
@@ -112,8 +98,6 @@ def backscatter_doppler(
     # goes over each column (x-direction)
     k0 = numpy.pi * 2 * f0 / 3e8
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
-        if numpy.mod(j, 10) == 0:
-            logger.debug(f"line {j:04d} / {SHP[1]}")
 
         # we use the griddata interpolator to rotate the spectrum
         # in azimuth this is always the same, so we can use the same indices
@@ -136,129 +120,21 @@ def backscatter_doppler(
             inc_tx
         )  # Here I am assuming that it is all radians
         # print("ME inc: %f" % numpy.degrees(inc_me))
-        bistatic_angle_me = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
+        bistatic_angle_me, vtx_h, wts_h = rotation_companion(obs_geo_concordia, inc_tx,  wn)
         obs_geo_me_angles = ObsGeoAngles(inc_me, None, bistatic_angle_me)
-        kx_h = wn["k_x"] * numpy.cos(bistatic_angle_me) + wn["k_y"] * numpy.sin(
-            bistatic_angle_me
-        )
-        ky_h = wn["k_y"] * numpy.cos(bistatic_angle_me) - wn["k_x"] * numpy.sin(
-            bistatic_angle_me
-        )
-        xy = numpy.column_stack((wn["k_x"].flatten(), wn["k_y"].flatten()))
-        uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
-        vtx_h, wts_h = wrappers.interp_weights(xy, uv)
         kr_c = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
         inc_me_d = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx)
-        bistatic_angle_me_d = (
-            obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
-        )
+        bistatic_angle_me_d, vtx_t, wts_t = rotation_companion(obs_geo_discordia, inc_tx,  wn)
         obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
-        kx_t = wn["k_x"] * numpy.cos(bistatic_angle_me_d) + wn["k_y"] * numpy.sin(
-            bistatic_angle_me_d
-        )
-        ky_t = wn["k_y"] * numpy.cos(bistatic_angle_me_d) - wn["k_x"] * numpy.sin(
-            bistatic_angle_me_d
-        )
-        xy = numpy.column_stack((wn["k_x"].flatten(), wn["k_y"].flatten()))
-        uv = numpy.column_stack((kx_t.flatten(), ky_t.flatten()))
-        vtx_t, wts_t = wrappers.interp_weights(xy, uv)
         kr_d = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
-        Kudry = swave_spectra.Kudry_spec
 
         for i in range(0, SHP[0]):  # goes over each row (y-direction)
-            # long-wave spectrum
-            # I think this should work, but be careful
-            # TO DO check
-            if ws is None:
-                S_lw = 0
-            else:
-                ws_dir = 90 - (ws.dir - 180)
-                E = ws.efth[0, j + i * SHP[1], :, :]
-                E = numpy.array(E.values)
-                S_lw = spectral_conv.SWAN2Cartesian(
-                    E, ws.freq.values, ws_dir.values, wn["k_x"], wn["k_y"], wn["dks"]
-                )
-            B_lw = wn["k"] ** 4 * S_lw
-            # Local wind
-            nwnd_local = model["wnd_norm"][i, j]
-            wnd_dir = numpy.deg2rad(model["wnd_dir"][i, j])
-            if swell is True:
-                logger.info("Warning swell currently not added to wave " "spectrum!")
-
-            # short-wave spectrum
-            if spec_type == "SWAN_noneq":
-                wnd_dir = wn["phi_w"]
-
-                # here we create a local short-wave spectrum which is not altered by currents
-                # it requies local wind speed and direction
-                # the non-equilibrium part for the energy balance comes from SWAN's long waves
-                Bm, B_neq, B_eq, I_swpc = Kudry(
-                    wn["k_x"], wn["k_y"], nwnd_local, 0, wnd_dir, wn["dks"], S=S_lw
-                )
-
-                # the effects of currents on the short waves are captured using transfer functions
-                # the transfer functions do not consider relaxation, so only apply this to short waves
-                Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
-                dN = (
-                    mod_transfer["ux"] * model["dudx"][i, j]
-                    + mod_transfer["vx"] * model["dvdx"][i, j]
-                    + mod_transfer["uy"] * model["dudy"][i, j]
-                    + mod_transfer["vy"] * model["dvdy"][i, j]
-                )
-                # wave action after current
-                N = Nm + dN
-                # curvature after current
-                B_sw = N / wn["omega"] * wn["k"]
-
-                # the long waves of SWAN are merged with the short waves
-                I_kp = numpy.argmax(S_lw)
-                k_p = numpy.sqrt(
-                    wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
-                )
-                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"],
-                                                wn["k_y"], 10 * k_p)
-
-            elif spec_type == 'Elf_noneq':
-                wnd_anomaly = model["wnd_anomaly"][i, j]
-                wnd_transfer = mod_transfer["wnd"]
-
-                # this creates a mean Kudry spectrum using non-local wind speed and direction
-                # the non-equilibrium part of the spectrum comes from a mean Elfouhaily spectrum
-                # this should be altered by wind and current transfer functions
-                Bm, B_neq, B_eq, I_swpc = Kudry(
-                    wn["k_x"], wn["k_y"], nwnd_mean, fetch, wnd_dir_mean, wn["dks"])
-
-                # the effects of currents and wind anomalies on the short waves are captured using transfer functions
-                # the transfer functions do not consider relaxation, so only apply this to short waves
-                Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
-                dN = (
-                        mod_transfer["ux"] * model["dudx"][i, j]
-                        + mod_transfer["vx"] * model["dvdx"][i, j]
-                        + mod_transfer["uy"] * model["dudy"][i, j]
-                        + mod_transfer["vy"] * model["dvdy"][i, j]
-                )
-                # alternations from the wind
-                # this is a strange, because it has no direction, but it appears to work (Kudry2005)
-                dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
-                N = Nm + dN  # wave action after current
-                # curvature after current + wind
-                B_sw = N / wn["omega"] * wn["k"] + dB
-
-                # the long waves of SWAN are merged with the short waves
-                I_kp = numpy.argmax(S_lw)
-                k_p = numpy.sqrt(
-                    wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
-                )
-                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], 10 * k_p)
-            else:
-                # this creates a Kudry spectrum using LUT wind speed, direction and fetch
-                # the non-equilibrium part of the spectrum comes from an Elfouhaily spectrum
-                Bm, B_neq, B_eq, I_swpc = Kudry(wn["k_x"], wn["k_y"], nwnd_local, fetch, wnd_dir, wn["dks"])
-                B = Bm * 1.0
-
-            S = numpy.where(B > 0, wn["k"] ** -4 * B, 0)
+            B, S = spec_tools.compute_spec(ws, wn, model, SHP, spec_type,
+                                           mod_transfer, (i, j), fetch=fetch)
 
             # - monostatic - #
+            wnd_dir = numpy.deg2rad(model["wnd_dir"][i, j])
+            nwnd_local = model["wnd_norm"][i, j]
             # call the monostatic wrapper
             bkscatt = wrappers.backscatter_Doppler_mono
             ij_smono, ij_dmono, qij = bkscatt(
@@ -493,22 +369,6 @@ def backscatter_doppler(
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     return nrcsd, covd, dopd, q
 
-
-def get_Kudry_spect(wn: dict, nwnd_mean: float, fetch: float, theta: float,
-                    wnd_anomaly: float, wnd_transfer: float):
-    Kudry = swave_spectra.Kudry_spec
-
-    Bm, B_neq, B_eq, I_swpc = Kudry(
-        wn["k_x"], wn["k_y"], nwnd_mean, fetch, theta, wn["dks"])
-    Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
-    # alterations from the current to be impolemented
-    dN = 0
-    # alternations from the wind
-    dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
-    N = Nm + dN  # wave action after current
-    # curvature after current + wind
-    B_sw = N / wn["omega"] * wn["k"] + dB
-    return B_sw
 
 
 # This one is no longer used, so we will go.
