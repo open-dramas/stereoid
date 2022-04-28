@@ -14,12 +14,13 @@ __email__ = "F.LopezDekker@tudeft.nl"
 # %% RetrievalModel class
 
 class RetrievalModel(object):
-    def __init__(self, fwd_model, obs_geo,
+    def __init__(self, fwd_model, obs_geo_a, obs_geo_b,
                  grid_spacing=1e3, wave_doppler_corr_length=20e3,
                  cartesian=True, pol=1):
         self.f0 = 5.4e9
         self.fwdm = fwd_model
-        self.obs_geo = obs_geo
+        self.obs_geo_a = obs_geo_a
+        self.obs_geo_b = obs_geo_b
         self.cartesian = cartesian
         # Set inc to smallest in LUT
         self.incm = 0
@@ -28,19 +29,23 @@ class RetrievalModel(object):
         self.waveage = self.fwdm.waveagev.mean()
         self.stereo = self.fwdm.stereo
         # read from obs_geo
-        self.__inc_m = self.obs_geo.inc_m
+        self.__inc_m = self.obs_geo_a.inc_m
         # self.incm_ind = np.abs(self.fwdm.incv - self.__inc_m).argmin()
         self.incm_ind = ind_clip(np.round((self.__inc_m - self.fwdm.inc_min)
                                           / self.fwdm.inc_step).astype(np.int),
                                  self.fwdm.incv.size)
-        self.__inc_b = self.obs_geo.inc_b
+        self.__inc_b = self.obs_geo_a.inc_b
+        self.__inc_b_a = self.obs_geo_a.inc_b
+        self.__inc_b_b = self.obs_geo_b.inc_b
         # The following is to work with a monostatic equivalent, which should be phased out
         self.__incb_eq = (self.__inc_b + self.__inc_m) / 2
         # self.incb_ind = np.abs(self.fwdm.incv - self.__incb_eq).argmin()
         self.incb_ind = ind_clip(np.round((self.__incb_eq - self.fwdm.inc_min)
                                           / self.fwdm.inc_step).astype(np.int),
                                  self.fwdm.incv.size)
-        self.__bist_ang_az = self.obs_geo.bist_ang
+        self.__bist_ang_az = self.obs_geo_a.bist_ang
+        self.__inc_b_a = self.obs_geo_a.inc_b
+        self.__inc_b_b = self.obs_geo_b.inc_b
         if type(self.__bist_ang_az) == np.ndarray:
             self.bist_wdir_indoff = (np.round(self.__bist_ang_az / 2
                                      / self.fwdm.wdir_step)).astype(np.int)
@@ -52,21 +57,25 @@ class RetrievalModel(object):
         self.pol=pol
 
     def check_obs_geo(self):
-        uptodate = (np.all(self.obs_geo.inc_m == self.__inc_m) and
-                    np.all(self.obs_geo.inc_b == self.__inc_b) and
-                    np.all(self.obs_geo.bist_ang == self.__bist_ang_az))
+        uptodate = (np.all(self.obs_geo_a.inc_m == self.__inc_m) and
+                    np.all(self.obs_geo_a.inc_b == self.__inc_b) and
+                    np.all(self.obs_geo_a.bist_ang == self.__bist_ang_az))
         if uptodate:
             return True
         else:
-            self.__inc_m = self.obs_geo.inc_m
+            self.__inc_m = self.obs_geo_a.inc_m
             # self.incm_ind = np.abs(self.fwdm.incv - self.__inc_m).argmin()
             self.incm_ind = ind_clip(np.round((self.__inc_m - self.fwdm.inc_min)
                                               / self.fwdm.inc_step).astype(np.int),
                                      self.fwdm.incv.size)
-            self.__inc_b = self.obs_geo.inc_b
+            self.__inc_b = self.obs_geo_a.inc_b
+            self.__inc_b_a = self.obs_geo_a.inc_b
+            self.__inc_b_b = self.obs_geo_b.inc_b
             self.__incb_eq = (self.__inc_b + self.__inc_m) / 2
             self.incb_ind = np.abs(self.fwdm.incv - self.__incb_eq).argmin()
-            self.__bist_ang_az = self.obs_geo.bist_ang
+            self.__bist_ang_az = self.obs_geo_a.bist_ang
+            self.__bist_ang_az_a = self.obs_geo_a.bist_ang
+            self.__bist_ang_az_b = self.obs_geo_b.bist_ang
             self.bist_wdir_indoff = int(np.round(self.__bist_ang_az / 2 / self.fwdm.wdir_step))
             self.luts_ready = False
             return False
@@ -79,7 +88,10 @@ class RetrievalModel(object):
     def waveage(self, waveage):
         self.__waveage = waveage
         self.waveage_ind = np.abs(self.fwdm.waveagev - waveage).argmin()
-        self.isv_waveage_ind = np.abs(self.fwdm.isv_waveagev - waveage).argmin()
+        try:
+            self.isv_waveage_ind = np.abs(self.fwdm.isv_waveagev - waveage).argmin()
+        except:
+            print("No ISV data")
         self.luts_ready = False
 
     def prepare_luts(self):
@@ -360,9 +372,9 @@ class RetrievalModel(object):
         else:
             weighted = False
         wl = cnst.c / self.f0
-        inc_m_r_ = np.radians(self.obs_geo.inc_m)
-        inc_b_r_ = np.radians(self.obs_geo.inc_b)
-        bist_ang_r_ = np.radians(self.obs_geo.bist_ang)
+        inc_m_r_ = (self.obs_geo.inc_m)
+        inc_b_r_ = (self.obs_geo.inc_b)
+        bist_ang_r_ = (self.obs_geo.bist_ang)
         if type(inc_m_r_) is np.ndarray:
             inc_m_r = inc_m_r_
             inc_b_r = inc_b_r_
@@ -429,20 +441,22 @@ class RetrievalModel(object):
 
     def tscv2doppler(self):
         wl = cnst.c / self.f0
-        inc_m_r = np.radians(self.obs_geo.inc_m)
-        inc_b_r = np.radians(self.obs_geo.inc_b)
-        bist_ang_r = np.radians(self.obs_geo.bist_ang)
+        inc_m_r = (self.obs_geo_a.inc_m)
+        inc_b_r_a = (self.obs_geo_a.inc_b)
+        bist_ang_r_a = (self.obs_geo_a.bist_ang)
         if self.stereo:
+            inc_b_r_b = (self.obs_geo_b.inc_b)
+            bist_ang_r_b = (self.obs_geo_b.bist_ang)
             a = np.zeros((3, 2))
             a[2, :] = 1 / wl * np.array([np.sin(inc_m_r)
-                                         + np.sin(inc_b_r) * np.cos(bist_ang_r),
-                                         -np.sin(inc_b_r) * np.sin(bist_ang_r)])
+                                         + np.sin(inc_b_r_b) * np.cos(bist_ang_r_b),
+                                         np.sin(inc_b_r_b) * np.sin(bist_ang_r_b)])
         else:
             a = np.zeros((2, 2))
         a[0, :] = 1 / wl * np.array([2 * np.sin(inc_m_r), 0])
         a[1, :] = 1 / wl * np.array([np.sin(inc_m_r)
-                                     + np.sin(inc_b_r) * np.cos(bist_ang_r),
-                                     np.sin(inc_b_r) * np.sin(bist_ang_r)])
+                                     + np.sin(inc_b_r_a) * np.cos(bist_ang_r_a),
+                                     np.sin(inc_b_r_a) * np.sin(bist_ang_r_a)])
         return a
 
 
