@@ -14,12 +14,13 @@ from pygeodesy.sphericalNvector import LatLon
 
 
 class RetrievalModel( object ):
-    def __init__( self, shp, mult_x, mult_y, obs_geo, par_file ):
+    def __init__( self, shp, mult_x, mult_y, obs_geo_a, ons_geo_b, par_file ):
         self.shp = shp
         self.mult_x = mult_x
         self.mult_y = mult_y
         self.par_file = par_file
-        self.obs_geo = obs_geo
+        self.obs_geo_a = obs_geo_a
+        self.obs_geo_b = obs_geo_b
 
     @property
     def shp_mult( self ):
@@ -146,11 +147,11 @@ class RetrievalModel( object ):
 
         # in a perfect stereo formation we will find very simple equations
         # bist_eff=np.deg2rad(self.obs_geo.bist_ang)/2
-        bist = np.deg2rad( self.obs_geo.bist_ang )
-        inc_sl = np.deg2rad( self.obs_geo.inc_b )
-        inc_ma = np.deg2rad( self.obs_geo.inc_m )
-        bist = np.arccos( np.sin( inc_ma ) / (
-                    1 / np.cos( bist ) * np.sin( inc_sl )) )  # approximation of the ground projected bistatic angle
+        bist = ( self.obs_geo_a.bist_ang )
+        inc_sl = ( self.obs_geo_a.inc_b )
+        inc_ma = ( self.obs_geo_a.inc_m )
+        # bist = np.arccos( np.sin( inc_ma ) / (
+        #             1 / np.cos( bist ) * np.sin( inc_sl )) )  # approximation of the ground projected bistatic angle
 
         # velocities
         # v=-(v_gr[:,:,0]+v_gr[:,:,2])/(2*np.cos(bist_eff)) # approximation
@@ -251,7 +252,7 @@ class RetrievalModel( object ):
         alpha = np.deg2rad( 0 )
 
         # approximate satellite altitude
-        H = cfgdata.orbit.Horb * 1.0 
+        H = cfgdata.orbit.Horb * 1.0
 
         # we use some local flat-surface ranges for the approximations (we also assume that h is small)
         r1 = np.ones( phase.shape ) * H / np.cos( inc_sl )
