@@ -13,7 +13,7 @@ import stereoid.oceans.tools.spectrum_tools as spectrum_tools
 
 
 # this method generates the full model with incidence angle dependence for the wave-spectra inversion
-def wave_spectra_model(spec_folder,ref_inc,incs,obs_geo, Nm=3, Np = 6, scene_size = 5000, dx=5, dy=16):
+def wave_spectra_model(spec_folder,ref_inc,incs,obs_geo, Nm=3, Np = 6, scene_size = 5000, dx=5, dy=16, ref_inc_only=True):
     """
 
     Parameters
@@ -27,6 +27,7 @@ def wave_spectra_model(spec_folder,ref_inc,incs,obs_geo, Nm=3, Np = 6, scene_siz
     scene_size
     dx
     dy
+    ref_inc_only: boolean, if it is true, we will compute the model only for one incident angle
 
     Returns
     -------
@@ -71,27 +72,8 @@ def wave_spectra_model(spec_folder,ref_inc,incs,obs_geo, Nm=3, Np = 6, scene_siz
             print( i / Ns * 100 )
 
         # read in data
-        fn = infolder + 'crspec_' + f"{i + 1:03d}" + '.npy'
-        file1 = open( fn, 'rb' )
-        cr_spec = pickle.load( file1 )
-        file1.close()
-        fn = infolder + 'crspec_wind_' + f"{i + 1:03d}" + '.npy'
-        file2 = open( fn, 'rb' )
-        cr_spec_wind = pickle.load( file2 )
-        file2.close()
-        fn = infolder + 'wavespec_' + f"{i + 1:03d}" + '.npy'
-        with open( fn ) as f:
-            specprops = f.read().split( ' ' )
-
-        # swell and wind-wave properties
-        phi_w[ i ] = float( specprops[ 0 ] )
-        u10[ i ] = float( specprops[ 1 ] )
-        IWA[ i ] = float( specprops[ 2 ] )
-        Hs_s[ i ] = float( specprops[ 3 ] )
-        phi_s[ i ] = float( specprops[ 4 ] )
-        k_s[ i ] = (float( specprops[ 5 ] ) * 2 * np.pi) ** 2 / g
-        sigma_phi[ i ] = float( specprops[ 7 ] )
-        sigma_f[ i ] = float( specprops[ 6 ] )
+        cr_spec, cr_spec_wind=read_spectra(infolder,i)
+        phi_w[i],u10[i],IWA[i],Hs_s[i],phi_s[i],k_s[i],sigma_phi[i],sigma_f[i]= read_wavespectrum_params( infolder, i )
 
         # estimate cutoffs
         cut_off[ :, i ] = compute_cutoffs( cr_spec, kx, ky, S1_angles, HA_angles, HB_angles, vtx_h, wts_h,
@@ -122,70 +104,116 @@ def wave_spectra_model(spec_folder,ref_inc,incs,obs_geo, Nm=3, Np = 6, scene_siz
     # save the model and the normalized variance to a list
     xhat_inc = np.empty( shape = len( y ) ).tolist()
     var_inc = np.empty( shape = len( y ) ).tolist()
+    y_inc = np.empty( shape = len( y ) ).tolist()
+    yhat_inc = np.empty( shape = len( y ) ).tolist()
     for i in range( 0, len( xhat ) ):
         xhat_inc[ i ] = xhat[ i ][ 0 ]
         var_inc[ i ] = varN[ i ] /dof[ i ]
+        y_inc[ i ] = y[ i ]
+        yhat_inc[ i ] = yhat[ i ]
 
     ########### step 2: expand the model for other incident angles ###########
-    # FIXME: turn this on
+    # FIXME: this second part, not rigorously checked
     """
-    for l in range(0,len(incs)):
+    if ref_inc_only == False:
+        for l in range(0,len(incs)):
 
-        # folder with spectra at incidence angle incs[l]
-        infolder = spec_folder + str( incs[l] )
-        Ns = len( glob.glob1( infolder, "crspec_wind*" ) )
-        for i in range( 0, Ns ):
-            k = k + 1
-            if np.mod( i, 10 ) == 0:
-                print( i / Ns * 100 )
+            # folder with spectra at incidence angle incs[l]
+            infolder = spec_folder + str( incs[l] ) + '/'
+            Ns = len( glob.glob1( infolder, "crspec_wind*" ) )
+            for i in range( 0, Ns ):
+                k = k + 1
+                if np.mod( i, 10 ) == 0:
+                    print( i / Ns * 100 )
 
-            # read in data
-            fn = infolder + 'crspec_' + f"{i + 1:03d}" + '.npy'
-            file1 = open( fn, 'rb' )
-            cr_spec = pickle.load( file1 )
-            file1.close()
-            fn = infolder + 'crspec_wind_' + f"{i + 1:03d}" + '.npy'
-            file2 = open( fn, 'rb' )
-            cr_spec_wind = pickle.load( file2 )
-            file2.close()
-            fn = infolder + 'wavespec_' + f"{i + 1:03d}" + '.npy'
-            with open( fn ) as f:
-                specprops = f.read().split( ' ' )
+                # read in data
+                cr_spec, cr_spec_wind=read_spectra(infolder,i)
+                phi_w[i],u10[i],IWA[i],Hs_s[i],phi_s[i],k_s[i],sigma_phi[i],sigma_f[i]= read_wavespectrum_params( infolder, i )
 
-            # swell and wind-wave properties
-            phi_w[ i ] = float( specprops[ 0 ] )
-            u10[ i ] = float( specprops[ 1 ] )
-            IWA[ i ] = float( specprops[ 2 ] )
-            Hs_s[ i ] = float( specprops[ 3 ] )
-            phi_s[ i ] = float( specprops[ 4 ] )
-            k_s[ i ] = (float( specprops[ 5 ] ) * 2 * np.pi) ** 2 / g
-            sigma_phi[ i ] = float( specprops[ 7 ] )
-            sigma_f[ i ] = float( specprops[ 6 ] )
+                # estimate cutoffs
+                cut_off[ :, i ] = compute_cutoffs( cr_spec, kx, ky, S1_angles, HA_angles, HB_angles, vtx_h, wts_h,
+                                                   vtx_t, wts_t )
 
-            # estimate cutoffs
-            cut_off[ :, i ] = compute_cutoffs( cr_spec, kx, ky, S1_angles, HA_angles, HB_angles, vtx_h, wts_h,
-                                               vtx_t, wts_t )
+                # compute spectral moments
+                spec_mom_temp = spectral_preprocessing( cr_spec, cr_spec_wind, kx, ky, Nm )
 
-            # compute spectral moments
-            spec_mom_temp = spectral_preprocessing( cr_spec, cr_spec_wind, kx, ky, Nm )
-
-            # store spectral moments
-            for j in range( 0, len( moments ) ):
-                if moments[ j ] == 'var':
-                    spectral_moments[ moments[ j ] ][ :, i ] = spec_mom_temp[ moments[ j ] ][ : ]
-                else:
-                    spectral_moments[ moments[ j ] ][ :, :, i ] = spec_mom_temp[ moments[ j ] ][ :, : ]
+                # store spectral moments
+                for j in range( 0, len( moments ) ):
+                    if moments[ j ] == 'var':
+                        spectral_moments[ moments[ j ] ][ :, i ] = spec_mom_temp[ moments[ j ] ][ : ]
+                    else:
+                        spectral_moments[ moments[ j ] ][ :, :, i ] = spec_mom_temp[ moments[ j ] ][ :, : ]
 
 
         # get the model for the reference spectra
+        y = [ k_s * np.cos( phi_s ), k_s * np.sin( phi_s ), k_s * 1.0, np.cos( phi_s ), np.sin( phi_s ), sigma_f ** 2,
+              sigma_phi ** 2, Hs_s ** 2 ]
         xhat, yhat, ehat, varN, dof=get_model_parameters(y, moments, spectral_moments, cut_off,I,I2,pols=pols,Nm=Nm)
 
         # save the model and the normalized variance to a list
         for i in range( 0, len( xhat ) ):
-            xhat_inc[ i ] = np.column_stack((xhat[ i ][ 0 ]))
+            xhat_inc[ i ] = np.column_stack((xhat_inc[ i ],xhat[ i ][ 0 ]))
             var_inc[ i ] = np.append( var_inc[ i ],varN[ i ] /dof[ i ] )
+            y_inc[ i ] = np.column_stack((y_inc[ i ],y[ i ]))
+            yhat_inc[ i ] = np.column_stack((yhat_inc[ i ],yhat[ i ]))
+            
     """
-    return xhat_inc, var_inc, I, I2
+
+    return xhat_inc, var_inc, y_inc, yhat_inc, I, I2
+
+def read_spectra(infolder,i):
+    """
+
+    Parameters
+    ----------
+    infolder: assumes that the spectra and the 'wind-correction' spectrum are in the same folder
+    i: file number
+
+    Returns
+    -------
+
+    """
+    # read in data
+    fn = infolder + 'crspec_' + f"{i + 1:03d}" + '.npy'
+    file1 = open( fn, 'rb' )
+    cr_spec = pickle.load( file1 )
+    file1.close()
+    fn = infolder + 'crspec_wind_' + f"{i + 1:03d}" + '.npy'
+    file2 = open( fn, 'rb' )
+    cr_spec_wind = pickle.load( file2 )
+    file2.close()
+
+    return cr_spec, cr_spec_wind
+
+def read_wavespectrum_params(infolder,i):
+    """
+
+    Parameters
+    ----------
+    infolder
+    i
+
+    Returns
+    -------
+    phi_w,u10,IWA: wind-wave parameters
+    Hs_s,phi_s,k_s,sigma_phi,sigma_f: swell parameters
+    """
+    fn = infolder + 'wavespec_' + f"{i + 1:03d}" + '.npy'
+    with open( fn ) as f:
+        specprops = f.read().split( ' ' )
+
+    # swell and wind-wave properties
+    g=9.81
+    phi_w = float( specprops[ 0 ] )
+    u10 = float( specprops[ 1 ] )
+    IWA = float( specprops[ 2 ] )
+    Hs_s = float( specprops[ 3 ] )
+    phi_s = float( specprops[ 4 ] )
+    k_s= (float( specprops[ 5 ] ) * 2 * np.pi) ** 2 / g
+    sigma_phi = float( specprops[ 7 ] )
+    sigma_f = float( specprops[ 6 ] )
+
+    return phi_w,u10,IWA,Hs_s,phi_s,k_s,sigma_phi,sigma_f
 
 # some auxiliary information w.r.t. observation geometry
 def obs_geo_aux(obs_geo, inc_m, kx, ky):
