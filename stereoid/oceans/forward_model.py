@@ -50,7 +50,7 @@ class FwdModelRIM(object):
         :param daz: Azimuth resolution of LUT
         :param dinc: Incident angle resolution of LUT
         """
-        self.fwdm_type = model
+        self.fwdm_type = "RIM"
         if type(nrcs_data) is xr.core.dataset.Dataset:
             # This is already a data set
             self.fwd_ds = nrcs_data
