@@ -65,6 +65,7 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     k_wb = k_r / 10  # wave number of the shortest breaking waves
     k_d = co.d * k_r
     k_p = k[ np.unravel_index(np.argmax( S ), S.shape) ]  # peak wavenumber
+    C_wb = np.sqrt( co.g / k_wb + co.gamma * k_wb / co.rho_w )
 
     # spectral conversions
     B = k ** 4 * S  # saturation spectrum
@@ -82,6 +83,17 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     # eq. 21 in Kudry et al. (2005), eq. 28 from Kudry et al. (2003) for derivation
     alpha, n, C_b = tuning_param_wb( u_star, C, k )
     Lambda = np.where( k > 0, k_inv / 2 * (B / alpha) ** (n + 1), 0 )
+
+    # relaxation parameters
+    tau_sp=n*C_b*(u_10/C)**2 * np.sqrt( co.g * k) / np.sqrt( co.g * k_sw )
+    _,n_br,C_b_br= tuning_param_wb( u_star, C_br*np.ones(1), k_br*np.ones(1) )
+    m_g = 2 / n_br  # Kudry et al. (2003)
+    beta_br = C_b_br * (u_star / C_br) ** 2 # Kudry et al. (1997)
+    tau_br=1/(m_g/2*beta_br[0])
+    _,n_wb,C_b_wb= tuning_param_wb( u_star, C_wb*np.ones(1), k_wb*np.ones(1) )
+    m_g = 2 / n_wb
+    beta_wb = C_b_wb * (u_star / C_wb) ** 2
+    tau_wb=1/(m_g/2*beta_wb[0])
 
     ###### RIM: backscatter derivatives ######
     dtheta = 1E-5
@@ -114,9 +126,8 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     ###### Dopp: Doppler ######
     ## transfer functions
     # complex hydrodynamic modulation functions (Hansen2012, eq. 10, 11, 12, 17 and 21)
-    Mh_br = co.m_k * np.cos( phi_k ) ** 2 * (1 - 1j * co.tau_br) / (1 + co.tau_br ** 2)
-    Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * (kx * k_inv) ** 2) * (1 - 1j * co.tau_wb) / (1 + co.tau_wb ** 2)
-    tau_sp=n*C_b*(u_10/C)**2 * np.sqrt( co.g * k) / np.sqrt( co.g * k_sw )
+    Mh_br = co.m_k * np.cos( phi_k ) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
+    Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * (kx * k_inv) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
     Mh = (1 - 1j * tau_sp) / (1 + tau_sp ** 2) * co.m_k * np.cos( phi_k - phi_sw ) ** 2  # eq. 10/11
     I_lim=np.logical_and(k > k_p, k < k_d)
     sL=np.sum( S[I_lim] * k[I_lim] ** 2 * dks[I_lim] )
@@ -227,7 +238,9 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     # integration limits
     k_wb = k_r / 10  # wave number of the shortest breaking waves
     k_d = co.d * k_r
-    k_p = k[ np.unravel_index(np.argmax( S ), S.shape) ]  # peak wavenumber
+    # FIXME: this is dangerous if a swell system is included
+    k_p = k[ np.unravel_index( np.argmax( S ), S.shape ) ]  # peak wavenumber
+    C_wb = np.sqrt( co.g / k_wb + co.gamma * k_wb / co.rho_w )
 
     # spectral conversions
     B = k ** 4 * S  # saturation spectrum
@@ -245,6 +258,17 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     # eq. 21 in Kudry et al. (2005), eq. 28 from Kudry et al. (2003) for derivation
     alpha, n, C_b = tuning_param_wb( u_star, C, k )
     Lambda = np.where( k > 0, k_inv / 2 * (B / alpha) ** (n + 1), 0 )
+
+    # relaxation parameters
+    tau_sp = n * C_b * (u_10 / C) ** 2 * np.sqrt( co.g * k ) / np.sqrt( co.g * k_sw )
+    _, n_br, C_b_br = tuning_param_wb( u_star, C_br * np.ones( 1 ), k_br * np.ones( 1 ) )
+    m_g = 2 / n_br  # Kudry et al. (2003)
+    beta_br = C_b_br * (u_star / C_br) ** 2  # Kudry et al. (1997)
+    tau_br = 1 / (m_g / 2 * beta_br[ 0 ])
+    _, n_wb, C_b_wb = tuning_param_wb( u_star, C_wb * np.ones( 1 ), k_wb * np.ones( 1 ) )
+    m_g = 2 / n_wb
+    beta_wb = C_b_wb * (u_star / C_wb) ** 2
+    tau_wb = 1 / (m_g / 2 * beta_wb[ 0 ])
 
     ###### RIM: backscatter derivatives ######
     dtheta = 1E-5
@@ -287,9 +311,8 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     ###### Dopp: Doppler ######
     ## transfer functions
     # complex hydrodynamic modulation functions (Hansen2012, eq. 10, 11, 12, 17 and 21)
-    Mh_br = co.m_k * np.cos( phi_k ) ** 2 * (1 - 1j * co.tau_br) / (1 + co.tau_br ** 2)
-    Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * (kx * k_inv) ** 2) * (1 - 1j * co.tau_wb) / (1 + co.tau_wb ** 2)
-    tau_sp=n*C_b*(u_10/C)**2 * np.sqrt( co.g * k) / np.sqrt( co.g * k_sw )
+    Mh_br = co.m_k * np.cos( phi_k ) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
+    Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * (kx * k_inv) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
     Mh = (1 - 1j * tau_sp) / (1 + tau_sp ** 2) * co.m_k * np.cos( phi_k - phi_sw ) ** 2  # eq. 10/11
     I_lim=np.logical_and(k > k_p, k < k_d)
     sL=np.sum( S[I_lim] * k[I_lim] ** 2 * dks[I_lim] )
@@ -462,9 +485,9 @@ if __name__ == '__main__':
         phi_w=j*90.0
 
         # wave spectrum using Elfouhaily et al. (1997)
-        u_10 = 8
-        fetch = 200E3
-        B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, phi_w, dks )
+        u_10 = 10
+        fetch = 100E3
+        B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks )
         S = np.where( k > 0, B * k ** -4, 0 )
         print(phi_w)
 
@@ -480,7 +503,7 @@ if __name__ == '__main__':
 
             V, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, theta_i[ i ], alpha, v_c, phi_c,
                                                                         k_sw,
-                                                                        phi_sw, A_sw, phi_w, u_10, pol = 'V', rat = rat )
+                                                                        phi_sw, A_sw, phi_w, u_10, pol = 'V', rat = rat, degrees = 'True' )
 
             print(c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br)
 

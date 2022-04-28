@@ -2,8 +2,231 @@ __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
 import numpy as np
-import stereoid.oceans.inversion.wave_spectra_inversion as wav_inv
+import glob
+import pickle
 from stereoid.oceans.forward_models import SAR_spectra as SAR_model
+from stereoid.oceans import ObsGeoAngles
+from stereoid.oceans.forward_models.wrappers import interp_weights as griddata_step1
+import stereoid.oceans.inversion.wave_spectra_inversion as wav_inv
+import stereoid.oceans.tools.spectrum_tools as spectrum_tools
+
+
+
+# this method generates the full model with incidence angle dependence for the wave-spectra inversion
+def wave_spectra_model(spec_folder,ref_inc,incs,obs_geo, Nm=3, Np = 6, scene_size = 5000, dx=5, dy=16):
+    """
+
+    Parameters
+    ----------
+    spec_folder
+    ref_inc
+    incs
+    obs_geo
+    Nm
+    Np
+    scene_size
+    dx
+    dy
+
+    Returns
+    -------
+    xhat_inc: list of model parameters for each model incident for all incident angles
+    var_inc: list of variances of residuals for each model incident for all incident angles
+    """
+
+    # get reference incident angle files
+    # FIXME: this is turned off for testing
+    infolder = spec_folder# + str(ref_inc)
+    Ns = len( glob.glob1( infolder, "crspec_wind*" ) )
+
+    # create a spectral grid
+    kx, ky, k, omega, phi, dks = spectrum_tools.wave_number_grids_sar( scene_size, dx = dx, dy = dy )
+
+    # observation geometries and auxiliary information
+    vtx_h, wts_h, vtx_t, wts_t, HA_angles, HB_angles, S1_angles = obs_geo_aux( obs_geo, ref_inc, kx, ky )
+
+    # wave parameter vectors
+    g=9.81
+    phi_w = np.zeros( Ns )
+    u10 = np.zeros( Ns )
+    IWA = np.zeros( Ns )
+    Hs_s = np.zeros( Ns )
+    phi_s = np.zeros( Ns )
+    k_s = np.zeros( Ns )
+    sigma_phi = np.zeros( Ns )
+    sigma_f = np.zeros( Ns )
+
+    # spectral parameters and cut_offs
+    moments = [ "K", "Kx", "Ky", "K_rel", "phi_rel", "var", "M", "Mx", "My" ]
+    spectral_moments = { "K": np.zeros( (Np, Nm, Ns) ), "Kx": np.zeros( (Np, Nm, Ns) ), "Ky": np.zeros( (Np, Nm, Ns) ),
+                         "K_rel": np.zeros( (Np, Nm, Ns) ), "phi_rel": np.zeros( (Np, Nm, Ns) ),
+                         "var": np.zeros( (Np, Ns) ),
+                         "M": np.zeros( (Np, Nm, Ns) ), "Mx": np.zeros( (Np, Nm, Ns) ), "My": np.zeros( (Np, Nm, Ns) ) }
+    cut_off = np.zeros( (6, Ns) )
+
+    ########### step 1: generate the model for a reference incident angle ###########
+    for i in range( 0, Ns ):
+        k = k + 1
+        if np.mod( i, 10 ) == 0:
+            print( i / Ns * 100 )
+
+        # read in data
+        fn = infolder + 'crspec_' + f"{i + 1:03d}" + '.npy'
+        file1 = open( fn, 'rb' )
+        cr_spec = pickle.load( file1 )
+        file1.close()
+        fn = infolder + 'crspec_wind_' + f"{i + 1:03d}" + '.npy'
+        file2 = open( fn, 'rb' )
+        cr_spec_wind = pickle.load( file2 )
+        file2.close()
+        fn = infolder + 'wavespec_' + f"{i + 1:03d}" + '.npy'
+        with open( fn ) as f:
+            specprops = f.read().split( ' ' )
+
+        # swell and wind-wave properties
+        phi_w[ i ] = float( specprops[ 0 ] )
+        u10[ i ] = float( specprops[ 1 ] )
+        IWA[ i ] = float( specprops[ 2 ] )
+        Hs_s[ i ] = float( specprops[ 3 ] )
+        phi_s[ i ] = float( specprops[ 4 ] )
+        k_s[ i ] = (float( specprops[ 5 ] ) * 2 * np.pi) ** 2 / g
+        sigma_phi[ i ] = float( specprops[ 7 ] )
+        sigma_f[ i ] = float( specprops[ 6 ] )
+
+        # estimate cutoffs
+        cut_off[ :, i ] = compute_cutoffs( cr_spec, kx, ky, S1_angles, HA_angles, HB_angles, vtx_h, wts_h,
+                                                     vtx_t, wts_t )
+
+        # compute spectral moments
+        spec_mom_temp = spectral_preprocessing( cr_spec, cr_spec_wind, kx, ky, Nm )
+
+        # store spectral moments
+        for j in range( 0, len( moments ) ):
+            if moments[ j ] == 'var':
+                spectral_moments[ moments[ j ] ][ :, i ] = spec_mom_temp[ moments[ j ] ][ : ]
+            else:
+                spectral_moments[ moments[ j ] ][ :, :, i ] = spec_mom_temp[ moments[ j ] ][ :, : ]
+
+    # FIXME: this stuff is now hardcoded, but should be changed
+    pols = [ 0, 4, 5 ]  # select polarizations
+    NoM = 4  # select 'x' number of moments
+    NoM_co = 2  # select 'Y' number of moments with cutoff weighting
+    Na = 50  # number of attemps
+    y = [ k_s * np.cos( phi_s ), k_s * np.sin( phi_s ), k_s * 1.0, np.cos( phi_s ), np.sin( phi_s ), sigma_f ** 2,
+          sigma_phi ** 2, Hs_s ** 2 ]
+
+    # get the model for the reference spectra
+    xhat, yhat, ehat, varN, dof, I, I2 = get_model( y, spectral_moments, cut_off, pols = pols, Nm = Nm,
+                                                              NoM = NoM, NoM_co = NoM_co, Na = Na )
+
+    # save the model and the normalized variance to a list
+    xhat_inc = np.empty( shape = len( y ) ).tolist()
+    var_inc = np.empty( shape = len( y ) ).tolist()
+    for i in range( 0, len( xhat ) ):
+        xhat_inc[ i ] = xhat[ i ][ 0 ]
+        var_inc[ i ] = varN[ i ] /dof[ i ]
+
+    ########### step 2: expand the model for other incident angles ###########
+    # FIXME: turn this on
+    """
+    for l in range(0,len(incs)):
+
+        # folder with spectra at incidence angle incs[l]
+        infolder = spec_folder + str( incs[l] )
+        Ns = len( glob.glob1( infolder, "crspec_wind*" ) )
+        for i in range( 0, Ns ):
+            k = k + 1
+            if np.mod( i, 10 ) == 0:
+                print( i / Ns * 100 )
+
+            # read in data
+            fn = infolder + 'crspec_' + f"{i + 1:03d}" + '.npy'
+            file1 = open( fn, 'rb' )
+            cr_spec = pickle.load( file1 )
+            file1.close()
+            fn = infolder + 'crspec_wind_' + f"{i + 1:03d}" + '.npy'
+            file2 = open( fn, 'rb' )
+            cr_spec_wind = pickle.load( file2 )
+            file2.close()
+            fn = infolder + 'wavespec_' + f"{i + 1:03d}" + '.npy'
+            with open( fn ) as f:
+                specprops = f.read().split( ' ' )
+
+            # swell and wind-wave properties
+            phi_w[ i ] = float( specprops[ 0 ] )
+            u10[ i ] = float( specprops[ 1 ] )
+            IWA[ i ] = float( specprops[ 2 ] )
+            Hs_s[ i ] = float( specprops[ 3 ] )
+            phi_s[ i ] = float( specprops[ 4 ] )
+            k_s[ i ] = (float( specprops[ 5 ] ) * 2 * np.pi) ** 2 / g
+            sigma_phi[ i ] = float( specprops[ 7 ] )
+            sigma_f[ i ] = float( specprops[ 6 ] )
+
+            # estimate cutoffs
+            cut_off[ :, i ] = compute_cutoffs( cr_spec, kx, ky, S1_angles, HA_angles, HB_angles, vtx_h, wts_h,
+                                               vtx_t, wts_t )
+
+            # compute spectral moments
+            spec_mom_temp = spectral_preprocessing( cr_spec, cr_spec_wind, kx, ky, Nm )
+
+            # store spectral moments
+            for j in range( 0, len( moments ) ):
+                if moments[ j ] == 'var':
+                    spectral_moments[ moments[ j ] ][ :, i ] = spec_mom_temp[ moments[ j ] ][ : ]
+                else:
+                    spectral_moments[ moments[ j ] ][ :, :, i ] = spec_mom_temp[ moments[ j ] ][ :, : ]
+
+
+        # get the model for the reference spectra
+        xhat, yhat, ehat, varN, dof=get_model_parameters(y, moments, spectral_moments, cut_off,I,I2,pols=pols,Nm=Nm)
+
+        # save the model and the normalized variance to a list
+        for i in range( 0, len( xhat ) ):
+            xhat_inc[ i ] = np.column_stack((xhat[ i ][ 0 ]))
+            var_inc[ i ] = np.append( var_inc[ i ],varN[ i ] /dof[ i ] )
+    """
+    return xhat_inc, var_inc, I, I2
+
+# some auxiliary information w.r.t. observation geometry
+def obs_geo_aux(obs_geo, inc_m, kx, ky):
+
+    # observation geometries
+    (obs_geo_concordia, obs_geo_discordia, obs_geo_sentinel1) = (
+        obs_geo.concordia,
+        obs_geo.discordia,
+        obs_geo.sentinel1,
+    )
+
+    inc_b_c = obs_geo_concordia.swth_geo.inc2slave_inc( inc_m )
+    bist_ang_c = obs_geo_concordia.swth_geo.inc2bistatic_angle_az( inc_m )
+    alpha_rot_c = np.arctan2( np.sin( bist_ang_c ) * np.sin( inc_b_c ),
+                              (np.sin( inc_m ) + np.cos( bist_ang_c ) * np.sin( inc_b_c )) )
+
+    inc_b_d = obs_geo_discordia.swth_geo.inc2slave_inc( inc_m )
+    bist_ang_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az( inc_m )
+    alpha_rot_d = np.arctan2( np.sin( bist_ang_d ) * np.sin( inc_b_d ),
+                              (np.sin( inc_m ) + np.cos( bist_ang_d ) * np.sin( inc_b_d )) )
+
+    # we use the griddata interpolator to rotate the spectrum
+    # in azimuth this is always the same, so we can use the same indices
+    kx_h = kx * np.cos( alpha_rot_c ) - ky * np.sin( alpha_rot_c )
+    ky_h = ky * np.cos( alpha_rot_c ) + kx * np.sin( alpha_rot_c )
+    xy = np.column_stack( (kx.flatten(), ky.flatten()) )
+    uv = np.column_stack( (kx_h.flatten(), ky_h.flatten()) )
+    vtx_h, wts_h = griddata_step1( uv, xy )
+
+    kx_t = kx * np.cos( alpha_rot_d ) - ky * np.sin( alpha_rot_d )
+    ky_t = ky * np.cos( alpha_rot_d ) + kx * np.sin( alpha_rot_d )
+    xy = np.column_stack( (kx.flatten(), ky.flatten()) )
+    uv = np.column_stack( (kx_t.flatten(), ky_t.flatten()) )
+    vtx_t, wts_t = griddata_step1( uv, xy )
+
+    # some test
+    HA_angles = ObsGeoAngles( inc_m, inc_b_c, bist_ang_c )
+    HB_angles = ObsGeoAngles( inc_m, inc_b_d, bist_ang_d )
+    S1_angles = ObsGeoAngles( inc_m, inc_m, 0 )
+
+    return vtx_h, wts_h, vtx_t, wts_t, HA_angles, HB_angles, S1_angles
 
 
 # this method calls the pre-processing methods in wave_spectra_inversion in the right order to get spectral moments for the peaks
@@ -176,7 +399,7 @@ def get_model_parameters(y, moments, spectral_moments, cut_off,I,I2,pols=[0,4,5]
     varN = np.zeros( len( y ) )
     for i in range( 0, len( y ) ):
         A = wav_inv.construct_model( moments, spectral_moments, cut_off, pols, Nm, Ns, I[ i ], I2[ i ] )
-        xhat[ i ], yhat[ i ], ehat[ i ], varN[ i ], dof[ i ] = wav_inv.estimate_model_parameters( y, A )
+        xhat[ i ], yhat[ i ], ehat[ i ], varN[ i ], dof[ i ] = wav_inv.estimate_model_parameters( y[ i ], A )
 
     return xhat, yhat, ehat, varN, dof
 
@@ -212,6 +435,6 @@ def estimate_wave_parameters(y, moments, spectral_moments, cut_off,I,I2,xhat,pol
     varN = np.zeros( len( y ) )
     for i in range( 0, len( y ) ):
         A = wav_inv.construct_model( moments, spectral_moments, cut_off, pols, Nm, Ns, I[ i ], I2[ i ] )
-        yhat[ i ], ehat[ i ], varN[ i ], dof[ i ] = wav_inv.apply_model( A, xhat[ i ][ 0 ], y[ i ] )
+        yhat[ i ], ehat[ i ], varN[ i ], dof[ i ] = wav_inv.apply_model( A, xhat[ i ], y[ i ] )
 
     return yhat, ehat, varN, dof
