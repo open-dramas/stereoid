@@ -183,9 +183,9 @@ class FwdModelRIM(object):
                         # copied in the begining
                         polar_nrcs = np.vstack(
                             (
-                                self.nrcsm[i0, i1, i2, i3, -2:, :],
+                                self.nrcsm[i0, i1, i2, i3, -3:-1, :],
                                 self.nrcsm[i0, i1, i2, i3, :, :],
-                                self.nrcsm[i0, i1, i2, i3, 0:3, :],
+                                self.nrcsm[i0, i1, i2, i3, 1:3, :],
                             )
                         )
                         tmp = spmp(
@@ -198,9 +198,9 @@ class FwdModelRIM(object):
                         self.nrcs_crt[i0, i1, i2, i3, :, :] = tmp.reshape((nu, nu))
                         polar_dca = np.vstack(
                             (
-                                self.dcam[i0, i1, i2, i3, -2:, :],
+                                self.dcam[i0, i1, i2, i3, -3:-1, :],
                                 self.dcam[i0, i1, i2, i3, :, :],
-                                self.dcam[i0, i1, i2, i3, 0:3, :],
+                                self.dcam[i0, i1, i2, i3, 1:3, :],
                             )
                         )
                         tmp = spmp(
@@ -250,9 +250,9 @@ class FwdModelRIM(object):
                     # copied in the begining
                     polar_isvr = np.vstack(
                         (
-                            self.isv_re[i0, i1, i2, -2:, :],
+                            self.isv_re[i0, i1, i2, -3:-1, :],
                             self.isv_re[i0, i1, i2, :, :],
-                            self.isv_re[i0, i1, i2, 0:3, :],
+                            self.isv_re[i0, i1, i2, 1:4, :],
                         )
                     )
                     tmp = spmp(
@@ -261,9 +261,9 @@ class FwdModelRIM(object):
                     self.isv_re_crt[i0, i1, i2, :, :] = tmp.reshape((nu, nu))
                     polar_isvi = np.vstack(
                         (
-                            self.isv_im[i0, i1, i2, -2:, :],
+                            self.isv_im[i0, i1, i2, -3:-1, :],
                             self.isv_im[i0, i1, i2, :, :],
-                            self.isv_im[i0, i1, i2, 0:3, :],
+                            self.isv_im[i0, i1, i2, 1:4, :],
                         )
                     )
                     tmp = spmp(
