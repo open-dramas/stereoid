@@ -269,7 +269,6 @@ def make_SAR_spectra(
         S1_angles = ObsGeoAngles(inc_tx, inc_tx, 0)
         HA_angles = ObsGeoAngles(inc_tx, inc_rxc, bist_c)
         HB_angles = ObsGeoAngles(inc_tx, inc_rxd, bist_d)
-        # print(numpy.rad2deg(HA_angles.inc_m),numpy.rad2deg(HA_angles.inc_b),numpy.rad2deg(HA_angles.bist_ang))
 
         # rotations for cutoff computations (heading satellite)
         vtx_h, wts_h = rotation_cutoff(HA_angles, wn_grid)
@@ -303,7 +302,9 @@ def make_SAR_spectra(
 
             # we need the short-wave Kudryavtsev spectrum (S_ku)
             # and its wave numbers (kx_ku, ky_ku)
+            # Long Swell
             wn_grid["S"] = S
+            # Short Swell
             wn["S"] = S_ku
             nwnd_local = model["wnd_norm"][i, j]
             cospec_tmp, crspec_tmp = SAR_model.run_spectra_SWB(obs_geo_trio,
@@ -324,24 +325,26 @@ def make_SAR_spectra(
                     cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
 
             # cut-off and macs
-            cutoff_macs = SAR_model.cutoff_and_macs
-            for pol in crspec_tmp['S1'].keys():
-                _res = cutoff_macs(crspec_tmp['S1'][pol][:, :],
-                                   wn_grid["k_x"], wn_grid["k_y"], S1_angles,
-                                   compute_macs=1, compute_cutoff=1)
-                cutoff['S1'][pol][ii, jj], macs['S1'][pol][ii, jj] = _res
-            for pol in crspec_tmp['HA'].keys():
-                _res = cutoff_macs(crspec_tmp['HA'][pol][:, :],
-                                   wn_grid["k_x"], wn_grid["k_y"], HA_angles,
-                                   compute_macs=1, compute_cutoff=1,
-                                   vtx=vtx_h, wts=wts_h)
-                cutoff['HA'][pol][ii, jj], macs['HA'][pol][ii, jj] = _res
-            for pol in crspec_tmp['HB'].keys():
-                _res = cutoff_macs(crspec_tmp['HB'][pol][:, :],
-                                   wn_grid["k_x"], wn_grid["k_y"], HB_angles,
-                                   compute_macs=1, compute_cutoff=1,
-                                   vtx=vtx_t, wts=wts_t)
-                cutoff['HB'][pol][ii, jj], macs['HB'][pol][ii, jj] = _res
+            dic_angles = {"S1": S1_angles, "HA": HA_angles, "HB": HB_angles}
+            for sat in listsat:
+                if sat == 'S1':
+                   _vtx = numpy.zeros((3, 3))
+                   _wts = numpy.zeros((3, 3))
+                elif sat == 'HA':
+                    _vtx = vtx_h
+                    _wts = wts_h
+                elif sat == 'HB':
+                    _vtx = vtx_t
+                    _wts = wts_t
+                else:
+                    logger.error(f"Unknown satellite name {sat}")
+                for pol in crspec_tmp[sat].keys():
+                    wn_grid["S"] = crspec_tmp[sat][pol][:, :]
+                    _res = SAR_model.cutoff_and_macs(wn_grid, dic_angles[sat],
+                                                     compute_macs=True,
+                                                     compute_cutoff=True,
+                                                     vtx=_vtx, wts=_wts)
+                    cutoff[sat][pol][ii, jj], macs[sat][pol][ii, jj] = _res
 
     return co_spec, cr_spec, macs, cutoff
 

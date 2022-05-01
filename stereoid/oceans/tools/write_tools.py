@@ -48,10 +48,10 @@ def set_attributes():
     return dic_attr
 
 
-def save_lut(filename: str, dic: dict, dic_dim: dict):
+def save_lut(filename: str, dic: dict, dic_dim: dict, list_var: list):
     # : fetch: float, incidence: numpy.array):
     _path, _bn = os.path.split(filename)
-    for phyvar in ('nrcs', 'dop'):
+    for phyvar in listvar:
         _filename = os.path.join(_path, f"{phyvar}_{_bn}")
         try:
             os.remove(_filename)
@@ -69,6 +69,16 @@ def save_lut(filename: str, dic: dict, dic_dim: dict):
         elif phyvar == 'dop':
             unit = 'Hz'
             long_name = 'Doppler for satellite '
+        elif phyvar == 'emacs':
+            unit = ''
+            long_name = 'emacs'
+        elif phyvar == 'cut_off':
+            unit = ''
+            long_name = 'Cut-Off'
+        else:
+            unit = ''
+            long_name = phyvar
+
         for sat in dic[phyvar].keys():
             if sat == "incidence":
                 continue

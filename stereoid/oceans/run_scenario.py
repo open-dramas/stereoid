@@ -48,6 +48,8 @@ def make_default(p):
     # Output parameters
     main_out = getattr(p, 'main_out', './')
     p.obs_nonoise_file = getattr(p, 'obs_nonoise_file', 'default_harmony')
+    lvariable = ["Doppler", "Backscatter", "emacs", "cut_off"]
+    p.list_variable = getattr(p, 'list_variable', lvariable)
 
 
 def run_stereoid_fwd(par):
@@ -91,73 +93,82 @@ def run_stereoid_fwd(par):
     )
 
     # Polarimetric bistatics backscatter and Doppler
-    logger.info("Polarimetrics backscatter and Doppler")
-    '''
-    _res = bkscatter_doppler.backscatter_doppler(
-        ws,
-        model,
-        obs_geo,
-        mod_transfer,
-        wn,
-        spec_type="SWAN_noneq",
-        pol=par.txpol,
-        rxpol=par.rxpolbase,
-        progress_bar=par.progress_bar,
-        fetch=par.fetch,
-    )
-    nrcsd, covd, dopd, q = _res
-    os.makedirs(par.main_out, exist_ok=True)
-    # Co and cross backscatter and Doppler
-    # TODO we will use the monoeq2bistatic function to create the covariance
-    # matrices with the correct correlation between the polarizations
-    # We will also have to think a bit how we treat the noise, which is now
-    # implemented for the diagonal elements of the covariance but not for
-    # the cross terms, where the expected value is zero but the variance isn't.
-    # A bit of thinking and validation required.
 
-    dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd, "cov": covd}
-    nfile = f"{par.obs_nonoise_file}.pyo"
-    with open(nfile, "wb") as pf:
-        pickle.dump(dic_final, pf)
-    if par.noise is True:
-        # REVIEW I'm only passing one of the two ObsGeos. Should we consider
-        # both geometries for the noise?
-        dgeom = {
-            "obs_geo": obs_geo.concordia,
-            "fstr_dual": fstr_dual,
-            "fstr_ati": fstr_ati,
-            "fstr_s1": fstr_s1,
-        }
-        nrcsd_o, dopd_o, isv_o, dgeom = bkscatter_doppler.add_noise(
-            nrcsd, dopd, model["dx"], par, dic_geom=dgeom
+    if any(item in par.list_variable for item in ("Doppler", "Backscatter")):
+        logger.info("Polarimetrics backscatter and Doppler")
+        _res = bkscatter_doppler.backscatter_doppler(
+            ws,
+            model,
+            obs_geo,
+            mod_transfer,
+            wn,
+            spec_type="SWAN_noneq",
+            pol=par.txpol,
+            rxpol=par.rxpolbase,
+            progress_bar=par.progress_bar,
+            fetch=par.fetch,
         )
+        nrcsd, covd, dopd, q = _res
+        os.makedirs(par.main_out, exist_ok=True)
+        # Co and cross backscatter and Doppler
+        # TODO we ll use the monoeq2bistatic function to create the covariance
+        # matrices with the correct correlation between the polarizations
+        # We ll also have to think a bit how we treat the noise, which is now
+        # implemented for the diagonal elements of the covariance but not for
+        # the cross terms, where the expected value is zero but the variance
+        # isn't.
+        # A bit of thinking and validation required.
 
-        dic_final["nrcs"] = nrcsd_o
-        dic_final["dop"] = dopd_o
+        dic_final = {"wn": wn, "model": model, "nrcs": nrcsd,
+                     "dop": dopd, "cov": covd}
+        nfile = f"{par.obs_nonoise_file}.pyo"
+        with open(nfile, "wb") as pf:
+            pickle.dump(dic_final, pf)
+        if par.noise is True:
+            # REVIEW I'm only passing one of the two ObsGeos. Should we
+            # consider both geometries for the noise?
+            dgeom = {
+                "obs_geo": obs_geo.concordia,
+                "fstr_dual": fstr_dual,
+                "fstr_ati": fstr_ati,
+                "fstr_s1": fstr_s1,
+            }
+            nrcsd_o, dopd_o, isv_o, dgeom = bkscatter_doppler.add_noise(
+                nrcsd, dopd, model["dx"], par, dic_geom=dgeom
+            )
 
-    nfile = f"{par.obs_file}.pyo"
-    with open(nfile, "wb") as pf:
-        pickle.dump(dic_final, pf)
-    '''
-    # Polarimetric SAR cross-spectra backscatter and Doppler
-    logger.info("Polarimetrics backscatter and Doppler")
-    _specres = spectrum_tools.make_SAR_spectra(
-        ws,
-        model,
-        obs_geo,
-        mod_transfer,
-        wn,
-        par.spec_samp,
-        par.SAR_spectra_lambda_max,
-        par.SAR_spectra_looks,
-        pol = par.txpol,
-        rxpol = par.rxpolbase,
-        swell = False,
-        spec_type = 'SWAN',
-        fetch = par.fetch,
-        progress_bar = True
-    )
-    # TODO return _specres
+            dic_final["nrcs"] = nrcsd_o
+            dic_final["dop"] = dopd_o
+
+        nfile = f"{par.obs_file}.pyo"
+        with open(nfile, "wb") as pf:
+            pickle.dump(dic_final, pf)
+    # Polarimetric SAR co-spectra, cross-spectra emacs and cut_off
+    if any(item in par.list_variable for item in ("emacs", "cut_off")):
+        logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
+        _specres = spectrum_tools.make_SAR_spectra(
+            ws,
+            model,
+            obs_geo,
+            mod_transfer,
+            wn,
+            par.spec_samp,
+            par.SAR_spectra_lambda_max,
+            par.SAR_spectra_looks,
+            pol = par.txpol,
+            rxpol = par.rxpolbase,
+            swell = False,
+            spec_type = 'SWAN',
+            fetch = par.fetch,
+            progress_bar = True
+        )
+        dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
+                     "cross-spectrum": _specres[1],
+                     "emacs": _specres[2], "cut_off": _specres[3]}
+        nfile = f"{par.obs_file}_sar.pyo"
+        with open(nfile, "wb") as pf:
+            pickle.dump(dic_final, pf)
+        # TODO return _specres
 
 
 def run_partition_swan(par, partition: bool):
@@ -197,7 +208,8 @@ def compute_lut(par):
     range_length, nb_points = par.lut_incidence_range
     list_key_param = ["lambda_min", "lambda_max", "n_k", "txpol", "rxpolbase",
                       "progress_bar", "obs_nonoise_file", "main_out",
-                      "save_iwa"]
+                      "save_iwa", "spec_samp", "list_variable",
+                      "SAR_spectra_lambda_max", "SAR_spectra_looks",]
     from_param = {}
     for key in list_key_param:
         from_param[key] = getattr(par, key)
@@ -221,16 +233,33 @@ def compute_lut(par):
     _path, _file = os.path.split(par.obs_nonoise_file)
     if par.save_iwa is False:
         pattern = "wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
-        _pat = f"dop_{_file}"
-        write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
-        _pat = f"nrcs_{_file}"
-        write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
+        if "Doppler" in par.list_variable:
+            _pat = f"dop_{_file}"
+            write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
+        if "Backscatter" in par.list_variable:
+            _pat = f"nrcs_{_file}"
+            write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
+        if "emacs" in par.list_variable:
+            _pat = f"emacs_{_file}"
+            write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
+        if "cut_off" in par.list_variable:
+            _pat = f"cut_off_{_file}"
+            write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
+
     else:
         pattern = "wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
-        _pat = f"dop_{_file}"
-        write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
-        _pat = f"nrcs_{_file}"
-        write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
+        if "Doppler" in par.list_variable:
+            _pat = f"dop_{_file}"
+            write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
+        if "Backscatter" in par.list_variable:
+            _pat = f"nrcs_{_file}"
+            write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
+        if "emacs" in par.list_variable:
+            _pat = f"emacs_{_file}"
+            write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
+        if "cut_off" in par.list_variable:
+            _pat = f"cut_off_{_file}"
+            write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
 
 
 def worker_lut(*args):
@@ -253,37 +282,6 @@ def worker_lut(*args):
     mod_transfer, wn = spectrum_tools.spectrum_short_waves_swan(
         model, par["lambda_min"], par["lambda_max"], par["n_k"], fetch=fetch
     )
-
-    # Polarimetric bistatics backscatter and Doppler
-    logger.info("Polarimetrics backscatter and Doppler")
-    _res = bkscatter_doppler.backscatter_doppler(
-        ws,
-        model,
-        obs_geo,
-        mod_transfer,
-        wn,
-        pol=par["txpol"],
-        spec_type="LUT",
-        rxpol=par["rxpolbase"],
-        progress_bar=par["progress_bar"],
-        fetch=fetch,
-    )
-    # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
-    nrcsd, covd, dopd, q = _res
-
-    os.makedirs(par["main_out"], exist_ok=True)
-    # Co and cross backscatter and Doppler
-    # TODO we will use the monoeq2bistatic function to create the covariance
-    # matrices with the correct correlation between the polarizations
-    # We will also have to think a bit how we treat the noise, which is now
-    # implemented for the diagonal elements of the covariance but not for
-    # the cross terms, where the expected value is zero but the variance isn't.
-    # A bit of thinking and validation required.
-    incidence = nrcsd["incidence"]
-    nrcsd.pop("incidence", None)
-
-    dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
-                 "cov": covd}
     iwn = int(_wnd_norm)
     fm = int(fetch)
     wan = int(_iwa*100)
@@ -294,12 +292,73 @@ def worker_lut(*args):
                'wave_age': _iwa,
                }
     _obsf = par["obs_nonoise_file"]
-    if par["save_iwa"]:
-        _pat = f"{_obsf}wind_{iwn:02d}_iwa_{wan:03d}"
-    else:
-        _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:06d}"
-    nfile = f"{_pat}.pyo"
-    with open(nfile, "wb") as pf:
-        pickle.dump(dic_final, pf)
-    nfile = f"{_pat}.nc"
-    write_tools.save_lut(nfile, dic_final, dic_dim)
+
+    # Polarimetric bistatics backscatter and Doppler
+    if any(item in par["list_variable"] for item in ("Doppler", "Backscatter")):
+        logger.info("Polarimetrics backscatter and Doppler")
+        _res = bkscatter_doppler.backscatter_doppler(
+            ws,
+            model,
+            obs_geo,
+            mod_transfer,
+            wn,
+            pol=par["txpol"],
+            spec_type="LUT",
+            rxpol=par["rxpolbase"],
+            progress_bar=par["progress_bar"],
+            fetch=fetch,
+        )
+        # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
+        nrcsd, covd, dopd, q = _res
+
+        os.makedirs(par["main_out"], exist_ok=True)
+        # Co and cross backscatter and Doppler
+        # TODO we will use the monoeq2bistatic function to create the covariance
+        # matrices with the correct correlation between the polarizations
+        # We will also have to think a bit how we treat the noise, which is now
+        # implemented for the diagonal elements of the covariance but not for
+        # the cross terms, where the expected value is zero but the variance isn't.
+        # A bit of thinking and validation required.
+        incidence = nrcsd["incidence"]
+        nrcsd.pop("incidence", None)
+
+        dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
+                     "cov": covd}
+        if par["save_iwa"]:
+            _pat = f"{_obsf}wind_{iwn:02d}_iwa_{wan:03d}"
+        else:
+            _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:06d}"
+        #nfile = f"{_pat}.pyo"
+        #with open(nfile, "wb") as pf:
+        #    pickle.dump(dic_final, pf)
+        nfile = f"{_pat}.nc"
+        write_tools.save_lut(nfile, dic_final, dic_dim, ["nrcs", "dop"])
+    if any(item in par["list_variable"] for item in ("emacs", "cut_off")):
+        logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
+        _specres = spectrum_tools.make_SAR_spectra(
+            ws,
+            model,
+            obs_geo,
+            mod_transfer,
+            wn,
+            par["spec_samp"],
+            par["SAR_spectra_lambda_max"],
+            par["SAR_spectra_looks"],
+            pol = par["txpol"],
+            rxpol = par["rxpolbase"],
+            swell = False,
+            spec_type = "LUT",
+            fetch = fetch,
+            progress_bar = True
+        )
+        dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
+                     "cross-spectrum": _specres[1],
+                     "emacs": _specres[2], "cut_off": _specres[3]}
+        nfile = f"{par.obs_file}_sar.pyo"
+        if par["save_iwa"]:
+            _pat = f"{_obsf}wind_{iwn:02d}_iwa_{wan:03d}"
+        else:
+            _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:06d}"
+        nfile = f"{_pat}.nc"
+        write_tools.save_lut(nfile, dic_final, dic_dim, ["emacs", "cut_off"])
+        # TODO return _specres
