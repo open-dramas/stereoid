@@ -224,9 +224,9 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_swell: dict,
     # angles and ranges
     Rr = obs_geo_x.swth_geo.inc2r_r(np.deg2rad(inc_m))
     Rt = obs_geo_x.swth_geo.inc2r_t(np.deg2rad(inc_m))
-    inc_me_x = obs_geo_x.swth_geo.inc2me_inc(inc_m)
-    inc_b_x = obs_geo_x.swth_geo.inc2slave_inc(inc_m)
-    bist_ang_x = obs_geo_x.swth_geo.inc2bistatic_angle_az(inc_m)
+    inc_me_x = obs_geo_x.swth_geo.inc2me_inc(np.deg2rad(inc_m))
+    inc_b_x = obs_geo_x.swth_geo.inc2slave_inc(np.deg2rad(inc_m))
+    bist_ang_x = obs_geo_x.swth_geo.inc2bistatic_angle_az(np.deg2rad(inc_m))
     alpha_rot_x = np.arctan2(np.sin(bist_ang_x) * np.sin(inc_b_x),
                              (np.sin(inc_m) + np.cos(bist_ang_x) * np.sin(inc_b_x)))
 
@@ -272,7 +272,6 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_swell: dict,
         rxpol=rxpol,
         method="fp",
     )
-
     # FIXME: at the Bragg transfer functions there is a line at kx=0,
     # we have to check what this is
 
@@ -1065,15 +1064,15 @@ def remove_bias_Goldfinger(Sc, kx, ky, n):
     return S
 
 
-def cutoff_and_macs(S, kx, ky, obsgeo, compute_macs=1, compute_cutoff=1,
-                    vtx=np.zeros((3, 3)), wts=np.zeros((3, 3))):
+def cutoff_and_macs(swell: dict, obsgeo,
+                    compute_macs: Optional[bool] = True,
+                    compute_cutoff: Optional[bool] = True,
+                    vtx: Optional[np.ndarray] = np.zeros((3, 3)),
+                    wts: Optional[np.ndarray] = np.zeros((3, 3))):
     """
-
     Parameters
     ----------
-    S
-    kx
-    ky
+    swell: long swell dictionnary, contains key S, k_x, k_y
     obsgeo
     compute_macs
     compute_cutoff
@@ -1086,7 +1085,9 @@ def cutoff_and_macs(S, kx, ky, obsgeo, compute_macs=1, compute_cutoff=1,
     """
     macs = 0
     cutoff = 0
-
+    S = swell["S"]
+    kx = swell["k_x"]
+    ky = swell["k_y"]
     # shape of ky and some spectrum properties
     shp = ky.shape
     dky = ky[1, 0] - ky[0, 0]
@@ -1095,9 +1096,8 @@ def cutoff_and_macs(S, kx, ky, obsgeo, compute_macs=1, compute_cutoff=1,
     y = np.linspace(-y_max / 2, y_max / 2, shp[0])
 
     # effective range direction
-    alpha_rot = np.arctan2(np.sin(obsgeo.bist_ang) * np.sin(obsgeo.inc_b),
-                           np.sin(obsgeo.inc_m) + np.cos(obsgeo.bist_ang) * np.sin(obsgeo.inc_b))
-    # print(np.rad2deg(alpha_rot),np.rad2deg(obsgeo.inc_m),np.rad2deg(obsgeo.inc_b),np.rad2deg(obsgeo.bist_ang))
+    u = np.sin(obsgeo.inc_m) + np.cos(obsgeo.bist_ang) * np.sin(obsgeo.inc_b)
+    alpha_rot = np.arctan2(np.sin(obsgeo.bist_ang) * np.sin(obsgeo.inc_b), u)
 
     # this is for the monostatic case
     S_rot = S * 1.0
@@ -1117,7 +1117,7 @@ def cutoff_and_macs(S, kx, ky, obsgeo, compute_macs=1, compute_cutoff=1,
         S_rot[np.absolute(ky_h) > np.max(ky)] = 0
         S_rot[np.absolute(kx_h) > np.max(kx)] = 0
 
-    if compute_cutoff == 1:
+    if compute_cutoff is True:
         # get one-dimensional cross-correlation
         rho = np.fft.ifft2(S_rot)
         rho = np.fft.ifftshift(np.real(rho))
@@ -1128,12 +1128,11 @@ def cutoff_and_macs(S, kx, ky, obsgeo, compute_macs=1, compute_cutoff=1,
         p0 = [0., 100.]  # initial settings
         Fcoeff, var_matrix = curve_fit(fit_cut_off, y, rho_y, p0=p0)
         cutoff = np.real(Fcoeff[1])
-        # print(cutoff,S[0,0])
         # from matplotlib import pyplot as plt
         # plt.plot(y,rho_y)
         # plt.show()
 
-    if compute_macs == 1:
+    if compute_macs is True:
         # MACS region
         # kx_lim1 = 2 * np.pi / 20
         # kx_lim2 = 2 * np.pi / 15
@@ -1148,7 +1147,8 @@ def cutoff_and_macs(S, kx, ky, obsgeo, compute_macs=1, compute_cutoff=1,
         kx_0 = 2 * np.pi / 17.5
         sigma_kx = 0.05
         sigma_ky = 2 * np.pi / 600
-        macs_filt = np.exp(-(ky_h)**2 / sigma_ky**2) * np.exp(-(kx_h - kx_0)**2 / sigma_kx**2)
+        macs_filt = (np.exp(-(ky_h)**2 / sigma_ky**2)
+                     * np.exp(-(kx_h - kx_0)**2 / sigma_kx**2))
         macs_filt = macs_filt / np.sum(macs_filt)
         # from matplotlib import pyplot as plt
         # plt.imshow( np.fft.fftshift( macs_filt ), origin = 'lower' )
@@ -1161,7 +1161,7 @@ def cutoff_and_macs(S, kx, ky, obsgeo, compute_macs=1, compute_cutoff=1,
 
 def fit_cut_off(y, *p):
     y0, la = p
-    return np.exp(-np.pi ** 2 * (y - y0) ** 2 / (la ** 2))
+    return np.exp(-np.pi**2 * (y - y0)**2 / (la**2))
 
 
 if __name__ == '__main__':
@@ -1180,9 +1180,9 @@ if __name__ == '__main__':
     ky = np.transpose(kx)
     lambda_y = 2 * np.pi / ky
     lambda_x = 2 * np.pi / kx
-    k = np.sqrt(kx ** 2 + ky ** 2)
+    k = np.sqrt(kx**2 + ky**2)
     omega = np.sqrt(g * k)  # angular velocity
-    phi = np.arctan2(ky, kx)  # 0 is cross-track direction waves, 90 along-track
+    phi = np.arctan2(ky, kx)  # 0 is cross-track direction waves, 90along-track
 
     phi_s = np.deg2rad(45)  # swell direction
     f_p = 0.068  # peak frequency
@@ -1191,4 +1191,3 @@ if __name__ == '__main__':
     Hs = 1   # significant wave height
     k_p = (f_p * 2 * np.pi) ** 2 / g
     lambda_p = (2 * np.pi) / k_p
-    # print(lambda_p)
