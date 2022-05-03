@@ -214,7 +214,7 @@ class RadarModel(object):
         ati_nesz=None,
         az_res=20,
         grg_res=5,
-        b_ati=4.5,
+        b_ati=10,
         prod_res=2e3,
         dual_name="tud_2020_dual6m",
         ati_name="tud_2020_half",
@@ -244,7 +244,7 @@ class RadarModel(object):
         grg_res : float
             Ground range resolution, (Defaults to 5 m).
         b_ati : float
-            Along-track short baseline, (Defaults to 4.5 m).
+            Along-track short baseline, (Defaults to 10 m).
         prod_res : float
             Product resolution, (Defaults to 2e3 m).
         dual_name : str
@@ -308,6 +308,8 @@ class RadarModel(object):
         self.s1_dca_perf = None
         self.az_res = az_res
         self.grg_res = grg_res
+        # Get ATI baseline
+
         # This calls some code...
         self.prod_res = prod_res
 
@@ -321,7 +323,7 @@ class RadarModel(object):
         self.ati_perf = ATIPerf(
             self.ati_nesz,
             self.b_ati,
-            prod_res,
+            prod_res=prod_res,
             az_res=self.az_res,
             grg_res=self.grg_res,
         )
@@ -349,16 +351,22 @@ class RadarModel(object):
             t_inc_m = np.radians(self.obs_geo.inc_m)
         else:
             t_inc_m = self.obs_geo.inc_m
+        # ati baseline
+        try:
+            atipar = self.obs_geo.swth_geo.bati2insarpar(t_inc_m, f0=5.4e9, ascending=self.obs_geo.ascending)
+            tau_ati = self.b_ati * atipar["dtdb"]
+        except:
+            tau_ati = None
         if isinstance(nrcs_v, dict):
             return self.add_errors_dict(
-                nrcs_v, dca_v, isv_im_v, t_inc_m, noise=noise, best=best
+                nrcs_v, dca_v, isv_im_v, t_inc_m, tau_ati, noise=noise, best=best
             )
         else:
             return self.add_errors_arr(
-                nrcs_v, dca_v, isv_im_v, t_inc_m, noise=noise, best=best
+                nrcs_v, dca_v, isv_im_v, t_inc_m, tau_ati, noise=noise, best=best
             )
 
-    def add_errors_arr(self, nrcs_v, dca_v, isv_im_v, t_inc_m, noise=True, best=True):
+    def add_errors_arr(self, nrcs_v, dca_v, isv_im_v, t_inc_m, tau_ati, noise=True, best=True):
         """
         Add instrument errors to input data.
         """
@@ -369,18 +377,18 @@ class RadarModel(object):
         dca_o = np.zeros_like(dca_v)
 
         if noise:
-            s_dop = self.s1_dca_perf.sigma_dop(t_inc_m, drtls.db(nrcs_v[..., 0]))
+            s_dop = self.s1_dca_perf.sigma_dop(np.degrees(t_inc_m), drtls.db(nrcs_v[..., 0]))
             dca_o[..., 0] = dca_v[..., 0] + s_dop * np.random.randn(*nshp)
-            s_dop1 = self.ati_perf.sigma_dop(t_inc_m, drtls.db(nrcs_v[..., 1]))
-            s_dop2 = self.dca_perf.sigma_dop(t_inc_m, drtls.db(nrcs_v[..., 1]))
+            s_dop1 = self.ati_perf.sigma_dop(np.degrees(t_inc_m), drtls.db(nrcs_v[..., 1]), tau=tau_ati)
+            s_dop2 = self.dca_perf.sigma_dop(np.degrees(t_inc_m), drtls.db(nrcs_v[..., 1]))
             if best:
                 s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
             else:
                 s_dop = s_dop1
             dca_o[..., 1] = dca_v[..., 1] + s_dop * np.random.randn(*nshp)
             if shp[-1] == 3:
-                s_dop1 = self.ati_perf.sigma_dop(t_inc_m, drtls.db(nrcs_v[..., 2]))
-                s_dop2 = self.dca_perf.sigma_dop(t_inc_m, drtls.db(nrcs_v[..., 2]))
+                s_dop1 = self.ati_perf.sigma_dop(np.degrees(t_inc_m), drtls.db(nrcs_v[..., 2]), tau=tau_ati)
+                s_dop2 = self.dca_perf.sigma_dop(np.degrees(t_inc_m), drtls.db(nrcs_v[..., 2]))
                 if best:
                     s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
                 else:
@@ -399,6 +407,7 @@ class RadarModel(object):
         dca_v: dict,
         isv_im_v: dict,
         t_inc_m: np.ndarray,
+        tau_ati: np.ndarray,
         noise: Optional[bool] = True,
         best: Optional[bool] = True,
     ) -> Tuple[dict, dict, dict]:
@@ -445,7 +454,7 @@ class RadarModel(object):
                     for polkey in nrcs_v[satkey].keys():
                         nshp = nrcs_v[satkey][polkey].shape
                         s_dop1 = self.ati_perf.sigma_dop(
-                            np.degrees(t_inc_m), drtls.db(nrcs_v[satkey][polkey])
+                            np.degrees(t_inc_m), drtls.db(nrcs_v[satkey][polkey], tau=tau_ati)
                         )
                         s_dop2 = self.dca_perf.sigma_dop(
                             np.degrees(t_inc_m), drtls.db(nrcs_v[satkey][polkey])
@@ -565,6 +574,11 @@ class RadarModel(object):
             t_inc_m = self.obs_geo.inc_m
         else:
             t_inc_m = np.degrees(self.obs_geo.inc_m)
+        try:
+            atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=5.4e9, ascending=self.obs_geo.ascending)
+            tau_ati = self.b_ati * atipar["dtdb"]
+        except:
+            tau_ati = None
         shp = nrcs_v.shape
         rshp = (int(nrcs_v.size / shp[-1]), shp[-1])
         if len(shp) == 2:
@@ -577,11 +591,11 @@ class RadarModel(object):
             t_inc_m, drtls.db(nrcs_f[:, 0]).reshape(mshp)
         ).flatten()
         sigma_dca[:, 1] = self.ati_perf.sigma_dop(
-            t_inc_m, drtls.db(nrcs_f[:, 1]).reshape(mshp)
+            t_inc_m, drtls.db(nrcs_f[:, 1]).reshape(mshp), tau=tau_ati
         ).flatten()
         if shp[-1] == 3:
             sigma_dca[:, 2] = self.ati_perf.sigma_dop(
-                t_inc_m, drtls.db(nrcs_f[:, 2]).reshape(mshp)
+                t_inc_m, drtls.db(nrcs_f[:, 2]).reshape(mshp), tau=tau_ati
             ).flatten()
         return sigma_dca.reshape(shp)
 
@@ -601,9 +615,14 @@ class RadarModel(object):
 
         """
         if self.obs_geo.degrees:
-            t_inc_m = np.degrees(self.obs_geo.inc_m)
-        else:
             t_inc_m = self.obs_geo.inc_m
+        else:
+            t_inc_m = np.degrees(self.obs_geo.inc_m)
+        try:
+            atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=5.4e9, ascending=self.obs_geo.ascending)
+            tau_ati = self.b_ati * atipar["dtdb"]
+        except:
+            tau_ati = None
         listkey = list(nrcs_v.keys())
         shp = nrcs_v[listkey[0]].shape
         rshp = nrcs_v[listkey[0]].size
@@ -615,7 +634,7 @@ class RadarModel(object):
                 sigma_dca[key] = self.s1_dca_perf.sigma_dop(t_inc_m, _ncrs).flatten()
 
             else:
-                sigma_dca[key] = self.ati_perf.sigma_dop(t_inc_m, _ncrs).flatten()
+                sigma_dca[key] = self.ati_perf.sigma_dop(t_inc_m, _ncrs, tau=tau_ati).flatten()
             sigma_dca[key] = sigma_dca[key].reshape(shp)
         return sigma_dca
 
