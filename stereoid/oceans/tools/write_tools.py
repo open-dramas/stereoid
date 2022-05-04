@@ -7,10 +7,13 @@ import datetime
 import logging
 
 
-DIM_DIRECTION = 'direction'
+DIM_DIRECTION = 'wind_direction'
 DIM_INCIDENCE = 'incidence'
 DIM_1 = 'nc'
 FILL_VALUE = 1.0e+36
+DIM_LON = 'longitude'
+DIM_LAT = 'latitude'
+
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -51,33 +54,35 @@ def set_attributes():
 def save_lut(filename: str, dic: dict, dic_dim: dict, list_var: list):
     # : fetch: float, incidence: numpy.array):
     _path, _bn = os.path.split(filename)
-    for phyvar in listvar:
+    for phyvar in list_var:
         _filename = os.path.join(_path, f"{phyvar}_{_bn}")
         try:
             os.remove(_filename)
         except OSError:
             pass
-
-        handler = netCDF4.Dataset(_filename, 'w')
-        _shp = dic['nrcs']['HB']['M'].shape
-        handler.createDimension(DIM_INCIDENCE, _shp[1])
-        handler.createDimension(DIM_DIRECTION, _shp[0])
-        handler.createDimension(DIM_1, 1)
         if phyvar == 'nrcs':
+            _shp = dic['nrcs']['HB']['M'].shape
             unit = 'dB'
             long_name = 'Backscatter for satellite '
         elif phyvar == 'dop':
+            _shp = dic['dop']['HB']['M'].shape
             unit = 'Hz'
             long_name = 'Doppler for satellite '
-        elif phyvar == 'emacs':
+        elif phyvar == 'imacs':
+            _shp = dic['imacs']['HB']['M'].shape
             unit = ''
-            long_name = 'emacs'
+            long_name = 'imacs'
         elif phyvar == 'cut_off':
+            _shp = dic['cut_off']['HB']['M'].shape
             unit = ''
             long_name = 'Cut-Off'
         else:
             unit = ''
             long_name = phyvar
+        handler = netCDF4.Dataset(_filename, 'w')
+        handler.createDimension(DIM_INCIDENCE, _shp[1])
+        handler.createDimension(DIM_DIRECTION, _shp[0])
+        handler.createDimension(DIM_1, 1)
 
         for sat in dic[phyvar].keys():
             if sat == "incidence":
@@ -89,16 +94,19 @@ def save_lut(filename: str, dic: dict, dic_dim: dict, list_var: list):
                 _tmp.unit = unit
                 _tmp.long_name = f"{long_name} {sat} with polarization {pol}"
                 _tmp[:] = dic[phyvar][sat][pol]
-        list_var = ['incidence', 'wind_direction', 'wind_norm', 'fetch',
+        list_dim = ['incidence', 'wind_direction', 'wind_norm', 'fetch',
                     'wave_age']
         dicattr = set_attributes()
-        for key in list_var:
+        for key in list_dim:
             _tmp = handler.createVariable(key, dicattr[key]['type'],
                                           dicattr[key]['dimension'])
             _tmp.unit = dicattr[key]['unit']
             _tmp.long_name = dicattr[key]['unit']
-            _tmp[:] = dic_dim[key]
-
+            try:
+                _tmp[:] = dic_dim[key]
+            except:
+                msg = f'Wrong dimension with {key}, {len(dic_dim[key]):03d}'
+                logger.debug(msg)
         handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
         handler.description = "Look up tables for Harmony project build using stereoid tools"
 
@@ -207,13 +215,15 @@ def aggregate_luts_fetch(_pat: str, _pattern: str, path: str):
 
 
 def aggregate_luts_iwa(_pat: str, pattern, path: str):
-
+    _file = _pat.rstrip('_')
     ofile = os.path.join(path, f'{_pat}.nc')
     try:
         os.remove(ofile)
     except OSError:
         pass
+    pattern = _pat + pattern
     listfile, listwind, listiwa = search_file(pattern, path, "iwa")
+    print(ofile, listfile)
     _tmpdic = {}
     dicdim = {}
     listdim = ['incidence', 'wind_direction', 'wind_norm', 'wave_age']
@@ -304,3 +314,62 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
                 setattr(_tmp, k, v)
         _tmp[:] = _var
     ofid.close()
+
+
+def save_scene(filename: str, list_var: list, dic: dict):
+    try:
+        os.remove(filename)
+    except OSError:
+        sys.exit(1)
+    _path, _bn = os.path.split(filename)
+    for phyvar in list_var:
+        _filename = os.path.join(_path, f"{phyvar}_{_bn}")
+        if phyvar == 'nrcs':
+            _shp = dic['nrcs']['HB']['M'].shape
+            unit = 'dB'
+            long_name = 'Backscatter for satellite '
+        elif phyvar == 'dop':
+            _shp = dic['dop']['HB']['M'].shape
+            unit = 'Hz'
+            long_name = 'Doppler for satellite '
+        elif phyvar == 'imacs':
+            _shp = dic['imacs']['HB']['M'].shape
+            unit = ''
+            long_name = 'imacs'
+        elif phyvar == 'cut_off':
+            _shp = dic['cut_off']['HB']['M'].shape
+            unit = ''
+            long_name = 'Cut-Off'
+        else:
+            unit = ''
+            long_name = phyvar
+        handler = netCDF4.Dataset(filename, 'w')
+        handler.createDimension(DIM_LAT, _shp[1])
+        handler.createDimension(DIM_LON, _shp[0])
+        handler.createDimension(DIM_1, 1)
+
+        for sat in dic[phyvar].keys():
+            if sat == "incidence":
+                continue
+            for pol in dic[phyvar][sat].keys():
+                _name = f"{phyvar}_{sat}_{pol}"
+                _tmp = handler.createVariable(_name, 'f4',
+                                              (DIM_DIRECTION, DIM_INCIDENCE))
+                _tmp.unit = unit
+                _tmp.long_name = f"{long_name} {sat} with polarization {pol}"
+                _tmp[:] = dic[phyvar][sat][pol]
+        list_var = ['incidence', 'wind_direction', 'wind_norm', 'fetch',
+                    'wave_age']
+        dicattr = set_attributes()
+        for key in list_var:
+            _tmp = handler.createVariable(key, dicattr[key]['type'],
+                                          dicattr[key]['dimension'])
+            _tmp.unit = dicattr[key]['unit']
+            _tmp.long_name = dicattr[key]['unit']
+            _tmp[:] = dic_dim[key]
+
+        handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
+        handler.description = "Look up tables for Harmony project build using stereoid tools"
+
+
+        handler.close()

@@ -33,7 +33,6 @@ def make_default(p):
     # Wave model parameters
     p.run = getattr(p, 'run', 'R13')
     p.read_from_netcdf = getattr(p, 'read_from_netcdf', True)
-    p.spec_samp = getattr(p, 'spec_samp', 10)
     p.lambda_range = getattr(p, 'lambda_range', None)
     if p.lambda_range is None:
         p.lambda_min = getattr(p, 'lambda_min', None)
@@ -45,10 +44,17 @@ def make_default(p):
     p.lambda_min, p.lambda_max, p.n_k = p.lambda_range
     p.fetch = getattr(p, 'fetch', 100e3)
 
+    # SAR spectrum paramters
+    p.SAR_spectra_lambda_max = getattr(p, "SAR_spectra_lambda_max", 2000)
+    p.spec_samp = list(getattr(p, 'spec_samp', [10, 10]))
+    if len(p.spec_samp) < 2:
+        p.spec_samp = [p.spec_samp[0], p.spec_samp[0]]
+    p.SAR_spectra_looks = getattr(p, "SAR_spectra_looks", 25)
+
     # Output parameters
     main_out = getattr(p, 'main_out', './')
     p.obs_nonoise_file = getattr(p, 'obs_nonoise_file', 'default_harmony')
-    lvariable = ["Doppler", "Backscatter", "emacs", "cut_off"]
+    lvariable = ["Doppler", "Backscatter", "imacs", "cut_off"]
     p.list_variable = getattr(p, 'list_variable', lvariable)
 
 
@@ -143,8 +149,8 @@ def run_stereoid_fwd(par):
         nfile = f"{par.obs_file}.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
-    # Polarimetric SAR co-spectra, cross-spectra emacs and cut_off
-    if any(item in par.list_variable for item in ("emacs", "cut_off")):
+    # Polarimetric SAR co-spectra, cross-spectra imacs and cut_off
+    if any(item in par.list_variable for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
         _specres = spectrum_tools.make_SAR_spectra(
             ws,
@@ -164,7 +170,7 @@ def run_stereoid_fwd(par):
         )
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
                      "cross-spectrum": _specres[1],
-                     "emacs": _specres[2], "cut_off": _specres[3]}
+                     "imacs": _specres[2], "cut_off": _specres[3]}
         nfile = f"{par.obs_file}_sar.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
@@ -192,9 +198,9 @@ def run_partition_swan(par, partition: bool):
 
 def compute_lut(par):
     import multiprocessing
-    THREADS = 10
-    pool = multiprocessing.Pool(THREADS)
     make_default(par)
+    THREADS = par.nprocessor
+    pool = multiprocessing.Pool(THREADS)
 
     logger.info("Build observation and geometry")
     # Observation geometry
@@ -230,7 +236,7 @@ def compute_lut(par):
             jobs.append(job)
     pool.map(worker_lut, jobs)
     pool.close()
-    _path, _file = os.path.split(par.obs_nonoise_file)
+    _path,  _file = os.path.split(par.obs_nonoise_file)
     if par.save_iwa is False:
         pattern = "wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
         if "Doppler" in par.list_variable:
@@ -239,8 +245,8 @@ def compute_lut(par):
         if "Backscatter" in par.list_variable:
             _pat = f"nrcs_{_file}"
             write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
-        if "emacs" in par.list_variable:
-            _pat = f"emacs_{_file}"
+        if "imacs" in par.list_variable:
+            _pat = f"imacs_{_file}"
             write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
         if "cut_off" in par.list_variable:
             _pat = f"cut_off_{_file}"
@@ -254,12 +260,12 @@ def compute_lut(par):
         if "Backscatter" in par.list_variable:
             _pat = f"nrcs_{_file}"
             write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
-        if "emacs" in par.list_variable:
-            _pat = f"emacs_{_file}"
-            write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
+        if "imacs" in par.list_variable:
+            _pat = f"imacs_{_file}"
+            write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
         if "cut_off" in par.list_variable:
             _pat = f"cut_off_{_file}"
-            write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
+            write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
 
 
 def worker_lut(*args):
@@ -285,12 +291,6 @@ def worker_lut(*args):
     iwn = int(_wnd_norm)
     fm = int(fetch)
     wan = int(_iwa*100)
-    dic_dim = {'wind_direction': dic_final['model']['wnd_dir'][:, 0],
-               'incidence': incidence,
-               'wind_norm': dic_final['model']['wnd_norm'][0, 0],
-               'fetch': fetch,
-               'wave_age': _iwa,
-               }
     _obsf = par["obs_nonoise_file"]
 
     # Polarimetric bistatics backscatter and Doppler
@@ -324,6 +324,12 @@ def worker_lut(*args):
 
         dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
                      "cov": covd}
+        dic_dim = {'wind_direction': dic_final['model']['wnd_dir'][:, 0],
+                   'incidence': incidence,
+                   'wind_norm': dic_final['model']['wnd_norm'][0, 0],
+                   'fetch': fetch,
+                   'wave_age': _iwa,
+                   }
         if par["save_iwa"]:
             _pat = f"{_obsf}wind_{iwn:02d}_iwa_{wan:03d}"
         else:
@@ -333,7 +339,7 @@ def worker_lut(*args):
         #    pickle.dump(dic_final, pf)
         nfile = f"{_pat}.nc"
         write_tools.save_lut(nfile, dic_final, dic_dim, ["nrcs", "dop"])
-    if any(item in par["list_variable"] for item in ("emacs", "cut_off")):
+    if any(item in par["list_variable"] for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
         _specres = spectrum_tools.make_SAR_spectra(
             ws,
@@ -349,16 +355,22 @@ def worker_lut(*args):
             swell = False,
             spec_type = "LUT",
             fetch = fetch,
+            noise = False,
             progress_bar = True
         )
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
                      "cross-spectrum": _specres[1],
-                     "emacs": _specres[2], "cut_off": _specres[3]}
-        nfile = f"{par.obs_file}_sar.pyo"
+                     "imacs": _specres[2], "cut_off": _specres[3]}
+        dic_dim = {'wind_direction': dic_final['model']['wnd_dir'][:, 0],
+                   'incidence': _specres[4],
+                   'wind_norm': dic_final['model']['wnd_norm'][0, 0],
+                   'fetch': fetch,
+                   'wave_age': _iwa,
+                   }
         if par["save_iwa"]:
             _pat = f"{_obsf}wind_{iwn:02d}_iwa_{wan:03d}"
         else:
             _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:06d}"
         nfile = f"{_pat}.nc"
-        write_tools.save_lut(nfile, dic_final, dic_dim, ["emacs", "cut_off"])
+        write_tools.save_lut(nfile, dic_final, dic_dim, ["imacs", "cut_off"])
         # TODO return _specres
