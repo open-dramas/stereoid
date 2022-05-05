@@ -216,7 +216,7 @@ def aggregate_luts_fetch(_pat: str, _pattern: str, path: str):
 
 def aggregate_luts_iwa(_pat: str, pattern, path: str):
     _file = _pat.rstrip('_')
-    ofile = os.path.join(path, f'{_pat}.nc')
+    ofile = os.path.join(path, f'{_file}.nc')
     try:
         os.remove(ofile)
     except OSError:
@@ -264,7 +264,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
                         _tmpdic[key][attrname] = getattr(handler[key], attrname)
                 _mask = numpy.ma.getmaskarray(_var)
                 _var = numpy.ma.masked_where((_mask | numpy.isnan(_var)), _var)
-                if "dop" in key or "nrcs" in key:
+                if any(item in key for item in ("dop", "nrcs", "imacs", "cut_off")):
                     _tmpdic[key]['array'][i, :, :, j] = _var
                     _tmpdic[key]['mask'][i, :, :, j] = _mask
                 else:

@@ -243,7 +243,7 @@ def make_SAR_spectra(
 
     # shp = kx.shape
     SHPshp = (mshp[0], mshp[1], kshp[0], kshp[1])
-    incidence = numpy.zeros((mshp[0]))
+    incidence = numpy.zeros((mshp[1]))
     for key in listsat:
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
