@@ -62,8 +62,8 @@ def run_stereoid_fwd(par):
     logger.info("Build observation and geometry")
     make_default(par)
     # Observation geometry
-    obs_geo = obs_tools.build_geometry(par.parfile, par.incident_angle,
-                                       dau=par.dau)
+    incident = numpy.deg2rad(par.incident_angle)
+    obs_geo = obs_tools.build_geometry(par.parfile, incident, dau=par.dau)
 
     # Observation Performance
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
@@ -89,8 +89,8 @@ def run_stereoid_fwd(par):
     shp1 = model_shape[1]
     _spac = numpy.arange(shp1).reshape((1, shp1)) * model["dx"]
     # set_swath modifies the properties of obs_geo!
-    obs_geo.concordia.set_swath(numpy.radians(par.incident_angle), _spac)
-    obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
+    obs_geo.concordia.set_swath(incident, _spac)
+    obs_geo.discordia.set_swath(incident, _spac)
 
     # Spectrum for short waves
     logger.info("Spectrum for short waves")
@@ -204,6 +204,7 @@ def compute_lut(par):
 
     logger.info("Build observation and geometry")
     # Observation geometry
+    incident = numpy.deg2rad(par.incident_angle)
     obs_geo = obs_tools.build_geometry(par.parfile, par.incident_angle,
                                        dau=par.dau)
 
@@ -226,8 +227,8 @@ def compute_lut(par):
     _spac = numpy.linspace(0, range_length,
                            num=nb_points).reshape((1, nb_points))
     # set_swath modifies the properties of obs_geo!
-    obs_geo.concordia.set_swath(numpy.radians(par.incident_angle), _spac)
-    obs_geo.discordia.set_swath(numpy.radians(par.incident_angle), _spac)
+    obs_geo.concordia.set_swath(incident, _spac)
+    obs_geo.discordia.set_swath(incident, _spac)
     jobs = []
     wi = par.lut_wind_range
     for _wnd_norm in range(wi[0], wi[1], wi[2]):
@@ -319,12 +320,13 @@ def worker_lut(*args):
         # implemented for the diagonal elements of the covariance but not for
         # the cross terms, where the expected value is zero but the variance isn't.
         # A bit of thinking and validation required.
-        incidence = nrcsd["incidence"]
+        incidence = numpy.rad2deg(nrcsd["incidence"])
         nrcsd.pop("incidence", None)
 
         dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
                      "cov": covd}
-        dic_dim = {'wind_direction': dic_final['model']['wnd_dir'][:, 0],
+        wnd_dir = numpy.rad2deg(dic_final['model']['wnd_dir'][:, 0])
+        dic_dim = {'wind_direction': wnd_dir,
                    'incidence': incidence,
                    'wind_norm': dic_final['model']['wnd_norm'][0, 0],
                    'fetch': fetch,
@@ -361,8 +363,9 @@ def worker_lut(*args):
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
                      "cross-spectrum": _specres[1],
                      "imacs": _specres[2], "cut_off": _specres[3]}
-        dic_dim = {'wind_direction': dic_final['model']['wnd_dir'][:, 0],
-                   'incidence': _specres[4],
+        wnd_dir = numpy.rad2deg(dic_final['model']['wnd_dir'][:, 0])
+        dic_dim = {'wind_direction': wnd_dir,
+                   'incidence': numpy.rad2deg(_specres[4]),
                    'wind_norm': dic_final['model']['wnd_norm'][0, 0],
                    'fetch': fetch,
                    'wave_age': _iwa,

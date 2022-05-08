@@ -45,15 +45,31 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
 
     Parameters
     ----------
-    obsgeo
-    inc_m
-    long_waves: Long wave spectrum dictionnary with S, k_x, k_y S has the same size as the SAR spectrum
-    short_waves : short-wave Kudryavtsev spectrum with S, k_x, k_y
-    u10 : this is a non-local mean wind direction (maybe a 20 km x 20 km average)
-    phi_w : this is a non-local mean wind direction
-    num_looks : number of looks
-    cross : compute cross-spectra or not (1, 0)
-    noise : add noise to the spectra or not (1, 0)
+    obsgeo: ObsGeo
+    inc_m: float
+        Incidence angle in rad
+    long_waves: dict
+        Long wave spectrum dictionnary with S, k_x, k_y 
+        S has the same size as the SAR spectrum
+    short_waves: dict
+        short-wave Kudryavtsev spectrum with S, k_x, k_y
+    u10: float
+        this is a non-local mean wind direction
+        (maybe a 20 km x 20 km average)
+    phi_w: float
+        this is a non-local mean wind direction
+    num_looks: int
+        number of looks
+    cross = True: bool
+        compute cross-spectra or not (1, 0)
+    noise = True: bool
+        add noise to the spectra or not (1, 0)
+    polbase = ['m', 'M']: list[bool]
+        polarisation label for companions
+    nord = 5: int
+        Number of order
+    fetch = 100e3: float
+        Fetch length in m
 
     Returns
     -------
@@ -84,7 +100,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     )
 
     # to degrees
-    inc_m = np.degrees(inc_m)
+    #inc_m = np.degrees(inc_m)
 
     # # beyond this point every angle is in degrees ##
 
@@ -94,10 +110,10 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
 
     # ######### monostatic ##########
     # ranges for the monostatic and the first bistatic
-    Rt = obs_geo_concordia.swth_geo.inc2r_t(np.deg2rad(inc_m))
+    Rt = obs_geo_concordia.swth_geo.inc2r_t(inc_m)
 
     # compute monostatic scattering coefficients
-    obsgeo_angles = ObsGeoAngles(np.degrees(inc_m), None, 0)
+    obsgeo_angles = ObsGeoAngles(inc_m, None, 0)
     # FIXME: this wrapper implicitely assumes 'V' as transmit pol
     S_ku = copy.deepcopy(short_waves["S"])
     kx_ku = copy.deepcopy(short_waves["k_x"])
@@ -109,7 +125,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(S_ku, kx_ku, ky_ku,
                                                           dks_ku, phi_w,
                                                           obsgeo_angles, u10,
-                                                          fetch)
+                                                          fetch, degrees=False)
 
     # compute RAR transfer functions
     T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, ky, inc_m, inc_m,
@@ -121,16 +137,19 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     nrcs_co = (s_mono["Bragg"] + s_mono["specular"]) * (1 - q) + s_mono["wave_breaking"] * q
     rat = np.array(
         [s_mono["specular"] * (1 - q), s_mono["Bragg"] * (1 - q), s_mono["wave_breaking"] * q]) / nrcs_co
-
+    print('q', q, 'br', s_mono["Bragg"], 'sp',  s_mono["specular"], 'wb',  s_mono["wave_breaking"])
     # compute co-spectra
     TV_I = rat[0] * T_sp + rat[1] * T_br_vv + rat[2] * T_wb
-    II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt)
+    _res = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt)
+    II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
     MV = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
-    MV = np.absolute(MV)  # probably some rounding issues, or problems at (kx,ky==0.5ks)
+    MV = np.absolute(MV)
+    # probably some rounding issues, or problems at (kx,ky==0.5ks)
     MV[0, 0] = 0
 
     TH_I = T_wb * 1.0
-    II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt)
+    _res = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt)
+    II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
     MH = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
     # probably some rounding issues, or problems at (kx,ky==0.5ks)
     MH = np.absolute(MH)
@@ -141,13 +160,12 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
         shp = S.shape
         dy = long_waves["k_y"][1, 0] - long_waves["k_y"][0, 0]
         dx = long_waves["k_x"][0, 1] - long_waves["k_x"][0, 0]
-        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy, grg_res=dx)
+        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy,
+                                 grg_res=dx)
 
-        Sc, sigma_SV = SNM.add_noise_correlated(MV, kx, ky, num_looks,
-                                                np.deg2rad(inc_m))
+        Sc, sigma_SV = SNM.add_noise_correlated(MV, kx, ky, num_looks, inc_m)
         MV = Sc + np.random.randn(shp[0], shp[1]) * sigma_SV
-        Sc, sigma_SH = SNM.add_noise_correlated(MH, kx, ky, num_looks,
-                                                np.deg2rad(inc_m))
+        Sc, sigma_SH = SNM.add_noise_correlated(MH, kx, ky, num_looks, inc_m)
         MH = Sc + np.random.randn(shp[0], shp[1]) * sigma_SH
 
     # two mono-static cospectra
@@ -229,11 +247,11 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
     dks_ku = copy.deepcopy(short_waves["dks"])
 
     # angles and ranges
-    Rr = obs_geo_x.swth_geo.inc2r_r(np.deg2rad(inc_m))
-    Rt = obs_geo_x.swth_geo.inc2r_t(np.deg2rad(inc_m))
-    inc_me_x = obs_geo_x.swth_geo.inc2me_inc(np.deg2rad(inc_m))
-    inc_b_x = obs_geo_x.swth_geo.inc2slave_inc(np.deg2rad(inc_m))
-    bist_ang_x = obs_geo_x.swth_geo.inc2bistatic_angle_az(np.deg2rad(inc_m))
+    Rr = obs_geo_x.swth_geo.inc2r_r(inc_m)
+    Rt = obs_geo_x.swth_geo.inc2r_t(inc_m)
+    inc_me_x = obs_geo_x.swth_geo.inc2me_inc(inc_m)
+    inc_b_x = obs_geo_x.swth_geo.inc2slave_inc(inc_m)
+    bist_ang_x = obs_geo_x.swth_geo.inc2bistatic_angle_az(inc_m)
     alpha_rot_x = np.arctan2(np.sin(bist_ang_x) * np.sin(inc_b_x),
                              (np.sin(inc_m) + np.cos(bist_ang_x) * np.sin(inc_b_x)))
 
@@ -241,22 +259,16 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
     xy, uv = obs_tools.compute_rotation(alpha_rot_x, short_waves)
     vtx, wts = griddata_step1(xy, uv)
 
-    # Angles in degrees
-    inc_me_x = np.degrees(inc_me_x)
-    inc_b_x = np.degrees(inc_b_x)
-    bist_ang_x = np.degrees(bist_ang_x)
-    alpha_rot_x = np.degrees(alpha_rot_x)
-
     obsgeo_me = ObsGeoAngles(inc_me_x, None, alpha_rot_x)
-    k_rx = K_R * obs_geo_x.swth_geo.inc2me_k_scaling(np.deg2rad(inc_m))
+    k_rx = K_R * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
 
     s_me, d_bi = wrappers.backscatter_Doppler_monoeq(S_ku, kx_ku, ky_ku, dks_ku, phi_w, obsgeo_me, obsgeo_angles,
-                                                     nwnd_local, fetch, pol, k_r=k_rx)
+                                                     nwnd_local, fetch, pol, k_r=k_rx, degrees=False)
 
     # compute RAR transfer functions
     S_ku_rot = griddata_step2(S_ku.flatten(), vtx, wts)
     S_ku_rot = S_ku_rot.reshape(S_ku.shape)
-    msg = f'angles inc {inc_m:.3f}, inc_b {inc_b_x:.3f}, bist_ang {bist_ang_x:.3f}'
+    msg = f'angles inc {np.degrees(inc_m):.3f}, inc_b {np.degrees(inc_b_x):.3f}, bist_ang {np.degrees(bist_ang_x):.3f}'
     logger.debug(msg)
     logger.debug(f'wind dir {np.rad2deg(phi_w):.3f}, norm {nwnd_local:.3f}')
     _res = transfer_func_RAR_bist(kx, ky, inc_m, inc_b_x, bist_ang_x,
@@ -275,7 +287,7 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
         T_r_MM,
         T_s,
         T_cp,
-        np.deg2rad(inc_m),
+        inc_m,
         obs_geo_x.swth_geo,
         sigma_hh_r=T_r_mm,  # PLD: This should work, buit it is evil.
         txpol=pol,
@@ -310,11 +322,9 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
         SNM = SpectralNoiseModel(obs_geo_x.swth_geo, az_res=dy,
                                  grg_res=dx)
 
-        Sc, sigma_Sm = SNM.add_noise_correlated(Bm, kx, ky, n,
-                                                np.deg2rad(inc_m))
+        Sc, sigma_Sm = SNM.add_noise_correlated(Bm, kx, ky, n, inc_m)
         Bm = Sc + np.random.randn(shp[0], shp[1]) * sigma_Sm
-        Sc, sigma_SM = SNM.add_noise_correlated(BM, kx, ky, n,
-                                                np.deg2rad(inc_m))
+        Sc, sigma_SM = SNM.add_noise_correlated(BM, kx, ky, n, inc_m)
         BM = Sc + np.random.randn(shp[0], shp[1]) * sigma_SM
 
     # two mono-static cross-spectra
@@ -441,7 +451,8 @@ def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, ws=15.0,
         # this mtf is derived from Hansen et al. (2012) [consistency SWB]
 
         # get tilt transfer functions
-        Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func(S_ku, kx_ku, ky_ku, dks_ku, theta, K_R)
+        Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func(S_ku, kx_ku,
+                                                     ky_ku, dks_ku, theta, K_R)
 
         # hydrodynamic transfer functions
         Mh_br = co.m_k * np.cos(phi)**2 * (1 - 1j * co.tau_br) / (1 + co.tau_br**2)
@@ -602,10 +613,31 @@ def SAR_spec(rho_II, rho_yy, rho_Iy, rho_yI, kx, ky, al=1, be=0, we=1, ord=4):
 def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
                            phi_w=0.0, ws=15.0, S_ku=0,
                            kx_ku=0, ky_ku=0, dks_ku=0, fetch=100E3):
+    """Transfer function for RAR bistatic
+    kx: array
+        Wave number in range
+    ky: array
+        Wave number in azimuth
+    theta_t: float
+        angle in rad
+    theta_r: float
+        angle in rad
+    alpha: float
+        rotation angle in rad
+    mtf = 'Schulz': str
+        MTF type choose between Schulz, RIM, Fresnel
+    phi_w = 0: float
+        Wind direction in rad
+    ws = 15: float
+        Waves?
+    S_ky = 0: float
+    kx_ku = 0: float
+    ky_ku = 0: float
+    dks_ku = 0: float
+    fetch = 100E3: float
+
+    """
     # angular frequency and some conversions
-    theta_t = np.deg2rad(theta_t)
-    theta_r = np.deg2rad(theta_r)
-    alpha = np.deg2rad(alpha)
     g = 9.81
     k = np.sqrt(kx**2 + ky**2)
     omega = np.sqrt(g * k)
@@ -632,7 +664,7 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # FIXME I guess this k_l should be like below, but this should
         # be rigorously checked
         dth = 0.001
-        sigma = cmod5n.cmod5n_forward(np.array([ws, ws]), np.array([phi_w, phi_w]),
+        sigma = cmod5n.cmod5n_forward(np.array([ws, ws]), np.rad2deg(np.array([phi_w, phi_w])),
                                       np.rad2deg(np.array([theta_m, theta_m + dth])))
         # use CMOD5n here
         dsigma = (sigma[1] - sigma[0]) / dth
@@ -714,25 +746,30 @@ def corr_func_bist(waves: dict, T_I, theta_t, theta_r, alpha, R_t, R_r,
                    V=7400, dT=0):
     """
     this is the bistatic equivalent of corr_func (Kleinherenbrink et al(2021))
-    S: two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional)
-    kx: wave numbers in the cross-direction (as in an FFT)
-    ky: wave numbers in the along-direction (as in an FFT)
-    mu: hydrodynamic relaxation rate
-    theta_t, theta_r: incidence angle
-    R_t, R_r: range
-    V: platform velocity
-    phi_w: wind direction (necessary for GMF based mtf)
-    ws: wind speed (necessary for GMF based mtf)
-    dT: effective time between looks
+    waves: dict["S", "k_x", "k_y"]
+        two-dimensional directional wave spectrum (Krogstad 1992: it is not
+        symmetrical, but directional)
+    T_I: float
+        hydrodynamic relaxation rate
+    theta_t: float
+        incidence angle
+    theta_r: float
+        incidence angle
+    alpha: float
+        angle
+    R_t: float
+        range
+    R_r: float
+        range
+    V: float
+        platform velocity
+    dT: float
+        effective time between looks
     """
     # Swell parameters
     S = copy.deepcopy(waves["S"])
     kx = copy.deepcopy(waves["k_x"])
     ky = copy.deepcopy(waves["k_y"])
-    # angular frequency and some conversions
-    theta_t = np.deg2rad(theta_t)
-    theta_r = np.deg2rad(theta_r)
-    alpha = np.deg2rad(alpha)
     g = 9.81
     k = np.sqrt(kx**2 + ky**2)
     omega = np.sqrt(g * k)

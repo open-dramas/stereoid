@@ -2,6 +2,7 @@ __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
 import numpy as np
+from typing import Optional
 from stereoid.oceans.waves.wave_spectra import tuning_param_wb
 from stereoid.oceans.waves.wave_spectra import Kudry_spec
 from stereoid.oceans.waves.wave_spectra import spec_peak
@@ -11,7 +12,13 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 # for a bistatic system, a polarization rotation is required for each scattering mechanism 'backscatter_Kudry2005'
 # for bi-static variants, rotate the input spectrum and wind speed by -alpha/2 or alpha/2
 def backscatter_Kudry2005(S, kx, ky, dks,
-                          phi_w=0, theta = 35, alpha = 0, pol = 'V', u_10 = 10, k_r = 0, degrees=True ):
+                          phi_w: Optional[float]=0,
+                          theta: Optional[float] = 35,
+                          alpha: Optional[float] = 0,
+                          pol: Optional[str] = 'V',
+                          u_10: Optional[float] = 10,
+                          k_r: Optional[float] = 0,
+                          degrees: Optional[bool] = True):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
     # dks: two-dimensional wave number resolution of the spectrum

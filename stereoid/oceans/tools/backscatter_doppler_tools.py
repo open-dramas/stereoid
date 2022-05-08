@@ -19,6 +19,20 @@ ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 
 def rotation_companion(obs_geo, inc_tx: float, ws: dict
                        ) -> Tuple[float, numpy.ndarray, numpy.ndarray]:
+    """ Compute rotation vector for Companion
+    Parameters:
+    -----------
+    obs_geo: Obsgeo
+        Geometry object
+    inc_tx: float
+        incidence angle
+    ws: dict
+        Wavelength dictionary
+    Return:
+    ------
+    float, array, array
+    bistatic angle, vtx, wts
+    """
     bistatic_angle_me = obs_geo.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
     xy, uv = obs_tools.compute_rotation(bistatic_angle_me, ws)
     vtx, wts = wrappers.interp_weights(xy, uv)
@@ -41,10 +55,33 @@ def backscatter_doppler(
     f0: Optional[float] = 5.4e9,
 ):
     """Polarimetric bistatic backscatter and Doppler
-    ws: Wave spectra object from SWAN
-    Model data: tsc, wnd, sst, anomalies,
-    obs_geo:
-    mod_transfer: Modulation transfer function
+    Parameters:
+    -----------
+    ws: wavespectra
+        Wave spectra object from SWAN or None
+    Model data: dict
+        Model dict that contains tsc_u, tsc_v, wnd_u, wnd_v, wnd_norm, wnd_dir
+                                 sst, anomalies,
+    obs_geo: ObsGeo
+        Geometry of Sentinel1, Companions
+    mod_transfer: dict
+        Modulation transfer function
+    wn: dict
+        Wave number
+    pol = 'V': str
+        polarization of Sentinel1
+    rxpol = 'mM': str
+        polarization of companions
+    swell = True: bool
+        Compute swell
+    spec_type = "SWAN": str
+        Spectrum type, SWAN or LUT
+    progress_bar = True: bool
+        Activate / deactivate progress bar
+    fetch = 100e3: float
+        Fetch length in m
+    f0 = 5.4e9: float
+        Electronic wave number?
     """
     # TODO: also this needs to be refactored, California should not be
     # in name of file, also wrappers is questionable probably the wrappers
@@ -88,7 +125,7 @@ def backscatter_doppler(
     # Change referentiel for direction of waves from SWAN:
     nwnd_mean = numpy.mean(model["wnd_norm"])
     tools.print_info_spec(spec_type)
-    wnd_dir_mean = numpy.mean(numpy.deg2rad(model["wnd_dir"]))
+    wnd_dir_mean = numpy.mean(model["wnd_dir"])
     (obs_geo_concordia, obs_geo_discordia) = (
         obs_geo_trio.concordia,
         obs_geo_trio.discordia,
@@ -133,7 +170,7 @@ def backscatter_doppler(
                                            mod_transfer, (i, j), fetch=fetch)
 
             # - monostatic - #
-            wnd_dir = numpy.deg2rad(model["wnd_dir"][i, j])
+            wnd_dir = model["wnd_dir"][i, j]
             nwnd_local = model["wnd_norm"][i, j]
             # call the monostatic wrapper
             bkscatt = wrappers.backscatter_Doppler_mono
@@ -326,7 +363,6 @@ def backscatter_doppler(
         )
         covd["HB"][:, j] = cov_bi2[:, 0, 1]
         inc_out[j] = inc_tx
-
     if pol == "V" or pol == "v":
         nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
         nrcsd["S1"]["V"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
@@ -365,7 +401,7 @@ def backscatter_doppler(
             / numpy.pi
             * numpy.sin(obs_geo_concordia._inc_m)
         )
-    nrcsd["incidence"] = numpy.rad2deg(inc_out)
+    nrcsd["incidence"] = inc_out
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     return nrcsd, covd, dopd, q
 

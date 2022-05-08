@@ -16,13 +16,30 @@ except ModuleNotFoundError:
 logger = logging.getLogger(__name__)
 
 
-def read_scene(scn_file, size_cut, read_function):
+def read_scene(scn_file: str, size_cut: list, read_function):
     """Read california data and SWAN data
     Image size, let us arbitrarily do (20,20)
     For now set the rotation angle to zero, so that the input grids can be
     aligned properly
     Otherwise, make sure that you run SWAN on the according, rotated gridi
     as well
+    Parameters:
+    ----------
+    scn_file: str
+        scn_file path
+    size_cut: list
+        min and max of the area to be processed
+    read_function: function
+        read function for the model
+
+    Returns:
+    --------
+    dict
+        model dictionnary (wnd_u, wnd_v, tsc_u, tsc_v, wnd_norm, wnd_dir
+                           ic_u, ic_v, dx, dy, dudy, dudx, dvdy, dvdx,
+                           dicudy, dicudx, dicvdy, dicvdx,...)
+    dict
+        model mean dictionnary with sst and wnd_norm mean
     """
     # TODO: we should refactor this, California cannot be hard coded as only option
     # AT: REVIEW
@@ -38,8 +55,7 @@ def read_scene(scn_file, size_cut, read_function):
             del model[key]
 
     model["wnd_norm"] = numpy.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    model["wnd_dir"] = numpy.rad2deg(numpy.arctan(model["wnd_v"], model["wnd_u"]))
-    print(model["wnd_dir"])
+    model["wnd_dir"] = numpy.arctan(model["wnd_v"], model["wnd_u"])
 
     # Project current to estimate roughly interior currents:
     model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
@@ -66,10 +82,22 @@ def read_scene(scn_file, size_cut, read_function):
     return model, mean_model
 
 
-def cut_scene(dic_model, dx, sizeaz, sizer):
+def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
     """Cut scene from Ocean dynamics model to IWS range
-    Input: Current, wind, sst, grid spacing in km
-    Output: Cut current, wind, sst, size of domain in x and y
+    Parameters:
+    -----------
+    dic_model: dict
+        Model data dictionnary
+    dx: float
+        Resolution in x direction
+    sizeaz: list(min, max)
+        Cut domain in azimuthal direction
+    sizer: list(min, max)
+        Cut domain in range direction
+
+    Returns:
+        dict
+        Input dictionnary on the new domain size
     """
     # Cut size to IWS range
     dy = dx * 1.0
@@ -185,6 +213,18 @@ def read_swan_spectra(
     we read it in a one-dimensional way, because
     alpha=-obsgeo.bist_ang[0][j] wavespectra does weird
     things
+    Parameters:
+    ----------
+    swan_path: str
+        swan data path
+    size_az: list(min, max)
+        Azimutal size of the scene (lat_min, lat_max)
+    sizer: list(min, max) 
+        Range size of the scene (lon_min, lon_max)
+
+    Returns
+    -------
+    ws wavespectra object
     """
     if not has_wavespectra:
         logger.error(
@@ -201,8 +241,24 @@ def read_swan_spectra(
 
 
 def project_deep_currents(tsc_u: numpy.ndarray, tsc_v: numpy.ndarray):
-    # currents at a bit of depth (I assume a ratio of 1/100 depth vs
-    # horizontal scales)
+    """
+    currents at a bit of depth (a ratio of 1/100 depth vs horizontal scales
+    is assumed)
+
+    Parameters:
+    -----------
+    tsc_u: array
+        Eastward current
+    tsc_v: array
+        Northward current
+
+    Returns:
+    -----------
+    array
+        eastward internal current
+    array
+        northward internal current
+    """
     ic_u = numpy.zeros(tsc_u.shape)
     ic_v = numpy.zeros(tsc_v.shape)
     # interior currents
@@ -212,11 +268,24 @@ def project_deep_currents(tsc_u: numpy.ndarray, tsc_v: numpy.ndarray):
 
 
 def generate_wind(nb_points: int, wnd_norm: float) -> dict:
+    """ Fake wind scene to compute LUT 
+    Parameters:
+    -----------
+    nb_points: int
+        number of points in range
+    wnd_norm: float
+        Norm of wind in m/s
+    Returns
+    -----------
+    dict
+        model dictionnary (wnd_dir, wnd_norm, wnd_u, wnd_v, wnd_anomaly)
+    """
     model = {}
     # model["wnd_norm"] = numpy.array([numpy.arange(0, 30, 2),] * nb_points).T
     model["wnd_dir"] = numpy.array([numpy.arange(0, 361, 15), ] * nb_points).T
+    model["wnd_dir"] = numpy.deg2rad(model["wnd_dir"])
     model["wnd_norm"] = numpy.full(model["wnd_dir"].shape, wnd_norm)
-    model["wnd_u"] = wnd_norm * numpy.cos(numpy.deg2rad(model["wnd_dir"]))
-    model["wnd_v"] = wnd_norm * numpy.sin(numpy.deg2rad(model["wnd_dir"]))
+    model["wnd_u"] = wnd_norm * numpy.cos(model["wnd_dir"])
+    model["wnd_v"] = wnd_norm * numpy.sin(model["wnd_dir"])
     model["wnd_anomaly"] = model["wnd_norm"] - numpy.mean(model["wnd_norm"])
     return model

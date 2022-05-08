@@ -17,6 +17,10 @@ def build_geometry(par_geometry: str, incident: float,
                    dau: Optional[float] = 300e3):
     """
     Compute geometry and performance.
+    Input:
+    par_geometry: Option file 
+    incident: incident angle (rad)
+    dau = 300e3 : distance between satellite (m)
     """
 
     # Geometry and Performance
@@ -37,14 +41,14 @@ def build_geometry(par_geometry: str, incident: float,
 
     # Observation geometry calculated from orbit
     obs_geo_concordia = ObsGeo.from_companion_polarizations(
-        incident, cp_concordia, True
+        incident, cp_concordia, degrees=False
     )
     obs_geo_discordia = ObsGeo.from_companion_polarizations(
-        incident, cp_discordia, True
+        incident, cp_discordia, degrees=False
     )
     # a hack to get the spectral support for S1
     obs_geo_sentinel1 = ObsGeo.from_companion_polarizations(
-        incident, cp_sentinel1, True
+        incident, cp_sentinel1, degrees=False
     )
     return ObsGeoTrio(obs_geo_concordia, obs_geo_discordia, obs_geo_sentinel1)
 
