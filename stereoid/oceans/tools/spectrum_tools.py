@@ -378,7 +378,6 @@ def make_SAR_spectra(
             [0, j]
         )
         inc_tx = obs_geo_c_angles_j.inc_m
-        incidence[j] = inc_tx
         inc_rxc = obs_geo_c_angles_j.inc_b
         inc_rxd = obs_geo_d_angles_j.inc_b
         bist_c = obs_geo_c_angles_j.bist_ang
@@ -425,6 +424,7 @@ def make_SAR_spectra(
             ii = int(i / spec_samp[0])
             jj = int(j / spec_samp[1])
 
+            incidence[jj] = inc_tx
             # we need the short-wave Kudryavtsev spectrum (S_ku)
             # and its wave numbers (kx_ku, ky_ku)
             # Long Swell
