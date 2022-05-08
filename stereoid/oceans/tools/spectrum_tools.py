@@ -471,7 +471,6 @@ def make_SAR_spectra(
                                                      vtx=_vtx, wts=_wts)
                     cutoff[sat][pol][ii, jj], macs[sat][pol][ii, jj] = _res
             swh[ii, jj] = compute_swh(wn_grid)
-    print('swh', swh)
     return co_spec, cr_spec, macs, cutoff, incidence
 
 

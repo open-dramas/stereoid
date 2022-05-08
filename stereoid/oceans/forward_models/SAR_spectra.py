@@ -137,7 +137,6 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     nrcs_co = (s_mono["Bragg"] + s_mono["specular"]) * (1 - q) + s_mono["wave_breaking"] * q
     rat = np.array(
         [s_mono["specular"] * (1 - q), s_mono["Bragg"] * (1 - q), s_mono["wave_breaking"] * q]) / nrcs_co
-    print('q', q, 'br', s_mono["Bragg"], 'sp',  s_mono["specular"], 'wb',  s_mono["wave_breaking"])
     # compute co-spectra
     TV_I = rat[0] * T_sp + rat[1] * T_br_vv + rat[2] * T_wb
     _res = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt)
@@ -197,7 +196,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     Cm, CM, Cm_cr, CM_cr = func_spectrum(obs_geo_concordia, inc_m,
                                          obsgeo_angles,
                                          long_waves, short_waves, nwnd, phi_w,
-                                         num_looks,
+                                         num_looks, Rt,
                                          cross=cross, noise=noise, nord=nord,
                                          magic_num=100, fetch=fetch,
                                          pol='V', rxpol=polbase)
@@ -214,7 +213,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     #Dm, DM, Dm_cr, DM_cr = func_spectrum(obs_geo_concordia, inc_m,
                                          obsgeo_angles,
                                          long_waves, short_waves, nwnd, phi_w,
-                                         num_looks,
+                                         num_looks, Rt,
                                          cross=cross, noise=noise, nord=nord,
                                          magic_num=100, fetch=fetch,
                                          pol='V', rxpol=polbase)
@@ -233,7 +232,8 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
 
 
 def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
-                  short_waves: dict, nwnd_local: float, phi_w: float, n,
+                  short_waves: dict, nwnd_local: float, phi_w: float, n: int,
+                  Rt: float,
                   cross: Optional[bool] = True, noise: Optional[bool] = True,
                   nord: Optional[int] = 4, magic_num: Optional[float] = 100,
                   pol: Optional[str] = 'V', rxpol: Optional[list] = ['m', 'M'],
@@ -248,7 +248,6 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
 
     # angles and ranges
     Rr = obs_geo_x.swth_geo.inc2r_r(inc_m)
-    Rt = obs_geo_x.swth_geo.inc2r_t(inc_m)
     inc_me_x = obs_geo_x.swth_geo.inc2me_inc(inc_m)
     inc_b_x = obs_geo_x.swth_geo.inc2slave_inc(inc_m)
     bist_ang_x = obs_geo_x.swth_geo.inc2bistatic_angle_az(inc_m)
@@ -258,7 +257,6 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
     # Rotation of the short wave spectrum
     xy, uv = obs_tools.compute_rotation(alpha_rot_x, short_waves)
     vtx, wts = griddata_step1(xy, uv)
-
     obsgeo_me = ObsGeoAngles(inc_me_x, None, alpha_rot_x)
     k_rx = K_R * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
 
@@ -280,7 +278,7 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
     # which we do not use)
     T_r_MM = s_me['Bragg'] * np.exp(1j * np.absolute(T_br_vv) / magic_num)
     T_r_mm = s_me['Bragg'] * np.exp(1j * np.absolute(T_br_hh) / magic_num)
-    T_s = (s_me["specular"] * np.exp(1j * np.absolute(T_sp) / 100)
+    T_s = (s_me["specular"] * np.exp(1j * np.absolute(T_sp) / magic_num)
            + s_me["wave_breaking"] * np.exp(1j * np.absolute(T_wb) / magic_num))
     T_cp = s_me["wave_breaking_cross"] * np.exp(1j * np.absolute(T_wb) / magic_num)
     xcov_bi2 = polrot.monoeq2bistatic(
@@ -294,7 +292,7 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
         rxpol=rxpol,
         method="fp",
     )
-    # FIXME: at the Bragg transfer functions there is a line at kx=0,
+    # we haFIXME: at the Bragg transfer functions there is a line at kx=0,
     # we have to check what this is
 
     # compute co-spectra
@@ -338,9 +336,9 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
                               Rr, dT=0.075)
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
         Bm_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
-        II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
         _res = corr_func_bist(long_waves, TM_I, inc_m, inc_b_x, bist_ang_x, Rt,
                               Rr, dT=0.075)
+        II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
         BM_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
 
         # add noise to the cross-spectrum
