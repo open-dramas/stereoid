@@ -89,11 +89,24 @@ def save_lut(filename: str, dic: dict, dic_dim: dict, list_var: list):
                 continue
             for pol in dic[phyvar][sat].keys():
                 _name = f"{phyvar}_{sat}_{pol}"
-                _tmp = handler.createVariable(_name, 'f4',
-                                              (DIM_DIRECTION, DIM_INCIDENCE))
-                _tmp.unit = unit
-                _tmp.long_name = f"{long_name} {sat} with polarization {pol}"
-                _tmp[:] = dic[phyvar][sat][pol]
+                if phyvar == 'imacs':
+                    _tmp = handler.createVariable(f'real_{_name[1:]}', 'f4',
+                                                  (DIM_DIRECTION, DIM_INCIDENCE))
+                    _tmp.unit = unit
+                    _tmp.long_name = f"Real {long_name} {sat} with polarization {pol}"
+                    _tmp[:] = numpy.real(dic[phyvar][sat][pol])
+                    _tmp = handler.createVariable(f'imag_{_name[1:]}', 'f4',
+                                                  (DIM_DIRECTION, DIM_INCIDENCE))
+                    _tmp.unit = unit
+                    _tmp.long_name = f"Imaginary {long_name} {sat} with polarization {pol}"
+                    _tmp[:] = numpy.imag(dic[phyvar][sat][pol])
+                else:
+
+                    _tmp = handler.createVariable(_name, 'f4',
+                                                  (DIM_DIRECTION, DIM_INCIDENCE))
+                    _tmp.unit = unit
+                    _tmp.long_name = f"{long_name} {sat} with polarization {pol}"
+                    _tmp[:] = dic[phyvar][sat][pol]
         list_dim = ['incidence', 'wind_direction', 'wind_norm', 'fetch',
                     'wave_age']
         dicattr = set_attributes()
@@ -264,7 +277,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
                         _tmpdic[key][attrname] = getattr(handler[key], attrname)
                 _mask = numpy.ma.getmaskarray(_var)
                 _var = numpy.ma.masked_where((_mask | numpy.isnan(_var)), _var)
-                if any(item in key for item in ("dop", "nrcs", "imacs", "cut_off")):
+                if any(item in key for item in ("dop", "nrcs", "macs", "cut_off")):
                     _tmpdic[key]['array'][i, :, :, j] = _var
                     _tmpdic[key]['mask'][i, :, :, j] = _mask
                 else:

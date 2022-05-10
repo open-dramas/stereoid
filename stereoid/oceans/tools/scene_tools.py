@@ -282,7 +282,7 @@ def generate_wind(nb_points: int, wnd_norm: float) -> dict:
     """
     model = {}
     # model["wnd_norm"] = numpy.array([numpy.arange(0, 30, 2),] * nb_points).T
-    model["wnd_dir"] = numpy.array([numpy.arange(0, 361, 15), ] * nb_points).T
+    model["wnd_dir"] = numpy.array([numpy.arange(0, 361, 10), ] * nb_points).T
     model["wnd_dir"] = numpy.deg2rad(model["wnd_dir"])
     model["wnd_norm"] = numpy.full(model["wnd_dir"].shape, wnd_norm)
     model["wnd_u"] = wnd_norm * numpy.cos(model["wnd_dir"])
