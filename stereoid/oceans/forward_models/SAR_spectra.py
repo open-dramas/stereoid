@@ -124,7 +124,7 @@ def run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n
     # compute monostatic scattering coefficients
     pol = 'V'  # dummy
     fetch = 100E3  # dummy
-    obsgeo_angles = ObsGeoAngles( np.degrees( inc_m ), None, 0 )
+    obsgeo_angles = ObsGeoAngles( inc_m , None, 0 )
     # FIXME: this wrapper implicitely assumes 'V' as transmit pol
     s_mono, d_mono, q = wrappers.backscatter_Doppler_mono( S_ku, kx_ku, ky_ku, dks_ku, phi_w, obsgeo_angles, u10,
                                                            fetch )
