@@ -454,7 +454,7 @@ class RadarModel(object):
                     for polkey in nrcs_v[satkey].keys():
                         nshp = nrcs_v[satkey][polkey].shape
                         s_dop1 = self.ati_perf.sigma_dop(
-                            np.degrees(t_inc_m), drtls.db(nrcs_v[satkey][polkey], tau=tau_ati)
+                            np.degrees(t_inc_m), drtls.db(nrcs_v[satkey][polkey]), tau=tau_ati
                         )
                         s_dop2 = self.dca_perf.sigma_dop(
                             np.degrees(t_inc_m), drtls.db(nrcs_v[satkey][polkey])
