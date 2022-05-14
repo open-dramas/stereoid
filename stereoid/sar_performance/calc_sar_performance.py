@@ -143,8 +143,8 @@ def calc_sar_perf(conf, rxname, savedir, txname = 'sentinel', mode = "IWS",
 
 #%%
 if __name__ == '__main__':
-    rx_ipc_name = 'tud_2020_tripple_ati'
-    rx_cpc_name = 'tud_2020_tripple'
+    rx_ipc_name = 'hrmny_2021_tripple_ati'
+    rx_cpc_name = 'hrmny_2021_tripple'
     parfile_name = 'Hrmny_2021_1.cfg'
     paths = st_config.parse(section="Paths")
     main_dir = paths["main"]
@@ -154,9 +154,9 @@ if __name__ == '__main__':
     parfile = pardir / parfile_name
     conf = cfg.ConfigFile(parfile)
     savedirr = os.path.join(paths["results"], "SARPERF")
-    daus = [300e3, 500e3, 550e3]
+    daus = [350e3, 400e3, 450e3]
     for dau in daus:
         conf.formation_primary.dau[:] = dau
         for rxname in [rx_ipc_name, rx_cpc_name]:
-            calc_sar_perf(conf, rxname, savedirr, txname = 'sentinel', mode = "IWS",
+            calc_sar_perf(conf, rxname, savedirr, txname = 'sentinel', mode = "WM",
                           is_bistatic = True, do_aasrs=True, do_neszs = True, do_rasrs = False)
