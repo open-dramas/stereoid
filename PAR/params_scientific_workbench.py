@@ -53,7 +53,7 @@ fetch = 100E3
 # Maximum wavelength in SAR spectra (inherent scene size)
 SAR_spectra_lambda_max = 2000
 # Spatial sampling of spectra
-spec_samp=10 # in case of 1000 m resolution, 10 = each 10 km one spectrum
+spec_samp=[5, 5] # in case of 1000 m resolution, 10 = each 10 km one spectrum
 # Number of looks (should be coupled to SAR_spectra_lambda_max and spec_samp)
 SAR_spectra_looks = 25
 
@@ -65,6 +65,6 @@ os.makedirs(main_out, exist_ok=True)
 pattern = f'{model_run}_{run}_{sc_run}_{int(dau/1000):03d}'
 sigma_file = os.path.join(main_out, f'Backscatter_{pattern}.nc')
 Doppler_file = os.path.join(main_out, f'Doppler_{pattern}.nc')
-spectra_file = os.path.join(main_out, f'Spectra_{pattern}_{spec_samp:02d}.nc')
-obs_file = os.path.join(main_out, f'All_obs_{pattern}_{spec_samp:02d}')
-obs_nonoise_file = os.path.join(main_out, f'All_obs_nonoise_{pattern}_{spec_samp:02d}')
+spectra_file = os.path.join(main_out, f'Spectra_{pattern}_{spec_samp[0]:02d}.nc')
+obs_file = os.path.join(main_out, f'All_obs_{pattern}_{spec_samp[0]:02d}')
+obs_nonoise_file = os.path.join(main_out, f'All_obs_nonoise_{pattern}_{spec_samp[0]:02d}')

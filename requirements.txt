@@ -1,11 +1,11 @@
 # Use official repository
 -i https://pypi.python.org/simple/
 
+numba
 numpy>1.15
 scipy
 numexpr>=2.7
 netcdf4
 xarray
-numba
 drama>=0.2
 tqdm
