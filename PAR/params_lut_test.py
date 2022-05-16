@@ -1,20 +1,26 @@
 import os
+from pathlib import Path
 
+import stereoid.utils.config as st_config
 # Set this to the directory of your data and model results
-path = '/mnt/data/Harmony'
+user_cfg_path = Path("~/").expanduser() / "user.cfg"
+paths = st_config.parse(user_cfg_path, section="Paths")
+path = paths["main"]
+pardir = paths["par"]
+datadir= paths["data"]
+resdir = paths["results"]
+scns_dir =  os.path.join(datadir, "Ocean/Scenarios")
 progress_bar = True
-nprocessor = 18
+nprocessor = 4
 noise = False
 
 # -- Satellite parameters
 # distance between satellites
-dau = 5E3 # should be consistent with the PAR file
+dau = 300E3 # should be consistent with the PAR file
 incident_angle = 31
 # Mode for SAR: either WM or IWS
 mode = "IWS"
 run_id = f'ocean_{mode}_testlut'
-pardir = os.path.join(path, 'PAR')
-pardir = '/home/lgaultier/src/stereoid/PAR/'
 parfile = os.path.join(pardir, f'Harmony_{run_id}.cfg')
 # some additional information
 rx_ipc_name = "tud_2020_tripple_ati"
@@ -40,7 +46,7 @@ list_variable = ["imacs", "cut_off"]
 # -- Dynamical model parameters
 # paths for ocean model
 model_run = 'California'
-scn_dir =  os.path.join(path, model_run)
+scn_dir =  os.path.join(scns_dir, model_run)
 scn_file = os.path.join(scn_dir, 'ocean_lionel.mat')
 sizeaz = [200E3, 210E3]
 sizer = [300E3, 310E3]
@@ -49,7 +55,7 @@ sizer = [300E3, 310E3]
 # paths to SWAN wave spectra
 run='R13'
 #swan_dir = os.path.join(path, 'RESULTS', 'SWAN')
-swan_dir = '/mnt/data1/lgaultier/stereoid/assets/test'
+swan_dir = os.path.join(scn_dir, 'SWAN')
 swan_file = os.path.join(swan_dir, f'specCal_{run}.xarray')
 read_from_netcdf = True
 # Range Wave length: [min, max, number of points] in km
@@ -65,11 +71,11 @@ fetch = 100E3
 
 # SAR Spectrum parameters
 # Spatial sampling of spectra
-spec_samp = [5, 1]
+spec_samp = [1, 1]
 # -- Output parameters
 # output paths
 sc_run='lut_450kmcompanion_20220503T16'
-main_out = os.path.join(path, 'RESULTS', 'Scenarios', model_run)
+main_out = os.path.join(resdir, 'OceanE2e', 'Scenarios', model_run)
 os.makedirs(main_out, exist_ok=True)
 pattern =  sc_run #f'{model_run}_{run}_{sc_run}_{int(dau/1000):03d}'
 sigma_file = os.path.join(main_out, f'Backscatter_{pattern}.nc')
