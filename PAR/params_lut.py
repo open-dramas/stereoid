@@ -30,12 +30,12 @@ rxpolbase = 'mM'
 # -- LUT Parameters
 # Wind Range for LUT computation: [min, max, step] in m/s
 # Default [5, 22, 2]
-lut_wind_range = [5, 22, 2]
+lut_wind_range = [4, 22, 1]
 # Wave age range: [min max step] , default [0.5, 2, 0.05]
 lut_iwa_range = [0.5, 2, 0.05]
 # Incidence range (size of the observed scene): [range_max, nb of points] in k
 # Default [250e3, 10], range should not inceed 250 km
-lut_incidence_range = [250e3, 10]
+lut_incidence_range = [250e3, 20]
 
 # -- Dynamical model parameters
 # paths for ocean model

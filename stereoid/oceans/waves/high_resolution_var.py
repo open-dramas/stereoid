@@ -84,9 +84,6 @@ def Johannessen2005_wind( kx, ky, u_10, phi_w, m_star = 1 ):
     # phi: wind direction FIXME: This might be the relative direction of the wind anomaly
     # fetch: fetch length
 
-    # wind direction
-    phi_w=np.deg2rad(phi_w)
-
     # angular velocity and group velocity
     k = np.sqrt( kx ** 2 + ky ** 2 )
     phi= np.arctan2(ky,kx)

@@ -93,7 +93,18 @@ class FwdModelRIM(object):
         self.nrcsm[2,:, 0, :, :, :] = np.transpose(self.fwd_ds.nrcs_HB_m.values, (3, 2, 1, 0))
         self.nrcsm[2,:, 1, :, :, :] = np.transpose(self.fwd_ds.nrcs_HB_M.values, (3, 2, 1, 0))
 
-        self.dcam = np.zeros((3, nrcs_shp[3], 2, nrcs_shp[2], nrcs_shp[1], nrcs_shp[0]))
+        self.dop_wspeedv = self.fwd_dop_ds.wind_norm.values
+        self.dop_wdirv = self.fwd_dop_ds.wind_direction.values
+        self.dop_incv = self.fwd_dop_ds.incidence.values
+        self.dop_wspd_min = self.dop_wspeedv.min()
+        self.dop_wspd_step = self.dop_wspeedv[1] - self.dop_wspeedv[0]
+        self.dop_wdir_min = self.dop_wdirv.min()
+        self.dop_wdir_step = self.dop_wdirv[1] - self.dop_wdirv[0]
+        self.dop_inc_min = self.dop_incv.min()
+        self.dop_inc_step = self.dop_incv[1] - self.incv[0]
+        self.dop_waveagev = self.fwd_dop_ds.wave_age.values
+        dop_shp = self.fwd_dop_ds.dop_S1_H.values.shape
+        self.dcam = np.zeros((3, dop_shp[3], 2, dop_shp[2], dop_shp[1], dop_shp[0]))
         self.dcam[0,:, 0, :, :, :] = np.transpose(self.fwd_dop_ds.dop_S1_H.values, (3, 2, 1, 0))
         self.dcam[0,:, 1, :, :, :] = np.transpose(self.fwd_dop_ds.dop_S1_V.values, (3, 2, 1, 0))
         self.dcam[1,:, 0, :, :, :] = np.transpose(self.fwd_dop_ds.dop_HA_m.values, (3, 2, 1, 0))
@@ -166,11 +177,13 @@ class FwdModelRIM(object):
 
         # Using the known theta and range steps, the coordinates are mapped to
         # those of the data grid
-        wdir = wdir / self.wdir_step + 2
-        wspd = (wspd - self.wspd_min) / self.wspd_step
-
+        nrcs_wdir = wdir / self.wdir_step + 2
+        nrcs_wspd = (wspd - self.wspd_min) / self.wspd_step
+        dop_wdir = wdir / self.dop_wdir_step + 2
+        dop_wspd = (wspd - self.dop_wspd_min) / self.dop_wspd_step
         # An array of polar coordinates is created stacking the previous arrays
-        coords = np.vstack((wdir, wspd))
+        nrcs_coords = np.vstack((nrcs_wdir, nrcs_wspd))
+        dop_coords = np.vstack((dop_wdir, dop_wspd))
         shpin = self.nrcsm.shape
         shpout = (shpin[0], shpin[1], shpin[2], shpin[3], nu, nu)
         self.nrcs_crt = np.zeros(shpout)
@@ -183,14 +196,14 @@ class FwdModelRIM(object):
                         # copied in the begining
                         polar_nrcs = np.vstack(
                             (
-                                self.nrcsm[i0, i1, i2, i3, -2:, :],
+                                self.nrcsm[i0, i1, i2, i3, -3:-1, :],
                                 self.nrcsm[i0, i1, i2, i3, :, :],
-                                self.nrcsm[i0, i1, i2, i3, 0:3, :],
+                                self.nrcsm[i0, i1, i2, i3, 1:3, :],
                             )
                         )
                         tmp = spmp(
                             polar_nrcs,
-                            coords,
+                            nrcs_coords,
                             order=order,
                             mode="constant",
                             cval=np.nan,
@@ -198,13 +211,13 @@ class FwdModelRIM(object):
                         self.nrcs_crt[i0, i1, i2, i3, :, :] = tmp.reshape((nu, nu))
                         polar_dca = np.vstack(
                             (
-                                self.dcam[i0, i1, i2, i3, -2:, :],
+                                self.dcam[i0, i1, i2, i3, -3:-1, :],
                                 self.dcam[i0, i1, i2, i3, :, :],
-                                self.dcam[i0, i1, i2, i3, 0:3, :],
+                                self.dcam[i0, i1, i2, i3, 1:3, :],
                             )
                         )
                         tmp = spmp(
-                            polar_dca, coords, order=order, mode="constant", cval=np.nan
+                            polar_dca, dop_coords, order=order, mode="constant", cval=np.nan
                         )
                         self.dca_crt[i0, i1, i2, i3, :, :] = tmp.reshape((nu, nu))
         ninc = int(np.ceil((self.incv.max() - self.incv.min()) / dinc))
@@ -250,9 +263,9 @@ class FwdModelRIM(object):
                     # copied in the begining
                     polar_isvr = np.vstack(
                         (
-                            self.isv_re[i0, i1, i2, -2:, :],
+                            self.isv_re[i0, i1, i2, -3:-1, :],
                             self.isv_re[i0, i1, i2, :, :],
-                            self.isv_re[i0, i1, i2, 0:3, :],
+                            self.isv_re[i0, i1, i2, 1:4, :],
                         )
                     )
                     tmp = spmp(
@@ -261,9 +274,9 @@ class FwdModelRIM(object):
                     self.isv_re_crt[i0, i1, i2, :, :] = tmp.reshape((nu, nu))
                     polar_isvi = np.vstack(
                         (
-                            self.isv_im[i0, i1, i2, -2:, :],
+                            self.isv_im[i0, i1, i2, -3:-1, :],
                             self.isv_im[i0, i1, i2, :, :],
-                            self.isv_im[i0, i1, i2, 0:3, :],
+                            self.isv_im[i0, i1, i2, 1:4, :],
                         )
                     )
                     tmp = spmp(
@@ -294,8 +307,9 @@ class FwdModelRIM(object):
         daz = 360 / naz
         nwdirv = np.arange(naz) * daz
         indout = nwdirv / self.wdir_step
+        indout_dop = nwdirv / self.dop_wdir_step
         self.nrcsm = drtls.linresample(self.nrcsm, indout, axis=4, circular=True)
-        self.dcam = drtls.linresample(self.dcam, indout, axis=4, circular=True)
+        self.dcam = drtls.linresample(self.dcam, indout_dop, axis=4, circular=True)
         # self.dca_stdm = drtls.linresample(self.dca_stdm, indout, axis=2, circular=True)
         self.wdirv = nwdirv
         self.wdir_step = daz
@@ -316,9 +330,10 @@ class FwdModelRIM(object):
         nwspeedv = np.linspace(self.wspeedv.min(), self.wspeedv.max(), nspd + 1)
         dwspeed = nwspeedv[1] - nwspeedv[0]
         indout = (nwspeedv - self.wspeedv[0]) / self.wspd_step
+        dop_indout = (nwspeedv - self.dop_wspeedv[0]) / self.dop_wspd_step        
         self.nrcsm = drtls.linresample(self.nrcsm, indout, axis=5)
-        self.dcam = drtls.linresample(self.dcam, indout, axis=5)
-        self.dca_stdm = drtls.linresample(self.dca_stdm, indout, axis=5)
+        self.dcam = drtls.linresample(self.dcam, dop_indout, axis=5)
+        self.dca_stdm = drtls.linresample(self.dca_stdm, dop_indout, axis=5)
         self.wspeedv = nwspeedv
         self.wspd_step = dwspeed
 
