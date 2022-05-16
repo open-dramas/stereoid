@@ -858,9 +858,9 @@ class SceneGenerator_wavetrains( object ):
         return N
 
     # this script detects nearby wave trains, like in 'get_flux'
-    # then it selects the wave train with the largest Hs as the dominant one
-    # then it fits a JONSWAP
-    def fit_JONSWAP( self, x_t, y_t, Hs_t, kx_t, ky_t, x_s, y_s, dr, k, phi, dks ):
+    # then it selects the wave train with the largest Hs as the dominant one, or interpolates with a Gaussian
+    # then it fits a JONSWAP, or Gaussian, etc.
+    def fit_spectrum( self, x_t, y_t, Hs_t, kx_t, ky_t, x_s, y_s, dr, k=None, phi=None, dks=None, method = 'maximum', fit = 'nofit' ):
         # x_t,y_t: wave train coordinates
         # Hs_t: significant wave height
         # xs,ys: a single set of grid coordinates
@@ -868,6 +868,12 @@ class SceneGenerator_wavetrains( object ):
         # k: two-dimensional Cartesian grid of wave numbers
         # phi: two-dimensional Cartesian grid of wave number directions
         # dks: two-dimensional (dk*dk) Cartesian grid size for normalization
+        # method: 'maximum' use wave train with maximum wave energy
+        #         'Gaussian' interpolate using Gaussian radial basis function
+        # fit: 'nofit' does not fit any wave spectrum
+        #      'JONSWAP' fits a JONSWAP
+
+        g = 9.81
 
         # get indices of wave trains near
         dx_t = np.absolute( x_t.ravel() - x_s )
@@ -876,27 +882,42 @@ class SceneGenerator_wavetrains( object ):
         Hs_t = Hs_t.ravel()
 
         # get the 'maximum'
-        if np.any( I ):
-            Jmax = np.argmax( Hs_t[ I ] )
-            Imax = I[ Jmax ]
-        if np.any( I ) == False:
-            d_t = np.sqrt( dx_t ** 2 + dy_t ** 2 )
-            Imax = np.argmin( d_t )
+        if method == 'maximum':
+            if np.any( I ):
+                Jmax = np.argmax( Hs_t[ I ] )
+                Imax = I[ Jmax ]
+            if np.any( I ) == False:
+                d_t = np.sqrt( dx_t ** 2 + dy_t ** 2 )
+                Imax = np.argmin( d_t )
 
-        # input variables for wave spectrum
-        g = 9.81
-        ky_t = ky_t.ravel()
-        kx_t = kx_t.ravel()
-        phi_p = np.arctan2( ky_t[ Imax ], kx_t[ Imax ] )
-        k_p = np.sqrt( kx_t[ Imax ] ** 2 + ky_t[ Imax ] ** 2 )
-        omega_p = np.sqrt( g * k_p )  # FIXME: do we have correct currents here?
-        Hs = Hs_t[ Imax ]
-        #print(Hs)
+            # input variables for wave spectrum
+            ky_t = ky_t.ravel()
+            kx_t = kx_t.ravel()
+            phi_p = np.arctan2(ky_t[Imax], kx_t[Imax])
+            k_p = np.sqrt(kx_t[Imax] ** 2 + ky_t[Imax] ** 2)
+            omega_p = np.sqrt(g * k_p)  # FIXME: do we have correct currents here?
+            Hs = Hs_t[Imax]
+
+        if method == 'Gaussian':
+            # Radial basis functions
+            d_t = np.sqrt(dx_t[I] ** 2 + dy_t[I] ** 2)
+            G=np.exp(-d_t**2/(dr/2)**2) # simple G over two
+            G=G/np.sum(G)
+            kx = np.sum(np.ravel(kx_t)[I] * G)
+            ky = np.sum(np.ravel(ky_t)[I] * G)
+            phi_p = np.arctan2(ky, kx)
+            k_p = np.sqrt(kx ** 2 + ky ** 2)
+            omega_p = np.sqrt(g * k_p)
+            Hs = np.sum(np.ravel(Hs_t)[I] * G)
 
         # fit a jonswap spectrum
-        S = wave_spectra.jonswap_hs( k, phi, omega_p, phi_p, Hs, dks, gamma = 3.3 )
+        if fit == 'JONSWAP':
+            S = wave_spectra.jonswap_hs( k, phi, omega_p, phi_p, Hs, dks, gamma = 3.3 )
 
-        return S, k_p
+            return S, k_p, phi_p, Hs
+
+        if fit == 'nofit':
+            return k_p, phi_p, Hs
 
 
 if __name__ == '__main__':

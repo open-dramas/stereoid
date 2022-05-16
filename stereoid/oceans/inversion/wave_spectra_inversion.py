@@ -52,19 +52,45 @@ def find_best_fit( y, spectral_moments, cut_off, pols=[0,4,5], Nm=3, NoM=4, NoM_
         A=construct_model( moments, spectral_moments, cut_off, pols, Nm, Ns, I, I2 )
 
         # regression
-        xhat, yhat, ehat, varN, dof=estimate_model_parameters(y,A)
-        sigma_unb[l]=varN/dof
+        Ival=range(0,len(y))
+        emax = 10
+        std_e = 3
+        while emax > 3 * std_e:
+            xhat, yhat, ehat, varN, dof=estimate_model_parameters(y[Ival],A[Ival,:])
+            sigma_unb[l]=varN/dof
 
-    # recompute the best model
+            # handle outliers
+            emax=np.max(np.absolute(ehat))
+            std_e=np.sqrt(sigma_unb[l])
+            if emax > 3 *std_e:
+                Ival=np.delete(Ival,np.argmax(np.absolute(ehat)))
+
+
+
+    # select the best model
     J=np.argmin(sigma_unb)
     rnd=save_ind[:,:,J]
     I = rnd < np.sort( rnd.ravel() )[ NoM ]
     rnd = save_ind_co[ :, :, J ]
     I2 = rnd < np.sort( rnd.ravel() )[ NoM_co ]
-    A = construct_model( moments, spectral_moments, cut_off, pols, Nm, Ns, I, I2 )
-    xhat, yhat, ehat, varN, dof = estimate_model_parameters( y, A )
 
-    return xhat, yhat, ehat, varN, dof, I, I2
+    # recompute the best model
+    A = construct_model( moments, spectral_moments, cut_off, pols, Nm, Ns, I, I2 )
+    Ival = range(0, len(y))
+    emax = 10
+    std_e = 3
+    while emax > 3 * std_e:
+        xhat, yhat, ehat, varN, dof = estimate_model_parameters(y[Ival], A[Ival, :])
+        sigma_unb[l] = varN / dof
+
+        # handle outliers
+        emax = np.max(np.absolute(ehat))
+        std_e = np.sqrt(sigma_unb[l])
+        if emax > 3 * std_e:
+            Ival = np.delete(Ival, np.argmax(np.absolute(ehat)))
+
+
+    return xhat, yhat, ehat, varN, dof, I, I2, Ival
 
 # this method is called by find_best_fit and constructs a design matrix
 def construct_model(moments,spectral_moments,cut_off,pols,Nm,Ns,I,I2):
@@ -515,7 +541,7 @@ def swell_peaks_rough( spec, crspec, kx, ky, min_distance, polbase = [ 'm', 'M' 
             I=np.argsort(k_dist)
             spec_peaks[ sats[i] ][ pols[i] ] = spec_peaks[ sats[i] ][ pols[i] ][ I, : ]
             #print( spec_peaks[ sats[i] ][ pols[i] ] )
-
+    #print(spec_peaks)
     # use the imaginary values to determine wave direction
     # FIXME: we assume that a negative imaginary value is the wave direction
     # '''
@@ -528,13 +554,21 @@ def swell_peaks_rough( spec, crspec, kx, ky, min_distance, polbase = [ 'm', 'M' 
     im_vals[5,:] = np.imag(crspec[ 'HB' ][ 'M' ][ spec_peaks[ 'HB' ][ 'M' ][ :, 0 ], spec_peaks[ 'HB' ][ 'M' ][ :, 1 ] ])
     #print(im_vals)
     im_mean=np.mean(im_vals,axis=0)
-    spec_peaks[ 'S1' ][ 'V' ] = spec_peaks[ 'S1' ][ 'V' ][ im_mean < 0, : ]
-    spec_peaks[ 'S1' ][ 'H' ] = spec_peaks[ 'S1' ][ 'H' ][ im_mean < 0, : ]
-    spec_peaks[ 'HA' ][ 'm' ] = spec_peaks[ 'HA' ][ 'm' ][ im_mean < 0, : ]
-    spec_peaks[ 'HA' ][ 'M' ] = spec_peaks[ 'HA' ][ 'M' ][ im_mean < 0, : ]
-    spec_peaks[ 'HB' ][ 'm' ] = spec_peaks[ 'HB' ][ 'm' ][ im_mean < 0, : ]
-    spec_peaks[ 'HB' ][ 'M' ] = spec_peaks[ 'HB' ][ 'M' ][ im_mean < 0, : ]
+    Im=np.argmin(im_mean)
+    #print(Im)
+    #print(spec_peaks[ 'S1' ][ 'V' ][ Im, : ].shape)
+    #print(spec_peaks[ 'S1' ][ 'V' ].shape)
+    spec_peaks[ 'S1' ][ 'V' ] = spec_peaks[ 'S1' ][ 'V' ][ Im, : ].reshape(1,2)
+    spec_peaks[ 'S1' ][ 'H' ] = spec_peaks[ 'S1' ][ 'H' ][ Im, : ].reshape(1,2)
+    spec_peaks[ 'HA' ][ 'm' ] = spec_peaks[ 'HA' ][ 'm' ][ Im, : ].reshape(1,2)
+    spec_peaks[ 'HA' ][ 'M' ] = spec_peaks[ 'HA' ][ 'M' ][ Im, : ].reshape(1,2)
+    spec_peaks[ 'HB' ][ 'm' ] = spec_peaks[ 'HB' ][ 'm' ][ Im, : ].reshape(1,2)
+    spec_peaks[ 'HB' ][ 'M' ] = spec_peaks[ 'HB' ][ 'M' ][ Im, : ].reshape(1,2)
     # '''
+    #print(spec_peaks)
+    #from matplotlib import pyplot as plt
+    #plt.imshow(np.imag(crspec['S1']['V']))
+    #plt.show()
 
     # make some flag to indicate whether there is 0, 1, 2 swell system present (based on energy on something)
     # FIXME: not done yet
