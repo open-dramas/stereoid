@@ -77,6 +77,8 @@ def read_scenario_California(matfile: str, smp_out: Optional[float] = None,
     wind_v = np.transpose(wind_v, axes=[1, 0, 2])
     tsc_v = np.transpose(tsc_v, axes=[1, 0, 2])
     sst = np.transpose(sst)
+    lat = np.transpose(lat)
+    lon = np.transpose(lon)
     if rot_angle != 0:
         wind_v[np.isnan(wind_v)] = 20
         tsc_v[np.isnan(tsc_v)] = 0
@@ -86,6 +88,12 @@ def read_scenario_California(matfile: str, smp_out: Optional[float] = None,
         tsc_v = np.stack([ndimage.rotate(tsc_v[:, :, 0], rot_angle),
                           ndimage.rotate(tsc_v[:, :, 1], rot_angle)], axis=-1)
         sst = ndimage.rotate(sst, rot_angle)
+        lat = ndimage.rotate(lat, rot_angle)
+        lon = ndimage.rotate(lon, rot_angle)
+        rot_m = np.array([[np.cos(np.radians(rot_angle)), -np.sin(np.radians(rot_angle))],
+                          [np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
+        wind_v = np.einsum("lk,ijk->ijl", rot_m, wind_v)
+        tsc_v = np.einsum("lk,ijk->ijl", rot_m, tsc_v)
     dic_out = {'tsc': tsc_v, 'wnd': wind_v, 'sst': sst,
                'lon': lon, 'lat': lat}
     return dic_out, smp_out
