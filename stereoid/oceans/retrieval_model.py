@@ -30,8 +30,12 @@ class RetrievalModel(object):
         self.stereo = self.fwdm.stereo
         # read from obs_geo
         self.__inc_m = self.obs_geo_a.inc_m
+        if self.obs_geo_a.degrees:
+            self.__inc_m_d = self.__inc_m
+        else:
+            self.__inc_m_d = np.degrees(self.__inc_m)
         # self.incm_ind = np.abs(self.fwdm.incv - self.__inc_m).argmin()
-        self.incm_ind = ind_clip(np.round((self.__inc_m - self.fwdm.inc_min)
+        self.incm_ind = ind_clip(np.round((self.__inc_m_d - self.fwdm.inc_min)
                                           / self.fwdm.inc_step).astype(np.int),
                                  self.fwdm.incv.size)
         self.__inc_b = self.obs_geo_a.inc_b
@@ -196,13 +200,13 @@ class RetrievalModel(object):
             self.luts_ready = True
 
     def retrieval_1(self, nrcs_v, isv_im_v, sigma_nrcs_db=1,
-                    sigma_isv=0.05e-3, pol_ind=0, dir0=None,
+                    sigma_isv=0.05e-3, pol_ind=0, dir0=None, dir0_spr = np.pi/2,
                     window='blackman', debug=False):
         if self.cartesian:
-            return self.__retr_l1_cart(nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0,
+            return self.__retr_l1_cart(nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0, dir0_spr,
                                        window, debug)
         else:
-            return self.__retr_l1_polar(nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0,
+            return self.__retr_l1_polar(nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0, dir0_spr,
                                         window, debug)
 
     @staticmethod
@@ -230,7 +234,7 @@ class RetrievalModel(object):
             fdca[ind] = dca_lut[pol_ind, inc_ind[ind], v_ind, u_ind]
         return w_u, w_v, fdca
 
-    def __retr_l1_cart(self, nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0,
+    def __retr_l1_cart(self, nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0, dir0_spr,
                        window, debug):
         """Estimate wind from NRCS.
 
@@ -248,7 +252,7 @@ class RetrievalModel(object):
             wdir = np.arctan2(self.fwdm.w_v.reshape((self.fwdm.w_v.size, 1)),
                               self.fwdm.w_u.reshape((1, self.fwdm.w_u.size,)))
             dir0d = np.radians(dir0)
-            j1d0 = np.abs(np.angle(np.exp(1j * (wdir - dir0d)))) > (np.pi / 2)
+            j1d0 = np.abs(np.angle(np.exp(1j * (wdir - dir0d)))) > dir0_spr
             j1d0 = 1e4 * j1d0  # .reshape((j1d0.size, 1))
         if nrcs_v.ndim > 1:
             shp_in = nrcs_v.shape
@@ -293,7 +297,7 @@ class RetrievalModel(object):
             else:
                 return windv[0], windv[1], fdca
 
-    def __retr_l1_polar(self, nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0,
+    def __retr_l1_polar(self, nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0, dir0_spr,
                         window, debug):
         """
 
@@ -308,7 +312,7 @@ class RetrievalModel(object):
         if dir0 is None:
             j1d0 = 0
         else:
-            j1d0 = np.abs(np.angle(np.exp(1j * np.radians(self.fwdm.wdirv - dir0)))) > (np.pi / 2)
+            j1d0 = np.abs(np.angle(np.exp(1j * np.radians(self.fwdm.wdirv - dir0)))) > dir0_spr
             j1d0 = 1e4 * j1d0.reshape((j1d0.size, 1))
         if nrcs_v.ndim > 1:
             shp_in = nrcs_v.shape
@@ -372,25 +376,33 @@ class RetrievalModel(object):
         else:
             weighted = False
         wl = cnst.c / self.f0
-        inc_m_r_ = (self.obs_geo.inc_m)
-        inc_b_r_ = (self.obs_geo.inc_b)
-        bist_ang_r_ = (self.obs_geo.bist_ang)
+        inc_m_r_ = (self.obs_geo_a.inc_m)
+        inc_b_a_r_ = (self.obs_geo_a.inc_b)
+        inc_b_b_r_ = (self.obs_geo_b.inc_b)
+        bist_ang_a_r_ = (self.obs_geo_a.bist_ang)
+        bist_ang_b_r_ = (self.obs_geo_b.bist_ang)
         if type(inc_m_r_) is np.ndarray:
             inc_m_r = inc_m_r_
-            inc_b_r = inc_b_r_
-            bist_ang_r = bist_ang_r_
+            inc_b_a_r = inc_b_a_r_
+            bist_ang_a_r = bist_ang_a_r_
+            inc_b_b_r = inc_b_b_r_
+            bist_ang_b_r = bist_ang_b_r_
         else:
             inc_m_r = np.array(inc_m_r_)
-            inc_b_r = np.array(inc_b_r_)
-            bist_ang_r = np.array(bist_ang_r_)
+            inc_b_a_r = np.array(inc_b_a_r_)
+            bist_ang_a_r = np.array(bist_ang_a_r_)
+            inc_b_b_r = np.array(inc_b_b_r_)
+            bist_ang_b_r = np.array(bist_ang_b_r_)
             if dca_radar.ndmim == 2:
                 inc_m_r = inc_m_r.reshape((1, 1))
-                inc_b_r = inc_b_r.reshape((1, 1))
-                bist_ang_r = bist_ang_r.reshape((1, 1))
+                inc_b_a_r = inc_b_a_r.reshape((1, 1))
+                bist_ang_a_r = bist_ang_a_r.reshape((1, 1))
+                inc_b_b_r = inc_b_b_r.reshape((1, 1))
+                bist_ang_b_r = bist_ang_b_r.reshape((1, 1))
         if self.stereo:
             a = np.zeros(inc_m_r.shape + (3, 2))
-            a[..., 2, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_r) * np.cos(bist_ang_r))
-            a[..., 2, 1] = - 1 / wl * np.sin(inc_b_r) * np.sin(bist_ang_r)
+            a[..., 2, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_b_r) * np.cos(bist_ang_b_r))
+            a[..., 2, 1] = 1 / wl * np.sin(inc_b_b_r) * np.sin(bist_ang_b_r)
         else:
             a = np.zeros(inc_m_r.shape + (2, 2))
 
@@ -398,8 +410,8 @@ class RetrievalModel(object):
         # so that it weights less in the inversion
         a[..., 0, 0] = 1 / wl * 2 * np.sin(inc_m_r) * np.sqrt(s1_weight)
         a[..., 0, 1] = 0
-        a[..., 1, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_r) * np.cos(bist_ang_r))
-        a[..., 1, 1] = 1 / wl * np.sin(inc_b_r) * np.sin(bist_ang_r)
+        a[..., 1, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_a_r) * np.cos(bist_ang_a_r))
+        a[..., 1, 1] = 1 / wl * np.sin(inc_b_a_r) * np.sin(bist_ang_a_r)
         if weighted:
             if self.stereo:
                 cov =  np.zeros(dca_radar.shape + (3,))
