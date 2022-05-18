@@ -196,8 +196,8 @@ class ObsGeo(object):
         """
         qgeo = QuickRadarGeometry(self.h_orb, degrees=self.degrees)
         gr0 = qgeo.inc_to_gr(inc_near)
-        gr = gr_v + gr0
-        inc = qgeo.gr_to_inc(gr)
+        self.gr = gr_v + gr0
+        inc = qgeo.gr_to_inc(self.gr)
         dinc = inc_near - qgeo.gr_to_inc(gr0)  # To fix numerical errors
         self.inc_m = inc + dinc
 
