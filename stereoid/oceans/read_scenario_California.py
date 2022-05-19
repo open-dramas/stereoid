@@ -90,8 +90,8 @@ def read_scenario_California(matfile: str, smp_out: Optional[float] = None,
         sst = ndimage.rotate(sst, rot_angle)
         lat = ndimage.rotate(lat, rot_angle)
         lon = ndimage.rotate(lon, rot_angle)
-        rot_m = np.array([[np.cos(np.radians(rot_angle)), -np.sin(np.radians(rot_angle))],
-                          [np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
+        rot_m = np.array([[np.cos(np.radians(rot_angle)), np.sin(np.radians(rot_angle))],
+                          [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
         wind_v = np.einsum("lk,ijk->ijl", rot_m, wind_v)
         tsc_v = np.einsum("lk,ijk->ijl", rot_m, tsc_v)
     dic_out = {'tsc': tsc_v, 'wnd': wind_v, 'sst': sst,
