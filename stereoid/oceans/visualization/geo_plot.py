@@ -39,7 +39,7 @@ def txt2txt(txt):
         return None
 
 def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 10),
-            vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None,
+            vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1,
             cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
             txt=None, lon_min=None, draw_labels=True, db=True,
             xlabels_top=False, xlabels_bottom=True, ylabels_left=False, ylabels_right=True):
@@ -122,7 +122,7 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3
 
     im = ax.pcolormesh(xrdata.lon.values[2:-2], xrdata.lat.values[2:-2], d,
                        transform=ccrs.PlateCarree(), zorder=4,
-                       vmin=vmin, vmax=vmax) #, transform=rotated_pole)
+                       vmin=vmin, vmax=vmax,alpha=alpha) #, transform=rotated_pole)
     im.set_cmap(cmap)
     #ax.add_feature(rivers_10m, zorder=5)
     #ax.coastlines(resolution='10m', zorder=4)
@@ -173,12 +173,13 @@ if __name__ == '__main__':
 #%%
     xrL1.lat.values.min()
     xrL1["NRCS"].sel(sat="S1")
-    geoplot(xrInput, "U10s", sat='HA', cmap='inferno',bvarname="U10s",vmin=0, vmax=20)
+    geoplot(xrInput, "SST", sat='HA', cmap='inferno',bvarname="U10s",vmin=8, vmax=15)
 #%%
     geoplot(xrL1, "NRCS", sat='HA', vmin=-20, vmax=-8, cmap='viridis',
-            basedata=xrInput, bcmap='inferno', bvarname='SST')
+            basedata=xrInput, bcmap='inferno', bvarname='SST', alpha=0.5,bmin=8, bmax=15)
 #%%
-    geoplot(xrL1, "NRCS", sat='HA', vmin=-20, vmax=-8, cmap='viridis')
+    geoplot(xrL1, "GDC", sat='HA', vmin=-30, vmax=30,cmap='RdBu',
+            basedata=xrInput, bcmap='inferno', bvarname='SST', alpha=1,bmin=8, bmax=15)
 #%%
     xrL1.close()
     xrL2.close()
