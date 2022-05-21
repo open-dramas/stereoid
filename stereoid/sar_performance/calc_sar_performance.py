@@ -53,7 +53,7 @@ def calc_sar_perf(conf, rxname, savedir, txname = 'sentinel', mode = "IWS",
         dau_km = int(conf.formation_primary.dau[0] / 1e3)
     else:
         dau_km = int(0)
-    dau_str = ("%ikm" % dau_km)
+    dau_str = f'{dau_km:03d}km' #("%ikm" % dau_km)
     indstr = rxname
     sysid = indstr # ("%s_%3.2fm" % (indstr, b_at))
     if rxcnf.DBF:
@@ -133,7 +133,7 @@ def calc_sar_perf(conf, rxname, savedir, txname = 'sentinel', mode = "IWS",
                          t_in_bs=None,
                          Namb=1,
                          n_az_pts=n_az_pts, n_amb_az=5, Tanalysis=10,
-                         az_sampling=100, bistatic=is_bistatic, verbosity=1)
+                         az_sampling=100, bistatic=is_bistatic, verbosity=2)
             rasr_.save(os.path.join(modedir,'rasr.p'))
             rasrs.append(rasr_)
 
@@ -155,8 +155,13 @@ if __name__ == '__main__':
     conf = cfg.ConfigFile(parfile)
     savedirr = os.path.join(paths["results"], "SARPERF")
     daus = [350e3, 400e3, 450e3]
+    #%%
     for dau in daus:
         conf.formation_primary.dau[:] = dau
         for rxname in [rx_ipc_name, rx_cpc_name]:
             calc_sar_perf(conf, rxname, savedirr, txname = 'sentinel', mode = "WM",
                           is_bistatic = True, do_aasrs=True, do_neszs = True, do_rasrs = False)
+    #%%
+    conf.formation_primary.dau[:] = 0  # To be sure
+    calc_sar_perf(conf, 'sentinel', savedirr, txname = 'sentinel', mode = "IWS_S1",
+                  is_bistatic = False, do_aasrs=True, do_neszs = True, do_rasrs = False)
