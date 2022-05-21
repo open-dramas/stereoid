@@ -1,6 +1,6 @@
 import os
 import matplotlib.pyplot as plt
-
+import matplotlib
 from cartopy import config
 import cartopy
 import cartopy.crs as ccrs
@@ -38,10 +38,18 @@ def txt2txt(txt):
     else:
         return None
 
+
+def rot_vect(vecd, northing_rad=-np.radians(100)):
+    rot = northing_rad + np.pi/2
+    rot_m = np.array([[np.cos(rot), np.sin(rot)], [-np.sin(rot), np.cos(rot)]])
+    return np.einsum("km,nom->nok", rot_m, vecd)
+
+
 def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 10),
             vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1,
             cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
-            txt=None, lon_min=None, draw_labels=True, db=True,
+            txt=None, draw_labels=True, db=True,
+            lon_range=None, lat_range=None,
             xlabels_top=False, xlabels_bottom=True, ylabels_left=False, ylabels_right=True):
     """
 
@@ -73,8 +81,12 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3
     fig = plt.figure(figsize=figsize)
     img_extent = [xrdata.lon.values[2:-2].min(), xrdata.lon.values[2:-2].max(), xrdata.lat.values[2:-2].min(), xrdata.lat.values[2:-2].max()]
     #print(img_extent)
-    if lon_min is not None:
-        img_extent[0] = lon_min
+    if lon_range is not None:
+        img_extent[0] = lon_range[0]
+        img_extent[1] = lon_range[1]
+    if lat_range is not None:
+        img_extent[2] = lat_range[0]
+        img_extent[3] = lat_range[1]
     ax = plt.axes(projection=pproj)
     # ax = plt.subplot(1, 1, 1, projection=ccrs.EuroPP())
     ax.set_extent(img_extent, ccrs.PlateCarree())
@@ -127,7 +139,7 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3
     #ax.add_feature(rivers_10m, zorder=5)
     #ax.coastlines(resolution='10m', zorder=4)
 
-    cbaxes = inset_axes(ax, width="7%", height="20%", loc=4)
+    cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
     cb = fig.colorbar(im, cax=cbaxes, ticks=[vmin, vmax], orientation='vertical')
     cbaxes.yaxis.tick_left()
     # A text box for the title
@@ -135,8 +147,116 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3
     # place a text box in upper left in axes coords
     if txt is not None:
         props = dict(boxstyle='round', facecolor='white', alpha=0.75)
-        ax.text(0.05, 0.98, txt, transform=ax.transAxes, fontsize=14,
-                verticalalignment='top', bbox=props, zorder=6)
+        ax.text(0.05, 0.02, txt, transform=ax.transAxes, fontsize=14,
+                verticalalignment='bottom', bbox=props, zorder=6)
+
+
+def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 10),
+              vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None,
+              cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
+              txt=None, draw_labels=True, db=True,
+              lon_range=None, lat_range=None,
+              xlabels_top=False, xlabels_bottom=True, ylabels_left=False, ylabels_right=True):
+    """
+
+    :param d:
+    :param geo:
+    :param figsize: ...
+    :param vmin: minimum value shown
+    :param vmax: idem
+    :param cmap: colormap, if None it chooses soemthing
+    :param pproj: map projection used
+    :return:
+    """
+    d = np.zeros_like(field)
+    #print(d.shape)
+    mask = np.linalg.norm(field, axis=-1) > 0
+    fmask = drutl.smooth(mask, decim)
+    d[:,:,0] = np.where(mask > 0, drutl.smooth(field[:,:,0], decim)/fmask,0)
+    d[:,:,1] = np.where(mask > 0, drutl.smooth(field[:,:,1], decim)/fmask,0)
+    d = d[2:-2:decim,::decim, :]
+    #d = ma.masked_invalid(d)
+    if vmin is None:
+        vmin = np.nanmin(d)
+    if vmax is None:
+        vmax = np.nanmax(d)
+    if cmap is None:
+        # guess colormap
+        cmap = guess_cmap(vmin, vmax)
+    txt = txt2txt(txt)
+    fig = plt.figure(figsize=figsize)
+    img_extent = [xrdata.lon.values[2:-2].min(), xrdata.lon.values[2:-2].max(), xrdata.lat.values[2:-2].min(), xrdata.lat.values[2:-2].max()]
+    #print(img_extent)
+    if lon_range is not None:
+        img_extent[0] = lon_range[0]
+        img_extent[1] = lon_range[1]
+    if lat_range is not None:
+        img_extent[2] = lat_range[0]
+        img_extent[3] = lat_range[1]
+    ax = plt.axes(projection=pproj)
+    # ax = plt.subplot(1, 1, 1, projection=ccrs.EuroPP())
+    ax.set_extent(img_extent, ccrs.PlateCarree())
+    # ax.stock_img()
+    gl = ax.gridlines(crs=ccrs.PlateCarree(), color='gray', draw_labels=draw_labels)
+    if draw_labels:
+        gl.top_labels = xlabels_top
+        gl.left_labels = ylabels_left
+        gl.bottom_labels = xlabels_bottom
+        gl.right_labels = ylabels_right
+        #gl.xlocator = mticker.FixedLocator([2.6, 3.1, 3.6, 4.1])
+        #gl.ylocator = mticker.FixedLocator([41.5, 42, 42.5, 43])
+        gl.xlines = True
+        gl.ylines = True
+        gl.xformatter = LONGITUDE_FORMATTER
+        gl.yformatter = LATITUDE_FORMATTER
+        gl.xlabel_style = {'size': 12}
+        gl.ylabel_style = {'size': 12}
+    land_10m = cartopy.feature.NaturalEarthFeature('physical', 'land', '10m',
+                                                   edgecolor='face',
+                                                   facecolor=cartopy.feature.COLORS['land'])
+    sea_10m = cartopy.feature.NaturalEarthFeature('physical', 'ocean', '10m',
+                                                  edgecolor='face',
+                                                  facecolor=cartopy.feature.COLORS['water'])
+    rivers_10m = cartopy.feature.NaturalEarthFeature('physical', 'rivers_lake_centerlines', '50m',
+                                                     edgecolor='blue',
+                                                     facecolor='none')
+    ax.add_feature(sea_10m, zorder=1)
+    ax.add_feature(land_10m, zorder=2)  # land is specified to plot above ...
+    #ax.add_feature(rius_feature, zorder=10)
+    if not basedata is None:
+        based = basedata[bvarname]
+        if bmin is None:
+            bmin = np.nanmin(based)
+        if bmax is None:
+            bmax = np.nanmax(based)
+        if bcmap is None:
+            # guess colormap
+            bcmap = guess_cmap(bmin, bmax)
+        bim = ax.pcolormesh(basedata.lon.values, basedata.lat.values, based,
+                            transform=ccrs.PlateCarree(), zorder=3,
+                            vmin=bmin, vmax=bmax)
+        bim.set_cmap(bcmap)
+
+    cnorm = matplotlib.colors.Normalize(vmin=vmin, vmax=vmax)
+    strm_wst = ax.quiver(xrdata.lon.values[2:-2:decim,::decim],
+                         xrdata.lat.values[2:-2:decim,::decim],
+                         d[:, :, 0], d[:, :, 1],
+                         np.linalg.norm(d, axis=-1),
+                         transform=ccrs.PlateCarree(), zorder=4,
+                         cmap=cmap, norm=cnorm, scale=scale)
+    #ax.add_feature(rivers_10m, zorder=5)
+    #ax.coastlines(resolution='10m', zorder=4)
+
+    cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
+    cb = fig.colorbar(strm_wst, cax=cbaxes, ticks=[vmin, vmax], orientation='vertical')
+    cbaxes.yaxis.tick_left()
+    # A text box for the title
+
+    # place a text box in upper left in axes coords
+    if txt is not None:
+        props = dict(boxstyle='round', facecolor='white', alpha=0.75)
+        ax.text(0.05, 0.02, txt, transform=ax.transAxes, fontsize=14,
+                verticalalignment='bottom', bbox=props, zorder=6)
 
 #%%
 if __name__ == '__main__':
@@ -179,11 +299,30 @@ if __name__ == '__main__':
             basedata=xrInput, bcmap='inferno', bvarname='SST', alpha=0.5,bmin=8, bmax=15)
 #%%
     geoplot(xrL1, "GDC", sat='HA', vmin=-30, vmax=30,cmap='RdBu',
-            basedata=xrInput, bcmap='inferno', bvarname='SST', alpha=1,bmin=8, bmax=15)
+            basedata=xrInput, bcmap='inferno', bvarname='SST', alpha=0.1,bmin=8, bmax=15)
+#%%
+    U10s = np.stack((xrL2.U10s_x.values, xrL2.estU10s_y.values), axis=-1)
+    est_U10s = np.stack((xrL2.estU10s_x.values, xrL2.estU10s_y.values), axis=-1)
+    est_TSC = np.stack((xrL2.estTSC_x.values, xrL2.estTSC_y.values), axis=-1)
+    TSC = np.stack((xrL2.TSC_x.values, xrL2.TSC_y.values), axis=-1)
+
+
+    est_U10s = rot_vect(est_U10s, northing_rad=-np.radians(100))
+    est_TSC = rot_vect(est_TSC, northing_rad=-np.radians(100))
+    TSC = rot_vect(TSC, northing_rad=-np.radians(100))
+    U10s = rot_vect(U10s, northing_rad=-np.radians(100))
+    # clean a bit TSC
+    TSCerr = np.linalg.norm(est_TSC - TSC, axis=-1)
+    est_TSC = est_TSC * (TSCerr < 1)[:,:,np.newaxis]
+    U10serr = np.linalg.norm(est_U10s - U10s, axis=-1)
+    est_U10s = est_U10s * (U10serr < 2)[:,:,np.newaxis]
+    est_TSC[-2,-2]
+    geoquiver(xrL2, est_TSC, decim=20, vmin=0, vmax=0.5,cmap="viridis_r",figsize=(5, 10),
+              basedata=xrInput, bcmap='inferno', bvarname='SST',bmin=8, bmax=15)
+    geoquiver(xrL2, TSC, decim=20, vmin=0, vmax=0.5,cmap="viridis_r",figsize=(5, 10),
+              basedata=xrInput, bcmap='inferno', bvarname='SST',bmin=8, bmax=15)
 #%%
     xrL1.close()
     xrL2.close()
     #%%
-    plt.figure()
-    plt.imshow(xrL1["NRCS"].sel(sat="S1"),  origin='lower')
-    plt.colorbar()
+    est_TSC[:,:,0].min()
