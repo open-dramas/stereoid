@@ -63,7 +63,7 @@ def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int) -> dict:
 
 
 def wave_number_grids_sar(scene_size: int, dx: Optional[float] = 5,
-                          dy: Optional[float] = 15):
+                          dy: Optional[float] = 16):
     """
     Wave numbers for SAR spectra in a Cartesian grids (kx=cross,ky=along)
     Parameters:
@@ -77,26 +77,32 @@ def wave_number_grids_sar(scene_size: int, dx: Optional[float] = 5,
     Returns
     -------
     dict
-       Dictionaryy with k_x, k_y, k, omega, phi, dks
+       Dictionary with k_x, k_y, k, omega, phi, dks
     """
     Nx = int(scene_size / dx)
     Ny = int(scene_size / dy)
+    #if numpy.mod(Nx,2) != 0:
+    #    Nx=Nx+1
+    #if numpy.mod(Ny,2) != 0:
+    #    Ny=Ny+1
     kx = numpy.ones((1, Nx))
     ky = numpy.ones((Ny, 1))
-    dk = 2 * numpy.pi / scene_size  # fundamental frequency
-    kx[0, 0: int(Nx / 2)] = dk * numpy.arange(0, int(Nx / 2))
-    kx[0, int(Nx / 2):] = dk * numpy.arange(-int(Nx / 2), 0)
+    dkx = 2 * numpy.pi / scene_size#(Nx*dx)  # deviates slightly from scene size
+    dky = 2 * numpy.pi / scene_size#(Ny*dy)
+    kx[0, 0: int(Nx / 2)] = dkx * numpy.arange(0, Nx / 2)
+    kx[0, int(Nx / 2):] = dkx * numpy.arange(-Nx / 2, 0)
     kx = numpy.dot(numpy.ones((Ny, 1)), kx)
-    ky[0: int(Ny / 2), 0] = dk * numpy.arange(0, int(Ny / 2))
-    ky[int(Ny / 2):, 0] = dk * numpy.arange(-1 -int(Ny / 2), 0)
+    ky[0: int(Ny / 2), 0] = dky * numpy.arange(0, Ny / 2)
+    ky[int(Ny / 2):, 0] = dky * numpy.arange(-Ny / 2, 0)
     ky = numpy.dot(ky, numpy.ones((1, Nx)))
     k = numpy.sqrt(kx ** 2 + ky ** 2)
     omega = numpy.sqrt(G * k)  # angular velocity
+
     # 0 is cross-track direction waves, 90 along-track
     phi = numpy.arctan2(ky, kx)
 
     # 0 is cross-track direction waves, 90 along-track
-    dks = dk * dk * numpy.ones(kx.shape)
+    dks = dkx * dky * numpy.ones(kx.shape)
     return {"k_x": kx, "k_y": ky, "k": k,
             "omega": omega, "phi": phi, "dks": dks}
 

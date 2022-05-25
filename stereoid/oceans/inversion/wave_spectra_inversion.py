@@ -223,8 +223,8 @@ def apply_model( A, xhat, y = np.zeros( 2 ) ):
 
 # this computes spectra and cross-spectra if there would be a wind-wave system only
 # set lambda_c is you want to use another cut-off (currently not implemented)
-def wind_wave_correction( obsgeo, inc_m, kx, ky, kx_ku, ky_ku, u10, phi_w, fetch, n, cross = 1, noise = 1,
-                          ord = 5, lambda_c = 0 ):
+def wind_wave_correction( obsgeo, inc_m, kx, ky, kx_ku, ky_ku, u10, phi_w, fetch, n, cross = True, noise = True,
+                          ord = 4, lambda_c = 0 ):
     """
 
     Parameters
@@ -272,9 +272,11 @@ def wind_wave_correction( obsgeo, inc_m, kx, ky, kx_ku, ky_ku, u10, phi_w, fetch
     B, _, _, _ = Kudry_spec( kx_ku, ky_ku, u10, fetch, phi_w, dks_ku )
     S_ku = np.where( k_ku > 0, B * k_ku ** -4, 0 )
 
-    return SAR_model.run_spectra_SWB( obsgeo, inc_m, S, kx, ky, S_ku, kx_ku, ky_ku, u10, phi_w, n, cross = cross,
+    wn_grid = {"S": S, "k_x": kx, "k_y": ky}
+    wn = {"S": S_ku, "k_x": kx_ku, "k_y": ky_ku, "dks": dks_ku}
+    return SAR_model.run_spectra_SWB( obsgeo, inc_m, wn_grid, wn, u10, phi_w, n, cross = cross,
                                       noise = noise,
-                                      ord = ord )
+                                      nord = ord )
 
 
 # this corrects all spectra (and/or absolute cross_spectra) for the wind-wave signal
