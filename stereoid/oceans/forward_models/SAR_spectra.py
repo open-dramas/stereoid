@@ -7,6 +7,7 @@ import math
 import copy
 from typing import Optional, Tuple
 from scipy.optimize import curve_fit
+from stereoid.oceans.waves.wave_spectra import tuning_param_wb
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 from stereoid.oceans.forward_models.Doppler import tilt_transfer_func
 from stereoid.oceans.waves.wave_spectra import elfouhaily
@@ -132,16 +133,18 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                                                           0, mtf='RIM',
                                                           S_ku=S_ku,
                                                           kx_ku=kx_ku,
-                                                          ky_ku=ky_ku, dks_ku=dks_ku)
+                                                          ky_ku=ky_ku, dks_ku=dks_ku,
+                                                          phi_w=phi_w, u10=u10)
 
     nrcs_co = (s_mono["Bragg"] + s_mono["specular"]) * (1 - q) + s_mono["wave_breaking"] * q
     rat = np.array(
         [s_mono["specular"] * (1 - q), s_mono["Bragg"] * (1 - q), s_mono["wave_breaking"] * q]) / nrcs_co
     # compute co-spectra
     TV_I = rat[0] * T_sp + rat[1] * T_br_vv + rat[2] * T_wb
+    #print(rat[0],rat[1],rat[2])
     _res = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt)
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-    MV = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
+    MV = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
     MV = np.absolute(MV)
     # probably some rounding issues, or problems at (kx,ky==0.5ks)
     MV[0, 0] = 0
@@ -149,7 +152,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     TH_I = T_wb * 1.0
     _res = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt)
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-    MH = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
+    MH = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
     # probably some rounding issues, or problems at (kx,ky==0.5ks)
     MH = np.absolute(MH)
     MH[0, 0] = 0
@@ -174,9 +177,9 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     # compute cross-spectrum
     if cross is True:
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt, dT=0.075)
-        MV_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
+        MV_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt, dT=0.075)
-        MH_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
+        MH_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
 
         # add noise to the cross-spectrum
         if noise is True:
@@ -271,7 +274,7 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
     logger.debug(f'wind dir {np.rad2deg(phi_w):.3f}, norm {nwnd_local:.3f}')
     _res = transfer_func_RAR_bist(kx, ky, inc_m, inc_b_x, bist_ang_x,
                                   mtf='RIM', S_ku=S_ku_rot, kx_ku=kx_ku,
-                                  ky_ku=ky_ku, dks_ku=dks_ku)
+                                  ky_ku=ky_ku, dks_ku=dks_ku, phi_w=phi_w, u10=nwnd_local)
     T_sp, T_br_hh, T_br_vv, T_wb = _res
 
     # polarimetry (I think this will only work without any cross-terms,
@@ -299,7 +302,7 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
     Tm_I = np.angle(xcov_bi2[:, :, 0, 0]) * magic_num
     _res = corr_func_bist(long_waves, Tm_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr)
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-    Bm = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
+    Bm = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
     Bm = np.absolute(Bm)
     # probably some rounding issues, or problems at (kx,ky==0.5ks)
     Bm[0, 0] = 0
@@ -307,7 +310,7 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
     TM_I = np.angle(xcov_bi2[:, :, 1, 1]) * magic_num
     _res = corr_func_bist(long_waves, TM_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr)
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-    BM = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
+    BM = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
     BM = np.absolute(BM)
     # probably some rounding issues, or problems at (kx,ky==0.5ks)
     BM[0, 0] = 0
@@ -335,11 +338,11 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
         _res = corr_func_bist(long_waves, Tm_I, inc_m, inc_b_x, bist_ang_x, Rt,
                               Rr, dT=0.075)
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-        Bm_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
+        Bm_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
         _res = corr_func_bist(long_waves, TM_I, inc_m, inc_b_x, bist_ang_x, Rt,
                               Rr, dT=0.075)
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-        BM_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord)
+        BM_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
 
         # add noise to the cross-spectrum
         if noise is True:
@@ -359,7 +362,7 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
 
 
 # monostatic RAR transfer functions
-def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, ws=15.0,
+def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, u10=15.0,
                       S_ku=0, kx_ku=0, ky_ku=0,
                       dks_ku=0, fetch=100E3):
     """
@@ -371,7 +374,7 @@ def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, ws=15.0,
     theta
     mtf
     phi_w
-    ws
+    u10
     mu
     S_ku
     kx_ku
@@ -386,7 +389,7 @@ def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, ws=15.0,
     g = 9.81
     k = np.sqrt(kx**2 + ky**2)
     omega = np.sqrt(g * k)
-    phi = np.arctan2(ky, ky)
+    phi = np.arctan2(ky, kx)
 
     T_I = np.zeros(k.shape)
     if mtf == 'Schulz':
@@ -400,7 +403,7 @@ def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, ws=15.0,
         # this mtf is based on the ATBD of the ocean product of S1
         dth = 0.001
         # use CMOD5n here
-        sigma = cmod5n.cmod5n_forward(np.array([ws, ws]),
+        sigma = cmod5n.cmod5n_forward(np.array([u10, u10]),
                                       np.array([phi_w, phi_w]),
                                       np.rad2deg(np.array([theta, theta + dth])))
         dsigma = (sigma[1] - sigma[0]) / dth
@@ -421,18 +424,18 @@ def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, ws=15.0,
         # Elfouhaily wave spectrum
         k_br1 = 2 * K_R * np.sin(theta)
         k_br2 = 2 * K_R * np.sin(theta + dtheta)
-        Sp1 = elfouhaily(k_br1, ws, fetch)
-        Sp2 = elfouhaily(k_br2, ws, fetch)
+        Sp1 = elfouhaily(k_br1, u10, fetch)
+        Sp2 = elfouhaily(k_br2, u10, fetch)
         # including unwrapping
         dphi = (phi_w - 0 + np.pi) % (2 * np.pi) - np.pi
-        D1 = elfouhaily_spread(k_br1, dphi, ws, fetch)
-        D2 = elfouhaily_spread(k_br2, dphi, ws, fetch)
+        D1 = elfouhaily_spread(k_br1, dphi, u10, fetch)
+        D2 = elfouhaily_spread(k_br2, dphi, u10, fetch)
         Sr1 = 0.5 * Sp1 * D1 / k_br1
         Sr2 = 0.5 * Sp2 * D2 / k_br2
         # including unwrapping
         dphi = (phi_w - np.pi - 0 + np.pi) % (2 * np.pi) - np.pi
-        D1 = elfouhaily_spread(k_br1, dphi, ws, fetch)
-        D2 = elfouhaily_spread(k_br2, dphi, ws, fetch)
+        D1 = elfouhaily_spread(k_br1, dphi, u10, fetch)
+        D2 = elfouhaily_spread(k_br2, dphi, u10, fetch)
         Sr1 = Sr1 + 0.5 * Sp1 * D1 / k_br1
         Sr2 = Sr2 + 0.5 * Sp2 * D2 / k_br2
 
@@ -453,6 +456,7 @@ def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, ws=15.0,
                                                      ky_ku, dks_ku, theta, K_R)
 
         # hydrodynamic transfer functions
+        # FIXME: the tau's need to be updated like in the bistatic function
         Mh_br = co.m_k * np.cos(phi)**2 * (1 - 1j * co.tau_br) / (1 + co.tau_br**2)
         Mh_wb = (-1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi)**2)
                  * (1 - 1j * co.tau_wb) / (1 + co.tau_wb**2))
@@ -463,12 +467,12 @@ def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, ws=15.0,
         # I think there is an error in Kudry et al. (1997)
         # The tilt transfer functions are not in-line with Li et al. (2019)
         # FIXME: this should be rigorously checked
-        T_sp = 0
-        T_br_hh = -1j * kx * Mt_br_hh + k * Mh_br
-        T_br_vv = -1j * kx * Mt_br_vv + k * Mh_br
-        T_wb = -1j * kx * Mt_wb + k * Mh_wb
+        T_sp = -1j * kx * Mt_sp + 0 - 1j * kx / np.tan(theta)
+        T_br_hh = -1j * kx * Mt_br_hh + k * Mh_br - 1j * kx / np.tan(theta)
+        T_br_vv = -1j * kx * Mt_br_vv + k * Mh_br - 1j * kx / np.tan(theta)
+        T_wb = -1j * kx * Mt_wb + k * Mh_wb - 1j * kx / np.tan(theta)
 
-        return T_sp, T_br_hh, T_br_vv, T_wb
+        return T_sp, T_br_hh, T_br_vv*2, T_wb
 
 
 # Implementation of Engen and Johnsen (1995)
@@ -486,7 +490,7 @@ def corr_func(S, kx, ky, T_I, theta, R, V=7400, dT=0):
     R: range
     V: platform velocity
     phi_w: wind direction (necessary for GMF based mtf)
-    ws: wind speed (necessary for GMF based mtf)
+    u10: wind speed (necessary for GMF based mtf)
     dT: effective time between looks
     """
     # angular frequency
@@ -609,7 +613,7 @@ def SAR_spec(rho_II, rho_yy, rho_Iy, rho_yI, kx, ky, al=1, be=0, we=1, ord=4):
 
 # bistatic RAR transfer functions
 def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
-                           phi_w=0.0, ws=15.0, S_ku=0,
+                           phi_w=0.0, u10=10.0, S_ku=0,
                            kx_ku=0, ky_ku=0, dks_ku=0, fetch=100E3):
     """Transfer function for RAR bistatic
     kx: array
@@ -626,7 +630,7 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         MTF type choose between Schulz, RIM, Fresnel
     phi_w = 0: float
         Wind direction in rad
-    ws = 15: float
+    u10 = 15: float
         Waves?
     S_ky = 0: float
     kx_ku = 0: float
@@ -635,11 +639,12 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
     fetch = 100E3: float
 
     """
+    # FIXME: K_R should be changed, because it is not correct
     # angular frequency and some conversions
     g = 9.81
     k = np.sqrt(kx**2 + ky**2)
     omega = np.sqrt(g * k)
-    phi = np.arctan2(ky, ky)
+    phi = np.arctan2(ky, kx)
 
     T_I = np.zeros(k.shape)
     # FIXME: monostatic equivalent approximation
@@ -662,7 +667,7 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # FIXME I guess this k_l should be like below, but this should
         # be rigorously checked
         dth = 0.001
-        sigma = cmod5n.cmod5n_forward(np.array([ws, ws]), np.rad2deg(np.array([phi_w, phi_w])),
+        sigma = cmod5n.cmod5n_forward(np.array([u10, u10]), np.rad2deg(np.array([phi_w, phi_w])),
                                       np.rad2deg(np.array([theta_m, theta_m + dth])))
         # use CMOD5n here
         dsigma = (sigma[1] - sigma[0]) / dth
@@ -685,16 +690,16 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # Elfouhaily wave spectrum
         k_br1 = 2 * K_R * np.sin(theta_m) * np.cos(alpha / 2)
         k_br2 = 2 * K_R * np.sin(theta_m + dtheta) * np.cos(alpha / 2)
-        Sp1 = elfouhaily(k_br1, ws, fetch)  # fetch hardcoded here, but I guess it will not change much
-        Sp2 = elfouhaily(k_br2, ws, fetch)  # fetch hardcoded here, but I guess it will not change much
+        Sp1 = elfouhaily(k_br1, u10, fetch)  # fetch hardcoded here, but I guess it will not change much
+        Sp2 = elfouhaily(k_br2, u10, fetch)  # fetch hardcoded here, but I guess it will not change much
         dphi = (phi_w + alpha_m + np.pi) % (2 * np.pi) - np.pi  # including unwrapping
-        D1 = elfouhaily_spread(k_br1, dphi, ws, fetch)
-        D2 = elfouhaily_spread(k_br2, dphi, ws, fetch)
+        D1 = elfouhaily_spread(k_br1, dphi, u10, fetch)
+        D2 = elfouhaily_spread(k_br2, dphi, u10, fetch)
         Sr1 = 0.5 * Sp1 * D1 / k_br1
         Sr2 = 0.5 * Sp2 * D2 / k_br2
         dphi = (phi_w - np.pi + alpha_m + np.pi) % (2 * np.pi) - np.pi  # including unwrapping
-        D1 = elfouhaily_spread(k_br1, dphi, ws, fetch)
-        D2 = elfouhaily_spread(k_br2, dphi, ws, fetch)
+        D1 = elfouhaily_spread(k_br1, dphi, u10, fetch)
+        D2 = elfouhaily_spread(k_br2, dphi, u10, fetch)
         Sr1 = Sr1 + 0.5 * Sp1 * D1 / k_br1
         Sr2 = Sr2 + 0.5 * Sp2 * D2 / k_br2
 
@@ -718,9 +723,22 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func(S_ku, kx_ku, ky_ku, dks_ku, theta_m, k_r)
 
         # hydrodynamic transfer functions
-        Mh_br = co.m_k * np.cos(phi) ** 2 * (1 - 1j * co.tau_br) / (1 + co.tau_br ** 2)
-        Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi)**2) * (1 - 1j * co.tau_wb) / (
-                1 + co.tau_wb**2)
+        k_wb = k_r / 10
+        C_wb = np.sqrt(co.g / k_wb + co.gamma * k_wb / co.rho_w)
+        k_br = 2 * k_r * np.sin(theta_m)
+        C_br = np.sqrt(co.g / k_br + co.gamma * k_br / co.rho_w)
+        u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
+        _, n_br, C_b_br = tuning_param_wb(u_star, C_br * np.ones(1), k_br * np.ones(1))
+        m_g = 2 / n_br  # Kudry et al. (2003)
+        beta_br = C_b_br * (u_star / C_br) ** 2  # Kudry et al. (1997)
+        tau_br = 1 / (m_g / 2 * beta_br[0])
+        _, n_wb, C_b_wb = tuning_param_wb(u_star, C_wb * np.ones(1), k_wb * np.ones(1))
+        m_g = 2 / n_wb
+        beta_wb = C_b_wb * (u_star / C_wb) ** 2
+        tau_wb = 1 / (m_g / 2 * beta_wb[0])
+        Mh_br = co.m_k * np.cos(phi) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
+        Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi)**2) * (1 - 1j * tau_wb) / (
+                1 + tau_wb**2)
 
         # specular variations can be ignored
         # I think that the hydro transfer functions are now consistent with Schulz-Stellenfleth and Hansen
@@ -730,11 +748,25 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # we have to check if the cos(alpha/2) is not double accounted for now (in k_r in the tilt and k_l),
         # so I removed cos(alpha/2) from k_l now, but we have to think about it
         k_l = (kx * np.cos(alpha_m) - ky * np.sin(alpha_m))
-        T_sp = 0
-        T_br_hh = -1j * k_l * Mt_br_hh + k * Mh_br
-        T_br_vv = -1j * k_l * Mt_br_vv + k * Mh_br
-        T_wb = -1j * k_l * Mt_wb + k * Mh_wb
+        T_sp = -1j * k_l * Mt_sp + 0 - 1j * k_l / np.tan(theta_m)
+        T_br_hh = -1j * k_l * Mt_br_hh + k * Mh_br - 1j * k_l / np.tan(theta_m)
+        T_br_vv = -1j * k_l * Mt_br_vv + k * Mh_br - 1j * k_l / np.tan(theta_m)
+        T_wb = -1j * k_l * Mt_wb + k * Mh_wb - 1j * k_l / np.tan(theta_m)
 
+        '''
+        from matplotlib import pyplot as plt
+        plt.figure(figsize=(10,5))
+        plt.subplot(1,2,1)
+        plt.imshow(np.fft.fftshift(np.absolute(T_br_vv)))
+        plt.colorbar(orientation='horizontal')
+        plt.subplot(1,2,2)
+        mu = 0.5  # relaxation parameter
+        T_I = -1j * 4 * k_l / (np.tan(theta_m) * (1 + np.sin(theta_m) ** 2)) - 1j * k_l / np.tan(
+            theta_m) + 4.5 * omega * k_l ** 2 * (omega - 1j * mu) / (k * (omega ** 2 + mu ** 2))
+        plt.imshow(np.fft.fftshift(np.absolute(T_I)))
+        plt.colorbar(orientation='horizontal')
+        plt.show()
+        '''
         return T_sp, T_br_hh, T_br_vv, T_wb
 
 
