@@ -472,7 +472,7 @@ def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, u10=15.0,
         T_br_vv = -1j * kx * Mt_br_vv + k * Mh_br - 1j * kx / np.tan(theta)
         T_wb = -1j * kx * Mt_wb + k * Mh_wb - 1j * kx / np.tan(theta)
 
-        return T_sp, T_br_hh, T_br_vv*2, T_wb
+        return T_sp, T_br_hh, T_br_vv, T_wb
 
 
 # Implementation of Engen and Johnsen (1995)
