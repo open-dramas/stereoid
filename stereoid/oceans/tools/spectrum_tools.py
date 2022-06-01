@@ -81,19 +81,15 @@ def wave_number_grids_sar(scene_size: int, dx: Optional[float] = 5,
     """
     Nx = int(scene_size / dx)
     Ny = int(scene_size / dy)
-    #if numpy.mod(Nx,2) != 0:
-    #    Nx=Nx+1
-    #if numpy.mod(Ny,2) != 0:
-    #    Ny=Ny+1
-    kx = numpy.ones((1, Nx))
-    ky = numpy.ones((Ny, 1))
     dkx = 2 * numpy.pi / scene_size#(Nx*dx)  # deviates slightly from scene size
     dky = 2 * numpy.pi / scene_size#(Ny*dy)
-    kx[0, 0: int(Nx / 2)] = dkx * numpy.arange(0, Nx / 2)
-    kx[0, int(Nx / 2):] = dkx * numpy.arange(-Nx / 2, 0)
+    kx = 2 * numpy.pi * numpy.fft.fftfreq(Nx, dx)
+    # reshape kx for broadcasting
+    kx = kx.reshape((1, Nx))
+    # create a meshgrid from kx
     kx = numpy.dot(numpy.ones((Ny, 1)), kx)
-    ky[0: int(Ny / 2), 0] = dky * numpy.arange(0, Ny / 2)
-    ky[int(Ny / 2):, 0] = dky * numpy.arange(-Ny / 2, 0)
+    ky = 2 * numpy.pi * numpy.fft.fftfreq(Ny, dy)
+    ky = ky.reshape((Ny, 1))
     ky = numpy.dot(ky, numpy.ones((1, Nx)))
     k = numpy.sqrt(kx ** 2 + ky ** 2)
     omega = numpy.sqrt(G * k)  # angular velocity
