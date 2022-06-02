@@ -576,7 +576,7 @@ class RadarModel(object):
             t_inc_m = np.degrees(self.obs_geo.inc_m)
         try:
             atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=5.4e9, ascending=self.obs_geo.ascending)
-            tau_ati = self.b_ati * atipar["dtdb"]
+            tau_ati = np.abs(self.b_ati * atipar["dtdb"])
         except:
             tau_ati = None
         shp = nrcs_v.shape
@@ -620,7 +620,7 @@ class RadarModel(object):
             t_inc_m = np.degrees(self.obs_geo.inc_m)
         try:
             atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=5.4e9, ascending=self.obs_geo.ascending)
-            tau_ati = self.b_ati * atipar["dtdb"]
+            tau_ati = np.abs(self.b_ati * atipar["dtdb"])
         except:
             tau_ati = None
         listkey = list(nrcs_v.keys())
