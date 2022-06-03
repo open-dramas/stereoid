@@ -405,6 +405,7 @@ def backscatter_doppler(
     nrcsd["incidence"] = inc_out
     if add_current_Doppler:
         # Add TSC Doppler
+        wl = 2 * np.pi / k0
         a = numpy.zeros(obs_geo_concordia._inc_m.shape + (3, 2))
         a[..., 0, 0] = 2 / wl * numpy.sin(obs_geo_concordia._inc_m)
         a[..., 1, 0] = 1 / wl * (numpy.sin(obs_geo_concordia._inc_m) + numpy.sin(obs_geo_concordia.inc_b) * numpy.cos(obs_geo_concordia.bist_ang))
