@@ -108,7 +108,7 @@ def run_stereoid_fwd(par):
             obs_geo,
             mod_transfer,
             wn,
-            spec_type="SWAN_noneq",
+            spec_type=par.spec_type_doppler_backscatter,
             pol=par.txpol,
             rxpol=par.rxpolbase,
             progress_bar=par.progress_bar,
@@ -165,7 +165,7 @@ def run_stereoid_fwd(par):
             pol = par.txpol,
             rxpol = par.rxpolbase,
             swell = False,
-            spec_type = 'SWAN',
+            spec_type = par.spec_type_imacs_cutoff,
             fetch = par.fetch,
             progress_bar = True
         )
