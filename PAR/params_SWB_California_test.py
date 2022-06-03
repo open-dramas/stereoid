@@ -32,6 +32,9 @@ b_ati = 9
 txpol = 'V'
 rxpolbase = 'mM'
 
+# Add or not the current Doppler_
+add_current_Doppler = True
+
 # -- Dynamical model parameters
 # paths for ocean model
 model_run = 'California'

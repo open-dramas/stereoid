@@ -200,7 +200,7 @@ class SceneGenerator(object):
             a[..., 1, 1] = 1 / wl * np.sin(inc_b_a_r) * np.sin(bist_ang_a_r)
             if self.fwdm.stereo:
                 a[..., 2, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_b_r) * np.cos(bist_ang_b_r))
-                a[..., 2, 1] = -1 / wl * np.sin(inc_b_b_r) * np.sin(bist_ang_b_r)
+                a[..., 2, 1] = 1 / wl * np.sin(inc_b_b_r) * np.sin(bist_ang_b_r)
         else:
             a = np.zeros((nsat, 2))
             if self.fwdm.stereo:

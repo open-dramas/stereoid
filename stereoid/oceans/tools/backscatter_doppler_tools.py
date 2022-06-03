@@ -53,6 +53,7 @@ def backscatter_doppler(
     progress_bar: Optional[bool] = True,
     fetch: Optional[float] = 100e3,
     f0: Optional[float] = 5.4e9,
+    add_current_Doppler = False,
 ):
     """Polarimetric bistatic backscatter and Doppler
     Parameters:
@@ -402,6 +403,23 @@ def backscatter_doppler(
             * numpy.sin(obs_geo_concordia._inc_m)
         )
     nrcsd["incidence"] = inc_out
+    if add_current_Doppler:
+        # Add TSC Doppler
+        a = numpy.zeros(obs_geo_concordia._inc_m.shape + (3, 2))
+        a[..., 0, 0] = 2 / wl * numpy.sin(obs_geo_concordia._inc_m)
+        a[..., 1, 0] = 1 / wl * (numpy.sin(obs_geo_concordia._inc_m) + numpy.sin(obs_geo_concordia.inc_b) * numpy.cos(obs_geo_concordia.bist_ang))
+        a[..., 1, 1] = 1 / wl * numpy.sin(obs_geo_concordia.inc_b) * numpy.sin(obs_geo_concordia.bist_ang)
+
+        a[..., 2, 0] = 1 / wl * (numpy.sin(obs_geo_discordia._inc_m) + numpy.sin(obs_geo_discordia.inc_b) * numpy.cos(obs_geo_discordia.bist_ang))
+        a[..., 2, 1] = 1 / wl * numpy.sin(obs_geo_discordia.inc_b) * numpy.sin(obs_geo_discordia.bist_ang)
+        tsc = numpy.stack([model['tsc_u'], model['tsc_v']], axis=-1)
+        tsc_dop = numpy.einsum('...ij,...j->...i', a, tsc)
+        dopd["S1"]["H"] = dopd["S1"]["H"] + tsc_dop[:, :, 0]
+        dopd["S1"]["V"] = dopd["S1"]["V"] + tsc_dop[:, :, 0]
+        dopd["HA"]["M"] = dopd["HA"]["M"] + tsc_dop[:, :, 1]
+        dopd["HA"]["m"] = dopd["HA"]["m"] + tsc_dop[:, :, 1]
+        dopd["HB"]["M"] = dopd["HB"]["M"] + tsc_dop[:, :, 2]
+        dopd["HB"]["m"] = dopd["HB"]["m"] + tsc_dop[:, :, 2]
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     return nrcsd, covd, dopd, q
 

@@ -113,6 +113,7 @@ def run_stereoid_fwd(par):
             rxpol=par.rxpolbase,
             progress_bar=par.progress_bar,
             fetch=par.fetch,
+            add_current_Doppler=par.add_current_Doppler
         )
         nrcsd, covd, dopd, q = _res
         os.makedirs(par.main_out, exist_ok=True)
