@@ -164,8 +164,9 @@ if __name__ == "__main__":
         print("Please specify a parameter file")
         sys.exit(1)
     p = tools.load_python_file(args.params_file)
-    test_dir = p.resdir / "swb_tests"
-    test_dir.mkdir(exist_ok=True)
+    #test_dir = p.resdir / "swb_tests"
+    #test_dir.mkdir(exist_ok=True)
+    test_dir = "/tmp"
     print(f"Saving figures in {test_dir}.")
     if "lut" in args.params_file:
         print("Compute Plots for lut")
@@ -173,4 +174,6 @@ if __name__ == "__main__":
         plot_lut(f"{p.obs_file}.nc", test_dir, ["dop", ], dmin=VMIN, dmax=VMAX)
     else:
         plot_output(f"{p.obs_file}.pyo", test_dir, LPLOT)
+        #sarplot = ["emacs", "cut_off"]  # , 'cov']
+        #plot_output(f"{p.obs_file}_sar.pyo", test_dir, sarplot)
         plot_model(f"{p.obs_file}.pyo", test_dir, MPLOT)

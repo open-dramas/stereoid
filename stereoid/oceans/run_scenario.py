@@ -18,21 +18,26 @@ logger = logging.getLogger(__name__)
 def make_default(p):
     p.noise = getattr(p, 'noise', False)
     p.progress_bar = getattr(p, 'progress_bar', True)
-    p.nprocessor = getattr(p, 'nprocessor', 1)
+    p.nprocessor = getattr(p, 'nprocessor', 18)
 
-    # LUT
-    p.lut_wind_range = getattr(p, 'lut_wind_range', (4, 25, 1))
-    p.lut_iwa_range = getattr(p, 'lut_iwa_range', (0.84, 2, 0.05))
-    p.lut_incidence_range = getattr(p, 'lut_incidence_range', (250e3, 10))
-    p.save_iwa = getattr(p, 'save_iwa', True)
+    # Geometry
+    dau = getattr(p, 'dau', 450E3)
+    incident_angle = getattr(p, 'incident_angle', 31)
+
+    # Mode for SAR
+    parfile = getattr(p, 'parfile', f'Hrmny_2021_1.cfg')
+    rx_ipc_name = getattr(p, 'rx_ipc_name', "tud_2020_tripple_ati")
+    rx_cpc_name = getattr(p, 'rx_cpc_name', "tud_2020_tripple")
+    #az_res_dct = {"WM": 5, "IWS": 20}
+    #mode =
+    #az_res = az_res_dct[mode]
+    #b_ati = 9
 
     # Polarization
     p.txpol = getattr(p, 'txpol', 'V')
     p.rxpolbase = getattr(p, 'rxpolbase', 'mM')
 
-    # Wave model parameters
-    p.run = getattr(p, 'run', 'R13')
-    p.read_from_netcdf = getattr(p, 'read_from_netcdf', True)
+    # Wave spectral parameters
     p.lambda_range = getattr(p, 'lambda_range', None)
     if p.lambda_range is None:
         p.lambda_min = getattr(p, 'lambda_min', None)
@@ -42,7 +47,6 @@ def make_default(p):
     if None in p.lambda_range:
         p.lambda_range = getattr(p, 'lambda_range', (0.01, 1000, 200))
     p.lambda_min, p.lambda_max, p.n_k = p.lambda_range
-    p.fetch = getattr(p, 'fetch', 100e3)
 
     # SAR spectrum paramters
     p.SAR_spectra_lambda_max = getattr(p, "SAR_spectra_lambda_max", 2000)
@@ -54,13 +58,38 @@ def make_default(p):
     # Output parameters
     main_out = getattr(p, 'main_out', './')
     p.obs_nonoise_file = getattr(p, 'obs_nonoise_file', 'default_harmony')
+    p.obs_file = getattr(p, 'obs_file', 'default_harmony')
     lvariable = ["Doppler", "Backscatter", "imacs", "cut_off"]
     p.list_variable = getattr(p, 'list_variable', lvariable)
+
+def make_default_lut(p):
+    # LUT
+    p.lut_wind_range = getattr(p, 'lut_wind_range', (4, 25, 1))
+    p.lut_iwa_range = getattr(p, 'lut_iwa_range', (0.84, 2, 0.05))
+    p.lut_incidence_range = getattr(p, 'lut_incidence_range', (250e3, 10))
+    p.save_iwa = getattr(p, 'save_iwa', True)
+
+def maked_default_fwd(p):
+    # Dynamical model parameters
+    p.model_run = getattr(p, 'model_run', 'California')
+    p.scn_file = getattr(p, 'scn_file', 'ocean_lionel.mat')
+    p.sizeaz = getattr(p, 'sizeaz', [200E3, 210E3])
+    p.sizer = getattr(p, 'sizer', [300E3, 310E3])
+
+    # Wave model parameters
+    p.run = getattr(p, 'run', 'R13')
+    _dirf = os.path.join('stereoid', 'assets', 'test',
+                         f'specCal_{p.run}.xarray')
+    p.swan_file = getattr(p, 'swan_file', _dirf)
+    p.read_from_netcdf = getattr(p, 'read_from_netcdf', False)
+    p.fetch = getattr(p, 'fetch', 100e3)
+
 
 
 def run_stereoid_fwd(par):
     logger.info("Build observation and geometry")
     make_default(par)
+    make_default_fwd(par)
     # Observation geometry
     incident = numpy.deg2rad(par.incident_angle)
     obs_geo = obs_tools.build_geometry(par.parfile, incident, dau=par.dau)
@@ -207,6 +236,7 @@ def run_partition_swan(par, partition: bool):
 def compute_lut(par):
     import multiprocessing
     make_default(par)
+    make_default_lut(par)
     THREADS = par.nprocessor
     pool = multiprocessing.Pool(THREADS)
 
@@ -216,8 +246,7 @@ def compute_lut(par):
     obs_geo = obs_tools.build_geometry(par.parfile, par.incident_angle,
                                        dau=par.dau)
 
-    # Observation Performance
-    fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
+    logger.debug("Prepare jobs")
 
     # Specification for the case of the LUT:
     range_length, nb_points = par.lut_incidence_range
@@ -239,6 +268,7 @@ def compute_lut(par):
     obs_geo.discordia.set_swath(incident, _spac)
     jobs = []
     wi = par.lut_wind_range
+    logger.debug("Launch jobs")
     for _wnd_norm in range(wi[0], wi[1], wi[2]):
         for _iwa in iwa:
             job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)

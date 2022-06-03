@@ -18,6 +18,20 @@ DIM_LAT = 'latitude'
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 
+list_params_lut = ["incidence_angle", "rx_ipc_name", "rx_cpc_name", "mode",
+                   "noise", "az_res", "b_ati", "txpol", "rxpolbase",
+                   "lambda_min", "lambda_max", "n_k"]
+
+list_params_fwd = ["incidence_angle", "rx_ipc_name", "rx_cpc_name", "mode",
+                   "noise", "az_res", "b_ati", "txpol", "rxpolbase",
+                   "lambda_min", "lambda_max", "n_k", "fetch", "model",
+                   "SAR_spectra_lambda_max", "SAR_spectra_looks"]
+
+
+def set_global_attributes(fid: netCDF4.Dataset, list_params: list, par):
+    for key in list_params:
+        setattr(fid, getattr(p, key, None))
+
 
 def set_attributes():
     dic_attr = {}
@@ -326,10 +340,12 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
             if k != 'array' and k != '_FillValue':
                 setattr(_tmp, k, v)
         _tmp[:] = _var
+    if global_attr is not None:
+        set_global_attributes(ofid, list_params_lut, global_attr)
     ofid.close()
 
 
-def save_scene(filename: str, list_var: list, dic: dict):
+def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
     try:
         os.remove(filename)
     except OSError:
@@ -383,6 +399,8 @@ def save_scene(filename: str, list_var: list, dic: dict):
 
         handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
         handler.description = "Look up tables for Harmony project build using stereoid tools"
+        if global_attr is not None:
+            set_global_attributes(handler, list_params_fwd, global_attr)
 
 
         handler.close()
