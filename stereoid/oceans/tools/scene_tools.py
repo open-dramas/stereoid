@@ -75,6 +75,8 @@ def read_scene(scn_file: str, size_cut: list, read_function):
 
     model["dicudy"], model["dicudx"] = numpy.gradient(model["ic_u"], dx, dx)
     model["dicvdy"], model["dicvdx"] = numpy.gradient(model["ic_v"], dx, dx)
+    model["longitude"] = model["lon"]
+    model["latitude"] = model["lat"]
 
     # compute SST  and wind norm anomalies
     for key in ("sst", "wnd_norm"):

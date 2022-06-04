@@ -2,17 +2,18 @@ import os
 
 # -- Set this to the directory of your data and model results
 import stereoid.utils.config as st_config
-paths = st_config.parse('/mnt/data1/lgaultier/stereoid/PAR/user_defaults.cfg',
+import pathlib
+paths = st_config.parse(pathlib.Path('/home/lgaultier/src/stereoid/PAR/user_defaults.cfg'),
                         section="Paths")
 # Path to PAR file
 pardir = paths["par"]
-path = paths["main"]
+path = paths["par"]
 run_id = 'R13'
 
 # Set up computing parameters
 progress_bar = True
 noise = False
-nprocessor = 18
+nprocessor = 5
 
 # -- Satellite parameters
 # distance between satellites
@@ -35,13 +36,14 @@ rxpolbase = 'mM'
 # -- LUT Parameters
 # Wind Range for LUT computation: [min, max, step] in m/s
 # Default [5, 22, 2]
-lut_wind_range = [10, 22, 1]
+lut_wind_range = [14, 16, 1]
 # Wave age range: [min max step] , default [0.5, 2, 0.05]
-lut_iwa_range = [0.5, 2, 0.05]
+lut_iwa_range = [0.5, 2, 0.15]
 # Incidence range (size of the observed scene): [range_max, nb of points] in k
 # Default [250e3, 10], range should not inceed 250 km
 lut_incidence_range = [230e3, 20]
-list_variable = ["Doppler", "Backscatter", "imacs", "cut_off"]
+#list_variable = ["Doppler", "Backscatter", "imacs", "cut_off"]
+list_variable = ["imacs", "cut_off"]
 
 
 # -- Wave model parameters

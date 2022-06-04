@@ -10,6 +10,7 @@ import logging
 DIM_DIRECTION = 'wind_direction'
 DIM_INCIDENCE = 'incidence'
 DIM_1 = 'nc'
+DIM_SAT = 'satellite'
 FILL_VALUE = 1.0e+36
 DIM_LON = 'longitude'
 DIM_LAT = 'latitude'
@@ -31,6 +32,15 @@ list_params_fwd = ["incidence_angle", "rx_ipc_name", "rx_cpc_name", "mode",
 def set_global_attributes(fid: netCDF4.Dataset, list_params: list, par):
     for key in list_params:
         setattr(fid, getattr(p, key, None))
+
+def write_params(params, pfile):
+    """ Write parameters that have been selected to run swot_simulator. """
+    with open(pfile, 'w') as f:
+        for key in dir(params):
+            if not key[0:2] == '__':
+                f.write('{} = {}\n'.format(key, params.__dict__[key]))
+
+
 
 
 def set_attributes():
@@ -61,6 +71,21 @@ def set_attributes():
                             'unit': '',
                             'type': 'f4',
                             'dimension': (DIM_1,),
+                            'fill_value': FILL_VALUE}
+    dic_attr['longitude'] = {'long_name': 'Longitude',
+                            'unit': 'degrees East',
+                            'type': 'f4',
+                            'dimension': (DIM_LON,),
+                            'fill_value': FILL_VALUE}
+    dic_attr['longitude'] = {'long_name': 'Longitude',
+                            'unit': 'degrees East',
+                            'type': 'f4',
+                            'dimension': (DIM_LAT, DIM_LON),
+                            'fill_value': FILL_VALUE}
+    dic_attr['latitude'] = {'long_name': 'Latitude',
+                            'unit': 'degrees North',
+                            'type': 'f4',
+                            'dimension': (DIM_LAT, DIM_LON),
                             'fill_value': FILL_VALUE}
     return dic_attr
 
@@ -352,7 +377,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         sys.exit(1)
     _path, _bn = os.path.split(filename)
     for phyvar in list_var:
-        _filename = os.path.join(_path, f"{phyvar}_{_bn}")
+        _filename = os.path.join(_path, f"{phyvar}_L1_{_bn}")
         if phyvar == 'nrcs':
             _shp = dic['nrcs']['HB']['M'].shape
             unit = 'dB'
@@ -373,9 +398,78 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
             unit = ''
             long_name = phyvar
         handler = netCDF4.Dataset(filename, 'w')
-        handler.createDimension(DIM_LAT, _shp[1])
-        handler.createDimension(DIM_LON, _shp[0])
+        handler.createDimension(DIM_LAT, _shp[0])
+        handler.createDimension(DIM_LON, _shp[1])
         handler.createDimension(DIM_1, 1)
+
+        for sat in dic[phyvar].keys():
+            if sat == "incidence":
+                continue
+            for pol in dic[phyvar][sat].keys():
+                _name = f"{phyvar}_{sat}_{pol}"
+                _tmp = handler.createVariable(_name, 'f4',
+                                              (DIM_LAT, DIM_LON))
+                _tmp.unit = unit
+                _tmp.long_name = f"{long_name} {sat} with polarization {pol}"
+                _tmp[:] = dic[phyvar][sat][pol]
+        list_var = ['longitude', 'latitude']
+        dicattr = set_attributes()
+        for key in list_var:
+            _tmp = handler.createVariable(key, dicattr[key]['type'],
+                                          dicattr[key]['dimension'])
+            _tmp.unit = dicattr[key]['unit']
+            _tmp.long_name = dicattr[key]['unit']
+            if key in ('longitude', 'latitude'):
+                _tmp[:] = dic['model'][key]
+            else:
+                _tmp[:] = dic['model'][key]
+
+        handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
+        handler.description = "L1 for Harmony project build using stereoid tools"
+        if global_attr is not None:
+            set_global_attributes(handler, list_params_fwd, global_attr)
+
+
+        handler.close()
+
+'''
+def save_L1(filename: str, list_var: list, dic: dict, global_attr = None):
+    try:
+        os.remove(filename)
+    except OSError:
+        sys.exit(1)
+    _path, _bn = os.path.split(filename)
+    _filename = os.path.join(_path, f"L1_{_bn}")
+    handler = netCDF4.Dataset(_filename, 'w')
+    handler.createDimension(DIM_LAT, _shp[1])
+    handler.createDimension(DIM_LON, _shp[0])
+    handler.createDimension(DIM_1, 1)
+    handler.createDimension(DIM_SAT, 3)
+    if 'nrcs' in phyvar:
+        _shp = dic['nrcs']['HB']['M'].shape
+    else:
+        _shp = dic['imacs']['HB']['M'].shape
+
+    for phyvar in list_var:
+        if phyvar == 'nrcs':
+            _shp = dic['nrcs']['HB']['M'].shape
+            unit = 'dB'
+            long_name = 'Backscatter for satellite '
+        elif phyvar == 'dop':
+            _shp = dic['dop']['HB']['M'].shape
+            unit = 'Hz'
+            long_name = 'Doppler for satellite '
+        elif phyvar == 'imacs':
+            _shp = dic['imacs']['HB']['M'].shape
+            unit = ''
+            long_name = 'imacs'
+        elif phyvar == 'cut_off':
+            _shp = dic['cut_off']['HB']['M'].shape
+            unit = ''
+            long_name = 'Cut-Off'
+        else:
+            unit = ''
+            long_name = phyvar
 
         for sat in dic[phyvar].keys():
             if sat == "incidence":
@@ -404,3 +498,4 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
 
 
         handler.close()
+'''
