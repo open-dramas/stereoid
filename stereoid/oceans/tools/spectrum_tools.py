@@ -349,6 +349,8 @@ def make_SAR_spectra(
     SHPshp = (mshp[0], mshp[1], kshp[0], kshp[1])
     incidence = numpy.zeros((mshp[1]))
     swh = numpy.zeros(mshp)
+    lon = numpy.zeros(mshp)
+    lat = numpy.zeros(mshp)
     for key in listsat:
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
@@ -472,8 +474,15 @@ def make_SAR_spectra(
                                                      compute_cutoff=True,
                                                      vtx=_vtx, wts=_wts)
                     cutoff[sat][pol][ii, jj], macs[sat][pol][ii, jj] = _res
+
+            if 'longitude' in model.keys():
+                lon[ii, jj] = model['longitude'][i, j]
+            if 'latitude' in model.keys():
+                lat[ii, jj] = model['latitude'][i, j]
             swh[ii, jj] = compute_swh(wn_grid)
-    return co_spec, cr_spec, macs, cutoff, incidence
+
+    coord = {'longitude': lon, 'latitude': lat}
+    return co_spec, cr_spec, macs, cutoff, incidence, coord
 
 
 def spectrum_short_waves_swan(

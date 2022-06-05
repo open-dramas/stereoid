@@ -69,7 +69,7 @@ def make_default_lut(p):
     p.lut_incidence_range = getattr(p, 'lut_incidence_range', (250e3, 10))
     p.save_iwa = getattr(p, 'save_iwa', True)
 
-def maked_default_fwd(p):
+def make_default_fwd(p):
     # Dynamical model parameters
     p.model_run = getattr(p, 'model_run', 'California')
     p.scn_file = getattr(p, 'scn_file', 'ocean_lionel.mat')
@@ -128,11 +128,11 @@ def run_stereoid_fwd(par):
     )
 
     # Polarimetric bistatics backscatter and Doppler
-    dic_geometry = {"inc_m": obs_geo.concordia.inc_m,
-                    "inc_b_c": obs_geo.concordia.inc_b,
-                    "inc_b_d": obs_geo.discordia.inc_b,
-                    "bist_ang_c": obs_geo.concordia.bist_ang,
-                    "bist_ang_d": obs_geo.discordia.bist_ang,
+    dic_geometry = {"inc_master": obs_geo.concordia.inc_m[0, :],
+                    "inc_b_concordia": obs_geo.concordia.inc_b[0, :],
+                    "inc_b_discordia": obs_geo.discordia.inc_b[0, :],
+                    "bist_ang_concordia": obs_geo.concordia.bist_ang[0, :],
+                    "bist_ang_discordia": obs_geo.discordia.bist_ang[0, :],
                     }
     if any(item in par.list_variable for item in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
@@ -185,6 +185,13 @@ def run_stereoid_fwd(par):
         nfile = f"{par.obs_file}.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
+        nfile = f"{par.obs_file}.nc"
+        dic_final.update(dic_geometry)
+        write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
+                               global_attr=par)
+    dic_geometry_s = {}
+    for key in dic_geometry.keys():
+        dic_geometry_s[key] = dic_geometry[key][::par.spec_samp[1]]
     # Polarimetric SAR co-spectra, cross-spectra imacs and cut_off
     if any(item in par.list_variable for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
@@ -204,13 +211,19 @@ def run_stereoid_fwd(par):
             fetch = par.fetch,
             progress_bar = True
         )
+        for key in ("longitude", "latitude"):
+            model[key] = _specres[5][key]
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
                      "cross-spectrum": _specres[1],
                      "imacs": _specres[2], "cut_off": _specres[3]}
-        dic_final = dic_final | dic_geometry
+        dic_final.update(dic_geometry_s)
+        #dic_final = dic_final | dic_geometry
         nfile = f"{par.obs_file}_sar.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
+        nfile = f"{par.obs_file}.nc"
+        write_tools.save_scene(nfile, ("imacs", "cut_off"), dic_final,
+                               global_attr=par)
         # TODO return _specres
 
 

@@ -19,19 +19,19 @@ DIM_LAT = 'latitude'
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 
-list_params_lut = ["incidence_angle", "rx_ipc_name", "rx_cpc_name", "mode",
-                   "noise", "az_res", "b_ati", "txpol", "rxpolbase",
+list_params_lut = ["incident_angle", "rx_ipc_name", "rx_cpc_name", "mode",
+                   "az_res", "b_ati", "txpol", "rxpolbase",
                    "lambda_min", "lambda_max", "n_k"]
 
-list_params_fwd = ["incidence_angle", "rx_ipc_name", "rx_cpc_name", "mode",
-                   "noise", "az_res", "b_ati", "txpol", "rxpolbase",
-                   "lambda_min", "lambda_max", "n_k", "fetch", "model",
+list_params_fwd = ["incident_angle", "rx_ipc_name", "rx_cpc_name", "mode",
+                   "az_res", "b_ati", "txpol", "rxpolbase",
+                   "lambda_min", "lambda_max", "n_k", "fetch", #"model",
                    "SAR_spectra_lambda_max", "SAR_spectra_looks"]
 
 
 def set_global_attributes(fid: netCDF4.Dataset, list_params: list, par):
     for key in list_params:
-        setattr(fid, getattr(p, key, None))
+        setattr(fid, key, getattr(par, key, None))
 
 def write_params(params, pfile):
     """ Write parameters that have been selected to run swot_simulator. """
@@ -86,6 +86,31 @@ def set_attributes():
                             'unit': 'degrees North',
                             'type': 'f4',
                             'dimension': (DIM_LAT, DIM_LON),
+                            'fill_value': FILL_VALUE}
+    dic_attr['inc_master'] = {'long_name': 'incidence_master',
+                            'unit': 'degrees',
+                            'type': 'f4',
+                            'dimension': (DIM_LON),
+                            'fill_value': FILL_VALUE}
+    dic_attr['inc_b_concordia'] = {'long_name': 'incidence_concordia',
+                            'unit': 'degrees',
+                            'type': 'f4',
+                            'dimension': (DIM_LON),
+                            'fill_value': FILL_VALUE}
+    dic_attr['inc_b_discordia'] = {'long_name': 'incidence_discordia',
+                            'unit': 'degrees',
+                            'type': 'f4',
+                            'dimension': (DIM_LON),
+                            'fill_value': FILL_VALUE}
+    dic_attr['bist_ang_concordia'] = {'long_name': 'bistatic_angle_concordia',
+                            'unit': 'degrees',
+                            'type': 'f4',
+                            'dimension': (DIM_LON),
+                            'fill_value': FILL_VALUE}
+    dic_attr['bist_ang_discordia'] = {'long_name': 'bistatic_angle_discordia',
+                            'unit': 'degrees',
+                            'type': 'f4',
+                            'dimension': (DIM_LON),
                             'fill_value': FILL_VALUE}
     return dic_attr
 
@@ -374,7 +399,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
     try:
         os.remove(filename)
     except OSError:
-        sys.exit(1)
+        pass
     _path, _bn = os.path.split(filename)
     for phyvar in list_var:
         _filename = os.path.join(_path, f"{phyvar}_L1_{_bn}")
@@ -397,7 +422,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         else:
             unit = ''
             long_name = phyvar
-        handler = netCDF4.Dataset(filename, 'w')
+        handler = netCDF4.Dataset(_filename, 'w')
         handler.createDimension(DIM_LAT, _shp[0])
         handler.createDimension(DIM_LON, _shp[1])
         handler.createDimension(DIM_1, 1)
@@ -411,9 +436,15 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
                                               (DIM_LAT, DIM_LON))
                 _tmp.unit = unit
                 _tmp.long_name = f"{long_name} {sat} with polarization {pol}"
-                _tmp[:] = dic[phyvar][sat][pol]
-        list_var = ['longitude', 'latitude']
+                if phyvar == "imacs":
+                    _tmp[:] = numpy.imag(dic[phyvar][sat][pol])
+                else:
+                    _tmp[:] = dic[phyvar][sat][pol]
+        list_var = ['longitude', 'latitude', 'inc_master', 'inc_b_concordia',
+                    'inc_b_discordia', 'bist_ang_concordia',
+                    'bist_ang_discordia']
         dicattr = set_attributes()
+
         for key in list_var:
             _tmp = handler.createVariable(key, dicattr[key]['type'],
                                           dicattr[key]['dimension'])
@@ -422,7 +453,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
             if key in ('longitude', 'latitude'):
                 _tmp[:] = dic['model'][key]
             else:
-                _tmp[:] = dic['model'][key]
+                _tmp[:] = dic[key]
 
         handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
         handler.description = "L1 for Harmony project build using stereoid tools"
