@@ -288,7 +288,7 @@ def compute_lut(par):
             jobs.append(job)
     pool.map(worker_lut, jobs)
     pool.close()
-    _path,  _file = os.path.split(par.obs_nonoise_file)
+    _path,  _file = os.path.split(par.obs_file)
     if par.save_iwa is False:
         pattern = "wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
         if "Doppler" in par.list_variable:
