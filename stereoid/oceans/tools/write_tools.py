@@ -12,8 +12,8 @@ DIM_INCIDENCE = 'incidence'
 DIM_1 = 'nc'
 DIM_SAT = 'satellite'
 FILL_VALUE = 1.0e+36
-DIM_LON = 'longitude'
-DIM_LAT = 'latitude'
+DIM_LON = 'columns'
+DIM_LAT = 'rows'
 
 
 # Define logger level for debug purposes
