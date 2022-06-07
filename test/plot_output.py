@@ -164,9 +164,9 @@ if __name__ == "__main__":
         print("Please specify a parameter file")
         sys.exit(1)
     p = tools.load_python_file(args.params_file)
-    #test_dir = p.resdir / "swb_tests"
-    #test_dir.mkdir(exist_ok=True)
-    test_dir = "/tmp"
+    test_dir = p.resdir / "swb_tests"
+    test_dir.mkdir(exist_ok=True)
+    #test_dir = "/tmp"
     print(f"Saving figures in {test_dir}.")
     if "lut" in args.params_file:
         print("Compute Plots for lut")
