@@ -152,7 +152,7 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3
 
 
 def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 10),
-              vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None,
+              vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None,widths=1,
               cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
               txt=None, draw_labels=True, db=True,
               lon_range=None, lat_range=None,
@@ -243,7 +243,7 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
                          d[:, :, 0], d[:, :, 1],
                          np.linalg.norm(d, axis=-1),
                          transform=ccrs.PlateCarree(), zorder=4,
-                         cmap=cmap, norm=cnorm, scale=scale)
+                         cmap=cmap, norm=cnorm, scale=scale,linewidths=widths)
     #ax.add_feature(rivers_10m, zorder=5)
     #ax.coastlines(resolution='10m', zorder=4)
 
