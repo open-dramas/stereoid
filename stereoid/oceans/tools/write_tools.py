@@ -449,7 +449,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
             _tmp = handler.createVariable(key, dicattr[key]['type'],
                                           dicattr[key]['dimension'])
             _tmp.unit = dicattr[key]['unit']
-            _tmp.long_name = dicattr[key]['unit']
+            _tmp.long_name = dicattr[key]['long_name']
             if key in ('longitude', 'latitude'):
                 _tmp[:] = dic['model'][key]
             else:
