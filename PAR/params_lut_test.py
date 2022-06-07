@@ -16,15 +16,15 @@ noise = False
 
 # -- Satellite parameters
 # distance between satellites
-dau = 300E3 # should be consistent with the PAR file
+dau = 450E3 # should be consistent with the PAR file
 incident_angle = 31
 # Mode for SAR: either WM or IWS
 mode = "IWS"
 run_id = f'ocean_{mode}_testlut'
-parfile = os.path.join(pardir, f'Harmony_{run_id}.cfg')
+parfile = os.path.join(pardir, f'Hrmny_2021_1.cfg')
 # some additional information
 rx_ipc_name = "tud_2020_tripple_ati"
-rx_cpc_name = "tud_2020_tripple_ati"
+rx_cpc_name = "tud_2020_tripple"
 az_res_dct = {"WM": 5, "IWS": 20}
 az_res = az_res_dct[mode]
 b_ati = 9
@@ -71,7 +71,7 @@ fetch = 100E3
 
 # SAR Spectrum parameters
 # Spatial sampling of spectra
-spec_samp = [1, 1]
+spec_samp = [1, 5]
 # -- Output parameters
 # output paths
 sc_run='lut_450kmcompanion_20220503T16'
