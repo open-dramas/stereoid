@@ -134,6 +134,8 @@ def run_stereoid_fwd(par):
                     "bist_ang": numpy.stack((numpy.zeros_like(obs_geo.concordia.bist_ang[0]),
                                               obs_geo.concordia.bist_ang[0],
                                               obs_geo.discordia.bist_ang[0]), axis=-1),
+                    "grg": obs_geo.concordia.gr[0],
+                    "az": numpy.arange(0, model_shape[0], 1) * model["dy"],
                     }
     if any(item in par.list_variable for item in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
@@ -163,7 +165,7 @@ def run_stereoid_fwd(par):
 
         dic_final = {"wn": wn, "model": model, "nrcs": nrcsd,
                      "dop": dopd, "cov": covd}
-        dic_final = dic_final | dic_geometry
+        dic_final |= dic_geometry
         nfile = f"{par.obs_nonoise_file}.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
@@ -187,7 +189,6 @@ def run_stereoid_fwd(par):
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
         nfile = f"{par.obs_file}.nc"
-        dic_final.update(dic_geometry)
         write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
                                global_attr=par)
     dic_geometry_s = {}
@@ -217,8 +218,7 @@ def run_stereoid_fwd(par):
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
                      "cross-spectrum": _specres[1],
                      "imacs": _specres[2], "cut_off": _specres[3]}
-        dic_final.update(dic_geometry_s)
-        #dic_final = dic_final | dic_geometry
+        dic_final |= dic_geometry_s
         nfile = f"{par.obs_file}_sar.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)

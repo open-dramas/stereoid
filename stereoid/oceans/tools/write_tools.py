@@ -406,13 +406,17 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
             unit = ''
             long_name = phyvar
         handler = netCDF4.Dataset(_filename, 'w')
+        # Create the dimensions
         handler.createDimension(DIM_AZ, _shp[0])
         handler.createDimension(DIM_GRG, _shp[1])
         handler.createDimension(DIM_1, 1)
         handler.createDimension(DIM_SAT, 3)
         handler.createDimension(DIM_POL, 2)
-        handler.createVariable(DIM_AZ, "f4", DIM_AZ)
-        handler.createVariable(DIM_GRG, "f4", DIM_GRG)
+        # Create the corresponding coordinate variables
+        az = handler.createVariable(DIM_AZ, "f4", DIM_AZ)
+        az[:] = dic[DIM_AZ]
+        grg = handler.createVariable(DIM_GRG, "f4", DIM_GRG)
+        grg[:] = dic[DIM_GRG]
         sat = handler.createVariable(DIM_SAT, np.dtype("U2"), DIM_SAT)
         sat[:] = np.array(tuple(dic[phyvar].keys()), np.dtype("U2"))
         pol = handler.createVariable(DIM_POL, np.dtype("U1"), DIM_POL)
@@ -442,8 +446,6 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         handler.description = "L1 for Harmony project build using stereoid tools"
         if global_attr is not None:
             set_global_attributes(handler, list_params_fwd, global_attr)
-
-
         handler.close()
 
 '''
