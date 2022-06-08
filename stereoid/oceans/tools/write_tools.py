@@ -417,9 +417,12 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         grg = handler.createVariable(DIM_GRG, "f4", DIM_GRG)
         grg[:] = dic[DIM_GRG]
         sat = handler.createVariable(DIM_SAT, np.dtype("U2"), DIM_SAT)
-        sat[:] = np.array(tuple(dic[phyvar].keys()), np.dtype("U2"))
+        phyvar_keys = list(dic[phyvar].keys())
+        if "incidence" in phyvar_keys:
+            phyvar_keys.remove("incidence")
+        sat[:] = np.array(phyvar_keys, np.dtype("U2"))
         pol = handler.createVariable(DIM_POL, np.dtype("U1"), DIM_POL)
-        pol[:] = np.array(tuple(dic[phyvar][tuple(dic[phyvar].keys())[1]]), np.dtype("U1"))
+        pol[:] = np.array(tuple(dic[phyvar][phyvar_keys[1]]), np.dtype("U1"))
         current_ncvar = handler.createVariable(phyvar, 'f4', (DIM_AZ, DIM_GRG, DIM_SAT, DIM_POL))
         current_ncvar.unit = unit
         current_ncvar.long_name = long_name
