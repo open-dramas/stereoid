@@ -133,6 +133,9 @@ class FwdModelRIM(object):
         # Set wave age to the mean value in LUT
         self.waveage = self.waveagev.mean()
         #self.at_distance = 300e3
+        self.at_distance_c1_ind = 1
+        self.at_distance_c2_ind = 2
+        self.monostatic_ind = 0
 
     def __init_isv(self, f_isv, daz, dinc, dspd):
         self.ncisv = Dataset(f_isv)
@@ -330,7 +333,7 @@ class FwdModelRIM(object):
         nwspeedv = np.linspace(self.wspeedv.min(), self.wspeedv.max(), nspd + 1)
         dwspeed = nwspeedv[1] - nwspeedv[0]
         indout = (nwspeedv - self.wspeedv[0]) / self.wspd_step
-        dop_indout = (nwspeedv - self.dop_wspeedv[0]) / self.dop_wspd_step        
+        dop_indout = (nwspeedv - self.dop_wspeedv[0]) / self.dop_wspd_step
         self.nrcsm = drtls.linresample(self.nrcsm, indout, axis=5)
         self.dcam = drtls.linresample(self.dcam, dop_indout, axis=5)
         self.dca_stdm = drtls.linresample(self.dca_stdm, dop_indout, axis=5)

@@ -196,8 +196,8 @@ class ObsGeo(object):
         """
         qgeo = QuickRadarGeometry(self.h_orb, degrees=self.degrees)
         gr0 = qgeo.inc_to_gr(inc_near)
-        gr = gr_v + gr0
-        inc = qgeo.gr_to_inc(gr)
+        self.gr = gr_v + gr0
+        inc = qgeo.gr_to_inc(self.gr)
         dinc = inc_near - qgeo.gr_to_inc(gr0)  # To fix numerical errors
         self.inc_m = inc + dinc
 
@@ -576,7 +576,7 @@ class RadarModel(object):
             t_inc_m = np.degrees(self.obs_geo.inc_m)
         try:
             atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=5.4e9, ascending=self.obs_geo.ascending)
-            tau_ati = self.b_ati * atipar["dtdb"]
+            tau_ati = np.abs(self.b_ati * atipar["dtdb"])
         except:
             tau_ati = None
         shp = nrcs_v.shape
@@ -620,7 +620,7 @@ class RadarModel(object):
             t_inc_m = np.degrees(self.obs_geo.inc_m)
         try:
             atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=5.4e9, ascending=self.obs_geo.ascending)
-            tau_ati = self.b_ati * atipar["dtdb"]
+            tau_ati = np.abs(self.b_ati * atipar["dtdb"])
         except:
             tau_ati = None
         listkey = list(nrcs_v.keys())

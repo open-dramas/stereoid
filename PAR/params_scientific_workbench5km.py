@@ -25,6 +25,9 @@ b_ati = 9
 txpol = 'V'
 rxpolbase = 'mM'
 
+# Add or not the current Doppler_
+add_current_Doppler = True
+
 # -- Dynamical model parameters
 # paths for ocean model
 model_run = 'California'
@@ -56,6 +59,8 @@ SAR_spectra_lambda_max = 2000
 spec_samp=10 # in case of 1000 m resolution, 10 = each 10 km one spectrum
 # Number of looks (should be coupled to SAR_spectra_lambda_max and spec_samp)
 SAR_spectra_looks = 25
+spec_type_doppler_backscatter = "SWAN_noneq"
+spec_type_imacs_cutoff = "SWAN"
 
 # -- Output parameters
 # output paths

@@ -99,7 +99,12 @@ def run_stereoid_fwd(par):
     )
 
     # Polarimetric bistatics backscatter and Doppler
-
+    dic_geometry = {"inc_m": obs_geo.concordia.inc_m,
+                    "inc_b_c": obs_geo.concordia.inc_b,
+                    "inc_b_d": obs_geo.discordia.inc_b,
+                    "bist_ang_c": obs_geo.concordia.bist_ang,
+                    "bist_ang_d": obs_geo.discordia.bist_ang,
+                    }
     if any(item in par.list_variable for item in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
         _res = bkscatter_doppler.backscatter_doppler(
@@ -108,11 +113,12 @@ def run_stereoid_fwd(par):
             obs_geo,
             mod_transfer,
             wn,
-            spec_type="SWAN_noneq",
+            spec_type=par.spec_type_doppler_backscatter,
             pol=par.txpol,
             rxpol=par.rxpolbase,
             progress_bar=par.progress_bar,
             fetch=par.fetch,
+            add_current_Doppler=par.add_current_Doppler
         )
         nrcsd, covd, dopd, q = _res
         os.makedirs(par.main_out, exist_ok=True)
@@ -127,6 +133,7 @@ def run_stereoid_fwd(par):
 
         dic_final = {"wn": wn, "model": model, "nrcs": nrcsd,
                      "dop": dopd, "cov": covd}
+        dic_final = dic_final | dic_geometry
         nfile = f"{par.obs_nonoise_file}.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
@@ -164,13 +171,14 @@ def run_stereoid_fwd(par):
             pol = par.txpol,
             rxpol = par.rxpolbase,
             swell = False,
-            spec_type = 'SWAN',
+            spec_type = par.spec_type_imacs_cutoff,
             fetch = par.fetch,
             progress_bar = True
         )
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
                      "cross-spectrum": _specres[1],
                      "imacs": _specres[2], "cut_off": _specres[3]}
+        dic_final = dic_final | dic_geometry
         nfile = f"{par.obs_file}_sar.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)

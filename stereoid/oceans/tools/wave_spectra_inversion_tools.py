@@ -47,13 +47,20 @@ def inversion2swellparameters(yhat,var,incs,ref_inc,Hs=0,sigma_Hs=0):
     ### wave direction ###
     phi1=np.arctan2(yhat[1],yhat[0])
     x=yhat[1]/yhat[0]
-    varx=(x/yhat[1])**2*var[1][I3]+(x/yhat[0])**2*var[0][I3] # propagation of uncertainty
+    varx=(x/yhat[1])**2*var[1][I3] + (x/yhat[0])**2*var[0][I3] # propagation of uncertainty
     var1=varx/(1+x**2) # propagation of uncertainty
-    phi2=np.arctan2(yhat[5],yhat[4])
-    x = yhat[5] / yhat[4]
-    varx = (x / yhat[4]) ** 2 * var[4][I3] + (x / yhat[5]) ** 2 * var[5][I3]
+    phi2=np.arctan2(yhat[4],yhat[3])
+    x = yhat[4] / yhat[3]
+    varx = (x / yhat[4]) ** 2 * var[4][I3] + (x / yhat[3]) ** 2 * var[3][I3]
     var2 = varx / (1 + x ** 2)
-    phi_s=phi1*1.0#(phi1*var1+phi2*var2)/(var1+var2)
+    phi_s=np.zeros(len(phi1))
+    I = np.absolute(phi1-phi2) < np.pi
+    phi_s[I]=(phi1[I]*var1[I]+phi2[I]*var2[I])/(var1[I]+var2[I])
+    I = phi1-phi2 < -np.pi
+    phi_s[I] = (phi1[I] * var1[I] + (phi2[I]-2*np.pi) * var2[I]) / (var1[I] + var2[I])
+    I = phi2 - phi1 < -np.pi
+    phi_s[I] = (phi1[I] * var1[I] + (phi2[I]+ 2*np.pi) * var2[I]) / (var1[I] + var2[I])
+    phi_s=np.mod(phi_s,2*np.pi)
 
     ### wave height ###
     if Hs == 0:
@@ -155,8 +162,8 @@ def spectral_inversion(specfolder, modelfolder, obs_geo, ref_inc, kx, ky, Np, Nm
 
             # we have to compute a wind correction
             _, cr_spec_wind = wav_inv.wind_wave_correction(obs_geo, ref_inc, kx, ky, kx_ku, ky_ku, u10[i],
-                                                                      np.degrees(phi_w[i]), fetch[i], n, cross=1,
-                                                                      noise=0, ord=4)
+                                                                      np.degrees(phi_w[i]), fetch[i], n, cross=True,
+                                                                      noise=True, ord=4)
 
         # estimate cutoffs
         # FIXME: cutoff already computed for swb, so redundant
@@ -216,7 +223,9 @@ def wave_spectra_model(spec_folder, ref_inc, incs, obs_geo, Nm=3, Np=6, scene_si
     Ns = len(glob.glob1(infolder, "crspec_wind*"))
 
     # create a spectral grid
-    kx, ky, k, omega, phi, dks = spectrum_tools.wave_number_grids_sar(scene_size, dx=dx, dy=dy)
+    spec_grid = spectrum_tools.wave_number_grids_sar(scene_size, dx=dx, dy=dy)
+    kx=spec_grid['k_x']
+    ky=spec_grid['k_y']
 
     # observation geometries and auxiliary information
     vtx_h, wts_h, vtx_t, wts_t, HA_angles, HB_angles, S1_angles = obs_geo_aux(obs_geo, ref_inc, kx, ky)
@@ -508,17 +517,22 @@ def compute_cutoffs(cr_spec, kx, ky, S1_angles, HA_angles, HB_angles, vtx_h, wts
     cut_off: dictionary with six cut-offs
     """
 
+    #sats = ["S1", "HA", "HB", "S1", "HA", "HB"]
+    #pols = ["V", "m", "m", "H", "M", "M"]
+
     cut_off = np.zeros(6)
-    cut_off[0], macs_temp = SAR_model.cutoff_and_macs(cr_spec['S1']['V'], kx, ky, S1_angles)
-    cut_off[3], macs_temp = SAR_model.cutoff_and_macs(cr_spec['S1']['H'], kx, ky, S1_angles)
-    cut_off[4], macs_temp = SAR_model.cutoff_and_macs(cr_spec['HA']['M'], kx, ky, HA_angles, vtx=vtx_h,
-                                                      wts=wts_h)
-    cut_off[1], macs_temp = SAR_model.cutoff_and_macs(cr_spec['HA']['m'], kx, ky, HA_angles, vtx=vtx_h,
-                                                      wts=wts_h)
-    cut_off[5], macs_temp = SAR_model.cutoff_and_macs(cr_spec['HB']['M'], kx, ky, HB_angles, vtx=vtx_t,
-                                                      wts=wts_t)
-    cut_off[2], macs_temp = SAR_model.cutoff_and_macs(cr_spec['HB']['m'], kx, ky, HB_angles, vtx=vtx_t,
-                                                      wts=wts_t)
+    spec_par = {"S": cr_spec['S1']['V'],"k_x": kx,"k_y": ky}
+    cut_off[0], macs_temp = SAR_model.cutoff_and_macs(spec_par, S1_angles)
+    spec_par = {"S": cr_spec['S1']['H'], "k_x": kx, "k_y": ky}
+    cut_off[3], macs_temp = SAR_model.cutoff_and_macs(spec_par, S1_angles)
+    spec_par = {"S": cr_spec['HA']['M'], "k_x": kx, "k_y": ky}
+    cut_off[4], macs_temp = SAR_model.cutoff_and_macs(spec_par, HA_angles, vtx=vtx_h,wts=wts_h)
+    spec_par = {"S": cr_spec['HA']['m'], "k_x": kx, "k_y": ky}
+    cut_off[1], macs_temp = SAR_model.cutoff_and_macs(spec_par, HA_angles, vtx=vtx_h,wts=wts_h)
+    spec_par = {"S": cr_spec['HB']['M'], "k_x": kx, "k_y": ky}
+    cut_off[5], macs_temp = SAR_model.cutoff_and_macs(spec_par, HB_angles, vtx=vtx_t,wts=wts_t)
+    spec_par = {"S": cr_spec['HB']['m'], "k_x": kx, "k_y": ky}
+    cut_off[2], macs_temp = SAR_model.cutoff_and_macs(spec_par, HB_angles, vtx=vtx_t,wts=wts_t)
 
     return cut_off
 
