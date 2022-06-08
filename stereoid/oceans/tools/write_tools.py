@@ -1,19 +1,19 @@
-import netCDF4
-import numpy
 import os
 import re
 import sys
 import datetime
 import logging
 
+import netCDF4
+import numpy as np
 
 DIM_DIRECTION = 'wind_direction'
 DIM_INCIDENCE = 'incidence'
 DIM_1 = 'nc'
 DIM_SAT = 'satellite'
 FILL_VALUE = 1.0e+36
-DIM_LON = 'columns'
-DIM_LAT = 'rows'
+DIM_GRG = 'grg'
+DIM_AZ = 'az'
 
 
 # Define logger level for debug purposes
@@ -75,48 +75,48 @@ def set_attributes():
     dic_attr['longitude'] = {'long_name': 'Longitude',
                             'unit': 'degrees East',
                             'type': 'f4',
-                            'dimension': (DIM_LON,),
+                            'dimension': (DIM_GRG,),
                             'fill_value': FILL_VALUE}
     dic_attr['longitude'] = {'long_name': 'Longitude',
                             'unit': 'degrees East',
                             'type': 'f4',
-                            'dimension': (DIM_LAT, DIM_LON),
+                            'dimension': (DIM_AZ, DIM_GRG),
                             'fill_value': FILL_VALUE}
     dic_attr['latitude'] = {'long_name': 'Latitude',
                             'unit': 'degrees North',
                             'type': 'f4',
-                            'dimension': (DIM_LAT, DIM_LON),
+                            'dimension': (DIM_AZ, DIM_GRG),
                             'fill_value': FILL_VALUE}
     dic_attr['inc_master'] = {'long_name': 'incidence_master',
                             'unit': 'degrees',
                             'type': 'f4',
-                            'dimension': (DIM_LON),
+                            'dimension': (DIM_GRG),
                             'fill_value': FILL_VALUE}
     dic_attr['inc_b_concordia'] = {'long_name': 'incidence_concordia',
                             'unit': 'degrees',
                             'type': 'f4',
-                            'dimension': (DIM_LON),
+                            'dimension': (DIM_GRG),
                             'fill_value': FILL_VALUE}
     dic_attr['inc_b_discordia'] = {'long_name': 'incidence_discordia',
                             'unit': 'degrees',
                             'type': 'f4',
-                            'dimension': (DIM_LON),
+                            'dimension': (DIM_GRG),
                             'fill_value': FILL_VALUE}
     dic_attr['bist_ang_concordia'] = {'long_name': 'bistatic_angle_concordia',
                             'unit': 'degrees',
                             'type': 'f4',
-                            'dimension': (DIM_LON),
+                            'dimension': (DIM_GRG),
                             'fill_value': FILL_VALUE}
     dic_attr['bist_ang_discordia'] = {'long_name': 'bistatic_angle_discordia',
                             'unit': 'degrees',
                             'type': 'f4',
-                            'dimension': (DIM_LON),
+                            'dimension': (DIM_GRG),
                             'fill_value': FILL_VALUE}
     return dic_attr
 
 
 def save_lut(filename: str, dic: dict, dic_dim: dict, list_var: list):
-    # : fetch: float, incidence: numpy.array):
+    # : fetch: float, incidence: np.array):
     _path, _bn = os.path.split(filename)
     for phyvar in list_var:
         _filename = os.path.join(_path, f"{phyvar}_{_bn}")
@@ -158,12 +158,12 @@ def save_lut(filename: str, dic: dict, dic_dim: dict, list_var: list):
                                                   (DIM_DIRECTION, DIM_INCIDENCE))
                     _tmp.unit = unit
                     _tmp.long_name = f"Real {long_name} {sat} with polarization {pol}"
-                    _tmp[:] = numpy.real(dic[phyvar][sat][pol])
+                    _tmp[:] = np.real(dic[phyvar][sat][pol])
                     _tmp = handler.createVariable(f'imag_{_name[1:]}', 'f4',
                                                   (DIM_DIRECTION, DIM_INCIDENCE))
                     _tmp.unit = unit
                     _tmp.long_name = f"Imaginary {long_name} {sat} with polarization {pol}"
-                    _tmp[:] = numpy.imag(dic[phyvar][sat][pol])
+                    _tmp[:] = np.imag(dic[phyvar][sat][pol])
                 else:
 
                     _tmp = handler.createVariable(_name, 'f4',
@@ -204,10 +204,10 @@ def search_file(pattern: str, path: str, key: str):
                 listwind.append(int(match.group("wind")))
                 listkey.append(int(match.group(key)))
 
-    _ind = numpy.argsort(listfile)
-    listfile = numpy.array(listfile)[_ind]
-    listwind = numpy.array(listwind)[_ind]
-    listkey = numpy.array(listkey)[_ind]
+    _ind = np.argsort(listfile)
+    listfile = np.array(listfile)[_ind]
+    listwind = np.array(listwind)[_ind]
+    listkey = np.array(listkey)[_ind]
     return listfile, listwind, listkey
 
 
@@ -234,11 +234,11 @@ def aggregate_luts_fetch(_pat: str, _pattern: str, path: str):
                 _tmpdic[key] = {}
                 _tmpdic[key]['array'] = []
                 _tmpdic[key]['mask'] = []
-            _var = numpy.ma.array(handler[key][:])
+            _var = np.ma.array(handler[key][:])
             if "dop" in key or "nrcs" in key:
-                _shape = numpy.shape(_var)
-            _mask = numpy.ma.getmaskarray(_var)
-            _var = numpy.ma.masked_where((_mask | numpy.isnan(_var)), _var)
+                _shape = np.shape(_var)
+            _mask = np.ma.getmaskarray(_var)
+            _var = np.ma.masked_where((_mask | np.isnan(_var)), _var)
             _tmpdic[key]['array'].append(_var)
             _tmpdic[key]['mask'].append(_mask)
         if first:
@@ -254,8 +254,8 @@ def aggregate_luts_fetch(_pat: str, _pattern: str, path: str):
     for key in listkey:
         ddict[key] = {}
         ddict[key]['_FillValue'] = FILL_VALUE
-        ddict[key]['array'] = numpy.stack(_tmpdic[key]["array"])
-        ddict[key]['array'][numpy.isnan(ddict[key]['array'])] = FILL_VALUE
+        ddict[key]['array'] = np.stack(_tmpdic[key]["array"])
+        ddict[key]['array'][np.isnan(ddict[key]['array'])] = FILL_VALUE
         for attrname in _tmpdic[key].keys():
             if attrname == 'array' or attrname == 'mask':
                 continue
@@ -309,7 +309,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
 
     for i, wind in enumerate(setlistwind):
         for j, iwa in enumerate(setlistiwa):
-            _ind = numpy.where((listwind == wind) & (listiwa == iwa))
+            _ind = np.where((listwind == wind) & (listiwa == iwa))
             filename = listfile[_ind][0]
             handler = netCDF4.Dataset(os.path.join(path, filename), 'r')
             if i == 0 and j == 0:
@@ -318,29 +318,29 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
                 for attrname in handler.ncattrs():
                     metadata[attrname] = getattr(handler, attrname)
                 for ndim in listdim:
-                    _var = numpy.ma.array(handler[ndim][:])
+                    _var = np.ma.array(handler[ndim][:])
                     dicdim[ndim] = _var
                 _shape = ((len(setlistwind), len(dicdim['wind_direction']),
                            len(dicdim['incidence']), len(setlistiwa)))
             for key in handler.variables.keys():
-                _var = numpy.ma.array(handler[key][:])
+                _var = np.ma.array(handler[key][:])
                 if i == 0 and j == 0:
                     _tmpdic[key] = {}
                     if key in listdim:
                         if _var.shape[0] > 1:
                             _tmpdic[key]['array'] = _var
-                            _tmpdic[key]['mask'] = numpy.full(_var.shape, False)
+                            _tmpdic[key]['mask'] = np.full(_var.shape, False)
                         else:
                             _tmpdic[key]['array'] = []
                             _tmpdic[key]['mask'] = []
                     if len(_var.shape) == 2:
-                        _tmpdic[key]['array'] = numpy.full(_shape, numpy.nan)
-                        _tmpdic[key]['mask'] = numpy.full(_shape, False)
+                        _tmpdic[key]['array'] = np.full(_shape, np.nan)
+                        _tmpdic[key]['mask'] = np.full(_shape, False)
 
                     for attrname in handler[key].ncattrs():
                         _tmpdic[key][attrname] = getattr(handler[key], attrname)
-                _mask = numpy.ma.getmaskarray(_var)
-                _var = numpy.ma.masked_where((_mask | numpy.isnan(_var)), _var)
+                _mask = np.ma.getmaskarray(_var)
+                _var = np.ma.masked_where((_mask | np.isnan(_var)), _var)
                 if any(item in key for item in ("dop", "nrcs", "macs", "cut_off")):
                     _tmpdic[key]['array'][i, :, :, j] = _var
                     _tmpdic[key]['mask'][i, :, :, j] = _mask
@@ -349,8 +349,8 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
                         _tmpdic[key]['array'].append(_var)
                         _tmpdic[key]['mask'].append(_mask)
             handler.close()
-    # _tmpdic['wind_norm']['array'] = numpy.array(setlistwind, dtype='float')
-    # _tmpdic['wave_age']['array'] = numpy.array(setlistiwa, dtype='float')
+    # _tmpdic['wind_norm']['array'] = np.array(setlistwind, dtype='float')
+    # _tmpdic['wave_age']['array'] = np.array(setlistiwa, dtype='float')
     ddict = {}
     for key in listkey:
         if key == 'fetch':
@@ -361,10 +361,10 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str):
             if key in ('incidence', 'wind_direction'):
                 ddict[key]['array'] = _tmpdic[key]["array"]
             else:
-                ddict[key]['array'] = numpy.stack(_tmpdic[key]["array"])
+                ddict[key]['array'] = np.stack(_tmpdic[key]["array"])
         else:
             ddict[key]['array'] = _tmpdic[key]["array"]
-            ddict[key]['array'][numpy.isnan(ddict[key]['array'])] = FILL_VALUE
+            ddict[key]['array'][np.isnan(ddict[key]['array'])] = FILL_VALUE
         for attrname in _tmpdic[key].keys():
             if attrname == 'array' or attrname == 'mask':
                 continue
@@ -423,23 +423,28 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
             unit = ''
             long_name = phyvar
         handler = netCDF4.Dataset(_filename, 'w')
-        handler.createDimension(DIM_LAT, _shp[0])
-        handler.createDimension(DIM_LON, _shp[1])
+        handler.createDimension(DIM_AZ, _shp[0])
+        handler.createDimension(DIM_GRG, _shp[1])
         handler.createDimension(DIM_1, 1)
-
-        for sat in dic[phyvar].keys():
+        handler.createDimension("sat", 3)
+        handler.createDimension("pol", 2)
+        handler.createVariable(DIM_AZ, "f4", DIM_AZ)
+        handler.createVariable(DIM_GRG, "f4", DIM_GRG)
+        sat = handler.createVariable("sat", np.dtype("U2"), "sat")
+        sat[:] = np.array(tuple(dic[phyvar].keys()), np.dtype("U2"))
+        pol = handler.createVariable("pol", np.dtype("U1"), "pol")
+        pol[:] = np.array(tuple(dic[phyvar][tuple(dic[phyvar].keys())[1]]), np.dtype("U1"))
+        current_ncvar = handler.createVariable(phyvar, 'f4', (DIM_AZ, DIM_GRG, "sat", "pol"))
+        current_ncvar.unit = unit
+        current_ncvar.long_name = long_name
+        for (i_sat, sat) in enumerate(dic[phyvar].keys()):
             if sat == "incidence":
                 continue
-            for pol in dic[phyvar][sat].keys():
-                _name = f"{phyvar}_{sat}_{pol}"
-                _tmp = handler.createVariable(_name, 'f4',
-                                              (DIM_LAT, DIM_LON))
-                _tmp.unit = unit
-                _tmp.long_name = f"{long_name} {sat} with polarization {pol}"
+            for (i_pol, pol) in enumerate(dic[phyvar][sat].keys()):
                 if phyvar == "imacs":
-                    _tmp[:] = numpy.imag(dic[phyvar][sat][pol])
+                    current_ncvar[..., i_sat, i_pol] = np.imag(dic[phyvar][sat][pol])
                 else:
-                    _tmp[:] = dic[phyvar][sat][pol]
+                    current_ncvar[..., i_sat, i_pol] = dic[phyvar][sat][pol]
         list_var = ['longitude', 'latitude', 'inc_master', 'inc_b_concordia',
                     'inc_b_discordia', 'bist_ang_concordia',
                     'bist_ang_discordia']
