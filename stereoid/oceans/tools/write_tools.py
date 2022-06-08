@@ -10,10 +10,11 @@ import numpy as np
 DIM_DIRECTION = 'wind_direction'
 DIM_INCIDENCE = 'incidence'
 DIM_1 = 'nc'
-DIM_SAT = 'satellite'
-FILL_VALUE = 1.0e+36
+DIM_SAT = "sat"
+DIM_POL = "pol"
 DIM_GRG = 'grg'
 DIM_AZ = 'az'
+FILL_VALUE = 1.0e+36
 
 
 # Define logger level for debug purposes
@@ -75,11 +76,6 @@ def set_attributes():
     dic_attr['longitude'] = {'long_name': 'Longitude',
                             'unit': 'degrees East',
                             'type': 'f4',
-                            'dimension': (DIM_GRG,),
-                            'fill_value': FILL_VALUE}
-    dic_attr['longitude'] = {'long_name': 'Longitude',
-                            'unit': 'degrees East',
-                            'type': 'f4',
                             'dimension': (DIM_AZ, DIM_GRG),
                             'fill_value': FILL_VALUE}
     dic_attr['latitude'] = {'long_name': 'Latitude',
@@ -87,30 +83,15 @@ def set_attributes():
                             'type': 'f4',
                             'dimension': (DIM_AZ, DIM_GRG),
                             'fill_value': FILL_VALUE}
-    dic_attr['inc_master'] = {'long_name': 'incidence_master',
-                            'unit': 'degrees',
+    dic_attr['inc'] = {'long_name': 'Incidence angle of transmitted signal.',
+                            'unit': 'rad',
                             'type': 'f4',
-                            'dimension': (DIM_GRG),
+                            'dimension': (DIM_GRG, DIM_SAT),
                             'fill_value': FILL_VALUE}
-    dic_attr['inc_b_concordia'] = {'long_name': 'incidence_concordia',
-                            'unit': 'degrees',
+    dic_attr['bist_ang'] = {'long_name': 'Bistatic angle of companion.',
+                            'unit': 'rad',
                             'type': 'f4',
-                            'dimension': (DIM_GRG),
-                            'fill_value': FILL_VALUE}
-    dic_attr['inc_b_discordia'] = {'long_name': 'incidence_discordia',
-                            'unit': 'degrees',
-                            'type': 'f4',
-                            'dimension': (DIM_GRG),
-                            'fill_value': FILL_VALUE}
-    dic_attr['bist_ang_concordia'] = {'long_name': 'bistatic_angle_concordia',
-                            'unit': 'degrees',
-                            'type': 'f4',
-                            'dimension': (DIM_GRG),
-                            'fill_value': FILL_VALUE}
-    dic_attr['bist_ang_discordia'] = {'long_name': 'bistatic_angle_discordia',
-                            'unit': 'degrees',
-                            'type': 'f4',
-                            'dimension': (DIM_GRG),
+                            'dimension': (DIM_GRG, DIM_SAT),
                             'fill_value': FILL_VALUE}
     return dic_attr
 
@@ -401,9 +382,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
     except OSError:
         pass
     _path, _bn = os.path.split(filename)
-    secondary_variables = ('longitude', 'latitude', 'inc_master', 'inc_b_concordia',
-                           'inc_b_discordia', 'bist_ang_concordia',
-                           'bist_ang_discordia')
+    secondary_variables = ('longitude', 'latitude', 'inc', 'bist_ang')
     dicattr = set_attributes()
     for phyvar in list_var:
         _filename = os.path.join(_path, f"{phyvar}_L1_{_bn}")
@@ -430,15 +409,15 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         handler.createDimension(DIM_AZ, _shp[0])
         handler.createDimension(DIM_GRG, _shp[1])
         handler.createDimension(DIM_1, 1)
-        handler.createDimension("sat", 3)
-        handler.createDimension("pol", 2)
+        handler.createDimension(DIM_SAT, 3)
+        handler.createDimension(DIM_POL, 2)
         handler.createVariable(DIM_AZ, "f4", DIM_AZ)
         handler.createVariable(DIM_GRG, "f4", DIM_GRG)
-        sat = handler.createVariable("sat", np.dtype("U2"), "sat")
+        sat = handler.createVariable(DIM_SAT, np.dtype("U2"), DIM_SAT)
         sat[:] = np.array(tuple(dic[phyvar].keys()), np.dtype("U2"))
-        pol = handler.createVariable("pol", np.dtype("U1"), "pol")
+        pol = handler.createVariable(DIM_POL, np.dtype("U1"), DIM_POL)
         pol[:] = np.array(tuple(dic[phyvar][tuple(dic[phyvar].keys())[1]]), np.dtype("U1"))
-        current_ncvar = handler.createVariable(phyvar, 'f4', (DIM_AZ, DIM_GRG, "sat", "pol"))
+        current_ncvar = handler.createVariable(phyvar, 'f4', (DIM_AZ, DIM_GRG, DIM_SAT, DIM_POL))
         current_ncvar.unit = unit
         current_ncvar.long_name = long_name
         for (i_sat, sat) in enumerate(dic[phyvar].keys()):

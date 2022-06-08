@@ -128,11 +128,12 @@ def run_stereoid_fwd(par):
     )
 
     # Polarimetric bistatics backscatter and Doppler
-    dic_geometry = {"inc_master": obs_geo.concordia.inc_m[0, :],
-                    "inc_b_concordia": obs_geo.concordia.inc_b[0, :],
-                    "inc_b_discordia": obs_geo.discordia.inc_b[0, :],
-                    "bist_ang_concordia": obs_geo.concordia.bist_ang[0, :],
-                    "bist_ang_discordia": obs_geo.discordia.bist_ang[0, :],
+    dic_geometry = {"inc": numpy.stack((obs_geo.concordia.inc_m[0],
+                                      obs_geo.concordia.inc_b[0],
+                                        obs_geo.discordia.inc_b[0]), axis=-1),
+                    "bist_ang": numpy.stack((numpy.zeros_like(obs_geo.concordia.bist_ang[0]),
+                                              obs_geo.concordia.bist_ang[0],
+                                              obs_geo.discordia.bist_ang[0]), axis=-1),
                     }
     if any(item in par.list_variable for item in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
