@@ -34,14 +34,13 @@ def set_global_attributes(fid: netCDF4.Dataset, list_params: list, par):
     for key in list_params:
         setattr(fid, key, getattr(par, key, None))
 
+
 def write_params(params, pfile):
     """ Write parameters that have been selected to run swot_simulator. """
     with open(pfile, 'w') as f:
         for key in dir(params):
             if not key[0:2] == '__':
                 f.write('{} = {}\n'.format(key, params.__dict__[key]))
-
-
 
 
 def set_attributes():
@@ -447,71 +446,3 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         if global_attr is not None:
             set_global_attributes(handler, list_params_fwd, global_attr)
         handler.close()
-
-'''
-def save_L1(filename: str, list_var: list, dic: dict, global_attr = None):
-    try:
-        os.remove(filename)
-    except OSError:
-        sys.exit(1)
-    _path, _bn = os.path.split(filename)
-    _filename = os.path.join(_path, f"L1_{_bn}")
-    handler = netCDF4.Dataset(_filename, 'w')
-    handler.createDimension(DIM_LAT, _shp[1])
-    handler.createDimension(DIM_LON, _shp[0])
-    handler.createDimension(DIM_1, 1)
-    handler.createDimension(DIM_SAT, 3)
-    if 'nrcs' in phyvar:
-        _shp = dic['nrcs']['HB']['M'].shape
-    else:
-        _shp = dic['imacs']['HB']['M'].shape
-
-    for phyvar in list_var:
-        if phyvar == 'nrcs':
-            _shp = dic['nrcs']['HB']['M'].shape
-            unit = 'dB'
-            long_name = 'Backscatter for satellite '
-        elif phyvar == 'dop':
-            _shp = dic['dop']['HB']['M'].shape
-            unit = 'Hz'
-            long_name = 'Doppler for satellite '
-        elif phyvar == 'imacs':
-            _shp = dic['imacs']['HB']['M'].shape
-            unit = ''
-            long_name = 'imacs'
-        elif phyvar == 'cut_off':
-            _shp = dic['cut_off']['HB']['M'].shape
-            unit = ''
-            long_name = 'Cut-Off'
-        else:
-            unit = ''
-            long_name = phyvar
-
-        for sat in dic[phyvar].keys():
-            if sat == "incidence":
-                continue
-            for pol in dic[phyvar][sat].keys():
-                _name = f"{phyvar}_{sat}_{pol}"
-                _tmp = handler.createVariable(_name, 'f4',
-                                              (DIM_DIRECTION, DIM_INCIDENCE))
-                _tmp.unit = unit
-                _tmp.long_name = f"{long_name} {sat} with polarization {pol}"
-                _tmp[:] = dic[phyvar][sat][pol]
-        list_var = ['incidence', 'wind_direction', 'wind_norm', 'fetch',
-                    'wave_age']
-        dicattr = set_attributes()
-        for key in list_var:
-            _tmp = handler.createVariable(key, dicattr[key]['type'],
-                                          dicattr[key]['dimension'])
-            _tmp.unit = dicattr[key]['unit']
-            _tmp.long_name = dicattr[key]['unit']
-            _tmp[:] = dic_dim[key]
-
-        handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
-        handler.description = "Look up tables for Harmony project build using stereoid tools"
-        if global_attr is not None:
-            set_global_attributes(handler, list_params_fwd, global_attr)
-
-
-        handler.close()
-'''
