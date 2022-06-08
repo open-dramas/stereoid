@@ -401,6 +401,10 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
     except OSError:
         pass
     _path, _bn = os.path.split(filename)
+    secondary_variables = ('longitude', 'latitude', 'inc_master', 'inc_b_concordia',
+                           'inc_b_discordia', 'bist_ang_concordia',
+                           'bist_ang_discordia')
+    dicattr = set_attributes()
     for phyvar in list_var:
         _filename = os.path.join(_path, f"{phyvar}_L1_{_bn}")
         if phyvar == 'nrcs':
@@ -445,12 +449,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
                     current_ncvar[..., i_sat, i_pol] = np.imag(dic[phyvar][sat][pol])
                 else:
                     current_ncvar[..., i_sat, i_pol] = dic[phyvar][sat][pol]
-        list_var = ['longitude', 'latitude', 'inc_master', 'inc_b_concordia',
-                    'inc_b_discordia', 'bist_ang_concordia',
-                    'bist_ang_discordia']
-        dicattr = set_attributes()
-
-        for key in list_var:
+        for key in secondary_variables:
             _tmp = handler.createVariable(key, dicattr[key]['type'],
                                           dicattr[key]['dimension'])
             _tmp.unit = dicattr[key]['unit']
