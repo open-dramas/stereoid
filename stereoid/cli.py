@@ -146,6 +146,7 @@ def convert_to_netcdf():
         sys.exit(1)
     if args.debug is True:
         main_logger.setLevel(logging.DEBUG)
+    input_path = Path(args.input_file).expanduser()
     if args.params_file:
         p = tools.load_python_file(args.params_file)
         run_scenario.make_default(p)
@@ -153,9 +154,8 @@ def convert_to_netcdf():
         output_path = f"{p.obs_file}.nc"
     else:
         p = None
-        input_path = Path(args.input_file).expanduser()
         output_path = input_path.with_suffix(".nc")
-    with open(args.input_file, "rb") as f:
+    with open(input_path, "rb") as f:
         result = pickle.load(f)
         qgeo = QuickRadarGeometry(693E3, degrees=False)
         gr_v = qgeo.inc_to_gr(result["inc_m"])
