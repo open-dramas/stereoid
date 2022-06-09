@@ -4,6 +4,7 @@ from typing import Sequence
 
 import numpy
 import scipy
+import xarray as xr
 
 # wavespectra is an optional package
 try:
@@ -210,12 +211,10 @@ def partition_swan_spectra(
 
 
 def read_swan_spectra(
-    swan_path: str, sizeaz: list, sizer: list
+        swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True
 ):  # -> wavespectra.specdataset.SpecDataset:
-    """Read the SWAN data and crop
-    we read it in a one-dimensional way, because
-    alpha=-obsgeo.bist_ang[0][j] wavespectra does weird
-    things
+    """Read the SWAN data and crop we read it in a one-dimensional way, because
+    alpha=-obsgeo.bist_ang[0][j] wavespectra does weird things.
     Parameters:
     ----------
     swan_path: str
@@ -224,19 +223,25 @@ def read_swan_spectra(
         Azimutal size of the scene (lat_min, lat_max)
     sizer: list(min, max) 
         Range size of the scene (lon_min, lon_max)
+    netcdf: bool
+        Open the input as a netcdf file or as a SWAN ASCII file.
 
     Returns
     -------
     ws wavespectra object
     """
-    if not has_wavespectra:
-        logger.error(
-            "Reading the output of SWAN in ASCII requires the wavespectra package"
-        )
-        raise ImportError
-    logger.debug("read swan")
-    ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
-    logger.debug("end read swan")
+    if netcdf:
+        logger.debug(f"Reading SWAN model from netcdf at {swan_path}.")
+        ws = xr.open_dataset(swan_path)
+    else:
+        if not has_wavespectra:
+            logger.error(
+                "Reading the output of SWAN in ASCII requires the wavespectra package"
+            )
+            raise ImportError
+        logger.debug(f"Reading SWAN model in ASCII format at {swan_path}.")
+        ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
+        logger.debug("Finished reading SWAN model.")
     Iy = (ws.lat >= sizeaz[0]) & (ws.lat < sizeaz[1])
     Ix = (ws.lon >= sizer[0]) & (ws.lon < sizer[1])
     ws = ws.where(Ix & Iy, drop=True)

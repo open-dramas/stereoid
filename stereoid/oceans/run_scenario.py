@@ -109,11 +109,11 @@ def run_stereoid_fwd(par):
         swan_nc_file = scene_tools.construct_swan_filepath(
             par.swan_file, par.swan_dir, sizeaz, sizer
         )
-        logger.info(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
+        logger.info(f"Read SWAN spectra from netCDF file at {par.swan_as_nc}")
         ws = xr.open_dataset(swan_nc_file)
     else:
-        logger.info("Read SWAN spectra from SWAN ascii output.")
-        ws = scene_tools.read_swan_spectra(par.swan_file, sizeaz, sizer)
+        logger.info("Read SWAN spectra from SWAN model.")
+        ws = scene_tools.read_swan_spectra(par.swan_file, sizeaz, sizer, par.swan_in_nc)
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
     _spac = numpy.arange(shp1).reshape((1, shp1)) * model["dx"]

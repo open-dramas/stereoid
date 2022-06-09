@@ -58,6 +58,7 @@ run='R13'
 swan_dir = os.path.join(scn_dir, 'SWAN')
 swan_file = os.path.join(swan_dir, f'specCal_{run}.xarray')
 read_from_netcdf = True
+swan_as_nc = True
 # Range Wave length: [min, max, number of points] in km
 lambda_range = [0.01, 1000, 200]
 # Minimum Wave length
