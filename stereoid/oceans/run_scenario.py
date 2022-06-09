@@ -169,6 +169,10 @@ def run_stereoid_fwd(par):
         nfile = f"{par.obs_nonoise_file}.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
+        nfile = f"{par.obs_nonoise_file}.nc"
+        write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
+                               global_attr=par)
+        logger.info(f"\nSaved the NRCS and Doppler in:\n{os.path.dirname(nfile)}.\n")
         if par.noise is True:
             # REVIEW I'm only passing one of the two ObsGeos. Should we
             # consider both geometries for the noise?
@@ -191,6 +195,7 @@ def run_stereoid_fwd(par):
         nfile = f"{par.obs_file}.nc"
         write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
                                global_attr=par)
+        logger.info(f"\nSaved the NRCS and Doppler with noise in:\n{os.path.dirname(nfile)}.\n")
     dic_geometry_s = {}
     for key in dic_geometry.keys():
         dic_geometry_s[key] = dic_geometry[key][::par.spec_samp[1]]
@@ -225,6 +230,7 @@ def run_stereoid_fwd(par):
         nfile = f"{par.obs_file}.nc"
         write_tools.save_scene(nfile, ("imacs", "cut_off"), dic_final,
                                global_attr=par)
+        logger.info(f"\nSaved imacs and cut_off in:\n{os.path.dirname(nfile)}.\n")
         # TODO return _specres
 
 
