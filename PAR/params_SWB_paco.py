@@ -51,7 +51,7 @@ run='R13'
 swan_dir = os.path.join(scn_dir, 'SWAN')
 swan_file = os.path.join(swan_dir, f'specCal_{run}.xarray')
 read_from_netcdf = True
-swan_as_nc = True
+swan_as_nc = False
 # Minimum Wave length
 lambda_min = 0.005
 # Maximum Wave length
