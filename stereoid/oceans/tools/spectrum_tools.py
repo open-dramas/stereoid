@@ -156,7 +156,8 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
     i, j = ind
     Kudry = swave_spectra.Kudry_spec
     if ws is None:
-        S_lw = 0
+        S_lw = 0                # this is going to screw us
+        print("SWAN wave spectrum not found!")
     else:
         ws_dir = 90 - (ws.dir - 180)
         E = ws.efth[0, j + i * SHP[1], :, :]
@@ -220,7 +221,9 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # Elfouhaily spectrum
         # this should be altered by wind and current transfer functions
         Bm, B_neq, B_eq, I_swpc = Kudry(
-            wn["k_x"], wn["k_y"], nwnd_mean, fetch, rwnd_dir, wn["dks"])
+            wn["k_x"], wn["k_y"], nwnd_local, fetch, rwnd_dir, wn["dks"])
+        # Bm, B_neq, B_eq, I_swpc = Kudry(
+        #     wn["k_x"], wn["k_y"], nwnd_mean, fetch, rwnd_dir, wn["dks"])
 
         # the effects of currents and wind anomalies on the short waves
         # are captured using transfer functions
@@ -239,7 +242,10 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
         N = Nm + dN  # wave action after current
         # curvature after current + wind
-        B_sw = N / wn["omega"] * wn["k"] + dB
+        # FIXME Wind transfer function off. To be consistent use 20km * 20km
+        # average wind speed and direction in line 225 and turn wind transfer
+        # function on.
+        B_sw = N / wn["omega"] * wn["k"] # + dB
 
         # the long waves of SWAN are merged with the short waves
         I_kp = numpy.argmax(S_lw)
