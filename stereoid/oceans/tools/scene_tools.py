@@ -47,7 +47,7 @@ def read_scene(scn_file: str, size_cut: list, read_function):
     model_all, dx = read_function(scn_file, smp_out=1e3, rot_angle=0)
     # Cut model:
     # ToDo: Handle irregular grid
-    model = cut_scene(model_all, dx, size_cut[1], size_cut[1])
+    model = cut_scene(model_all, dx, size_cut[0], size_cut[1])
     for key in list(model.keys()):
         _shp = len(numpy.shape(model[key]))
         if _shp == 3:
