@@ -38,6 +38,7 @@ add_current_Doppler = True
 # -- Dynamical model parameters
 # paths for ocean model
 model_run = 'California'
+rot_angle = -14
 scn_dir =  os.path.join(scns_dir, model_run)
 scn_file = os.path.join(scn_dir, 'ocean_lionel.mat')
 sizeaz = [200E3, 210E3]
