@@ -177,6 +177,9 @@ def convert_to_netcdf():
         if "sar" in input_path.name:
             for key in dic_geometry:
                 dic_geometry[key] = dic_geometry[key][::p.spec_samp[1]]
+            if result["model"]["latitude"].shape != result["imacs"]["HA"]["M"].shape:
+                for item in vars_to_rename.items():
+                    result["model"][item] = result["model"][item][::p.spec_samp[0], ::p.spec_samp[1]]
             result |= dic_geometry
             write_tools.save_scene(output_path, ("imacs", "cut_off"), result, global_attr=p)
         else:
