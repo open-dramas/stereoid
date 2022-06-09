@@ -212,8 +212,9 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
                                         10 * k_p)
 
     elif spec_type == 'Elf_noneq':
-        wnd_anomaly = model["wnd_anomaly"][i, j]
-        wnd_transfer = mod_transfer["wnd"]
+        # FIXME we don't need these two variables if we are not going to use dB
+        # wnd_anomaly = model["wnd_anomaly"][i, j]
+        # wnd_transfer = mod_transfer["wnd"]
 
         # this creates a mean Kudry spectrum using non-local wind speed
         # and direction
@@ -239,7 +240,8 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # alternations from the wind
         # this is a strange, because it has no direction,
         # but it appears to work (Kudry2005)
-        dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
+        # FIXME currently we have dB off
+        # dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
         N = Nm + dN  # wave action after current
         # curvature after current + wind
         # FIXME Wind transfer function off. To be consistent use 20km * 20km
