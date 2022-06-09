@@ -1,22 +1,28 @@
 import os
 
 # Set this to the directory of your data and model results
-path = '/mnt/data/Harmony'
+import stereoid.utils.config as st_config
+import pathlib
+paths = st_config.parse(pathlib.Path('/home/lgaultier/src/stereoid/PAR/user_defaults_lg.cfg'),
+                        section="Paths")
+#path to PAR file
+# Set this to the directory of your data and model results
+pardir = paths["par"]
+path = paths["main"]
 progress_bar = True
 noise = False
 
 # -- Satellite parameters
 # distance between satellites
-dau = 300E3 # should be consistent with the PAR file
+dau = 400E3 # should be consistent with the PAR file
 incident_angle = 31
 # Mode for SAR: either WM or IWS
 mode = "IWS"
 run_id = f'ocean_{mode}'
-pardir = os.path.join(path, 'PAR')
-parfile = os.path.join(pardir, f'Harmony_{run_id}.cfg')
+parfile = os.path.join(pardir, f'Hrmny_2021_1.cfg')
 # some additional information
-rx_ipc_name = "tud_2020_9m_half"
-rx_cpc_name = "tud_2020_dual9m"
+rx_ipc_name = "tud_2020_tripple_ati"
+rx_cpc_name = "tud_2020_tripple"
 az_res_dct = {"WM": 5, "IWS": 20}
 az_res = az_res_dct[mode]
 b_ati = 10
@@ -65,7 +71,7 @@ spec_type_imacs_cutoff = "SWAN"
 # -- Output parameters
 # output paths
 sc_run='S01'
-main_out = os.path.join(path, 'RESULTS', 'Scenarios', model_run)
+main_out = os.path.join(paths['results'], 'Scenarios', model_run)
 os.makedirs(main_out, exist_ok=True)
 pattern = f'{model_run}_{run}_{sc_run}_{int(dau/1000):03d}'
 sigma_file = os.path.join(main_out, f'Backscatter_{pattern}.nc')

@@ -18,21 +18,26 @@ logger = logging.getLogger(__name__)
 def make_default(p):
     p.noise = getattr(p, 'noise', False)
     p.progress_bar = getattr(p, 'progress_bar', True)
-    p.nprocessor = getattr(p, 'nprocessor', 1)
+    p.nprocessor = getattr(p, 'nprocessor', 18)
 
-    # LUT
-    p.lut_wind_range = getattr(p, 'lut_wind_range', (4, 25, 1))
-    p.lut_iwa_range = getattr(p, 'lut_iwa_range', (0.84, 2, 0.05))
-    p.lut_incidence_range = getattr(p, 'lut_incidence_range', (250e3, 10))
-    p.save_iwa = getattr(p, 'save_iwa', True)
+    # Geometry
+    dau = getattr(p, 'dau', 450E3)
+    incident_angle = getattr(p, 'incident_angle', 31)
+
+    # Mode for SAR
+    parfile = getattr(p, 'parfile', f'Hrmny_2021_1.cfg')
+    rx_ipc_name = getattr(p, 'rx_ipc_name', "tud_2020_tripple_ati")
+    rx_cpc_name = getattr(p, 'rx_cpc_name', "tud_2020_tripple")
+    #az_res_dct = {"WM": 5, "IWS": 20}
+    #mode =
+    #az_res = az_res_dct[mode]
+    #b_ati = 9
 
     # Polarization
     p.txpol = getattr(p, 'txpol', 'V')
     p.rxpolbase = getattr(p, 'rxpolbase', 'mM')
 
-    # Wave model parameters
-    p.run = getattr(p, 'run', 'R13')
-    p.read_from_netcdf = getattr(p, 'read_from_netcdf', True)
+    # Wave spectral parameters
     p.lambda_range = getattr(p, 'lambda_range', None)
     if p.lambda_range is None:
         p.lambda_min = getattr(p, 'lambda_min', None)
@@ -42,7 +47,6 @@ def make_default(p):
     if None in p.lambda_range:
         p.lambda_range = getattr(p, 'lambda_range', (0.01, 1000, 200))
     p.lambda_min, p.lambda_max, p.n_k = p.lambda_range
-    p.fetch = getattr(p, 'fetch', 100e3)
 
     # SAR spectrum paramters
     p.SAR_spectra_lambda_max = getattr(p, "SAR_spectra_lambda_max", 2000)
@@ -54,13 +58,38 @@ def make_default(p):
     # Output parameters
     main_out = getattr(p, 'main_out', './')
     p.obs_nonoise_file = getattr(p, 'obs_nonoise_file', 'default_harmony')
+    p.obs_file = getattr(p, 'obs_file', 'default_harmony')
     lvariable = ["Doppler", "Backscatter", "imacs", "cut_off"]
     p.list_variable = getattr(p, 'list_variable', lvariable)
+
+def make_default_lut(p):
+    # LUT
+    p.lut_wind_range = getattr(p, 'lut_wind_range', (4, 25, 1))
+    p.lut_iwa_range = getattr(p, 'lut_iwa_range', (0.84, 2, 0.05))
+    p.lut_incidence_range = getattr(p, 'lut_incidence_range', (250e3, 10))
+    p.save_iwa = getattr(p, 'save_iwa', True)
+
+def make_default_fwd(p):
+    # Dynamical model parameters
+    p.model_run = getattr(p, 'model_run', 'California')
+    p.scn_file = getattr(p, 'scn_file', 'ocean_lionel.mat')
+    p.sizeaz = getattr(p, 'sizeaz', [200E3, 210E3])
+    p.sizer = getattr(p, 'sizer', [300E3, 310E3])
+
+    # Wave model parameters
+    p.run = getattr(p, 'run', 'R13')
+    _dirf = os.path.join('stereoid', 'assets', 'test',
+                         f'specCal_{p.run}.xarray')
+    p.swan_file = getattr(p, 'swan_file', _dirf)
+    p.read_from_netcdf = getattr(p, 'read_from_netcdf', False)
+    p.fetch = getattr(p, 'fetch', 100e3)
+
 
 
 def run_stereoid_fwd(par):
     logger.info("Build observation and geometry")
     make_default(par)
+    make_default_fwd(par)
     # Observation geometry
     incident = numpy.deg2rad(par.incident_angle)
     obs_geo = obs_tools.build_geometry(par.parfile, incident, dau=par.dau)
@@ -99,11 +128,14 @@ def run_stereoid_fwd(par):
     )
 
     # Polarimetric bistatics backscatter and Doppler
-    dic_geometry = {"inc_m": obs_geo.concordia.inc_m,
-                    "inc_b_c": obs_geo.concordia.inc_b,
-                    "inc_b_d": obs_geo.discordia.inc_b,
-                    "bist_ang_c": obs_geo.concordia.bist_ang,
-                    "bist_ang_d": obs_geo.discordia.bist_ang,
+    dic_geometry = {"inc": numpy.stack((obs_geo.concordia.inc_m[0],
+                                      obs_geo.concordia.inc_b[0],
+                                        obs_geo.discordia.inc_b[0]), axis=-1),
+                    "bist_ang": numpy.stack((numpy.zeros_like(obs_geo.concordia.bist_ang[0]),
+                                              obs_geo.concordia.bist_ang[0],
+                                              obs_geo.discordia.bist_ang[0]), axis=-1),
+                    "grg": obs_geo.concordia.gr[0],
+                    "az": numpy.arange(0, model_shape[0], 1) * model["dy"],
                     }
     if any(item in par.list_variable for item in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
@@ -133,7 +165,7 @@ def run_stereoid_fwd(par):
 
         dic_final = {"wn": wn, "model": model, "nrcs": nrcsd,
                      "dop": dopd, "cov": covd}
-        dic_final = dic_final | dic_geometry
+        dic_final |= dic_geometry
         nfile = f"{par.obs_nonoise_file}.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
@@ -156,6 +188,12 @@ def run_stereoid_fwd(par):
         nfile = f"{par.obs_file}.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
+        nfile = f"{par.obs_file}.nc"
+        write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
+                               global_attr=par)
+    dic_geometry_s = {}
+    for key in dic_geometry.keys():
+        dic_geometry_s[key] = dic_geometry[key][::par.spec_samp[1]]
     # Polarimetric SAR co-spectra, cross-spectra imacs and cut_off
     if any(item in par.list_variable for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
@@ -175,13 +213,18 @@ def run_stereoid_fwd(par):
             fetch = par.fetch,
             progress_bar = True
         )
+        for key in ("longitude", "latitude"):
+            model[key] = _specres[5][key]
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
                      "cross-spectrum": _specres[1],
                      "imacs": _specres[2], "cut_off": _specres[3]}
-        dic_final = dic_final | dic_geometry
+        dic_final |= dic_geometry_s
         nfile = f"{par.obs_file}_sar.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
+        nfile = f"{par.obs_file}.nc"
+        write_tools.save_scene(nfile, ("imacs", "cut_off"), dic_final,
+                               global_attr=par)
         # TODO return _specres
 
 
@@ -207,6 +250,7 @@ def run_partition_swan(par, partition: bool):
 def compute_lut(par):
     import multiprocessing
     make_default(par)
+    make_default_lut(par)
     THREADS = par.nprocessor
     pool = multiprocessing.Pool(THREADS)
 
@@ -216,8 +260,7 @@ def compute_lut(par):
     obs_geo = obs_tools.build_geometry(par.parfile, par.incident_angle,
                                        dau=par.dau)
 
-    # Observation Performance
-    fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
+    logger.debug("Prepare jobs")
 
     # Specification for the case of the LUT:
     range_length, nb_points = par.lut_incidence_range
@@ -239,13 +282,14 @@ def compute_lut(par):
     obs_geo.discordia.set_swath(incident, _spac)
     jobs = []
     wi = par.lut_wind_range
+    logger.debug("Launch jobs")
     for _wnd_norm in range(wi[0], wi[1], wi[2]):
         for _iwa in iwa:
             job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
             jobs.append(job)
     pool.map(worker_lut, jobs)
     pool.close()
-    _path,  _file = os.path.split(par.obs_nonoise_file)
+    _path,  _file = os.path.split(par.obs_file)
     if par.save_iwa is False:
         pattern = "wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
         if "Doppler" in par.list_variable:
