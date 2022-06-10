@@ -263,7 +263,7 @@ def compute_lut(par):
     logger.info("Build observation and geometry")
     # Observation geometry
     incident = numpy.deg2rad(par.incident_angle)
-    obs_geo = obs_tools.build_geometry(par.parfile, par.incident_angle,
+    obs_geo = obs_tools.build_geometry(par.parfile, incident,
                                        dau=par.dau)
 
     logger.debug("Prepare jobs")
