@@ -29,6 +29,7 @@ optional_dependencies = {'plot': ['matplotlib', ],
 cmds = ['harmulator_fwd = {}.cli:run_harmony_fwd'.format(__package_name__),
         'partition_swan = {}.cli:partition_swan'.format(__package_name__),
         'compute_lut = {}.cli:compute_lut'.format(__package_name__),
+        'harmulator_inv = {}.cli:run_harmony_inv'.format(__package_name__),
         'convert_to_netcdf = {}.cli:convert_to_netcdf'.format(__package_name__),
         ]
 

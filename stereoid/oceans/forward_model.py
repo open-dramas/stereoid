@@ -32,6 +32,8 @@ class FwdModelRIM(object):
         self,
         nrcs_data,
         dop_data,
+        imacs_data,
+        cutoff_data,
         f_isv,
         daz=2,
         dinc=0.5,
@@ -65,6 +67,10 @@ class FwdModelRIM(object):
             # Assume it is a directory
             print("Input is not xarray")
             return False
+            
+        self.fwd_imacs = imacs_data  
+        self.fwd_cut_off = cutoff_data  
+              
         self.stereo = stereo
         # dimensions
         # shp = self.fwd_ds.WindSpeed.values.shape
@@ -114,6 +120,44 @@ class FwdModelRIM(object):
         # self.dca_stdm = np.array(self.ncfile.variables["DCA_stdev"])
         # FIXME: since this is absent I just make it up, assuming 1 m/s std
         self.dca_stdm = np.zeros_like(self.dcam) + 2 / 0.054
+
+        self.imacs_wspeedv = self.fwd_imacs.wind_norm.values
+        self.imacs_wdirv = self.fwd_imacs.wind_direction.values
+        self.imacs_incv = self.fwd_imacs.incidence.values
+        self.imacs_wspd_min = self.imacs_wspeedv.min()
+        self.imacs_wspd_step = self.imacs_wspeedv[1] - self.imacs_wspeedv[0]
+        self.imacs_wdir_min = self.imacs_wdirv.min()
+        self.imacs_wdir_step = self.imacs_wdirv[1] - self.imacs_wdirv[0]
+        self.imacs_inc_min = self.imacs_incv.min()
+        self.imacs_inc_step = self.imacs_incv[1] - self.incv[0]
+        self.imacs_waveagev = self.fwd_imacs.wave_age.values
+        imacs_shp = self.fwd_imacs.imag_macs_S1_H.values.shape
+        self.imacsm = np.zeros((3, imacs_shp[3], 2, imacs_shp[2], imacs_shp[1], imacs_shp[0]))
+        self.imacsm[0,:, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_S1_H.values, (3, 2, 1, 0))
+        self.imacsm[0,:, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_S1_V.values, (3, 2, 1, 0))
+        self.imacsm[1,:, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HA_m.values, (3, 2, 1, 0))
+        self.imacsm[1,:, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HA_M.values, (3, 2, 1, 0))
+        self.imacsm[2,:, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HB_m.values, (3, 2, 1, 0))
+        self.imacsm[2,:, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HB_M.values, (3, 2, 1, 0))
+
+        self.cut_off_wspeedv = self.fwd_cut_off.wind_norm.values
+        self.cut_off_wdirv = self.fwd_cut_off.wind_direction.values
+        self.cut_off_incv = self.fwd_cut_off.incidence.values
+        self.cut_off_wspd_min = self.cut_off_wspeedv.min()
+        self.cut_off_wspd_step = self.cut_off_wspeedv[1] - self.cut_off_wspeedv[0]
+        self.cut_off_wdir_min = self.cut_off_wdirv.min()
+        self.cut_off_wdir_step = self.cut_off_wdirv[1] - self.cut_off_wdirv[0]
+        self.cut_off_inc_min = self.cut_off_incv.min()
+        self.cut_off_inc_step = self.cut_off_incv[1] - self.incv[0]
+        self.cut_off_waveagev = self.fwd_cut_off.wave_age.values
+        cut_off_shp = self.fwd_cut_off.cut_off_S1_H.values.shape
+        self.cutoffm = np.zeros((3, cut_off_shp[3], 2, cut_off_shp[2], cut_off_shp[1], cut_off_shp[0]))
+        self.cutoffm[0,:, 0, :, :, :] = np.transpose(self.fwd_cut_off.cut_off_S1_H.values, (3, 2, 1, 0))
+        self.cutoffm[0,:, 1, :, :, :] = np.transpose(self.fwd_cut_off.cut_off_S1_V.values, (3, 2, 1, 0))
+        self.cutoffm[1,:, 0, :, :, :] = np.transpose(self.fwd_cut_off.cut_off_HA_m.values, (3, 2, 1, 0))
+        self.cutoffm[1,:, 1, :, :, :] = np.transpose(self.fwd_cut_off.cut_off_HA_M.values, (3, 2, 1, 0))
+        self.cutoffm[2,:, 0, :, :, :] = np.transpose(self.fwd_cut_off.cut_off_HB_m.values, (3, 2, 1, 0))
+        self.cutoffm[2,:, 1, :, :, :] = np.transpose(self.fwd_cut_off.cut_off_HB_M.values, (3, 2, 1, 0))
 
         # Geophysical noise model
         self.sigma_nrcs_db = sigma_nrcs_db
@@ -184,13 +228,26 @@ class FwdModelRIM(object):
         nrcs_wspd = (wspd - self.wspd_min) / self.wspd_step
         dop_wdir = wdir / self.dop_wdir_step + 2
         dop_wspd = (wspd - self.dop_wspd_min) / self.dop_wspd_step
+        imacs_wdir = wdir / self.imacs_wdir_step + 2
+        imacs_wspd = (wspd - self.imacs_wspd_min) / self.imacs_wspd_step
+        cut_off_wdir = wdir / self.cut_off_wdir_step + 2
+        cut_off_wspd = (wspd - self.cut_off_wspd_min) / self.cut_off_wspd_step
+
+
+
         # An array of polar coordinates is created stacking the previous arrays
         nrcs_coords = np.vstack((nrcs_wdir, nrcs_wspd))
         dop_coords = np.vstack((dop_wdir, dop_wspd))
+        imacs_coords = np.vstack((nrcs_wdir, imacs_wspd))
+        cut_off_coords = np.vstack((cut_off_wdir, cut_off_wspd))
+        
         shpin = self.nrcsm.shape
         shpout = (shpin[0], shpin[1], shpin[2], shpin[3], nu, nu)
         self.nrcs_crt = np.zeros(shpout)
         self.dca_crt = np.zeros(shpout)
+        self.imacs_crt = np.zeros(shpout)
+        self.cut_off_crt = np.zeros(shpout)
+        
         for i0 in range(shpin[0]):
             for i1 in range(shpin[1]):
                 for i2 in range(shpin[2]):
@@ -223,12 +280,38 @@ class FwdModelRIM(object):
                             polar_dca, dop_coords, order=order, mode="constant", cval=np.nan
                         )
                         self.dca_crt[i0, i1, i2, i3, :, :] = tmp.reshape((nu, nu))
+                        polar_imacs = np.vstack(
+                            (
+                                self.imacsm[i0, i1, i2, i3, -3:-1, :],
+                                self.imacsm[i0, i1, i2, i3, :, :],
+                                self.imacsm[i0, i1, i2, i3, 1:3, :],
+                            )
+                        )
+                        tmp = spmp(
+                            polar_imacs, imacs_coords, order=order, mode="constant", cval=np.nan
+                        )
+                        self.imacs_crt[i0, i1, i2, i3, :, :] = tmp.reshape((nu, nu))
+                        polar_cut_off = np.vstack(
+                            (
+                                self.cutoffm[i0, i1, i2, i3, -3:-1, :],
+                                self.cutoffm[i0, i1, i2, i3, :, :],
+                                self.cutoffm[i0, i1, i2, i3, 1:3, :],
+                            )
+                        )
+                        tmp = spmp(
+                            polar_cut_off, cut_off_coords, order=order, mode="constant", cval=np.nan
+                        )
+                        self.cut_off_crt[i0, i1, i2, i3, :, :] = tmp.reshape((nu, nu))
+                        
+        # Incident angle interpolation
         ninc = int(np.ceil((self.incv.max() - self.incv.min()) / dinc))
         nincv = np.linspace(self.incv.min(), self.incv.max(), ninc + 1)
         dinc = nincv[1] - nincv[0]
         indout = (nincv - self.incv[0]) / self.inc_step
         self.nrcs_crt = drtls.linresample(self.nrcs_crt, indout, axis=3)
         self.dca_crt = drtls.linresample(self.dca_crt, indout, axis=3)
+        self.imacs_crt = drtls.linresample(self.imacs_crt, indout, axis=3)
+        self.cut_off_crt = drtls.linresample(self.cut_off_crt, indout, axis=3)
         # self.dca_stdm = drtls.linresample(self.dca_stdm, indout, axis=3)
 
     def __isv_lut_pol2cart(self, dinc, order=3):

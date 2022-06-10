@@ -92,6 +92,27 @@ def set_attributes():
                             'type': 'f4',
                             'dimension': (DIM_GRG, DIM_SAT),
                             'fill_value': FILL_VALUE}
+    dic_attr['wnd_u'] = {'long_name': 'Eastward wind componant',
+                         'unit': 'm/s',
+                         'type': 'f4',
+                         'dimension': (DIM_AZ, DIM_GRG),
+                         'fill_value': FILL_VALUE}
+
+    dic_attr['wnd_v'] = {'long_name': 'Northward wind componant',
+                         'unit': 'm/s',
+                         'type': 'f4',
+                         'dimension': (DIM_AZ, DIM_GRG),
+                         'fill_value': FILL_VALUE}
+    dic_attr['tsc_u'] = {'long_name': 'Eastward velocity componant',
+                         'unit': 'm/s',
+                         'type': 'f4',
+                         'dimension': (DIM_AZ, DIM_GRG),
+                         'fill_value': FILL_VALUE}
+    dic_attr['tsc_v'] = {'long_name': 'Northward velocity componant',
+                         'unit': 'm/s',
+                         'type': 'f4',
+                         'dimension': (DIM_AZ, DIM_GRG),
+                         'fill_value': FILL_VALUE}
     return dic_attr
 
 
@@ -449,3 +470,27 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         if global_attr is not None:
             set_global_attributes(handler, list_params_fwd, global_attr)
         handler.close()
+
+
+def save_L2(filename: str, dic:dict, global_attr = None):
+    try:
+        os.remove(filename)
+    except OSError:
+        pass
+    _path, _bn = os.path.split(filename)
+    dicattr = set_attributes()
+    handler = netCDF4.Dataset(filename, 'w')
+    # Create the dimensions
+    _shp = np.shape(dic['longitude'])
+    handler.createDimension(DIM_AZ, _shp[0])
+    handler.createDimension(DIM_GRG, _shp[1])
+    for key in dic.keys():
+        current_ncvar = handler.createVariable(key, 'f4', (DIM_AZ, DIM_GRG))
+        if key in dicattr.keys():
+            current_ncvar.unit = dicattr[key]['unit']
+            current_ncvar.long_name = dicattr[key]['long_name']
+    handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
+    handler.description = "L2 for Harmony mission build using stereoid tools"
+    if global_attr is not None:
+        set_global_attributes(handler, list_params_fwd, global_attr)
+    handler.close()
