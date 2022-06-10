@@ -57,7 +57,7 @@ def read_scene(scn_file: str, size_cut: list, read_function):
             del model[key]
 
     model["wnd_norm"] = numpy.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    model["wnd_dir"] = numpy.arctan(model["wnd_v"], model["wnd_u"])
+    model["wnd_dir"] = numpy.arctan2(model["wnd_v"], model["wnd_u"])
 
     # Project current to estimate roughly interior currents:
     model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
