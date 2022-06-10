@@ -176,8 +176,6 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
 
     # short-wave spectrum
     if spec_type == "SWAN_noneq":
-        rwnd_dir = wn["phi_w"]
-
         # here we create a local short-wave spectrum which is not altered by
         # currents
         # it requies local wind speed and direction
