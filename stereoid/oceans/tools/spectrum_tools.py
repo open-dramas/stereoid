@@ -207,7 +207,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
             wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
         )
         B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"],
-                                        10 * k_p)
+                                        2 * numpy.pi / 2.5)
 
     elif spec_type == 'Elf_noneq':
         # FIXME we don't need these two variables if we are not going to use dB
@@ -252,7 +252,8 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         k_p = numpy.sqrt(
             wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
         )
-        B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], 10 * k_p)
+        B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"],
+                                        2 * numpy.pi / 2.5)
     else:
         # this creates a Kudry spectrum using LUT wind speed, direction
         # and fetch
