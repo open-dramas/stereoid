@@ -60,6 +60,7 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     C_sw = np.sqrt( co.g / k_sw + co.gamma * k_sw / co.rho_w )
     C_br = np.sqrt( co.g / k_br + co.gamma * k_br / co.rho_w )
     phi_k = np.arctan2( ky, kx )  # wave directions
+    omega = np.where(k > 0, np.sqrt(co.g * k), 0)
 
     # integration limits
     k_wb = k_r / 10  # wave number of the shortest breaking waves
@@ -85,15 +86,17 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     Lambda = np.where( k > 0, k_inv / 2 * (B / alpha) ** (n + 1), 0 )
 
     # relaxation parameters
+    omega_wb = np.sqrt(co.g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
+    omega_br = np.sqrt(co.g * k_br + co.gamma * k_br ** 3 / co.rho_w)
     tau_sp=n*C_b*(u_10/C)**2 * np.sqrt( co.g * k) / np.sqrt( co.g * k_sw )
     _,n_br,C_b_br= tuning_param_wb( u_star, C_br*np.ones(1), k_br*np.ones(1) )
     m_g = 2 / n_br  # Kudry et al. (2003)
     beta_br = C_b_br * (u_star / C_br) ** 2 # Kudry et al. (1997)
-    tau_br=1/(m_g/2*beta_br[0])
+    tau_br=1/(m_g/2*beta_br[0])#*omega/omega_br
     _,n_wb,C_b_wb= tuning_param_wb( u_star, C_wb*np.ones(1), k_wb*np.ones(1) )
     m_g = 2 / n_wb
     beta_wb = C_b_wb * (u_star / C_wb) ** 2
-    tau_wb=1/(m_g/2*beta_wb[0])
+    tau_wb=1/(m_g/2*beta_wb[0])#*omega/omega_wb
 
     ###### RIM: backscatter derivatives ######
     dtheta = 1E-5
@@ -234,6 +237,7 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     C_sw = np.sqrt( co.g / k_sw + co.gamma * k_sw / co.rho_w )
     C_br = np.sqrt( co.g / k_br + co.gamma * k_br / co.rho_w )
     phi_k = np.arctan2( ky, kx )  # wave directions
+    omega = np.where(k > 0, np.sqrt(co.g * k), 0)
 
     # integration limits
     k_wb = k_r / 10  # wave number of the shortest breaking waves
@@ -260,15 +264,17 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     Lambda = np.where( k > 0, k_inv / 2 * (B / alpha) ** (n + 1), 0 )
 
     # relaxation parameters
-    tau_sp = n * C_b * (u_10 / C) ** 2 * np.sqrt( co.g * k ) / np.sqrt( co.g * k_sw )
-    _, n_br, C_b_br = tuning_param_wb( u_star, C_br * np.ones( 1 ), k_br * np.ones( 1 ) )
+    omega_wb = np.sqrt(co.g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
+    omega_br = np.sqrt(co.g * k_br + co.gamma * k_br ** 3 / co.rho_w)
+    tau_sp = n * C_b * (u_10 / C) ** 2 * np.sqrt(co.g * k) / np.sqrt(co.g * k_sw)
+    _, n_br, C_b_br = tuning_param_wb(u_star, C_br * np.ones(1), k_br * np.ones(1))
     m_g = 2 / n_br  # Kudry et al. (2003)
     beta_br = C_b_br * (u_star / C_br) ** 2  # Kudry et al. (1997)
-    tau_br = 1 / (m_g / 2 * beta_br[ 0 ])
-    _, n_wb, C_b_wb = tuning_param_wb( u_star, C_wb * np.ones( 1 ), k_wb * np.ones( 1 ) )
+    tau_br = 1 / (m_g / 2 * beta_br[0]) #* omega / omega_br
+    _, n_wb, C_b_wb = tuning_param_wb(u_star, C_wb * np.ones(1), k_wb * np.ones(1))
     m_g = 2 / n_wb
     beta_wb = C_b_wb * (u_star / C_wb) ** 2
-    tau_wb = 1 / (m_g / 2 * beta_wb[ 0 ])
+    tau_wb = 1 / (m_g / 2 * beta_wb[0]) #* omega / omega_wb
 
     ###### RIM: backscatter derivatives ######
     dtheta = 1E-5
@@ -473,7 +479,7 @@ if __name__ == '__main__':
     dks = np.outer( dk, dk )  # patch size
 
     # DopRIM
-    theta_i = np.arange( 20, 46, 0.5 )
+    theta_i = np.arange( 30, 46, 1 )
     alpha = 0
     v_c = 0
     phi_c = 0
@@ -486,7 +492,7 @@ if __name__ == '__main__':
 
         # wave spectrum using Elfouhaily et al. (1997)
         u_10 = 10
-        fetch = 100E3
+        fetch = 200E3
         B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks )
         S = np.where( k > 0, B * k ** -4, 0 )
         print(phi_w)
@@ -516,7 +522,7 @@ if __name__ == '__main__':
                 # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*', label = 'bar{c}_{br}' )
                 # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.', label = 'c_{sp}' )
                 # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.', label = 'c_{wb}' )
-                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.', label = 'c_{br}' )
+                #plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.', label = 'c_{br}' )
                 # plt.plot( theta_i[ i ], V, 'k.', label = 'total' )
                 plt.plot( theta_i[ i ], rat[ 0 ] * (c_sp + c_sp_bar), 'b.', label = 'specular' )
                 plt.plot( theta_i[ i ], rat[ 2 ] * (c_wb + c_wb_bar), 'r.', label = 'breakers' )

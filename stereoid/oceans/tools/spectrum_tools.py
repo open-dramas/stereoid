@@ -170,7 +170,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         )
     B_lw = wn["k"] ** 4 * S_lw
     # Local wind
-    nwnd_mean = numpy.mean(model["wnd_norm"])
+    #nwnd_mean = numpy.mean(model["wnd_norm"])
     # wnd_dir_mean = numpy.mean(model["wnd_dir_mean"])
     nwnd_local = model["wnd_norm"][i, j]
     rwnd_dir = model["wnd_dir"][i, j]

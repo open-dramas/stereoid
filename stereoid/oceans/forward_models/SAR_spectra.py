@@ -472,7 +472,7 @@ def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, u10=15.0,
         T_br_vv = -1j * kx * Mt_br_vv + k * Mh_br - 1j * kx / np.tan(theta)
         T_wb = -1j * kx * Mt_wb + k * Mh_wb - 1j * kx / np.tan(theta)
 
-        return T_sp, T_br_hh, T_br_vv*2, T_wb
+        return T_sp, T_br_hh, T_br_vv, T_wb
 
 
 # Implementation of Engen and Johnsen (1995)
@@ -725,21 +725,22 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # hydrodynamic transfer functions
         k_wb = k_r / 10
         C_wb = np.sqrt(co.g / k_wb + co.gamma * k_wb / co.rho_w)
+        omega_wb=np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
         k_br = 2 * k_r * np.sin(theta_m)
         C_br = np.sqrt(co.g / k_br + co.gamma * k_br / co.rho_w)
+        omega_br=np.sqrt(g * k_br + co.gamma * k_br ** 3 / co.rho_w)
         u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
         _, n_br, C_b_br = tuning_param_wb(u_star, C_br * np.ones(1), k_br * np.ones(1))
         m_g = 2 / n_br  # Kudry et al. (2003)
         beta_br = C_b_br * (u_star / C_br) ** 2  # Kudry et al. (1997)
-        tau_br = 1 / (m_g / 2 * beta_br[0])
+        tau_br = 1 / (m_g / 2 * beta_br[0])#*omega/omega_br
         _, n_wb, C_b_wb = tuning_param_wb(u_star, C_wb * np.ones(1), k_wb * np.ones(1))
         m_g = 2 / n_wb
         beta_wb = C_b_wb * (u_star / C_wb) ** 2
-        tau_wb = 1 / (m_g / 2 * beta_wb[0])
+        tau_wb = 1 / (m_g / 2 * beta_wb[0])#*omega/omega_wb
         Mh_br = co.m_k * np.cos(phi) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
         Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi)**2) * (1 - 1j * tau_wb) / (
                 1 + tau_wb**2)
-
         # specular variations can be ignored
         # I think that the hydro transfer functions are now consistent with Schulz-Stellenfleth and Hansen
         # I think there is an error in Kudry et al. (1997)
@@ -752,21 +753,6 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         T_br_hh = -1j * k_l * Mt_br_hh + k * Mh_br - 1j * k_l / np.tan(theta_m)
         T_br_vv = -1j * k_l * Mt_br_vv + k * Mh_br - 1j * k_l / np.tan(theta_m)
         T_wb = -1j * k_l * Mt_wb + k * Mh_wb - 1j * k_l / np.tan(theta_m)
-
-        '''
-        from matplotlib import pyplot as plt
-        plt.figure(figsize=(10,5))
-        plt.subplot(1,2,1)
-        plt.imshow(np.fft.fftshift(np.absolute(T_br_vv)))
-        plt.colorbar(orientation='horizontal')
-        plt.subplot(1,2,2)
-        mu = 0.5  # relaxation parameter
-        T_I = -1j * 4 * k_l / (np.tan(theta_m) * (1 + np.sin(theta_m) ** 2)) - 1j * k_l / np.tan(
-            theta_m) + 4.5 * omega * k_l ** 2 * (omega - 1j * mu) / (k * (omega ** 2 + mu ** 2))
-        plt.imshow(np.fft.fftshift(np.absolute(T_I)))
-        plt.colorbar(orientation='horizontal')
-        plt.show()
-        '''
         return T_sp, T_br_hh, T_br_vv, T_wb
 
 

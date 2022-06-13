@@ -4,6 +4,7 @@ from typing import Sequence
 
 import numpy
 import scipy
+from scipy.ndimage import rotate
 import xarray as xr
 
 # wavespectra is an optional package
@@ -18,7 +19,7 @@ except ModuleNotFoundError:
 logger = logging.getLogger(__name__)
 
 
-def read_scene(scn_file: str, size_cut: list, read_function):
+def read_scene(scn_file: str, size_cut: list, read_function, rot_angle: float):
     """Read california data and SWAN data
     Image size, let us arbitrarily do (20,20)
     For now set the rotation angle to zero, so that the input grids can be
@@ -33,6 +34,8 @@ def read_scene(scn_file: str, size_cut: list, read_function):
         min and max of the area to be processed
     read_function: function
         read function for the model
+    rot_angle: float
+        angle to rotate the grid (in degrees)
 
     Returns:
     --------
@@ -45,7 +48,7 @@ def read_scene(scn_file: str, size_cut: list, read_function):
     """
     # TODO: we should refactor this, California cannot be hard coded as only option
     # AT: REVIEW
-    model_all, dx = read_function(scn_file, smp_out=1e3, rot_angle=0)
+    model_all, dx = read_function(scn_file, smp_out=1e3, rot_angle=rot_angle)
     # Cut model:
     # ToDo: Handle irregular grid
     model = cut_scene(model_all, dx, size_cut[0], size_cut[1])
@@ -211,7 +214,7 @@ def partition_swan_spectra(
 
 
 def read_swan_spectra(
-        swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True
+        swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True, rot_angle: float = 0
 ):  # -> wavespectra.specdataset.SpecDataset:
     """Read the SWAN data and crop we read it in a one-dimensional way, because
     alpha=-obsgeo.bist_ang[0][j] wavespectra does weird things.
@@ -223,8 +226,8 @@ def read_swan_spectra(
         Azimutal size of the scene (lat_min, lat_max)
     sizer: list(min, max) 
         Range size of the scene (lon_min, lon_max)
-    netcdf: bool
-        Open the input as a netcdf file or as a SWAN ASCII file.
+    rot_angle: float
+        Angle to rotate the scene (degrees) (Default value = 0)
 
     Returns
     -------
@@ -242,9 +245,50 @@ def read_swan_spectra(
         logger.debug(f"Reading SWAN model in ASCII format at {swan_path}.")
         ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
         logger.debug("Finished reading SWAN model.")
-    Iy = (ws.lat >= sizeaz[0]) & (ws.lat < sizeaz[1])
-    Ix = (ws.lon >= sizer[0]) & (ws.lon < sizer[1])
-    ws = ws.where(Ix & Iy, drop=True)
+    if numpy.isclose(rot_angle, 0):
+        Iy = (ws.lat >= sizeaz[0]) & (ws.lat < sizeaz[1])
+        Ix = (ws.lon >= sizer[0]) & (ws.lon < sizer[1])
+        ws = ws.where(Ix & Iy, drop=True)
+    else:
+# indices for interpolation/rotation of wave spectra
+        x_loc = numpy.array(ws.lon.values)
+        y_loc = numpy.array(ws.lat.values)
+        shp = (numpy.unique(y_loc).shape[0], numpy.unique(x_loc).shape[0])
+        ix_loc = numpy.arange(0, shp[1])
+        iy_loc = numpy.arange(0, shp[0])
+        ix_temp = numpy.outer(ix_loc, numpy.ones(shp[0])).T
+        iy_temp = numpy.outer(iy_loc, numpy.ones(shp[1]))
+        ix_rot = rotate(ix_temp, rot_angle)
+        iy_rot = rotate(iy_temp, rot_angle)
+        i_rot = numpy.round(iy_rot) * shp[1] + numpy.round(ix_rot)
+        i_rot = i_rot.astype(dtype='int')
+        dx = x_loc[1]-x_loc[0]
+        # new x and y radar coordinates
+        SHP=i_rot.shape
+        x_rad = numpy.arange(SHP[1]) * dx
+        y_rad = numpy.arange(SHP[0]) * dx
+        Ix = (x_rad >= sizer[0]) & (x_rad < sizer[1])
+        Iy = (y_rad >= sizeaz[0]) & (y_rad < sizeaz[1])
+        x_rad = numpy.outer(x_rad, numpy.ones(SHP[0])).T
+        y_rad = numpy.outer(y_rad, numpy.ones(SHP[1]))
+        x_rad = x_rad[Iy, :]
+        y_rad = y_rad[Iy, :]
+        i_rad = i_rot[Iy, :]
+        x_rad = x_rad[:, Ix]
+        y_rad = y_rad[:, Ix]
+        i_rad = i_rad[:, Ix]
+        X_vec=x_rad.ravel()
+        Y_vec=y_rad.ravel()
+        I_vec=i_rad.ravel()
+        # create a new dataset
+        # FIXME: whether to add or subtract the rotation angle from the directions is very tricky, check this
+        ws = xr.Dataset({"efth": (("time", "site", "freq", "dir"), ws["efth"].values[:, I_vec, :, :]),
+                        "lon": (("site"), X_vec),
+                        "lat": (("site"), Y_vec)},
+                        coords={"time": numpy.ones(1),
+                                "site": range(1, len(X_vec) + 1),
+                                "freq": ws["freq"].values,
+                                "dir": numpy.mod(ws["dir"].copy() + rot_angle, 360)})
     return ws
 
 
