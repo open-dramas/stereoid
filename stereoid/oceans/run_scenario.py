@@ -150,6 +150,7 @@ def run_stereoid_fwd(par):
             rxpol=par.rxpolbase,
             progress_bar=par.progress_bar,
             fetch=par.fetch,
+            k_l=par.k_l
             add_current_Doppler=par.add_current_Doppler
         )
         nrcsd, covd, dopd, q = _res
@@ -216,6 +217,7 @@ def run_stereoid_fwd(par):
             swell = False,
             spec_type = par.spec_type_imacs_cutoff,
             fetch = par.fetch,
+            k_l = par.k_l
             progress_bar = True
         )
         for key in ("longitude", "latitude"):
@@ -366,6 +368,7 @@ def worker_lut(*args):
             rxpol=par["rxpolbase"],
             progress_bar=par["progress_bar"],
             fetch=fetch,
+            k_l=par.k_l
         )
         # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
         nrcsd, covd, dopd, q = _res
@@ -415,6 +418,7 @@ def worker_lut(*args):
             swell = False,
             spec_type = "LUT",
             fetch = fetch,
+            k_l = par.k_l,
             noise = False,
             progress_bar = True
         )

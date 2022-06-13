@@ -68,6 +68,8 @@ spec_samp=[5, 5] # in case of 1000 m resolution, 10 = each 10 km one spectrum
 SAR_spectra_looks = 25
 spec_type_doppler_backscatter = "SWAN_noneq"
 spec_type_imacs_cutoff = "SWAN_noneq"
+# Separating wave number for merging the long and short wave spectra.
+k_l = None
 
 # -- Output parameters
 # output paths

@@ -121,7 +121,8 @@ def compute_swh(grid_wn: dict) -> float:
 
 def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
                  mod_transfer: dict, ind: list, fetch: Optional[float] = 100e3,
-                 swell: Optional[bool] = False) -> Tuple[float, float]:
+                 swell: Optional[bool] = False,
+                 k_l: Optional[float] = None) -> Tuple[float, float]:
     """
     Compute spectrum
     Parameters:
@@ -145,6 +146,8 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         fetch distance in m
     swell = False: bool
         Set if Swell should be computed
+    k_l = None: float
+        Separating wave number for merging the long and short wave spectra.
     Returns:
     -------
     [float, float]
@@ -202,12 +205,14 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         B_sw = N / wn["omega"] * wn["k"]
 
         # the long waves of SWAN are merged with the short waves
-        I_kp = numpy.argmax(S_lw)
-        k_p = numpy.sqrt(
-            wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
-        )
+        if k_l is None:
+            I_kp = numpy.argmax(S_lw)
+            k_p = numpy.sqrt(
+                wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
+            )
+            k_l = 10 * k_p
         B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"],
-                                        10 * k_p)
+                                        k_l)
 
     elif spec_type == 'Elf_noneq':
         # FIXME we don't need these two variables if we are not going to use dB
@@ -248,11 +253,13 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         B_sw = N / wn["omega"] * wn["k"] # + dB
 
         # the long waves of SWAN are merged with the short waves
-        I_kp = numpy.argmax(S_lw)
-        k_p = numpy.sqrt(
-            wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
-        )
-        B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], 10 * k_p)
+        if k_l is None:
+            I_kp = numpy.argmax(S_lw)
+            k_p = numpy.sqrt(
+                wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
+            )
+            k_l = 10 * k_p
+        B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], k_l)
     else:
         # this creates a Kudry spectrum using LUT wind speed, direction
         # and fetch
@@ -281,6 +288,7 @@ def make_SAR_spectra(
         spec_type: Optional[str] = "SWAN_noneq",
         fetch: Optional[float] = 100e3,
         noise: Optional[bool] = True,
+        k_l: Optional[float] = None,
         progress_bar: Optional[bool] = True,
 ) -> tuple[npt.ArrayLike]:
     # override (maybe not necessary, check this)
@@ -318,6 +326,8 @@ def make_SAR_spectra(
         fetch distance in m
     noise = True: bool
         Computation of noise
+    k_l = None: float
+        Separating wave number for merging the long and short wave spectra.
     swell = False: bool
         Set if Swell should be computed
     progress_bar = True: bool
@@ -404,7 +414,7 @@ def make_SAR_spectra(
 
         for i in range(0, model_shp[0], spec_samp[0]):
             B, S_ku = compute_spec(ws, wn, model, mshp, spec_type,
-                                   mod_transfer, (i, j), fetch=fetch, swell=swell)
+                                   mod_transfer, (i, j), fetch=fetch, swell=swell, k_l=k_l)
             rwnd_dir = model["wnd_dir"][i, j]
             nwnd_local = model["wnd_norm"][i, j]
             if spec_type == "LUT":

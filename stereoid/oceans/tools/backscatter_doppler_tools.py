@@ -52,6 +52,7 @@ def backscatter_doppler(
     spec_type: Optional[str] = "SWAN_noneq",
     progress_bar: Optional[bool] = True,
     fetch: Optional[float] = 100e3,
+    k_l: Optional[float] = None,
     f0: Optional[float] = 5.4e9,
     add_current_Doppler = False,
 ):
@@ -81,6 +82,8 @@ def backscatter_doppler(
         Activate / deactivate progress bar
     fetch = 100e3: float
         Fetch length in m
+    k_l = None: float
+        Separating wave number for merging the long and short wave spectra.
     f0 = 5.4e9: float
         Electronic wave number?
     """
@@ -168,7 +171,7 @@ def backscatter_doppler(
 
         for i in range(0, SHP[0]):  # goes over each row (y-direction)
             B, S = spec_tools.compute_spec(ws, wn, model, SHP, spec_type,
-                                           mod_transfer, (i, j), fetch=fetch)
+                                           mod_transfer, (i, j), fetch=fetch, k_l=k_l)
 
             # - monostatic - #
             wnd_dir = model["wnd_dir"][i, j]
