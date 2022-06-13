@@ -741,7 +741,6 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         Mh_br = co.m_k * np.cos(phi) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
         Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi)**2) * (1 - 1j * tau_wb) / (
                 1 + tau_wb**2)
-
         # specular variations can be ignored
         # I think that the hydro transfer functions are now consistent with Schulz-Stellenfleth and Hansen
         # I think there is an error in Kudry et al. (1997)
@@ -754,22 +753,6 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         T_br_hh = -1j * k_l * Mt_br_hh + k * Mh_br - 1j * k_l / np.tan(theta_m)
         T_br_vv = -1j * k_l * Mt_br_vv + k * Mh_br - 1j * k_l / np.tan(theta_m)
         T_wb = -1j * k_l * Mt_wb + k * Mh_wb - 1j * k_l / np.tan(theta_m)
-
-        #'''
-        from matplotlib import pyplot as plt
-        plt.figure(figsize=(10,5))
-        plt.subplot(1,2,1)
-        plt.imshow(np.fft.fftshift(np.absolute(Mh_br)))
-        plt.colorbar(orientation='horizontal')
-        plt.subplot(1,2,2)
-        #mu = 0.5  # relaxation parameter
-        #T_I = -1j * 4 * k_l / (np.tan(theta_m) * (1 + np.sin(theta_m) ** 2)) - 1j * k_l / np.tan(
-        #    theta_m) + 4.5 * omega * k_l ** 2 * (omega - 1j * mu) / (k * (omega ** 2 + mu ** 2))
-        #plt.imshow(np.fft.fftshift(np.absolute(T_I)))
-        plt.imshow(np.fft.fftshift(np.absolute(Mh_wb)),vmax=1)
-        plt.colorbar(orientation='horizontal')
-        plt.show()
-        #'''
         return T_sp, T_br_hh, T_br_vv, T_wb
 
 
