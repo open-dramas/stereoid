@@ -45,7 +45,7 @@ def rot_vect(vecd, northing_rad=-np.radians(100)):
     return np.einsum("km,nom->nok", rot_m, vecd)
 
 
-def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 10),
+def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', figsize=(3.25, 10),
             vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1,
             cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
             txt=None, draw_labels=True, db=True,
@@ -64,10 +64,10 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3
     """
 
     d = xrdata[varname].values[2:-2]
-    if len(d.shape) > 2:
+    if len(d.shape) > 3:
         #print("Selecting %s", sat)
-        d = xrdata[varname].sel(sat=sat).values[2:-2]
-    if (varname in ["NRCS"]) and db:
+        d = xrdata[varname].sel(sat=sat, pol=pol).values[2:-2]
+    if (varname in ["nrcs"]) and db:
         d = 10*np.log10(d)
     #d = ma.masked_invalid(d)
     if vmin is None:
@@ -79,7 +79,7 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3
         cmap = guess_cmap(vmin, vmax)
     txt = txt2txt(txt)
     fig = plt.figure(figsize=figsize)
-    img_extent = [xrdata.lon.values[2:-2].min(), xrdata.lon.values[2:-2].max(), xrdata.lat.values[2:-2].min(), xrdata.lat.values[2:-2].max()]
+    img_extent = [xrdata.longitude.values[2:-2].min(), xrdata.longitude.values[2:-2].max(), xrdata.latitude.values[2:-2].min(), xrdata.latitude.values[2:-2].max()]
     #print(img_extent)
     if lon_range is not None:
         img_extent[0] = lon_range[0]
@@ -126,13 +126,13 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', figsize=(3
         if bcmap is None:
             # guess colormap
             bcmap = guess_cmap(bmin, bmax)
-        bim = ax.pcolormesh(basedata.lon.values, basedata.lat.values, based,
+        bim = ax.pcolormesh(basedata.longitude.values, basedata.latitude.values, based,
                             transform=ccrs.PlateCarree(), zorder=3,
                             vmin=bmin, vmax=bmax)
         bim.set_cmap(bcmap)
 
 
-    im = ax.pcolormesh(xrdata.lon.values[2:-2], xrdata.lat.values[2:-2], d,
+    im = ax.pcolormesh(xrdata.longitude.values[2:-2], xrdata.latitude.values[2:-2], d,
                        transform=ccrs.PlateCarree(), zorder=4,
                        vmin=vmin, vmax=vmax,alpha=alpha) #, transform=rotated_pole)
     im.set_cmap(cmap)
@@ -155,7 +155,7 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
               vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None,widths=1,
               cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
               txt=None, draw_labels=True, db=True,
-              lon_range=None, lat_range=None,
+              lon_range=None, lat_range=None, base_is_same=False,cblabelcolor=None,
               xlabels_top=False, xlabels_bottom=True, ylabels_left=False, ylabels_right=True):
     """
 
@@ -185,7 +185,7 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
         cmap = guess_cmap(vmin, vmax)
     txt = txt2txt(txt)
     fig = plt.figure(figsize=figsize)
-    img_extent = [xrdata.lon.values[2:-2].min(), xrdata.lon.values[2:-2].max(), xrdata.lat.values[2:-2].min(), xrdata.lat.values[2:-2].max()]
+    img_extent = [xrdata.longitude.values[2:-2].min(), xrdata.longitude.values[2:-2].max(), xrdata.latitude.values[2:-2].min(), xrdata.latitude.values[2:-2].max()]
     #print(img_extent)
     if lon_range is not None:
         img_extent[0] = lon_range[0]
@@ -232,14 +232,14 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
         if bcmap is None:
             # guess colormap
             bcmap = guess_cmap(bmin, bmax)
-        bim = ax.pcolormesh(basedata.lon.values, basedata.lat.values, based,
+        bim = ax.pcolormesh(basedata.longitude.values, basedata.latitude.values, based,
                             transform=ccrs.PlateCarree(), zorder=3,
                             vmin=bmin, vmax=bmax)
         bim.set_cmap(bcmap)
 
     cnorm = matplotlib.colors.Normalize(vmin=vmin, vmax=vmax)
-    strm_wst = ax.quiver(xrdata.lon.values[2:-2:decim,::decim],
-                         xrdata.lat.values[2:-2:decim,::decim],
+    strm_wst = ax.quiver(xrdata.longitude.values[2:-2:decim,::decim],
+                         xrdata.latitude.values[2:-2:decim,::decim],
                          d[:, :, 0], d[:, :, 1],
                          np.linalg.norm(d, axis=-1),
                          transform=ccrs.PlateCarree(), zorder=4,
@@ -248,7 +248,12 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
     #ax.coastlines(resolution='10m', zorder=4)
 
     cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
-    cb = fig.colorbar(strm_wst, cax=cbaxes, ticks=[vmin, vmax], orientation='vertical')
+    if base_is_same:
+        cb = fig.colorbar(bim, cax=cbaxes, ticks=[bmin, bmax], orientation='vertical')
+    else:
+        cb = fig.colorbar(strm_wst, cax=cbaxes, ticks=[vmin, vmax], orientation='vertical')
+    if not cblabelcolor is None:
+        cbaxes.tick_params(labelcolor=cblabelcolor)
     cbaxes.yaxis.tick_left()
     # A text box for the title
 
@@ -291,7 +296,7 @@ if __name__ == '__main__':
                           "lon":(("az","gr"), cali_data["lon"])})#,
                   #coords={"gr":obsgeo_a.gr[0], "az":az, "sat": ["S1","HA","HB"]})
 #%%
-    xrL1.lat.values.min()
+    xrL1.latitude.values.min()
     xrL1["NRCS"].sel(sat="S1")
     geoplot(xrInput, "SST", sat='HA', cmap='inferno',bvarname="U10s",vmin=8, vmax=15)
 #%%
