@@ -13,6 +13,15 @@ def read_netcdf(ifile: str, var: str) -> dict:
     dic = {}
     handler = netCDF4.Dataset(ifile, 'r')
     for key in handler.variables.keys():
+        dic[key] = handler[key][:]
+    handler.close()
+    return dic
+
+
+def read_netcdf_old(ifile: str, var: str) -> dict:
+    dic = {}
+    handler = netCDF4.Dataset(ifile, 'r')
+    for key in handler.variables.keys():
         if var in key:
             _key = key.split('_')
             pol = _key[-1]

@@ -113,6 +113,11 @@ def set_attributes():
                          'type': 'f4',
                          'dimension': (DIM_AZ, DIM_GRG),
                          'fill_value': FILL_VALUE}
+    dic_attr['dca'] = {'long_name': 'Doppler Centroid Anomaly',
+                         'unit': 'Hz',
+                         'type': 'f4',
+                         'dimension': (DIM_AZ, DIM_GRG),
+                         'fill_value': FILL_VALUE}
     return dic_attr
 
 
@@ -485,7 +490,8 @@ def save_L2(filename: str, dic:dict, global_attr = None):
     handler.createDimension(DIM_AZ, _shp[0])
     handler.createDimension(DIM_GRG, _shp[1])
     for key in dic.keys():
-        current_ncvar = handler.createVariable(key, 'f4', (DIM_AZ, DIM_GRG))
+        current_ncvar = handler.createVariable(key, 'f4', dicattr[key]['dimension'])
+        current_ncvar[:] = dic[key][:]
         if key in dicattr.keys():
             current_ncvar.unit = dicattr[key]['unit']
             current_ncvar.long_name = dicattr[key]['long_name']
