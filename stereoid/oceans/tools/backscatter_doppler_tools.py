@@ -49,7 +49,7 @@ def backscatter_doppler(
     pol: Optional[str] = "V",
     rxpol: Optional[str] = "mM",
     swell: Optional[bool] = False,
-    spec_type: Optional[str] = "SWAN",
+    spec_type: Optional[str] = "SWAN_noneq",
     progress_bar: Optional[bool] = True,
     fetch: Optional[float] = 100e3,
     f0: Optional[float] = 5.4e9,
