@@ -279,7 +279,7 @@ def make_SAR_spectra(
         pol: Optional[str] = "V",
         rxpol: Optional[str] = "mM",
         swell: Optional[bool] = False,
-        spec_type: Optional[str] = "SWAN",
+        spec_type: Optional[str] = "SWAN_noneq",
         fetch: Optional[float] = 100e3,
         noise: Optional[bool] = True,
         progress_bar: Optional[bool] = True,
@@ -313,8 +313,8 @@ def make_SAR_spectra(
         Polarization labeling for Sentinel
     rxpol = "mM": str
         Polarization for companion
-    spec_type = "SWAN": str
-       spec_type (SWAN or LUT)
+    spec_type = "SWAN_noneq": str
+       spec_type (SWAN_noneq or LUT)
     fetch = 100e3: float
         fetch distance in m
     noise = True: bool
@@ -405,7 +405,7 @@ def make_SAR_spectra(
 
         for i in range(0, model_shp[0], spec_samp[0]):
             B, S_ku = compute_spec(ws, wn, model, mshp, spec_type,
-                                   mod_transfer, (i, j), fetch=fetch)
+                                   mod_transfer, (i, j), fetch=fetch, swell=swell)
             rwnd_dir = model["wnd_dir"][i, j]
             nwnd_local = model["wnd_norm"][i, j]
             if spec_type == "LUT":
