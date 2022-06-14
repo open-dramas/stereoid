@@ -278,7 +278,7 @@ def compute_lut(par):
     list_key_param = ["lambda_min", "lambda_max", "n_k", "txpol", "rxpolbase",
                       "progress_bar", "obs_nonoise_file", "main_out",
                       "save_iwa", "spec_samp", "list_variable",
-                      "SAR_spectra_lambda_max", "SAR_spectra_looks",]
+                      "SAR_spectra_lambda_max", "SAR_spectra_looks", "k_l"]
     from_param = {}
     for key in list_key_param:
         from_param[key] = getattr(par, key)
@@ -371,7 +371,7 @@ def worker_lut(*args):
             rxpol=par["rxpolbase"],
             progress_bar=par["progress_bar"],
             fetch=fetch,
-            k_l=par.k_l
+            k_l=par["k_l"]
         )
         # nrcs_mono, dop_mono, q, nrcs_bi1, dop_bi1, nrcs_bi2, dop_bi2 = _res
         nrcsd, covd, dopd, q = _res
@@ -421,7 +421,7 @@ def worker_lut(*args):
             swell = False,
             spec_type = "LUT",
             fetch = fetch,
-            k_l = par.k_l,
+            k_l = par["k_l"],
             noise = False,
             progress_bar = True
         )
