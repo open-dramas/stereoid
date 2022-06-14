@@ -439,4 +439,56 @@ def worker_lut(*args):
             _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:06d}"
         nfile = f"{_pat}.nc"
         write_tools.save_lut(nfile, dic_final, dic_dim, ["imacs", "cut_off"])
-        # TODO return _specres
+
+
+def run_inversion(par):
+    ''' reconstruct wind and current using inversion algorithm '''
+    import stereoid.oceans.tools.retrieval_tools as retrieval_tools
+
+    # # -- Read Lut 
+    logger.info('Read LUT')
+    list_lut = {}
+    for key in ('nrcs', 'dop', 'imacs', 'cut_off'):
+         list_lut[key] = {'file': os.path.join(par.lut_directory,
+                                               f'{key}_{par.lut_pattern}')}
+    _lut = retrieval_tools.read_lut(list_lut)
+
+    # # -- Read data
+    logger.info('Read Data')
+    dic_l1 = {}
+    for key in ('nrcs', 'imacs', 'dop', 'cut_off'):
+        _pat = os.path.join(par.data_directory, f'{key}_{par.data_pattern}')
+        dic_l1[key], lon, lat, inc = retrieval_tools.read_L1(_pat, key)
+        dx = par.dx
+        if key == 'nrcs':
+            longitude = + lon
+            latitude = + lat
+            incident = + numpy.array(inc)
+    for key, value in dic_l1.items():
+        if key == 'cut_off' or key == 'imacs':
+            dic_l1[key] = numpy.repeat(numpy.repeat(value, par.subsample[0], axis=0),
+                                       par.subsample[1], axis=1)
+
+    # # -- Compute Geometry
+    logger.info('Compute Geometry')
+    obs_geo = obs_tools.build_geometry(par.parfile, incident, dau=par.dau)
+
+    # # -- Initialize retrieval
+    logger.info('Retrieve wind and currents')
+    fwdm, retm = retrieval_tools.fwd_model_rim(_lut, obs_geo, par.dx)
+
+    # # -- Retrieve wind
+    wind_u, wind_v, dca = retrieval_tools.retrieve_wind(dic_l1, retm,
+                        sigma_imacs=par.sigma_imacs, sigma_dir0=par.sigma_dir0)
+    # # -- Retrieve current
+    tsc_u, tsc_v = retrieval_tools.retrieve_tsc(dic_l1, retm, dca)
+
+    # # -- Save output
+    logger.info('Save outputs')
+    odic = {'wnd_u': wind_u, 'wnd_v': wind_v, 'dca': dca, 'tsc_u': tsc_u,
+            'tsc_v': tsc_v, 'longitude': longitude, 'latitude': latitude}
+    ofile = os.path.join(par.out_directory, par.out_file)
+    with open(ofile, 'wb') as f:
+        pickle.dump(odic, f)
+    _ = odic.pop('dca')
+    write_tools.save_L2(ofile, odic)

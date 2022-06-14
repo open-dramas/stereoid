@@ -136,6 +136,23 @@ class RetrievalModel(object):
             if self.stereo:
                 self.dca_lut[..., 2] = self.fwdm.dca_crt[self.fwdm.at_distance_c2_ind,
                                                          self.waveage_ind, :, :, :, :]
+ 
+            self.imacs_lut = np.zeros(lut_shp)
+            self.imacs_lut[..., 0] = self.fwdm.imacs_crt[self.fwdm.monostatic_ind,
+                                                     self.waveage_ind, :, :, :, :]
+            self.imacs_lut[..., 1] = self.fwdm.imacs_crt[self.fwdm.at_distance_c1_ind,
+                                                     self.waveage_ind, :, :, :, :]
+            if self.stereo:
+                self.imacs_lut[..., 2] = self.fwdm.imacs_crt[self.fwdm.at_distance_c2_ind,
+                                                         self.waveage_ind, :, :, :, :]
+            self.cut_off_lut = np.zeros(lut_shp)
+            self.cut_off_lut[..., 0] = self.fwdm.cut_off_crt[self.fwdm.monostatic_ind,
+                                                     self.waveage_ind, :, :, :, :]
+            self.cut_off_lut[..., 1] = self.fwdm.cut_off_crt[self.fwdm.at_distance_c1_ind,
+                                                     self.waveage_ind, :, :, :, :]
+            if self.stereo:
+                self.cut_off_lut[..., 2] = self.fwdm.cut_off_crt[self.fwdm.at_distance_c2_ind,
+                                                         self.waveage_ind, :, :, :, :]
 
             self.luts_ready = True
 
@@ -199,32 +216,37 @@ class RetrievalModel(object):
 
             self.luts_ready = True
 
-    def retrieval_1(self, nrcs_v, isv_im_v, sigma_nrcs_db=1,
-                    sigma_isv=0.05e-3, pol_ind=0, dir0=None, dir0_spr = np.pi/2,
+    def retrieval_1(self, nrcs_v, imacs_v, sigma_nrcs_db=1,
+                    sigma_imacs=0.05e-3, sigma_dir0=1, pol_ind=0, dir0=None, dir0_spr = np.pi/2,
                     window='blackman', debug=False):
         if self.cartesian:
-            return self.__retr_l1_cart(nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0, dir0_spr,
+            return self.__retr_l1_cart(nrcs_v, imacs_v, sigma_nrcs_db, sigma_imacs, sigma_dir0, pol_ind, dir0, dir0_spr,
                                        window, debug)
         else:
-            return self.__retr_l1_polar(nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0, dir0_spr,
+            return self.__retr_l1_polar(nrcs_v, imacs_v, sigma_nrcs_db, sigma_imacs, sigma_dir0, pol_ind, dir0, dir0_spr,
                                         window, debug)
 
     @staticmethod
     @njit
-    def __ret_l1_cart_loop(nrcs_f, sigma_nrcs_scl, pol_ind, inc_ind, j1d0, nrcs_lut, dca_lut,
+    def __ret_l1_cart_loop(nrcs_f, imacs_f, sigma_nrcs_scl, sigma_imacs, pol_ind, inc_ind, j1d0, nrcs_lut, dca_lut, imacs_lut,
                            w_u_v, w_v_v):
         """Estimate wind using brute force loop."""
         w_u = np.zeros(nrcs_f.shape[0])
         w_v = np.zeros(nrcs_f.shape[0])
+        j1amat = np.zeros((nrcs_f.shape[0],j1d0.shape[0],j1d0.shape[1]))
+        j1bmat = np.zeros((nrcs_f.shape[0],j1d0.shape[0],j1d0.shape[1]))
         fdca = np.zeros(nrcs_f.shape)
         nus = nrcs_lut.shape[2]
         for ind in range(nrcs_f.shape[0]):
             nrcs_tv = nrcs_f[ind]
-            # isv_im_tv = isv_im_f[ind]
+            imacs_tv = imacs_f[ind]
             var_nrcs = (sigma_nrcs_scl * nrcs_tv)**2
+            var_imacs = sigma_imacs**2
             j1a = np.sum(np.abs(nrcs_lut[pol_ind, inc_ind[ind]] - nrcs_tv) ** 2 / var_nrcs,
                          axis=-1)
-            j1 = j1a + j1d0
+            j1b = np.sum(np.abs(imacs_lut[pol_ind, inc_ind[ind]] - imacs_tv) ** 2 / var_imacs,
+                         axis=-1)
+            j1 = j1a + j1b + j1d0
             indind = np.argmin(j1)
             u_ind = indind % nus
             v_ind = int(indind / nus)
@@ -232,14 +254,16 @@ class RetrievalModel(object):
             w_u[ind] = w_u_v[u_ind]
             w_v[ind] = w_v_v[v_ind]
             fdca[ind] = dca_lut[pol_ind, inc_ind[ind], v_ind, u_ind]
-        return w_u, w_v, fdca
+            j1amat[ind,:,:]=j1a
+            j1bmat[ind,:,:]=j1b
+        return w_u, w_v, fdca, j1amat, j1bmat
 
-    def __retr_l1_cart(self, nrcs_v, isv_im_v, sigma_nrcs_db, sigma_isv, pol_ind, dir0, dir0_spr,
+    def __retr_l1_cart(self, nrcs_v, imacs_v, sigma_nrcs_db, sigma_imacs, sigma_dir0, pol_ind, dir0, dir0_spr,
                        window, debug):
         """Estimate wind from NRCS.
 
         :param nrcs_v:
-        :param isv_im_v:
+        :param imacs_v:
         :param dir0: force wind direction to be in half plane defined by dir0
         :return:
         """
@@ -253,22 +277,25 @@ class RetrievalModel(object):
                               self.fwdm.w_u.reshape((1, self.fwdm.w_u.size,)))
             dir0d = np.radians(dir0)
             j1d0 = np.abs(np.angle(np.exp(1j * (wdir - dir0d)))) > dir0_spr
-            j1d0 = 1e4 * j1d0  # .reshape((j1d0.size, 1))
+            j1d0 = 1e4 / sigma_dir0**2 * j1d0  # .reshape((j1d0.size, 1))
         if nrcs_v.ndim > 1:
             shp_in = nrcs_v.shape
             nrcs_f = nrcs_v.reshape((int(nrcs_v.size/nrcs_v.shape[-1]), nrcs_v.shape[-1]))
-            # isv_im_f = isv_im_v.reshape((int(nrcs_v.size / nrcs_v.shape[-1]), nrcs_v.shape[-1]))
+            imacs_f = imacs_v.reshape((int(imacs_v.size / imacs_v.shape[-1]), imacs_v.shape[-1]))
             sigma_nrcs_scl = (10**(sigma_nrcs_db/10) - 1)
 
             w_u = np.zeros(nrcs_f.shape[0])
             w_v = np.zeros(nrcs_f.shape[0])
+            j1a = np.zeros((nrcs_f.shape[0],j1d0.shape[0],j1d0.shape[1]))
+            j1b = np.zeros((nrcs_f.shape[0],j1d0.shape[0],j1d0.shape[1]))
             fdca = np.zeros(nrcs_f.shape)
             n_lut = np.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
             d_lut = np.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
+            i_lut = np.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
             inc_ind = self.incm_ind + np.zeros_like(nrcs_v[..., 0]).astype(int)
             inc_ind = inc_ind.flatten()
-            w_u, w_v, fdca = self.__ret_l1_cart_loop(nrcs_f, sigma_nrcs_scl,
-                                                     pol_ind, inc_ind, j1d0, n_lut, d_lut,
+            w_u, w_v, fdca, j1a, j1b = self.__ret_l1_cart_loop(nrcs_f, imacs_f, sigma_nrcs_scl, sigma_imacs,
+                                                     pol_ind, inc_ind, j1d0, n_lut, d_lut, i_lut,
                                                      self.fwdm.w_u, self.fwdm.w_v)
 
             fdca = fdca.reshape(shp_in)
@@ -282,13 +309,13 @@ class RetrievalModel(object):
                     fdca[:, :, it] = drtls.smooth(fdca[:, :, it],
                                                   int(np.floor(self.wave_doppler_corr_length / self.grid_spacing)),
                                                   window=window)
-            return w_u.reshape(shp_in[:-1]), w_v.reshape(shp_in[:-1]), fdca
+            return w_u.reshape(shp_in[:-1]), w_v.reshape(shp_in[:-1]),j1a, j1b, j1d0, fdca
 
         else:
             var_nrcs = ((10**(sigma_nrcs_db/10) - 1) * nrcs_v)**2
             j1a = np.sum(np.abs(ret.nrcs_lut[pol_ind] - nrcs_v)**2 / var_nrcs, axis=-1)
-            j1b = np.sum(np.abs(ret.isv_im_lut[pol_ind] - isv_im_v) ** 2, axis=-1) / sigma_isv**2
-            j1 = j1a + j1b + j1d0
+#            j1b = np.sum(np.abs(ret.isv_im_lut[pol_ind] - isv_im_v) ** 2, axis=-1) / sigma_isv**2
+            j1 = j1a + j1d0
             dirind, spdind = np.unravel_index(j1.argmin(), j1.shape)
             windv = (self.fwdm.wspeedv[spdind], self.fwdm.wdirv[dirind])
             fdca = self.dca_lut[pol_ind, dirind, spdind]
@@ -328,8 +355,8 @@ class RetrievalModel(object):
                 isv_im_tv = isv_im_f[ind]
                 var_nrcs = (sigma_nrcs_scl * nrcs_tv)**2
                 j1a = np.sum(np.abs(self.nrcs_lut[pol_ind] - nrcs_tv) ** 2 / var_nrcs, axis=-1)
-                j1b = np.sum(np.abs(self.isv_im_lut[pol_ind] - isv_im_tv) ** 2, axis=-1) / sigma_isv ** 2
-                j1 = j1a + j1b + j1d0
+ #               j1b = np.sum(np.abs(self.isv_im_lut[pol_ind] - isv_im_tv) ** 2, axis=-1) / sigma_isv ** 2
+                j1 = j1a + j1d0
                 dirind, spdind = np.unravel_index(j1.argmin(), j1.shape)
                 wdir[ind] = self.fwdm.wdirv[dirind]
                 wspd[ind] = self.fwdm.wspeedv[spdind]
@@ -393,7 +420,7 @@ class RetrievalModel(object):
             bist_ang_a_r = np.array(bist_ang_a_r_)
             inc_b_b_r = np.array(inc_b_b_r_)
             bist_ang_b_r = np.array(bist_ang_b_r_)
-            if dca_radar.ndmim == 2:
+            if dca_radar.ndim == 2:
                 inc_m_r = inc_m_r.reshape((1, 1))
                 inc_b_a_r = inc_b_a_r.reshape((1, 1))
                 bist_ang_a_r = bist_ang_a_r.reshape((1, 1))
