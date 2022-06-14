@@ -59,6 +59,9 @@ def read_scene(scn_file: str, size_cut: list, read_function, rot_angle: float):
             model[f'{key}_v'] = model[key][:, :, 1]
             del model[key]
 
+    wnd_norm = numpy.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
+    I = numpy.isclose(wnd_norm, 0)
+    model["wnd_u"][I] = 4
     model["wnd_norm"] = numpy.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
     model["wnd_dir"] = numpy.arctan2(model["wnd_v"], model["wnd_u"])
 

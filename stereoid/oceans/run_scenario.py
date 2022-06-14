@@ -115,6 +115,8 @@ def run_stereoid_fwd(par):
     else:
         logger.info("Read SWAN spectra from SWAN model.")
         ws = scene_tools.read_swan_spectra(par.swan_file, sizeaz, sizer, par.swan_in_nc, rot_angle)
+        I = numpy.isnan(ws['efth'][0,:,0,0].values)
+        ws['efth'][0,I,:,:] = ws['efth'][0,0,:,:]
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
     _spac = numpy.arange(shp1).reshape((1, shp1)) * model["dx"]
