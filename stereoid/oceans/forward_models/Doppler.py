@@ -92,11 +92,11 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     _,n_br,C_b_br= tuning_param_wb( u_star, C_br*np.ones(1), k_br*np.ones(1) )
     m_g = 2 / n_br  # Kudry et al. (2003)
     beta_br = C_b_br * (u_star / C_br) ** 2 # Kudry et al. (1997)
-    tau_br=1/(m_g/2*beta_br[0])#*omega/omega_br
+    tau_br=1/(m_g/2*beta_br[0])*omega/omega_br
     _,n_wb,C_b_wb= tuning_param_wb( u_star, C_wb*np.ones(1), k_wb*np.ones(1) )
     m_g = 2 / n_wb
     beta_wb = C_b_wb * (u_star / C_wb) ** 2
-    tau_wb=1/(m_g/2*beta_wb[0])#*omega/omega_wb
+    tau_wb=1/(m_g/2*beta_wb[0])*omega/omega_wb
 
     ###### RIM: backscatter derivatives ######
     dtheta = 1E-5
@@ -270,11 +270,11 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     _, n_br, C_b_br = tuning_param_wb(u_star, C_br * np.ones(1), k_br * np.ones(1))
     m_g = 2 / n_br  # Kudry et al. (2003)
     beta_br = C_b_br * (u_star / C_br) ** 2  # Kudry et al. (1997)
-    tau_br = 1 / (m_g / 2 * beta_br[0]) #* omega / omega_br
+    tau_br = 1 / (m_g / 2 * beta_br[0]) * omega / omega_br
     _, n_wb, C_b_wb = tuning_param_wb(u_star, C_wb * np.ones(1), k_wb * np.ones(1))
     m_g = 2 / n_wb
     beta_wb = C_b_wb * (u_star / C_wb) ** 2
-    tau_wb = 1 / (m_g / 2 * beta_wb[0]) #* omega / omega_wb
+    tau_wb = 1 / (m_g / 2 * beta_wb[0]) * omega / omega_wb
 
     ###### RIM: backscatter derivatives ######
     dtheta = 1E-5
@@ -492,7 +492,7 @@ if __name__ == '__main__':
 
         # wave spectrum using Elfouhaily et al. (1997)
         u_10 = 10
-        fetch = 200E3
+        fetch = 300E3
         B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks )
         S = np.where( k > 0, B * k ** -4, 0 )
         print(phi_w)
@@ -501,7 +501,7 @@ if __name__ == '__main__':
         for i in range( 0, len( theta_i ) ):
 
             s_spec, s_bragg, s_break, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ],
-                                                                             pol = 'V',
+                                                                             pol = 'H',
                                                                              u_10 = u_10, k_r = 0 )
 
             rat = np.array( [ s_spec * (1 - q), s_bragg * (1 - q), s_break * q ] ) / (
@@ -509,7 +509,7 @@ if __name__ == '__main__':
 
             V, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, theta_i[ i ], alpha, v_c, phi_c,
                                                                         k_sw,
-                                                                        phi_sw, A_sw, phi_w, u_10, pol = 'V', rat = rat, degrees = 'True' )
+                                                                        phi_sw, A_sw, phi_w, u_10, pol = 'H', rat = rat, degrees = 'True' )
 
             print(c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br)
 

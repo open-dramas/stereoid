@@ -725,7 +725,7 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # hydrodynamic transfer functions
         k_wb = k_r / 10
         C_wb = np.sqrt(co.g / k_wb + co.gamma * k_wb / co.rho_w)
-        omega_wb=np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
+        omega_wb = np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
         k_br = 2 * k_r * np.sin(theta_m)
         C_br = np.sqrt(co.g / k_br + co.gamma * k_br / co.rho_w)
         omega_br=np.sqrt(g * k_br + co.gamma * k_br ** 3 / co.rho_w)
@@ -733,11 +733,11 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         _, n_br, C_b_br = tuning_param_wb(u_star, C_br * np.ones(1), k_br * np.ones(1))
         m_g = 2 / n_br  # Kudry et al. (2003)
         beta_br = C_b_br * (u_star / C_br) ** 2  # Kudry et al. (1997)
-        tau_br = 1 / (m_g / 2 * beta_br[0])#*omega/omega_br
+        tau_br = 1 / (m_g / 2 * beta_br[0]) * omega / omega_br
         _, n_wb, C_b_wb = tuning_param_wb(u_star, C_wb * np.ones(1), k_wb * np.ones(1))
         m_g = 2 / n_wb
         beta_wb = C_b_wb * (u_star / C_wb) ** 2
-        tau_wb = 1 / (m_g / 2 * beta_wb[0])#*omega/omega_wb
+        tau_wb = 1 / (m_g / 2 * beta_wb[0]) * omega / omega_wb
         Mh_br = co.m_k * np.cos(phi) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
         Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi)**2) * (1 - 1j * tau_wb) / (
                 1 + tau_wb**2)
