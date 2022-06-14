@@ -17,7 +17,7 @@ nprocessor = 5
 
 # -- Satellite parameters
 # distance between satellites
-dau = 450E3 # should be consistent with the PAR file
+dau = 400E3 # should be consistent with the PAR file
 incident_angle = 31
 # Mode for SAR: either WM or IWS
 mode = "IWS"
@@ -27,7 +27,7 @@ rx_ipc_name = "tud_2020_tripple_ati"
 rx_cpc_name = "tud_2020_tripple"
 az_res_dct = {"WM": 5, "IWS": 20}
 az_res = az_res_dct[mode]
-b_ati = 9
+b_ati = 10
 
 # polarizations
 txpol = 'V'
@@ -36,14 +36,13 @@ rxpolbase = 'mM'
 # -- LUT Parameters
 # Wind Range for LUT computation: [min, max, step] in m/s
 # Default [5, 22, 2]
-lut_wind_range = [14, 16, 1]
+lut_wind_range = [6, 16, 1]
 # Wave age range: [min max step] , default [0.5, 2, 0.05]
-lut_iwa_range = [0.5, 2, 0.15]
+lut_iwa_range = [0.84, 1.44, 0.1]
 # Incidence range (size of the observed scene): [range_max, nb of points] in k
 # Default [250e3, 10], range should not inceed 250 km
-lut_incidence_range = [230e3, 20]
-#list_variable = ["Doppler", "Backscatter", "imacs", "cut_off"]
-list_variable = ["imacs", "cut_off"]
+lut_incidence_range = [240e3, 20]
+list_variable = ["Doppler", "Backscatter", "imacs", "cut_off"]
 
 
 # -- Wave model parameters
