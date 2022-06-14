@@ -474,6 +474,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         handler.description = "L1 for Harmony project build using stereoid tools"
         if global_attr is not None:
             set_global_attributes(handler, list_params_fwd, global_attr)
+        logger.info(f"Saved {phyvar} in {_filename}\n")
         handler.close()
 
 
