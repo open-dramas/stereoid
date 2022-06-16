@@ -297,7 +297,7 @@ def aggregate_luts_fetch(_pat: str, _pattern: str, path: str):
     ofid.close()
 
 
-def aggregate_luts_iwa(_pat: str, pattern, path: str):
+def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
     _file = _pat.rstrip('_')
     ofile = os.path.join(path, f'{_file}.nc')
     try:
