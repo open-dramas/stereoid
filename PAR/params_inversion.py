@@ -20,10 +20,12 @@ _pattern = 'All_obs_California_R13_S01_400_05.nc'
 data_pattern = f'L1_{_pattern}'
 dx = 1E3
 subsample = [5, 5]
-sigma_imacs = 0.04E-3
+sigma_imacs = 2E-6 #0.04E-3
 sigma_dir0 = 20
+sigma_norm0 = 0.7
+fetch = 500e3
 
-
+model_file = os.path.join(data_directory, f'_pattern[:-3].pyo')
 
 out_directory = paths["results"]
 out_file = f'L2_{_pattern}'
