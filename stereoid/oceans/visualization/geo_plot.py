@@ -151,11 +151,11 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', f
                 verticalalignment='bottom', bbox=props, zorder=6)
 
 
-def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 10),
-              vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None,widths=1,
+def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', figsize=(3.25, 10),
+              vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, scale=None, widths=1,
               cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
-              txt=None, draw_labels=True, db=True,
-              lon_range=None, lat_range=None, base_is_same=False,cblabelcolor=None,
+              txt=None, draw_labels=True,
+              lon_range=None, lat_range=None, base_is_same=False, cblabelcolor=None,
               xlabels_top=False, xlabels_bottom=True, ylabels_left=False, ylabels_right=True):
     """
 
