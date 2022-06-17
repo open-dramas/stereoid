@@ -35,7 +35,6 @@ class RetrievalModel(object):
         self.incb = 0
         # Set wave age to the mean value in LUT
         self.waveage = self.fwdm.waveagev
-        print(self.waveage)
         self.stereo = self.fwdm.stereo
         # read from obs_geo
         self.__inc_m = self.obs_geo_a.inc_m
@@ -163,7 +162,6 @@ class RetrievalModel(object):
             if self.stereo:
                 self.cut_off_lut[..., 2] = self.fwdm.cut_off_crt[self.fwdm.at_distance_c2_ind,
                                                                  :, :, :, :, :]
-            print(np.shape(self.nrcs_lut), np.shape(self.imacs_lut))
             self.luts_ready = True
 
     def __prepare_luts_polar(self):
@@ -251,14 +249,13 @@ class RetrievalModel(object):
         """Estimate wind using brute force loop."""
         w_u = np.zeros(nrcs_f.shape[0])
         w_v = np.zeros(nrcs_f.shape[0])
-        wdir = np.arctan2(w_u_v.reshape((w_u_v.size, 1)),
-                          w_v_v.reshape((1, w_v_v.size,)))
+        wdir = np.arctan2(w_v_v.reshape((w_v_v.size, 1)),
+                          w_u_v.reshape((1, w_u_v.size,)))
         j1amat = np.zeros((nrcs_f.shape[0],wdir.shape[0],wdir.shape[1]))
         j1bmat = np.zeros((nrcs_f.shape[0],wdir.shape[0],wdir.shape[1]))
         j1d0mat = np.zeros((nrcs_f.shape[0],wdir.shape[0],wdir.shape[1]))
         fdca = np.zeros(nrcs_f.shape)
         nus = nrcs_lut.shape[3]
-        print('bouh', norm0)
         pg = progress_bar
         #for ind in tools.progress(0, nrcs_f.shape[0], step=1, progress_bar=pg):
         for ind in range(nrcs_f.shape[0]):
@@ -273,8 +270,8 @@ class RetrievalModel(object):
                iwa = 0.84 * np.tanh((X / X_0)**0.4 )**(-0.75)
                u0 = norm0[ind] * np.cos(dir0_f[ind])
                v0 = norm0[ind] * np.sin(dir0_f[ind])
-               w_u_vf = w_u_v.reshape((w_u_v.size, 1))
-               w_v_vf = w_v_v.reshape((1, w_v_v.size,))
+               w_u_vf = w_u_v.reshape((1, w_u_v.size))
+               w_v_vf = w_v_v.reshape((w_v_v.size, 1,))
                j1d0 = np.sqrt((w_u_vf - u0)**2 + (w_v_vf -v0)**2)/sigma_norm0**2
 
             iwa_ind = np.argmin(abs(iwa_lut - iwa))
