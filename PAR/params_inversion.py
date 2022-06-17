@@ -5,27 +5,28 @@ import pathlib
 paths = st_config.parse(pathlib.Path('/home/lgaultier/src/stereoid/PAR/user_defaults.cfg'),
                         section="Paths")
 # Path to PAR file
+print(paths.keys())
 pardir = paths["par"]
 path = paths["par"]
-data = paths["Data"]
+data = paths["data"]
 
 lut_directory = os.path.join(data, 'lut')
-lut_pattern = 'lut_20220531_companion400km.nc'
+lut_pattern = 'lut_20220616_companion400km_all.nc'
 parfile = '/home/lgaultier/src/stereoid/PAR/Hrmny_2021_1.cfg'
 incident = 31
-dau = 450E3
+dau = 400E3
 
-data_directory = os.path.join(data, 'l1')
-_pattern = 'All_obs_California_R13_S01_400_05.nc'
-data_pattern = f'L1_{_pattern}'
+data_directory = os.path.join(data, 'SWAN')
+_pattern = 'All_obs_California_T01_S01_add_doppler_SWAN_adjusted_RIM_10k_p_400_x_150_390_y_150_600_rot_-14_10'
+data_pattern = f'L1_{_pattern}.nc'
 dx = 1E3
-subsample = [5, 5]
+subsample = [10, 10]
 sigma_imacs = 2E-6 #0.04E-3
 sigma_dir0 = 20
 sigma_norm0 = 0.7
 fetch = 500e3
 
-model_file = os.path.join(data_directory, f'_pattern[:-3].pyo')
+model_file = os.path.join(data_directory, f'{_pattern}.pyo')
 
 out_directory = paths["results"]
 out_file = f'L2_{_pattern}'

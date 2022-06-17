@@ -56,7 +56,7 @@ def fwd_model_rim(list_lut: dict, obs_geo, dx):
 ## Wind stress retrieval
 def retrieve_wind(dic_l1: dict, retm, fetch: float,
                   dir0: Optional[float] = -90, norm0: Optional[float] = None,
-                  pol: Optional[str] = 'V',
+                  pol: Optional[str] = 'V', sigma_norm0: Optional[float] = 0.7,
                   sigma_imacs: Optional[float] = 0.04e-3,
                   sigma_dir0: Optional[float] = 20):
     if pol == 'V':
@@ -71,7 +71,7 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
     #                                     pol_ind=1)
     _res = retm.retrieval_1(nrcs, imacs, fetch, dir0=dir0, sigma_nrcs_db=0.2,
                             sigma_imacs=sigma_imacs, sigma_dir0=sigma_dir0,
-                            norm0 = norm0, sigma_norm0 = 7,
+                            norm0 = norm0, sigma_norm0 = sigma_norm0,
                             window="hamming", pol_ind=1)
     w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
     #wdir = np.arctan2(fwdm.w_v.reshape((fwdm.w_v.size, 1)),
