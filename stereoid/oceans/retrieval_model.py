@@ -1,5 +1,6 @@
 import os
 import numpy as np
+from typing import Optional
 # from netCDF4 import Dataset
 from numba import jit, njit
 from drama import constants as cnst
@@ -18,8 +19,11 @@ X_0 = 22E3
 
 class RetrievalModel(object):
     def __init__(self, fwd_model, obs_geo_a, obs_geo_b,
-                 grid_spacing=1e3, wave_doppler_corr_length=20e3,
-                 cartesian=True, pol=1, progress_bar = True):
+                 grid_spacing: Optional[float] = 1e3,
+                 wave_doppler_corr_length: Optional[float] = 20e3,
+                 cartesian: Optional[bool] = True,
+                 pol: Optional[int] = 1,
+                 progress_bar: Optional[bool] = True):
         self.progress_bar = progress_bar
         self.f0 = 5.4e9
         self.fwdm = fwd_model
@@ -235,7 +239,7 @@ class RetrievalModel(object):
                                         window, debug)
 
     @staticmethod
-    #@njit
+#    @njit
     def __ret_l1_cart_loop(nrcs_f: np.ndarray, imacs_f: np.ndarray,
                            fetch: float, sigma_nrcs_scl: float,
                            sigma_imacs: float, pol_ind: int, inc_ind: int,
@@ -254,23 +258,25 @@ class RetrievalModel(object):
         j1d0mat = np.zeros((nrcs_f.shape[0],wdir.shape[0],wdir.shape[1]))
         fdca = np.zeros(nrcs_f.shape)
         nus = nrcs_lut.shape[3]
-        print('bouh', np.shape(nrcs_lut), nrcs_f.shape[0])
+        print('bouh', norm0)
         pg = progress_bar
-        for ind in tools.progress(0, nrcs_f.shape[0], step=1, progress_bar=pg):
-        #for ind in range(nrcs_f.shape[0]):
+        #for ind in tools.progress(0, nrcs_f.shape[0], step=1, progress_bar=pg):
+        for ind in range(nrcs_f.shape[0]):
             if dir0_f is None:
                 j1d0 = 0
+            elif norm0 is None:
+                iwa = np.mean(iwa_lut)
+                j1d0 = np.abs(np.angle(np.exp(1j * (wdir - dir0_f[ind])))) > dir0_spr
+                j1d0 = 1e4 / sigma_dir0**2 * j1d0  # .reshape((j1d0.size, 1))
             else:
-                if norm0 is not None:
-                   X = fetch * G / norm0[ind] **2
-                   iwa = 0.84 * np.tanh((X / X_0)**0.4 )**(-0.75)
-                   u0 = norm0[ind] * np.cos(dir0_f[ind])
-                   v0 = norm0[ind] * np.sin(dir0_f[ind])
-                   j1d0 = np.sqrt((w_u_v - u0)**2 + (w_v_v -v0)**2)/sigma_norm0**2
-                else:
-                    iwa = np.mean(iwa_lut)
-            j1d0 = np.abs(np.angle(np.exp(1j * (wdir - dir0_f[ind])))) > dir0_spr
-            j1d0 = 1e4 / sigma_dir0**2 * j1d0  # .reshape((j1d0.size, 1))
+               X = fetch * G / norm0[ind] **2
+               iwa = 0.84 * np.tanh((X / X_0)**0.4 )**(-0.75)
+               u0 = norm0[ind] * np.cos(dir0_f[ind])
+               v0 = norm0[ind] * np.sin(dir0_f[ind])
+               w_u_vf = w_u_v.reshape((w_u_v.size, 1))
+               w_v_vf = w_v_v.reshape((1, w_v_v.size,))
+               j1d0 = np.sqrt((w_u_vf - u0)**2 + (w_v_vf -v0)**2)/sigma_norm0**2
+
             iwa_ind = np.argmin(abs(iwa_lut - iwa))
             nrcs_tv = nrcs_f[ind]
             imacs_tv = imacs_f[ind]

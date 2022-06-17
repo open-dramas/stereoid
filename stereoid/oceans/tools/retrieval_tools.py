@@ -1,7 +1,7 @@
 import os
 import numpy
 import xarray as xr
-
+from typing import Optional
 from stereoid.oceans import ObsGeo, FwdModel, RadarModel, RetrievalModel,FwdModelRIM
 import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.oceans.tools.read_tools as read_tools
@@ -54,7 +54,11 @@ def fwd_model_rim(list_lut: dict, obs_geo, dx):
 
 
 ## Wind stress retrieval
-def retrieve_wind(dic_l1, retm, fetch, dir0=-90, norm0=None, pol='V', sigma_imacs=0.04e-3, sigma_dir0=20):
+def retrieve_wind(dic_l1: dict, retm, fetch: float,
+                  dir0: Optional[float] = -90, norm0: Optional[float] = None,
+                  pol: Optional[str] = 'V',
+                  sigma_imacs: Optional[float] = 0.04e-3,
+                  sigma_dir0: Optional[float] = 20):
     if pol == 'V':
         pol_ind = 1
     else:
