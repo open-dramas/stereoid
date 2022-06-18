@@ -1,10 +1,11 @@
 import os
 import numpy as np
 from typing import Optional
-# from netCDF4 import Dataset
-from numba import jit, njit
+
+from numba import njit
 from drama import constants as cnst
 import drama.utils as drtls
+
 import stereoid.utils.tools as tools
 from matplotlib import pyplot as plt
 from stereoid.oceans import ObsGeo
@@ -237,7 +238,7 @@ class RetrievalModel(object):
                                         window, debug)
 
     @staticmethod
-#    @njit
+    @njit
     def __ret_l1_cart_loop(nrcs_f: np.ndarray, imacs_f: np.ndarray,
                            fetch: float, sigma_nrcs_scl: float,
                            sigma_imacs: float, pol_ind: int, inc_ind: int,
@@ -260,7 +261,7 @@ class RetrievalModel(object):
         #for ind in tools.progress(0, nrcs_f.shape[0], step=1, progress_bar=pg):
         for ind in range(nrcs_f.shape[0]):
             if dir0_f is None:
-                j1d0 = 0
+                j1d0 = np.zeros((1,1))
             elif norm0 is None:
                 iwa = np.mean(iwa_lut)
                 j1d0 = np.abs(np.angle(np.exp(1j * (wdir - dir0_f[ind])))) > dir0_spr
@@ -271,10 +272,10 @@ class RetrievalModel(object):
                u0 = norm0[ind] * np.cos(dir0_f[ind])
                v0 = norm0[ind] * np.sin(dir0_f[ind])
                w_u_vf = w_u_v.reshape((1, w_u_v.size))
-               w_v_vf = w_v_v.reshape((w_v_v.size, 1,))
+               w_v_vf = w_v_v.reshape((w_v_v.size, 1))
                j1d0 = np.sqrt((w_u_vf - u0)**2 + (w_v_vf -v0)**2)/sigma_norm0**2
 
-            iwa_ind = np.argmin(abs(iwa_lut - iwa))
+            iwa_ind = np.argmin(np.abs(iwa_lut - iwa))
             nrcs_tv = nrcs_f[ind]
             imacs_tv = imacs_f[ind]
             var_nrcs = (sigma_nrcs_scl * nrcs_tv)**2
