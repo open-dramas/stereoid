@@ -470,6 +470,22 @@ def run_inversion(par):
         if key == 'cut_off' or key == 'imacs':
             dic_l1[key] = numpy.repeat(numpy.repeat(value, par.subsample[0], axis=0),
                                        par.subsample[1], axis=1)
+    # # -- Read Model
+    logger.info('Read Model')
+    if par.model_file is not None:
+        with open(par.model_file, 'rb') as f:
+            dicp = pickle.load(f)
+        dic_model = dicp['model']
+    else:
+        dic_model = []
+        if par.norm0 is not None:
+            dic_model['wnd_norm'] = numpy.full(longitude.shape, par.norm0)
+        else:
+            dic_model['wnd_norm'] = None
+        if par.dir0 is not None:
+            dic_model['wnd_dir'] = numpy.full(longitude.shape, par.dir0)
+        else:
+            dic_model['wnd_dir'] = None
 
     # # -- Compute Geometry
     logger.info('Compute Geometry')
@@ -480,8 +496,14 @@ def run_inversion(par):
     fwdm, retm = retrieval_tools.fwd_model_rim(_lut, obs_geo, par.dx)
 
     # # -- Retrieve wind
-    wind_u, wind_v, dca = retrieval_tools.retrieve_wind(dic_l1, retm,
-                        sigma_imacs=par.sigma_imacs, sigma_dir0=par.sigma_dir0)
+    wind_u, wind_v, dca = retrieval_tools.retrieve_wind(dic_l1, retm, par.fetch,
+                                                        norm0=dic_model['wnd_norm'],
+                                                        dir0=dic_model['wnd_dir'],
+                                                        sigma_imacs=par.sigma_imacs,
+                                                        sigma_dir0=par.sigma_dir0,
+                                                        sigma_norm0=par.sigma_norm0)
+    #wind_u, wind_v, dca = retrieval_tools.retrieve_wind(dic_l1, retm, par.fetch,
+    #                    sigma_imacs=par.sigma_imacs, sigma_dir0=par.sigma_dir0)
     # # -- Retrieve current
     tsc_u, tsc_v = retrieval_tools.retrieve_tsc(dic_l1, retm, dca)
 
@@ -489,7 +511,8 @@ def run_inversion(par):
     logger.info('Save outputs')
     odic = {'wnd_u': wind_u, 'wnd_v': wind_v, 'dca': dca, 'tsc_u': tsc_u,
             'tsc_v': tsc_v, 'longitude': longitude, 'latitude': latitude}
-    ofile = os.path.join(par.out_directory, par.out_file)
+    ofile = os.path.join(par.out_directory, f'{par.out_file}.nc')
+    os.makedirs(par.out_directory, exist_ok=True)
     with open(ofile, 'wb') as f:
         pickle.dump(odic, f)
     _ = odic.pop('dca')
