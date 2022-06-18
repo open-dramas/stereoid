@@ -512,6 +512,7 @@ def run_inversion(par):
     odic = {'wnd_u': wind_u, 'wnd_v': wind_v, 'dca': dca, 'tsc_u': tsc_u,
             'tsc_v': tsc_v, 'longitude': longitude, 'latitude': latitude}
     ofile = os.path.join(par.out_directory, f'{par.out_file}.nc')
+    os.makedirs(par.out_directory, exist_ok=True)
     with open(ofile, 'wb') as f:
         pickle.dump(odic, f)
     _ = odic.pop('dca')
