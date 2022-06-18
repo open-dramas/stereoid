@@ -13,6 +13,7 @@ import stereoid.oceans.tools.write_tools as write_tools
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
+logging.getLogger('numba').setLevel(logging.WARNING)
 
 
 def make_default(p):
