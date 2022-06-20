@@ -48,8 +48,8 @@ def rot_vect(vecd, northing_rad=-np.radians(100)):
 def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', figsize=(3.25, 10),
             vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1,
             cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
-            txt=None, draw_labels=True, db=True,
-            lon_range=None, lat_range=None,
+            txt=None, draw_labels=True, db=True, cblabelcolor=None, cblabeltxt='',
+            lon_range=None, lat_range=None, ascending=True,
             xlabels_top=False, xlabels_bottom=True, ylabels_left=False, ylabels_right=True):
     """
 
@@ -138,24 +138,37 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', f
     im.set_cmap(cmap)
     #ax.add_feature(rivers_10m, zorder=5)
     #ax.coastlines(resolution='10m', zorder=4)
+    if ascending:
+        cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
+    else:
+        cbaxes = inset_axes(ax, width="7%", height="20%", loc='lower right')
 
-    cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
     cb = fig.colorbar(im, cax=cbaxes, ticks=[vmin, vmax], orientation='vertical')
+    #cb.set_label(cblabeltxt, rotation=0)
+    cb.ax.set_xlabel(cblabeltxt, color=cblabelcolor)
     cbaxes.yaxis.tick_left()
+    if not cblabelcolor is None:
+        cbaxes.tick_params(labelcolor=cblabelcolor)
     # A text box for the title
 
     # place a text box in upper left in axes coords
-    if txt is not None:
-        props = dict(boxstyle='round', facecolor='white', alpha=0.75)
-        ax.text(0.05, 0.02, txt, transform=ax.transAxes, fontsize=14,
-                verticalalignment='bottom', bbox=props, zorder=6)
+    if ascending:
+        if txt is not None:
+            props = dict(boxstyle='round', facecolor='white', alpha=0.75)
+            ax.text(0.05, 0.02, txt, transform=ax.transAxes, fontsize=14,
+                    verticalalignment='bottom', bbox=props, zorder=6)
+    else:
+        if txt is not None:
+            props = dict(boxstyle='round', facecolor='white', alpha=0.75)
+            ax.text(0.05, 0.98, txt, transform=ax.transAxes, fontsize=14,
+                    verticalalignment='top', bbox=props, zorder=6)
 
 
 def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 10),
               vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None,widths=1,
               cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
-              txt=None, draw_labels=True, db=True,
-              lon_range=None, lat_range=None, base_is_same=False,cblabelcolor=None,
+              txt=None, draw_labels=True, db=True, ascending=True, cblabeltxt='',
+              lon_range=None, lat_range=None, base_is_same=False, cblabelcolor=None,
               xlabels_top=False, xlabels_bottom=True, ylabels_left=False, ylabels_right=True):
     """
 
@@ -246,8 +259,10 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
                          cmap=cmap, norm=cnorm, scale=scale,linewidths=widths)
     #ax.add_feature(rivers_10m, zorder=5)
     #ax.coastlines(resolution='10m', zorder=4)
-
-    cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
+    if ascending:
+        cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
+    else:
+        cbaxes = inset_axes(ax, width="7%", height="20%", loc='lower right')
     if base_is_same:
         cb = fig.colorbar(bim, cax=cbaxes, ticks=[bmin, bmax], orientation='vertical')
     else:
@@ -255,13 +270,21 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
     if not cblabelcolor is None:
         cbaxes.tick_params(labelcolor=cblabelcolor)
     cbaxes.yaxis.tick_left()
+    cb.ax.set_xlabel(cblabeltxt, color=cblabelcolor)
+    # cb.set_label(cblabeltxt, rotation=0)
     # A text box for the title
 
     # place a text box in upper left in axes coords
-    if txt is not None:
-        props = dict(boxstyle='round', facecolor='white', alpha=0.75)
-        ax.text(0.05, 0.02, txt, transform=ax.transAxes, fontsize=14,
-                verticalalignment='bottom', bbox=props, zorder=6)
+    if ascending:
+        if txt is not None:
+            props = dict(boxstyle='round', facecolor='white', alpha=0.75)
+            ax.text(0.05, 0.02, txt, transform=ax.transAxes, fontsize=14,
+                    verticalalignment='bottom', bbox=props, zorder=6)
+    else:
+        if txt is not None:
+            props = dict(boxstyle='round', facecolor='white', alpha=0.75)
+            ax.text(0.05, 0.98, txt, transform=ax.transAxes, fontsize=14,
+                    verticalalignment='top', bbox=props, zorder=6)
 
 #%%
 if __name__ == '__main__':
