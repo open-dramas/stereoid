@@ -55,11 +55,11 @@ def inversion2swellparameters(yhat,var,incs,ref_inc,Hs=0,sigma_Hs=0):
     var2 = varx / (1 + x ** 2)
     phi_s=np.zeros(len(phi1))
     I = np.absolute(phi1-phi2) < np.pi
-    phi_s[I]=(phi1[I]*var1[I]+phi2[I]*var2[I])/(var1[I]+var2[I])
+    phi_s[I]=(phi1[I]*var1[I]+phi2[I]*var2[I])/(var1[I]+var2[I])#phi2[I]*1.0
     I = phi1-phi2 < -np.pi
-    phi_s[I] = (phi1[I] * var1[I] + (phi2[I]-2*np.pi) * var2[I]) / (var1[I] + var2[I])
+    phi_s[I] = (phi1[I] * var1[I] + (phi2[I]-2*np.pi) * var2[I]) / (var1[I] + var2[I])#phi2[I]*1.0
     I = phi2 - phi1 < -np.pi
-    phi_s[I] = (phi1[I] * var1[I] + (phi2[I]+ 2*np.pi) * var2[I]) / (var1[I] + var2[I])
+    phi_s[I] = (phi1[I] * var1[I] + (phi2[I]+ 2*np.pi) * var2[I]) / (var1[I] + var2[I])#phi2[I]*1.0
     phi_s=np.mod(phi_s,2*np.pi)
 
     ### wave height ###
@@ -162,8 +162,8 @@ def spectral_inversion(specfolder, modelfolder, obs_geo, ref_inc, kx, ky, Np, Nm
 
             # we have to compute a wind correction
             _, cr_spec_wind = wav_inv.wind_wave_correction(obs_geo, ref_inc, kx, ky, kx_ku, ky_ku, u10[i],
-                                                                      np.degrees(phi_w[i]), fetch[i], n, cross=True,
-                                                                      noise=True, ord=4)
+                                                                      phi_w[i], fetch[i], n, cross=True,
+                                                                      noise=False, ord=4)
 
         # estimate cutoffs
         # FIXME: cutoff already computed for swb, so redundant
@@ -265,7 +265,7 @@ def wave_spectra_model(spec_folder, ref_inc, incs, obs_geo, Nm=3, Np=6, scene_si
                                         vtx_t, wts_t)
 
         # compute spectral moments
-        # print(i)
+        #print(i)
         spec_mom_temp = spectral_preprocessing(cr_spec, cr_spec_wind, kx, ky, Nm)
 
         # store spectral moments
@@ -474,6 +474,9 @@ def spectral_preprocessing(cr_spec, cr_spec_wind, kx, ky, Nm, swell_lim=2 * np.p
 
     # filter the spectra
     spec_filt = wav_inv.filter_Gauss(spec_crop, filt_abs[0], filt_abs[1], nx=filt_abs[2], ny=filt_abs[2])
+    #from matplotlib import pyplot as plt
+    #plt.imshow(spec_filt['S1']['V'])
+    #plt.show()
 
     # crop cross-spectra, but keep complex values
     cr_spec_crop, kx_sh, ky_sh = wav_inv.crop_spec(cr_spec, kx, ky, kx_lim=swell_lim * 2, ky_lim=swell_lim * 2,
@@ -482,6 +485,9 @@ def spectral_preprocessing(cr_spec, cr_spec_wind, kx, ky, Nm, swell_lim=2 * np.p
     # filter cross-spectra, but keep complex values
     cr_spec_filt = wav_inv.filter_Gauss(cr_spec_crop, filt_comp[0], filt_comp[1], nx=filt_comp[2], ny=filt_comp[3],
                                         abso=0)
+    #from matplotlib import pyplot as plt
+    #plt.imshow(np.imag(cr_spec_filt['S1']['V']))
+    #plt.show()
 
     # find swell peaks
     spec_peaks, swell_flag = wav_inv.swell_peaks_rough(spec_filt, cr_spec_filt, kx_sh, ky_sh, 7)
