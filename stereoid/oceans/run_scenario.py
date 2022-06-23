@@ -18,6 +18,12 @@ logger = logging.getLogger(__name__)
 logging.getLogger('numba').setLevel(logging.WARNING)
 
 
+def tolist(x):
+    if isinstance(x, list):
+        return x
+    else:
+        return [x]
+
 def make_default(p):
     p.noise = getattr(p, 'noise', False)
     p.progress_bar = getattr(p, 'progress_bar', True)
@@ -53,7 +59,7 @@ def make_default(p):
 
     # SAR spectrum paramters
     p.SAR_spectra_lambda_max = getattr(p, "SAR_spectra_lambda_max", 2000)
-    p.spec_samp = list(getattr(p, 'spec_samp', [10, 10]))
+    p.spec_samp = tolist(getattr(p, 'spec_samp', [10, 10]))
     if len(p.spec_samp) < 2:
         p.spec_samp = [p.spec_samp[0], p.spec_samp[0]]
     p.SAR_spectra_looks = getattr(p, "SAR_spectra_looks", 25)
@@ -67,12 +73,14 @@ def make_default(p):
     p.model_reader = getattr(p, "model_reader")
     p.l1_resolution = getattr(p, "l1_resolution", 1E3)
 
+
 def make_default_lut(p):
     # LUT
     p.lut_wind_range = getattr(p, 'lut_wind_range', (4, 25, 1))
     p.lut_iwa_range = getattr(p, 'lut_iwa_range', (0.84, 2, 0.05))
     p.lut_incidence_range = getattr(p, 'lut_incidence_range', (250e3, 10))
     p.save_iwa = getattr(p, 'save_iwa', True)
+
 
 def make_default_fwd(p):
     # Dynamical model parameters
@@ -89,6 +97,20 @@ def make_default_fwd(p):
     p.read_from_netcdf = getattr(p, 'read_from_netcdf', False)
     p.fetch = getattr(p, 'fetch', 100e3)
 
+
+def make_default_inv(p):
+    p.dx = getattr(p, 'dx', 1)
+    p.spec_samp = tolist(getattr(p, 'spec_samp', [10, 10]))
+    if len(p.spec_samp) < 2:
+        p.spec_samp = [p.spec_samp[0], p.spec_samp[0]]
+    p.sigma_imacs = getattr(p, 'sigma_imacs', [2E-6, 8E-6])
+    p.sigma_dir0 = getattr(p, 'sigma_dir0', [1, 10])
+    p.sigma_norm0 = getattr(p, 'sigma_norm0', [1.7, 0.8])
+    p.pyramid_factor = getattr(p, 'pyramid_factor', [10, 1])
+    p.fetch = getattr(p, 'fetch', 500E3)
+    p.model_file = getattr(p, 'model_file', None)
+    p.norm0 = getattr(p, 'norm0', None)
+    p.dir0 = getattr(p, 'dir0', None)
 
 
 def run_stereoid_fwd(par):
@@ -455,6 +477,7 @@ def worker_lut(*args):
 def run_inversion(par):
     ''' reconstruct wind and current using inversion algorithm '''
     import stereoid.oceans.tools.retrieval_tools as retrieval_tools
+    make_default_inv(par)
 
     # # -- Read Lut 
     logger.info('Read LUT')
@@ -505,14 +528,15 @@ def run_inversion(par):
     fwdm, retm = retrieval_tools.fwd_model_rim(_lut, obs_geo, par.dx)
 
     # # -- Retrieve wind
-    wind_u, wind_v, dca = retrieval_tools.retrieve_wind(dic_l1, retm, par.fetch,
-                                                        norm0=dic_model['wnd_norm'],
-                                                        dir0=dic_model['wnd_dir'],
-                                                        sigma_imacs=par.sigma_imacs,
-                                                        sigma_dir0=par.sigma_dir0,
-                                                        sigma_norm0=par.sigma_norm0)
-    #wind_u, wind_v, dca = retrieval_tools.retrieve_wind(dic_l1, retm, par.fetch,
-    #                    sigma_imacs=par.sigma_imacs, sigma_dir0=par.sigma_dir0)
+    _retrieve = retrieval_tools.retrieve_wind
+    wind_u, wind_v, dca = _retrieve(dic_l1, retm, par.fetch,
+                                    norm0=dic_model['wnd_norm'],
+                                    dir0=dic_model['wnd_dir'],
+                                    sigma_imacs=tolist(par.sigma_imacs),
+                                    sigma_dir0=tolist(par.sigma_dir0),
+                                    sigma_norm0=tolist(par.sigma_norm0),
+                                    rfac=tolist(par.pyramid_factor))
+
     # # -- Retrieve current
     tsc_u, tsc_v = retrieval_tools.retrieve_tsc(dic_l1, retm, dca)
 
