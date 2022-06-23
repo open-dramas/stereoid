@@ -1,10 +1,17 @@
 import os
 import numpy as np
 import xarray as xr
+import logging
 from typing import Optional, Tuple
+from scipy.ndimage import gaussian_filter
 from stereoid.oceans import RetrievalModel, FwdModelRIM
 import stereoid.oceans.tools.read_tools as read_tools
 from drama.utils.filtering import smooth1d
+
+
+# Define logger level for debug purposes
+logger = logging.getLogger(__name__)
+logging.getLogger('numba').setLevel(logging.WARNING)
 
 
 def smooth2d(data: np.ndarray, s: int) -> np.ndarray:
@@ -62,11 +69,31 @@ def fwd_model_rim(list_lut: dict, obs_geo, dx: float):
     return fwdm, retm
 
 
+def filter_nrcs(nrcs: np.ndarray, wnd_dir: np.ndarray, wnd_norm: np.ndarray,
+                imacs: np.ndarray, incm: np.ndarray, rfac: int
+                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    shp_nrcs = (np.round(nrcs.shape[0] / rfac), np.round(nrcs.shape[1] / rfac))
+    shape = (int(shp_nrcs[0]), int(shp_nrcs[1]), nrcs.shape[2])
+    lr_nrcs = np.full(shape, np.nan)
+    for ind in range(3):
+        tmp = gaussian_filter(nrcs[:, :, ind], sigma=(rfac / 2))
+        lr_nrcs[:, :, ind] = tmp[::rfac, ::rfac]
+    lr_wnd_dir = + wnd_dir[::rfac, ::rfac]
+    lr_wnd_norm = + wnd_norm[::rfac, ::rfac]
+    lr_imacs = + imacs[::rfac, ::rfac, :]
+    lr_incm = + incm[::rfac]
+    return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm
+
+
 def retrieve_wind(dic_l1: dict, retm, fetch: float,
-                  dir0: Optional[float] = -90, norm0: Optional[float] = None,
-                  pol: Optional[str] = 'V', sigma_norm0: Optional[float] = 0.7,
-                  sigma_imacs: Optional[float] = 0.04e-3,
-                  sigma_dir0: Optional[float] = 20
+                  dir0: Optional[np.ndarray] = None,
+                  norm0: Optional[np.ndarray] = None,
+                  pol: Optional[str] = 'V',
+                  sigma_norm0: Optional[list] = [1.7, 0.8],
+                  sigma_imacs: Optional[list] = [0.03e-4, 0.08e-4],
+                  sigma_dir0: Optional[list] = [1, 10],
+                  sigma_dca: Optional[float] = 5,
+                  rfac: Optional[list] = [10, 1],
                   ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     ''' Wind stress retrieval '''
     if pol == 'V':
@@ -75,13 +102,46 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
         pol_ind = 0
     nrcs = dic_l1['nrcs'][:, :, :, pol_ind]
     imacs = dic_l1['imacs'][:, :, :, pol_ind]
-
-    _res = retm.retrieval_1(nrcs, imacs, fetch, dir0=dir0, sigma_nrcs_db=0.2,
-                            sigma_imacs=sigma_imacs, sigma_dir0=sigma_dir0,
-                            norm0=norm0, sigma_norm0=sigma_norm0,
-                            window="hamming", pol_ind=1)
-    w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
-    return w_u, w_v, dca_fwd
+    dir0 = np.degrees(dir0)
+    wnd_dir = dir0.copy()
+    wnd_norm = norm0.copy()
+    for ind in range(len(sigma_norm0)):
+        logger.info(f'process level {ind} of pyramid with {rfac[ind]} filtering')
+        if rfac[ind] != 1:
+            _res = filter_nrcs(nrcs, wnd_dir, wnd_norm, imacs, retm.incm_ind,
+                               rfac[ind])
+            lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr = _res
+        else:
+            lr_nrcs = nrcs.copy()
+            lr_wnd_dir = wnd_dir.copy()
+            lr_wnd_norm = wnd_norm.copy()
+            lr_imacs = imacs.copy()
+            retm.incm_ind_lr = retm.incm_ind.copy()
+        _res = retm.retrieval_1(lr_nrcs, lr_imacs, fetch, dir0=lr_wnd_dir,
+                                norm0=lr_wnd_norm, sigma_nrcs_db=0.2,
+                                sigma_imacs=sigma_imacs[ind],
+                                sigma_dir0=sigma_dir0[ind],
+                                sigma_norm0=sigma_norm0[ind], window=None)
+        w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
+        _dic = {'wnd_u': w_u, 'wnd_v':w_v}
+        import pickle
+        with open(f'/tmp/l{ind}_rfac_{rfac[ind]}.pyo', 'wb') as f:
+            pickle.dump(_dic, f)
+        if rfac[ind] != 1:
+            w_u_tmp = np.repeat(np.repeat(w_u, rfac[ind], axis=0), rfac[ind],
+                                axis=1)
+            w_v_tmp = np.repeat(np.repeat(w_v, rfac[ind], axis=0), rfac[ind],
+                                axis=1)
+        else:
+            w_u_tmp = w_u
+            w_v_tmp = w_v
+        wnd_dir = np.rad2deg(np.arctan2(w_v_tmp, w_u_tmp))
+        wnd_norm = np.sqrt(w_u_tmp**2 + w_v_tmp**2)
+    filt_dca_fwd = np.full(np.shape(dca_fwd), np.nan)
+    for ind in range(3):
+        filt_dca_fwd[:, :, ind] = gaussian_filter(dca_fwd[:, :, ind],
+                                                  sigma=sigma_dca)
+    return w_u, w_v, filt_dca_fwd
 
 
 def retrieve_tsc(dic_l1: dict, retm, dca_fwd: np.ndarray
