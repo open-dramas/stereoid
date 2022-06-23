@@ -5,7 +5,6 @@ import pathlib
 paths = st_config.parse(pathlib.Path('/home/lgaultier/src/stereoid/PAR/user_defaults.cfg'),
                         section="Paths")
 # Path to PAR file
-print(paths.keys())
 pardir = paths["par"]
 path = paths["par"]
 data = paths["data"]
@@ -21,9 +20,10 @@ _pattern = 'All_obs_California_T01_S01_add_doppler_SWAN_adjusted_RIM_10k_p_400_x
 data_pattern = f'L1_{_pattern}.nc'
 dx = 1E3
 subsample = [10, 10]
-sigma_imacs = 2E-6 #0.04E-3
-sigma_dir0 = 20
-sigma_norm0 = 0.7
+sigma_imacs = [2E-6, 8E-6] #0.04E-3
+sigma_dir0 = [1, 10]
+sigma_norm0 = [1.7, 0.8]
+pyramid_factor = [10, 1]
 fetch = 500e3
 
 model_file = os.path.join(data_directory, f'{_pattern}.pyo')
