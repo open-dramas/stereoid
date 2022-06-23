@@ -21,20 +21,20 @@ X_0 = 22E3
 def add_dim_pol(lut_shp: Tuple, var_fwdm: np.ndarray, m_ind: int,
                 incm_ind: int, d_c1_ind: int, d_c2_ind: int) -> np.ndarray:
     var_lut = np.zeros(lut_shp)
-    var_lut[:, :, :, 0] = var_fwdm[m_ind, :, :, incm_ind, :, :]
-    var_lut[:, :, :, 1] = var_fwdm[d_c1_ind, :, :, incm_ind, :, :]
+    var_lut[:, :, :, 0] = var_fwdm[m_ind, :, :, incm_ind, :, :].copy()
+    var_lut[:, :, :, 1] = var_fwdm[d_c1_ind, :, :, incm_ind, :, :].copy()
     if d_c2_ind is not None:
-        var_lut[:, :, :, 2] = var_fwdm[d_c2_ind, :, :, incm_ind, :, :]
+        var_lut[:, :, :, 2] = var_fwdm[d_c2_ind, :, :, incm_ind, :, :].copy()
     return var_lut
 
 
 def add_dim_car(lut_shp: tuple, var_fwdm: np.ndarray, mono_ind: int,
                 d_c1_ind: int, d_c2_ind: int) -> np.ndarray:
     var_lut = np.zeros(lut_shp)
-    var_lut[..., 0] = var_fwdm[mono_ind, :, :, :, :, :]
-    var_lut[..., 1] = var_fwdm[d_c1_ind, :, :, :, :, :]
+    var_lut[..., 0] = var_fwdm[mono_ind, :, :, :, :, :].copy()
+    var_lut[..., 1] = var_fwdm[d_c1_ind, :, :, :, :, :].copy()
     if d_c2_ind is not None:
-        var_lut[..., 2] = var_fwdm[d_c2_ind, :, :, :, :, :]
+        var_lut[..., 2] = var_fwdm[d_c2_ind, :, :, :, :, :].copy()
     return var_lut
 
 
@@ -232,7 +232,7 @@ class RetrievalModel(object):
                     fetch: float, sigma_nrcs_db: Optional[float] = 1,
                     sigma_imacs: Optional[float] = 0.05e-3,
                     sigma_dir0: Optional[float] = 1,
-                    pol_ind: Optional[int] = 0,
+                    pol_ind: Optional[int] = 1,
                     dir0: Optional[np.ndarray] = None,
                     norm0: Optional[np.ndarray] = None,
                     sigma_norm0: Optional[float] = 7,
@@ -318,7 +318,7 @@ class RetrievalModel(object):
         return w_u, w_v, fdca, j1amat, j1bmat, j1d0mat
 
     def __retr_l1_cart(self, nrcs_v: np.ndarray, imacs_v: np.ndarray,
-                       fetch: np.ndarray, sigma_nrcs_db: float,
+                       fetch: float, sigma_nrcs_db: float,
                        sigma_imacs: float, sigma_dir0: float, pol_ind: int,
                        dir0: np.ndarray, dir0_spr: float,
                        window: str, debug: bool,
@@ -362,7 +362,7 @@ class RetrievalModel(object):
             n_lut = np.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
             d_lut = np.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
             i_lut = np.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
-            inc_ind = self.incm_ind + np.zeros_like(nrcs_v[..., 0]).astype(int)
+            inc_ind = self.incm_ind_lr + np.zeros_like(nrcs_v[..., 0]).astype(int)
             inc_ind = inc_ind.flatten()
             _res = self.__ret_l1_cart_loop(nrcs_f, imacs_f, fetch,
                                            sigma_nrcs_scl, sigma_imacs,
