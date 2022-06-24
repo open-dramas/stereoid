@@ -413,7 +413,7 @@ def make_SAR_spectra(
         vtx_t, wts_t = rotation_cutoff(HB_angles, wn_grid)
 
         for i in range(0, model_shp[0], spec_samp[0]):
-            B, S_ku = compute_spec(ws, wn, model, mshp, spec_type,
+            B, S_ku = compute_spec(ws, wn, model, model_shp, spec_type,
                                    mod_transfer, (i, j), fetch=fetch, swell=swell, k_l=k_l)
             rwnd_dir = model["wnd_dir"][i, j]
             nwnd_local = model["wnd_norm"][i, j]
@@ -429,7 +429,7 @@ def make_SAR_spectra(
                 ws_dir = 90 - (ws.dir - 180)
                 # # on this grid the SAR spectrum is computed
                 # get long-wave spectrum
-                E = ws.efth[0, j + i * mshp[1], :, :]
+                E = ws.efth[0, j + i * model_shp[1], :, :]
                 E = numpy.array(E.values)
                 S = spectral_conv.SWAN2Cartesian(
                     E, ws.freq.values, ws_dir.values, wn_grid["k_x"],
