@@ -123,10 +123,12 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
                                 sigma_dir0=sigma_dir0[ind],
                                 sigma_norm0=sigma_norm0[ind], window=None)
         w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
-        _dic = {'wnd_u': w_u, 'wnd_v':w_v}
-        import pickle
-        with open(f'/tmp/l{ind}_rfac_{rfac[ind]}.pyo', 'wb') as f:
-            pickle.dump(_dic, f)
+        if logger.getEffectiveLevel() == logging.DEBUG:
+            import pickle
+            _dic = {'wnd_u': w_u, 'wnd_v': w_v, 'dca': dca_fwd}
+                    #  'j1a': j1a, 'j1b': j1b, 'j1d0': j1d0}
+            with open(f'l{ind}_rfac_{rfac[ind]}.pyo', 'wb') as f:
+                pickle.dump(_dic, f)
         if rfac[ind] != 1:
             w_u_tmp = np.repeat(np.repeat(w_u, rfac[ind], axis=0), rfac[ind],
                                 axis=1)

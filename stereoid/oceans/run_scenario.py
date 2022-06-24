@@ -22,23 +22,24 @@ def tolist(x):
     else:
         return [x]
 
+
 def make_default(p):
     p.noise = getattr(p, 'noise', False)
     p.progress_bar = getattr(p, 'progress_bar', True)
     p.nprocessor = getattr(p, 'nprocessor', 18)
 
     # Geometry
-    dau = getattr(p, 'dau', 450E3)
-    incident_angle = getattr(p, 'incident_angle', 31)
+    p.dau = getattr(p, 'dau', 400E3)
+    p.incident_angle = getattr(p, 'incident_angle', 31)
 
     # Mode for SAR
-    parfile = getattr(p, 'parfile', f'Hrmny_2021_1.cfg')
-    rx_ipc_name = getattr(p, 'rx_ipc_name', "tud_2020_tripple_ati")
-    rx_cpc_name = getattr(p, 'rx_cpc_name', "tud_2020_tripple")
-    #az_res_dct = {"WM": 5, "IWS": 20}
-    #mode =
-    #az_res = az_res_dct[mode]
-    #b_ati = 9
+    p.parfile = getattr(p, 'parfile', 'Hrmny_2021_1.cfg')
+    p.rx_ipc_name = getattr(p, 'rx_ipc_name', "tud_2020_tripple_ati")
+    p.rx_cpc_name = getattr(p, 'rx_cpc_name', "tud_2020_tripple")
+    # az_res_dct = {"WM": 5, "IWS": 20}
+    # mode =
+    # az_res = az_res_dct[mode]
+    # b_ati = 9
 
     # Polarization
     p.txpol = getattr(p, 'txpol', 'V')
@@ -63,7 +64,7 @@ def make_default(p):
     p.SAR_spectra_looks = getattr(p, "SAR_spectra_looks", 25)
 
     # Output parameters
-    main_out = getattr(p, 'main_out', './')
+    p.main_out = getattr(p, 'main_out', './')
     p.obs_nonoise_file = getattr(p, 'obs_nonoise_file', 'default_harmony')
     p.obs_file = getattr(p, 'obs_file', 'default_harmony')
     lvariable = ["Doppler", "Backscatter", "imacs", "cut_off"]
@@ -137,11 +138,14 @@ def run_stereoid_fwd(par):
         ws = xr.open_dataset(swan_nc_file)
     else:
         logger.info("Read SWAN spectra from SWAN model.")
-        ws = scene_tools.read_swan_spectra(par.swan_file, sizeaz, sizer, par.swan_in_nc, rot_angle)
-        I = numpy.isnan(ws['efth'][0,:,0,0].values)
+        ws = scene_tools.read_swan_spectra(par.swan_file, sizeaz, sizer,
+                                           par.swan_in_nc, rot_angle)
+        ind = numpy.isnan(ws['efth'][0, :, 0, 0].values)
+        ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
         # find the index of the first element that is not nan
-        not_nan_index = (~I).nonzero()[0][0] # nonzero returns a tuple of an array so index twice
-        ws['efth'][0,I,:,:] = ws['efth'][0,not_nan_index,:,:]
+        not_nan_index = (~ind).nonzero()[0][0]
+        # nonzero returns a tuple of an array so index twice
+        ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
     _spac = numpy.arange(shp1).reshape((1, shp1)) * model["dx"]
@@ -157,11 +161,12 @@ def run_stereoid_fwd(par):
 
     # Polarimetric bistatics backscatter and Doppler
     dic_geometry = {"inc": numpy.stack((obs_geo.concordia.inc_m[0],
-                                      obs_geo.concordia.inc_b[0],
+                                        obs_geo.concordia.inc_b[0],
                                         obs_geo.discordia.inc_b[0]), axis=-1),
                     "bist_ang": numpy.stack((numpy.zeros_like(obs_geo.concordia.bist_ang[0]),
-                                              obs_geo.concordia.bist_ang[0],
-                                              obs_geo.discordia.bist_ang[0]), axis=-1),
+                                             obs_geo.concordia.bist_ang[0],
+                                             obs_geo.discordia.bist_ang[0]),
+                                            axis=-1),
                     "grg": obs_geo.concordia.gr[0],
                     "az": numpy.arange(0, model_shape[0], 1) * model["dy"],
                     }
@@ -201,7 +206,8 @@ def run_stereoid_fwd(par):
         nfile = f"{par.obs_nonoise_file}.nc"
         write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
                                global_attr=par)
-        logger.info(f"\nSaved the NRCS and Doppler in:\n{os.path.dirname(nfile)}.\n")
+        _str = "\nSaved the NRCS and Doppler"
+        logger.info(f"{_str} in:\n{os.path.dirname(nfile)}.\n")
         if par.noise is True:
             # REVIEW I'm only passing one of the two ObsGeos. Should we
             # consider both geometries for the noise?
@@ -224,30 +230,20 @@ def run_stereoid_fwd(par):
         nfile = f"{par.obs_file}.nc"
         write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
                                global_attr=par)
-        logger.info(f"\nSaved the NRCS and Doppler with noise in:\n{os.path.dirname(nfile)}.\n")
+        _str = "\nSaved the NRCS and Doppler with noise"
+        logger.info(f"{_str} in:\n{os.path.dirname(nfile)}.\n")
     dic_geometry_s = {}
     for key in dic_geometry.keys():
         dic_geometry_s[key] = dic_geometry[key][::par.spec_samp[1]]
     # Polarimetric SAR co-spectra, cross-spectra imacs and cut_off
     if any(item in par.list_variable for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
-        _specres = spectrum_tools.make_SAR_spectra(
-            ws,
-            model,
-            obs_geo,
-            mod_transfer,
-            wn,
-            par.spec_samp,
-            par.SAR_spectra_lambda_max,
-            par.SAR_spectra_looks,
-            pol = par.txpol,
-            rxpol = par.rxpolbase,
-            swell = False,
-            spec_type = par.spec_type_imacs_cutoff,
-            fetch = par.fetch,
-            k_l = par.k_l,
-            progress_bar = True
-        )
+        _msar = spectrum_tools.make_SAR_spectra
+        _specres = _msar(ws, model, obs_geo, mod_transfer, wn, par.spec_samp,
+                         par.SAR_spectra_lambda_max, par.SAR_spectra_looks,
+                         pol=par.txpol, rxpol=par.rxpolbase, swell=False,
+                         spec_type=par.spec_type_imacs_cutoff,
+                         fetch=par.fetch, k_l=par.k_l, progress_bar=True)
         for key in ("longitude", "latitude"):
             model[key] = _specres[5][key]
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
@@ -260,7 +256,8 @@ def run_stereoid_fwd(par):
         nfile = f"{par.obs_file}.nc"
         write_tools.save_scene(nfile, ("imacs", "cut_off"), dic_final,
                                global_attr=par)
-        logger.info(f"\nSaved imacs and cut_off in:\n{os.path.dirname(nfile)}.\n")
+        _text = f"\nSaved imacs and cut_off in:\n{os.path.dirname(nfile)}.\n"
+        logger.info(_text)
         # TODO return _specres
 
 
@@ -383,7 +380,7 @@ def worker_lut(*args):
     _obsf = par["obs_nonoise_file"]
 
     # Polarimetric bistatics backscatter and Doppler
-    if any(item in par["list_variable"] for item in ("Doppler", "Backscatter")):
+    if any(ite in par["list_variable"] for ite in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
         _res = bkscatter_doppler.backscatter_doppler(
             ws,
@@ -403,11 +400,13 @@ def worker_lut(*args):
 
         os.makedirs(par["main_out"], exist_ok=True)
         # Co and cross backscatter and Doppler
-        # TODO we will use the monoeq2bistatic function to create the covariance
-        # matrices with the correct correlation between the polarizations
+        # TODO we will use the monoeq2bistatic function to create the
+        # covariance matrices with the correct correlation between the
+        # polarizations
         # We will also have to think a bit how we treat the noise, which is now
         # implemented for the diagonal elements of the covariance but not for
-        # the cross terms, where the expected value is zero but the variance isn't.
+        # the cross terms, where the expected value is zero but the variance
+        # isn't.
         # A bit of thinking and validation required.
         incidence = numpy.rad2deg(nrcsd["incidence"])
         nrcsd.pop("incidence", None)
@@ -425,31 +424,20 @@ def worker_lut(*args):
             _pat = f"{_obsf}wind_{iwn:02d}_iwa_{wan:03d}"
         else:
             _pat = f"{_obsf}wind_{iwn:02d}_fetch_{fm:06d}"
-        #nfile = f"{_pat}.pyo"
-        #with open(nfile, "wb") as pf:
+        # nfile = f"{_pat}.pyo"
+        # with open(nfile, "wb") as pf:
         #    pickle.dump(dic_final, pf)
         nfile = f"{_pat}.nc"
         write_tools.save_lut(nfile, dic_final, dic_dim, ["nrcs", "dop"])
     if any(item in par["list_variable"] for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
-        _specres = spectrum_tools.make_SAR_spectra(
-            ws,
-            model,
-            obs_geo,
-            mod_transfer,
-            wn,
-            par["spec_samp"],
-            par["SAR_spectra_lambda_max"],
-            par["SAR_spectra_looks"],
-            pol = par["txpol"],
-            rxpol = par["rxpolbase"],
-            swell = False,
-            spec_type = "LUT",
-            fetch = fetch,
-            k_l = par["k_l"],
-            noise = False,
-            progress_bar = True
-        )
+        _msar = spectrum_tools.make_SAR_spectra
+        _specres = _msar(ws, model, obs_geo, mod_transfer, wn,
+                         par["spec_samp"], par["SAR_spectra_lambda_max"],
+                         par["SAR_spectra_looks"], pol=par["txpol"],
+                         rxpol=par["rxpolbase"], swell=False,
+                         spec_type="LUT", fetch=fetch, k_l=par["k_l"],
+                         noise=False, progress_bar=True)
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
                      "cross-spectrum": _specres[1],
                      "imacs": _specres[2], "cut_off": _specres[3]}
@@ -473,12 +461,12 @@ def run_inversion(par):
     import stereoid.oceans.tools.retrieval_tools as retrieval_tools
     make_default_inv(par)
 
-    # # -- Read Lut 
+    # # -- Read Lut
     logger.info('Read LUT')
     list_lut = {}
     for key in ('nrcs', 'dop', 'imacs', 'cut_off'):
-         list_lut[key] = {'file': os.path.join(par.lut_directory,
-                                               f'{key}_{par.lut_pattern}')}
+        slut = f'{key}_{par.lut_pattern}'
+        list_lut[key] = {'file': os.path.join(par.lut_directory, slut)}
     _lut = retrieval_tools.read_lut(list_lut)
 
     # # -- Read data
@@ -487,14 +475,14 @@ def run_inversion(par):
     for key in ('nrcs', 'imacs', 'dop', 'cut_off'):
         _pat = os.path.join(par.data_directory, f'{key}_{par.data_pattern}')
         dic_l1[key], lon, lat, inc = retrieval_tools.read_L1(_pat, key)
-        dx = par.dx
         if key == 'nrcs':
             longitude = + lon
             latitude = + lat
             incident = + numpy.array(inc)
     for key, value in dic_l1.items():
         if key == 'cut_off' or key == 'imacs':
-            dic_l1[key] = numpy.repeat(numpy.repeat(value, par.subsample[0], axis=0),
+            dic_l1[key] = numpy.repeat(numpy.repeat(value, par.subsample[0],
+                                       axis=0),
                                        par.subsample[1], axis=1)
     # # -- Read Model
     logger.info('Read Model')
@@ -544,3 +532,5 @@ def run_inversion(par):
         pickle.dump(odic, f)
     _ = odic.pop('dca')
     write_tools.save_L2(ofile, odic)
+    _text = f"\nSaved L2 as {ofile}.\n"
+    logger.info(_text)
