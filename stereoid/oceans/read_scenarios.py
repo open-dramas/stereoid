@@ -17,7 +17,7 @@ def dummy_windadjustment(u_in, v_in, z_in):
     return 0.95 * u_in, 0.95 * v_in
 
 def read_scenario_DALES_KNMI(ncfile, smp_out=500, wind_adjustment_func=dummy_windadjustment, SST0=292,
-                             rot_angle: Optional[float] = 0, add_margin=0):
+                             rot_angle: Optional[float] = 0, add_margin=22e3):
     swind = xr.open_dataset(ncfile)
     dx =1e3*(swind.cross_track.values[1] - swind.cross_track.values[0])
     u = np.flip(np.transpose(swind.U10.values), axis=1)
@@ -125,8 +125,8 @@ if __name__ == '__main__':
     surfwinds_130 = '/Users/plopezdekker/Documents/WORK/STEREOID/DATA/TIR/DALES/DALES_HR_model/Dales_36_hrs_12_03_10_surface_winds.nc'
     swind = xr.open_dataset(surfwinds)
     swind_130  = xr.open_dataset(surfwinds_130)
-    dls = read_scenario_DALES_KNMI(surfwinds, smp_out=300,
-                                   rot_angle= 11, add_margin=np.sin(np.radians(11))*100e3)
+    dls, dx = read_scenario_DALES_KNMI(surfwinds, smp_out=300,
+                                   rot_angle= 11)
     dls
     5/7500
     plt.figure()
@@ -134,7 +134,7 @@ if __name__ == '__main__':
     plt.figure()
     plt.imshow(dls['lon'], origin='lower', cmap='gray')
 
-
+    #np.sin(np.radians(11))*100e3
     #%%
     main_dir = "/Users/plopezdekker/Documents/WORK/STEREOID"
     pardir = os.path.join(main_dir, 'PAR')
