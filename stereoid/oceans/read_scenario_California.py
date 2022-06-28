@@ -95,7 +95,7 @@ def read_scenario_California(matfile: str, smp_out: Optional[float] = None,
         wind_v = np.einsum("lk,ijk->ijl", rot_m, wind_v)
         tsc_v = np.einsum("lk,ijk->ijl", rot_m, tsc_v)
     dic_out = {'tsc': tsc_v, 'wnd': wind_v, 'sst': sst,
-               'lon': lon, 'lat': lat}
+               'lon': lon, 'lat': lat, 'grid_spacing': smp_out}
     return dic_out, smp_out
 
 
