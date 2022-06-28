@@ -42,6 +42,7 @@ def txt2txt(txt):
 def rot_vect(vecd, northing_rad=-np.radians(100)):
     rot = northing_rad + np.pi/2
     rot_m = np.array([[np.cos(rot), np.sin(rot)], [-np.sin(rot), np.cos(rot)]])
+    # print(rot_m)
     return np.einsum("km,nom->nok", rot_m, vecd)
 
 
