@@ -79,8 +79,8 @@ def read_scenario_DALES_KNMI(ncfile, smp_out=500, wind_adjustment_func=dummy_win
 
 
     dic_out = {'tsc': tsc_v, 'wnd': wind_v, 'sst': sst,
-               'lon': lon, 'lat': lat}
-    return dic_out
+               'lon': lon, 'lat': lat, 'grid_spacing': smp_out}
+    return dic_out, smp_out
 
 
 def read_tsc_wind_from_mat(matfile, smp_out=None):
@@ -128,6 +128,7 @@ if __name__ == '__main__':
     dls = read_scenario_DALES_KNMI(surfwinds, smp_out=300,
                                    rot_angle= 11, add_margin=np.sin(np.radians(11))*100e3)
     dls
+    5/7500
     plt.figure()
     plt.imshow(np.linalg.norm(dls['wnd'], axis=-1), origin='lower', cmap='gray')
     plt.figure()
