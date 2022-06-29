@@ -1,29 +1,29 @@
 __author__ = "Paco Lopez Dekker"
 __email__ = "F.LopezDekker@tudeft.nl"
 
-import scipy.io as spio
+import os
+from typing import Optional
+
 import numpy as np
-from matplotlib import pyplot as plt
+import scipy.io as spio
 import xarray as xr
-from typing import Tuple, Optional
+from matplotlib import pyplot as plt
 from scipy import ndimage
 
 from drama import constants as cnst
 from drama import utils as drtls
-import os
 
-
-def dummy_windadjustment(u_in, v_in, z_in):
+def dummy_wind_adjustment(u_in, v_in):
     return 0.95 * u_in, 0.95 * v_in
 
-def read_scenario_DALES_KNMI(ncfile, smp_out=500, wind_adjustment_func=dummy_windadjustment, SST0=292,
+def read_scenario_DALES_KNMI(ncfile, smp_out=500, wind_adjustment_func=dummy_wind_adjustment, SST0=292,
                              rot_angle: Optional[float] = 0, add_margin=22e3):
     swind = xr.open_dataset(ncfile)
     dx =1e3*(swind.cross_track.values[1] - swind.cross_track.values[0])
     u = np.flip(np.transpose(swind.U10.values), axis=1)
     v = np.flip(np.transpose(swind.V10.values), axis=1)
     z = np.flip(np.transpose(swind.Wind_height.values), axis=1)
-    u, v = wind_adjustment_func(u, v, z)
+    u, v = wind_adjustment_func(u, v)
     w = np.flip(np.transpose(swind.w10.values), axis=1)
     lat = np.flip(np.transpose(swind.latitude.values), axis=1)
     lon = np.flip(np.transpose(swind.longitude.values), axis=1)
