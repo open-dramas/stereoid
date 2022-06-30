@@ -158,17 +158,18 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
     # TO DO check
     i, j = ind
     Kudry = swave_spectra.Kudry_spec
-    if ws is None:
-        S_lw = 0                # this is going to screw us
-        print("SWAN wave spectrum not found!")
-    else:
-        ws_dir = 90 - (ws.dir - 180)
-        E = ws.efth[0, j + i * SHP[1], :, :]
-        E = numpy.array(E.values)
-        S_lw = spectral_conv.SWAN2Cartesian(
-            E, ws.freq.values, ws_dir.values, wn["k_x"], wn["k_y"], wn["dks"]
-        )
-    B_lw = wn["k"] ** 4 * S_lw
+    if spec_type == "SWAN_noneq" or spec_type == "Elf_none":
+        if ws is None:
+            S_lw = 0                # this is going to screw us
+            print("SWAN wave spectrum not found!")
+        else:
+            ws_dir = 90 - (ws.dir - 180)
+            E = ws.efth[0, j + i * SHP[1], :, :]
+            E = numpy.array(E.values)
+            S_lw = spectral_conv.SWAN2Cartesian(
+                E, ws.freq.values, ws_dir.values, wn["k_x"], wn["k_y"], wn["dks"]
+            )
+        B_lw = wn["k"] ** 4 * S_lw
     # Local wind
     #nwnd_mean = numpy.mean(model["wnd_norm"])
     # wnd_dir_mean = numpy.mean(model["wnd_dir_mean"])
