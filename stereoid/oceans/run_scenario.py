@@ -238,6 +238,15 @@ def run_stereoid_fwd(par):
                                global_attr=par)
         _str = "\nSaved the NRCS and Doppler with noise"
         logger.info(f"{_str} in:\n{os.path.dirname(nfile)}.\n")
+        # Save model data in netcdf
+        nfile = f'{par.obs_file}_model.nc'
+        par.description = "Model interpolated on swath"
+        dicm = {}
+        list_model_key = ("longitude", "latitude", "sst", "tsc_v", "tsc_u", "wnd_u",
+                          "wnd_v")
+        for key in list_model_key:
+            dicm[key] = _dic["model"][key]
+            write_tools.save_L2(nfile, dicm, global_attr=par)
     dic_geometry_s = {}
     for key in dic_geometry.keys():
         dic_geometry_s[key] = dic_geometry[key][::par.spec_samp[1]]
@@ -264,6 +273,7 @@ def run_stereoid_fwd(par):
                                global_attr=par)
         _text = f"\nSaved imacs and cut_off in:\n{os.path.dirname(nfile)}.\n"
         logger.info(_text)
+
         # TODO return _specres
 
 
