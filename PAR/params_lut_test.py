@@ -46,10 +46,12 @@ list_variable = ["imacs", "cut_off"]
 # -- Dynamical model parameters
 # paths for ocean model
 model_run = 'California'
+model_reader = "California"
 scn_dir =  os.path.join(scns_dir, model_run)
 scn_file = os.path.join(scn_dir, 'ocean_lionel.mat')
 sizeaz = [200E3, 210E3]
 sizer = [300E3, 310E3]
+l1_resolution = 1E3
 
 # -- Wave model parameters
 # paths to SWAN wave spectra
