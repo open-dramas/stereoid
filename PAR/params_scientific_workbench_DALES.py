@@ -46,7 +46,7 @@ model_reader = "DALES"
 scn_dir =  os.path.join(scns_dir, model_run)
 scn_file = os.path.join(scn_dir, 'Dales_36_hrs_12_01_00_surface_winds.nc')
 sizeaz = [25.7E3, 125.0E3]
-sizer = [44.93, 143.8E3]
+sizer = [44.93E3, 143.8E3]
 l1_resolution = 500
 
 # -- Wave model parameters
