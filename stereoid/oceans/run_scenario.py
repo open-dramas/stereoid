@@ -4,7 +4,9 @@ import pickle
 
 import numpy
 import xarray as xr
+
 import stereoid.oceans.read_scenario_California as read_scenario_California
+import stereoid.oceans.read_scenarios as read_scenarios
 import stereoid.oceans.tools.scene_tools as scene_tools
 import stereoid.oceans.tools.spectrum_tools as spectrum_tools
 import stereoid.oceans.tools.backscatter_doppler_tools as bkscatter_doppler
@@ -62,6 +64,8 @@ def make_default(p):
     p.obs_file = getattr(p, 'obs_file', 'default_harmony')
     lvariable = ["Doppler", "Backscatter", "imacs", "cut_off"]
     p.list_variable = getattr(p, 'list_variable', lvariable)
+    p.model_reader = getattr(p, "model_reader")
+    p.l1_resolution = getattr(p, "l1_resolution", 1E3)
 
 def make_default_lut(p):
     # LUT
@@ -103,9 +107,11 @@ def run_stereoid_fwd(par):
     sizeaz = par.sizeaz
     sizer = par.sizer
     rot_angle = par.rot_angle
-    _reader = read_scenario_California.read_scenario_California
-    model, mean_model = scene_tools.read_scene(par.scn_file, (sizeaz, sizer),
-                                               _reader, rot_angle)
+    model_readers = {"California" : read_scenario_California.read_scenario_California,
+                     "DALES": read_scenarios.read_scenario_DALES_KNMI}
+    model, _ = scene_tools.read_scene(par.scn_file, (sizeaz, sizer),
+                                      model_readers[par.model_reader], rot_angle,
+                                      l1_resolution=par.l1_resolution)
     model_shape = model["sst"].shape
     if par.read_from_netcdf:
         swan_nc_file = scene_tools.construct_swan_filepath(

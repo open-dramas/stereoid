@@ -19,7 +19,7 @@ except ModuleNotFoundError:
 logger = logging.getLogger(__name__)
 
 
-def read_scene(scn_file: str, size_cut: list, read_function, rot_angle: float):
+def read_scene(scn_file: str, size_cut: list, read_function, rot_angle: float, l1_resolution: float = 1E3):
     """Read california data and SWAN data
     Image size, let us arbitrarily do (20,20)
     For now set the rotation angle to zero, so that the input grids can be
@@ -48,7 +48,7 @@ def read_scene(scn_file: str, size_cut: list, read_function, rot_angle: float):
     """
     # TODO: we should refactor this, California cannot be hard coded as only option
     # AT: REVIEW
-    model_all, dx = read_function(scn_file, smp_out=1e3, rot_angle=rot_angle)
+    model_all, dx = read_function(scn_file, smp_out=l1_resolution, rot_angle=rot_angle)
     # Cut model:
     # ToDo: Handle irregular grid
     model = cut_scene(model_all, dx, size_cut[0], size_cut[1])
