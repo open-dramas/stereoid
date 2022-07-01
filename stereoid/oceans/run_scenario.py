@@ -108,6 +108,11 @@ def make_default_inv(p):
     p.model_file = getattr(p, 'model_file', None)
     p.norm0 = getattr(p, 'norm0', None)
     p.dir0 = getattr(p, 'dir0', None)
+    p.threshold_cost = getattr(p, 'threshold_cost', 40)
+    p.threshold_nrcs = getattr(p, 'threshold_nrcs', 1)
+    p.half_filter_nrcs = getattr(p, 'half_filter_nrcs', 5)
+    p.weight_imacs = getattr(p, 'weight_imacs', [[0.5, 1., 1.], [1., 1., 1.]])
+    p.weight_nrcs = getattr(p, 'weight_nrcs', [[0.5, 1., 1.], [1., 1., 1.]])
 
 
 def run_stereoid_fwd(par):
@@ -527,7 +532,13 @@ def run_inversion(par):
                                     sigma_imacs=tolist(par.sigma_imacs),
                                     sigma_dir0=tolist(par.sigma_dir0),
                                     sigma_norm0=tolist(par.sigma_norm0),
-                                    rfac=tolist(par.pyramid_factor))
+                                    rfac=tolist(par.pyramid_factor),
+                                    threshold_j=par.threshold_cost,
+                                    threshold_nrcs=par.threshold_nrcs,
+                                    filter_nrcs_length=par.half_filter_nrcs,
+                                    weight_imacs=tolist(par.weight_imacs),
+                                    weight_nrcs=tolist(par.weight_nrcs),
+                                    )
 
     # # -- Retrieve current
     tsc_u, tsc_v = retrieval_tools.retrieve_tsc(dic_l1, retm, dca)

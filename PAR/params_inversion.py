@@ -24,6 +24,11 @@ sigma_imacs = [2E-6, 8E-6] #0.04E-3
 sigma_dir0 = [1, 10]
 sigma_norm0 = [1.7, 0.8]
 pyramid_factor = [10, 1]
+threshold_cost = 40
+threshold_nrcs = 1
+half_filter_nrcs = 5
+weight_imacs = [[0.5, 1., 1.], [1., 1., 1.]]
+weight_nrcs = [[0.5, 1., 1.], [1., 1., 1.]]
 fetch = 500e3
 
 model_file = os.path.join(data_directory, f'{_pattern}.pyo')
