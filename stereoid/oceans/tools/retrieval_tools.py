@@ -92,7 +92,9 @@ def mask_invalid_nrcs(w_u: np.ndarray, w_v: np.ndarray, nrcs: np.ndarray,
     """ Mask values where nrcs for S1 is outside the valid range """
     ind_sat = 0
     nrcs_db = drtls.db(nrcs[:, :, ind_sat])
-    lr_nrcs_db = medfilt(nrcs_db, int(filter_factor * 2) + 1)
+    if (filter_factor % 2) == 0:
+        filter_factor += 1
+    lr_nrcs_db = medfilt(nrcs_db, filter_factor)
     hr_nrcs_db = nrcs_db - lr_nrcs_db
 
     w_u[np.where(hr_nrcs_db > threshold_nrcs)] = float("nan")

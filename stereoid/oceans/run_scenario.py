@@ -114,7 +114,7 @@ def make_default_inv(p):
     p.dir0 = getattr(p, 'dir0', None)
     p.threshold_cost = getattr(p, 'threshold_cost', 40)
     p.threshold_nrcs = getattr(p, 'threshold_nrcs', 1)
-    p.half_filter_nrcs = getattr(p, 'half_filter_nrcs', 5)
+    p.filter_nrcs_length = getattr(p, 'filter_nrcs_length', 5)
     p.weight_imacs = getattr(p, 'weight_imacs', [[0.5, 1., 1.], [1., 1., 1.]])
     p.weight_nrcs = getattr(p, 'weight_nrcs', [[0.5, 1., 1.], [1., 1., 1.]])
 
@@ -541,7 +541,7 @@ def run_inversion(par):
                                     rfac=tolist(par.pyramid_factor),
                                     threshold_j=par.threshold_cost,
                                     threshold_nrcs=par.threshold_nrcs,
-                                    filter_nrcs_length=par.half_filter_nrcs,
+                                    filter_nrcs_length=par.filter_nrcs_length,
                                     weight_imacs=tolist(par.weight_imacs),
                                     weight_nrcs=tolist(par.weight_nrcs),
                                     )
