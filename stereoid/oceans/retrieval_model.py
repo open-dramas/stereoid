@@ -237,12 +237,16 @@ class RetrievalModel(object):
                     norm0: Optional[np.ndarray] = None,
                     sigma_norm0: Optional[float] = 7,
                     dir0_spr: Optional[float] = np.pi/2,
+                    weight_nrcs: Optional[list] = (0.5, 1, 1),
+                    weight_imacs: Optional[list] = (0.5, 1, 1),
                     window: Optional[str] = 'blackman',
                     debug: Optional[bool] = False):
         if self.cartesian:
             return self.__retr_l1_cart(nrcs_v, imacs_v, fetch, sigma_nrcs_db,
                                        sigma_imacs, sigma_dir0, pol_ind, dir0,
                                        dir0_spr, window, debug,
+                                       weight_nrcs=weight_nrcs,
+                                       weight_imacs=weight_imacs,
                                        sigma_norm0=sigma_norm0, norm0=norm0)
         else:
             return self.__retr_l1_polar(nrcs_v, imacs_v, sigma_nrcs_db,
@@ -253,7 +257,9 @@ class RetrievalModel(object):
     @njit
     def __ret_l1_cart_loop(nrcs_f: np.ndarray, imacs_f: np.ndarray,
                            fetch: float, sigma_nrcs_scl: float,
-                           sigma_imacs: float, pol_ind: int, inc_ind: int,
+                           weight_nrcs: np.ndarray,
+                           sigma_imacs: float, weight_imacs: np.ndarray,
+                           pol_ind: int, inc_ind: int,
                            dir0_f: np.ndarray, dir0_spr: float,
                            sigma_dir0: float, norm0: np.ndarray,
                            sigma_norm0: float, nrcs_lut: np.ndarray,
@@ -301,9 +307,9 @@ class RetrievalModel(object):
             var_nrcs = (sigma_nrcs_scl * nrcs_tv)**2
             var_imacs = sigma_imacs**2
             _diff = (nrcs_lut[iwa_ind, pol_ind, inc_ind[ind]] - nrcs_tv)**2
-            j1a = np.sum(_diff / var_nrcs, axis=-1)
+            j1a = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
             _diff = (imacs_lut[iwa_ind, pol_ind, inc_ind[ind]] - imacs_tv)**2
-            j1b = np.sum(_diff / var_imacs, axis=-1)
+            j1b = np.sum(_diff * weight_imacs**2 / var_imacs, axis=-1)
             j1 = j1a + j1b + j1d0
             indind = np.argmin(j1)
             u_ind = indind % nus
@@ -322,6 +328,8 @@ class RetrievalModel(object):
                        sigma_imacs: float, sigma_dir0: float, pol_ind: int,
                        dir0: np.ndarray, dir0_spr: float,
                        window: str, debug: bool,
+                       weight_nrcs: Optional[list] = (1., 1., 1.),
+                       weight_imacs: Optional[list] = (1., 1., 1.),
                        norm0: Optional[np.ndarray] = None,
                        sigma_norm0: Optional[float] = 7):
         """Estimate wind from NRCS.
@@ -332,6 +340,8 @@ class RetrievalModel(object):
         :param dir0: force wind direction to be in half plane defined by dir0
         :return:
         """
+        weight_nrcs = np.array(weight_nrcs)
+        weight_imacs = np.array(weight_imacs)
         if not (self.check_obs_geo() and self.luts_ready):
             # print("Updating retrieval LUTs")
             self.prepare_luts()
@@ -365,7 +375,8 @@ class RetrievalModel(object):
             inc_ind = self.incm_ind_lr + np.zeros_like(nrcs_v[..., 0]).astype(int)
             inc_ind = inc_ind.flatten()
             _res = self.__ret_l1_cart_loop(nrcs_f, imacs_f, fetch,
-                                           sigma_nrcs_scl, sigma_imacs,
+                                           sigma_nrcs_scl, weight_nrcs,
+                                           sigma_imacs, weight_imacs,
                                            pol_ind, inc_ind, dir0_f, dir0_spr,
                                            sigma_dir0, norm0_f, sigma_norm0,
                                            n_lut, d_lut, i_lut, self.waveage,

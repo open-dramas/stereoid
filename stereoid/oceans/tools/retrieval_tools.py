@@ -7,6 +7,8 @@ from scipy.ndimage import gaussian_filter
 from stereoid.oceans import RetrievalModel, FwdModelRIM
 import stereoid.oceans.tools.read_tools as read_tools
 from drama.utils.filtering import smooth1d
+import drama.utils as drtls
+from scipy.signal import medfilt
 
 
 # Define logger level for debug purposes
@@ -69,6 +71,35 @@ def fwd_model_rim(list_lut: dict, obs_geo, dx: float):
     return fwdm, retm
 
 
+def mask_invalid_retrieval(w_u: np.ndarray, w_v: np.ndarray, j1a:np.ndarray,
+                           j1d0: np.ndarray, threshold_j: float,
+                           ) -> Tuple[np.ndarray, np.ndarray]:
+    """Mask invalid values when values retrieved are outside the range of the
+    LUTs"""
+    shape0, shape1 = np.shape(w_u)
+    shape3 = np.shape(j1a)[2]
+    j1a2 = j1a.reshape((shape0, shape1, shape3, shape3))
+    j1d02 = j1d0.reshape((shape0, shape1, shape3, shape3))
+    j1min = np.nanmin(np.nanmin(j1a2 + j1d02, axis=2), axis=2)
+    w_u[np.where(j1min > threshold_j)] = float("nan")
+    w_v[np.where(j1min > threshold_j)] = float("nan")
+    return w_u, w_v
+
+
+def mask_invalid_nrcs(w_u: np.ndarray, w_v: np.ndarray, nrcs: np.ndarray,
+                      filter_factor: int, threshold_nrcs: float
+                      ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """ Mask values where nrcs for S1 is outside the valid range """
+    ind_sat = 0
+    nrcs_db = drtls.db(nrcs[:, :, ind_sat])
+    lr_nrcs_db = medfilt(nrcs_db, int(filter_factor * 2) + 1)
+    hr_nrcs_db = nrcs_db - lr_nrcs_db
+
+    w_u[np.where(hr_nrcs_db > threshold_nrcs)] = float("nan")
+    w_v[np.where(hr_nrcs_db > threshold_nrcs)] = float("nan")
+    return w_u, w_v
+
+
 def filter_nrcs(nrcs: np.ndarray, wnd_dir: np.ndarray, wnd_norm: np.ndarray,
                 imacs: np.ndarray, incm: np.ndarray, rfac: int
                 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -94,6 +125,11 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
                   sigma_dir0: Optional[list] = [1, 10],
                   sigma_dca: Optional[float] = 5,
                   rfac: Optional[list] = [10, 1],
+                  threshold_j: Optional[float] = 40,
+                  threshold_nrcs: Optional[float] = 1,
+                  filter_nrcs_length: Optional[int] = 5,
+                  weight_imacs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]],
+                  weight_nrcs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]]
                   ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     ''' Wind stress retrieval '''
     if pol == 'V':
@@ -121,8 +157,13 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
                                 norm0=lr_wnd_norm, sigma_nrcs_db=0.2,
                                 sigma_imacs=sigma_imacs[ind],
                                 sigma_dir0=sigma_dir0[ind],
-                                sigma_norm0=sigma_norm0[ind], window=None)
+                                sigma_norm0=sigma_norm0[ind],
+                                weight_imacs=weight_imacs[ind],
+                                weight_nrcs=weight_nrcs[ind], window=None)
         w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
+        w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1d0, threshold_j)
+        w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length,
+                                     threshold_nrcs)
         if logger.getEffectiveLevel() == logging.DEBUG:
             import pickle
             _dic = {'wnd_u': w_u, 'wnd_v': w_v, 'dca': dca_fwd}

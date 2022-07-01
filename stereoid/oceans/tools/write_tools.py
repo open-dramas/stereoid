@@ -113,10 +113,15 @@ def set_attributes():
                          'type': 'f4',
                          'dimension': (DIM_AZ, DIM_GRG),
                          'fill_value': FILL_VALUE}
+    dic_attr['sst'] = {'long_name': 'Sea Surface Temperature',
+                         'unit': 'degC',
+                         'type': 'f4',
+                         'dimension': (DIM_AZ, DIM_GRG),
+                         'fill_value': FILL_VALUE}
     dic_attr['dca'] = {'long_name': 'Doppler Centroid Anomaly',
                          'unit': 'Hz',
                          'type': 'f4',
-                         'dimension': (DIM_AZ, DIM_GRG),
+                         'dimension': (DIM_AZ, DIM_GRG, DIM_SAT),
                          'fill_value': FILL_VALUE}
     return dic_attr
 
