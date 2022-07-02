@@ -500,11 +500,12 @@ def run_inversion(par):
             longitude = + lon
             latitude = + lat
             incident = + numpy.array(inc)
+    ssfac = (int(dic_l1['nrcs'].shape[0]/dic_l1['imacs'].shape[0]),
+             int(dic_l1['nrcs'].shape[1]/dic_l1['imacs'].shape[1]))
     for key, value in dic_l1.items():
         if key == 'cut_off' or key == 'imacs':
-            dic_l1[key] = numpy.repeat(numpy.repeat(value, par.subsample[0],
-                                       axis=0),
-                                       par.subsample[1], axis=1)
+            dic_l1[key] = numpy.repeat(numpy.repeat(value, ssfac[0],
+                                       axis=0), ssfac[1], axis=1)
     # # -- Read Model
     logger.info('Read Model')
     if par.model_file is not None:
