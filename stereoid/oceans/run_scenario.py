@@ -494,7 +494,7 @@ def run_inversion(par):
     logger.info('Read Data')
     dic_l1 = {}
     for key in ('nrcs', 'imacs', 'dop', 'cut_off'):
-        _pat = os.path.join(par.data_directory, f'{key}_{par.data_pattern}')
+        _pat = os.path.join(par.data_directory, f'{par.data_pattern[key]}')
         dic_l1[key], lon, lat, inc = retrieval_tools.read_L1(_pat, key)
         if key == 'nrcs':
             longitude = + lon

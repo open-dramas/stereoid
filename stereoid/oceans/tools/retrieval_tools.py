@@ -90,15 +90,15 @@ def mask_invalid_nrcs(w_u: np.ndarray, w_v: np.ndarray, nrcs: np.ndarray,
                       filter_factor: int, threshold_nrcs: float
                       ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """ Mask values where nrcs for S1 is outside the valid range """
-    ind_sat = 0
-    nrcs_db = drtls.db(nrcs[:, :, ind_sat])
     if (filter_factor % 2) == 0:
         filter_factor += 1
-    lr_nrcs_db = medfilt(nrcs_db, filter_factor)
-    hr_nrcs_db = nrcs_db - lr_nrcs_db
+    for ind in range(3):
+        nrcs_db = drtls.db(nrcs[:, :, ind])
+        lr_nrcs_db = medfilt(nrcs_db, filter_factor)
+        hr_nrcs_db = nrcs_db - lr_nrcs_db
 
-    w_u[np.where(hr_nrcs_db > threshold_nrcs)] = float("nan")
-    w_v[np.where(hr_nrcs_db > threshold_nrcs)] = float("nan")
+        w_u[np.where(hr_nrcs_db > threshold_nrcs)] = float("nan")
+        w_v[np.where(hr_nrcs_db > threshold_nrcs)] = float("nan")
     return w_u, w_v
 
 
@@ -108,12 +108,16 @@ def filter_nrcs(nrcs: np.ndarray, wnd_dir: np.ndarray, wnd_norm: np.ndarray,
     shp_nrcs = (np.round(nrcs.shape[0] / rfac), np.round(nrcs.shape[1] / rfac))
     shape = (int(shp_nrcs[0]), int(shp_nrcs[1]), nrcs.shape[2])
     lr_nrcs = np.full(shape, np.nan)
+    lr_imacs = np.full(shape, np.nan)
     for ind in range(3):
-        tmp = gaussian_filter(nrcs[:, :, ind], sigma=(rfac / 2))
-        lr_nrcs[:, :, ind] = tmp[::rfac, ::rfac]
-    lr_wnd_dir = + wnd_dir[::rfac, ::rfac]
-    lr_wnd_norm = + wnd_norm[::rfac, ::rfac]
-    lr_imacs = + imacs[::rfac, ::rfac, :]
+        tmp = gaussian_filter(drtls.db(nrcs[:, :, ind]), sigma=(rfac / 2))
+        lr_nrcs[:, :, ind] = 10**(tmp[::rfac, ::rfac] / 10)
+        tmp = gaussian_filter(imacs[:, :, ind], sigma=(rfac / 2))
+        lr_imacs[:, :, ind] = + tmp[::rfac, ::rfac]
+    tmp = gaussian_filter(wnd_dir[:, :], sigma=(rfac / 2))
+    lr_wnd_dir = + tmp[::rfac, ::rfac]
+    tmp = gaussian_filter(wnd_norm[:, :], sigma=(rfac / 2))
+    lr_wnd_norm = + tmp[::rfac, ::rfac]
     lr_incm = + incm[::rfac]
     return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm
 
@@ -163,9 +167,6 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
                                 weight_imacs=weight_imacs[ind],
                                 weight_nrcs=weight_nrcs[ind], window=None)
         w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
-        w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1d0, threshold_j)
-        w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length,
-                                     threshold_nrcs)
         if logger.getEffectiveLevel() == logging.DEBUG:
             import pickle
             _dic = {'wnd_u': w_u, 'wnd_v': w_v, 'dca': dca_fwd}
@@ -182,6 +183,9 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
             w_v_tmp = w_v
         wnd_dir = np.rad2deg(np.arctan2(w_v_tmp, w_u_tmp))
         wnd_norm = np.sqrt(w_u_tmp**2 + w_v_tmp**2)
+    w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1d0, threshold_j)
+    w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length,
+                                 threshold_nrcs)
     filt_dca_fwd = np.full(np.shape(dca_fwd), np.nan)
     for ind in range(3):
         filt_dca_fwd[:, :, ind] = gaussian_filter(dca_fwd[:, :, ind],
