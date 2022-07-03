@@ -4,6 +4,7 @@ import pickle
 
 import numpy
 import xarray as xr
+import drama.utils.resample as dr_resample
 
 import stereoid.oceans.read_scenario_California as read_scenario_California
 import stereoid.oceans.read_scenarios as read_scenarios
@@ -502,12 +503,13 @@ def run_inversion(par):
             longitude = + lon
             latitude = + lat
             incident = + numpy.array(inc)
-    ssfac = (int(dic_l1['nrcs'].shape[0]/dic_l1['imacs'].shape[0]),
-             int(dic_l1['nrcs'].shape[1]/dic_l1['imacs'].shape[1]))
     for key, value in dic_l1.items():
         if key == 'cut_off' or key == 'imacs':
-            dic_l1[key] = numpy.repeat(numpy.repeat(value, ssfac[0],
-                                       axis=0), ssfac[1], axis=1)
+            resampled_array = numpy.zeros_like(dic_l1["nrcs"])
+            for i_sat in range(value.shape[2]):
+                for i_pol in range(value.shape[3]):
+                    resampled_array[..., i_sat, i_pol] = dr_resample.lincongrid2d(dic_l1[key][..., i_sat, i_pol], dic_l1["nrcs"].shape[0:2])
+            dic_l1[key] = resampled_array
     # # -- Read Model
     logger.info('Read Model')
     dic_model = read_tools.get_model_data(par.model_file, par.norm0, par.dir0,
