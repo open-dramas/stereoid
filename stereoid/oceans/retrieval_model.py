@@ -275,9 +275,12 @@ class RetrievalModel(object):
         w_v = np.zeros(nrcs_f.shape[0])
         wdir = np.arctan2(w_v_v.reshape((w_v_v.size, 1)),
                           w_u_v.reshape((1, w_u_v.size,)))
-        j1amat = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
-        j1bmat = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
-        j1d0mat = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
+        # j1amat = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
+        # j1bmat = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
+        # j1d0mat = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
+        j1amat = np.zeros((nrcs_f.shape[0]))
+        j1bmat = np.zeros((nrcs_f.shape[0]))
+        j1d0mat = np.zeros((nrcs_f.shape[0]))
         fdca = np.zeros(nrcs_f.shape)
         nus = nrcs_lut.shape[3]
         # pg = progress_bar
@@ -318,9 +321,12 @@ class RetrievalModel(object):
             w_u[ind] = w_u_v[u_ind]
             w_v[ind] = w_v_v[v_ind]
             fdca[ind] = dca_lut[iwa_ind, pol_ind, inc_ind[ind], v_ind, u_ind]
-            j1amat[ind, :, :] = j1a
-            j1bmat[ind, :, :] = j1b
-            j1d0mat[ind, :, :] = j1d0
+            # j1amat[ind, :, :] = j1a
+            # j1bmat[ind, :, :] = j1b
+            # j1d0mat[ind, :, :] = j1d0
+            j1amat[ind]=np.min(j1a)
+            j1bmat[ind]=np.min(j1a+j1b)
+            j1d0mat[ind]=np.min(j1a+j1b+j1d0)
         return w_u, w_v, fdca, j1amat, j1bmat, j1d0mat
 
     def __retr_l1_cart(self, nrcs_v: np.ndarray, imacs_v: np.ndarray,

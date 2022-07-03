@@ -183,7 +183,7 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
             w_v_tmp = w_v
         wnd_dir = np.rad2deg(np.arctan2(w_v_tmp, w_u_tmp))
         wnd_norm = np.sqrt(w_u_tmp**2 + w_v_tmp**2)
-    w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1d0, threshold_j)
+    # w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1d0, threshold_j)
     w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length,
                                  threshold_nrcs)
     filt_dca_fwd = np.full(np.shape(dca_fwd), np.nan)
