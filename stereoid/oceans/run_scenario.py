@@ -12,6 +12,7 @@ import stereoid.oceans.tools.spectrum_tools as spectrum_tools
 import stereoid.oceans.tools.backscatter_doppler_tools as bkscatter_doppler
 import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.oceans.tools.write_tools as write_tools
+import stereoid.oceans.tools.read_tools as read_tools
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -508,20 +509,8 @@ def run_inversion(par):
                                        axis=0), ssfac[1], axis=1)
     # # -- Read Model
     logger.info('Read Model')
-    if par.model_file is not None:
-        with open(par.model_file, 'rb') as f:
-            dicp = pickle.load(f)
-        dic_model = dicp['model']
-    else:
-        dic_model = []
-        if par.norm0 is not None:
-            dic_model['wnd_norm'] = numpy.full(longitude.shape, par.norm0)
-        else:
-            dic_model['wnd_norm'] = None
-        if par.dir0 is not None:
-            dic_model['wnd_dir'] = numpy.full(longitude.shape, par.dir0)
-        else:
-            dic_model['wnd_dir'] = None
+    dic_model = read_tools.get_model_data(par.model_file, par.norm0, par.dir0,
+                                          longitude.shape)
 
     # # -- Compute Geometry
     logger.info('Compute Geometry')

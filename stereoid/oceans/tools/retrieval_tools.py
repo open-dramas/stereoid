@@ -30,7 +30,8 @@ def read_L1(ifile: str, var: str
             ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     ''' Read L1 data from pickle or dictionnary'''
     if os.path.splitext(ifile)[1] == '.nc':
-        dic = read_tools.read_netcdf(ifile, var)
+        list_var = [var, 'longitude', 'latitude', 'inc']
+        dic = read_tools.read_netcdf(ifile, list_var=list_var)
     else:
         dic = read_tools.read_pickle(ifile)
     array = dic[var]
@@ -44,7 +45,8 @@ def read_model(ifile: str, var: str
                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     ''' Read L1 data from pickle or dictionnary'''
     if os.path.splitext(ifile)[1] == '.nc':
-        dic = read_tools.read_netcdf(ifile, var)
+        list_var = [var, 'longitude', 'latitude']
+        dic = read_tools.read_netcdf(ifile, list_var=list_var)
     else:
         dic = read_tools.read_pickle(ifile)
     array = dic[var]
@@ -148,7 +150,6 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
         debug = True
     else:
         debug = False
-    debug = False
     nrcs = dic_l1['nrcs'][:, :, :, pol_ind]
     imacs = dic_l1['imacs'][:, :, :, pol_ind]
     dir0 = np.degrees(dir0)

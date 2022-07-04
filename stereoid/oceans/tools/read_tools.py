@@ -1,6 +1,30 @@
 import netCDF4
 import pickle
 from typing import Optional
+import os
+
+
+def get_model_data(model_file: str, norm0: float, dir0: float, size: list
+                   ) -> dict:
+    if model_file is not None:
+        _, ext = os.path.splitext(model_file)
+        if ext == '.nc':
+            dic = read_netcdf(model_file)
+        else:
+            _dic = read_pickle(model_file)
+            dic = _dic['model']
+    else:
+        dic = {}
+        if norm0 is not None:
+            dic['wnd_norm'] = numpy.full(size, norm0)
+        else:
+            dic['wnd_norm'] = None
+        if dir0 is not None:
+            dic['wnd_dir'] = numpy.full(size, par.dir0)
+        else:
+            dic['wnd_dir'] = None
+    return dic
+
 
 
 def read_pickle(ifile: str) -> dict:
@@ -9,10 +33,14 @@ def read_pickle(ifile: str) -> dict:
     return dic
 
 
-def read_netcdf(ifile: str, var: str) -> dict:
+def read_netcdf(ifile: str, list_var: Optional[list] = None) -> dict:
     dic = {}
     handler = netCDF4.Dataset(ifile, 'r')
-    for key in handler.variables.keys():
+    if list_var is not None:
+        _list = list_var
+    else:
+        _list = list(handler.variables.keys())
+    for key in _list:
         dic[key] = handler[key][:]
     handler.close()
     return dic
