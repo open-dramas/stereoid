@@ -12,6 +12,7 @@ import stereoid.oceans.tools.spectrum_tools as spectrum_tools
 import stereoid.oceans.tools.backscatter_doppler_tools as bkscatter_doppler
 import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.oceans.tools.write_tools as write_tools
+import stereoid.oceans.tools.read_tools as read_tools
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -71,7 +72,7 @@ def make_default(p):
     p.obs_file = getattr(p, 'obs_file', 'default_harmony')
     lvariable = ["Doppler", "Backscatter", "imacs", "cut_off"]
     p.list_variable = getattr(p, 'list_variable', lvariable)
-    p.model_reader = getattr(p, "model_reader")
+    p.model_reader = getattr(p, "model_reader", "California")
     p.l1_resolution = getattr(p, "l1_resolution", 1E3)
 
 
@@ -97,6 +98,7 @@ def make_default_fwd(p):
     p.swan_file = getattr(p, 'swan_file', _dirf)
     p.read_from_netcdf = getattr(p, 'read_from_netcdf', False)
     p.fetch = getattr(p, 'fetch', 100e3)
+    p.k_l = getattr(p, 'k_l', None)
 
 
 def make_default_inv(p):
@@ -250,7 +252,7 @@ def run_stereoid_fwd(par):
         list_model_key = ("longitude", "latitude", "sst", "tsc_v", "tsc_u", "wnd_u",
                           "wnd_v")
         for key in list_model_key:
-            dicm[key] = _dic["model"][key]
+            dicm[key] = dic_final["model"][key]
             write_tools.save_L2(nfile, dicm, global_attr=par)
     dic_geometry_s = {}
     for key in dic_geometry.keys():
@@ -508,20 +510,8 @@ def run_inversion(par):
                                        axis=0), ssfac[1], axis=1)
     # # -- Read Model
     logger.info('Read Model')
-    if par.model_file is not None:
-        with open(par.model_file, 'rb') as f:
-            dicp = pickle.load(f)
-        dic_model = dicp['model']
-    else:
-        dic_model = []
-        if par.norm0 is not None:
-            dic_model['wnd_norm'] = numpy.full(longitude.shape, par.norm0)
-        else:
-            dic_model['wnd_norm'] = None
-        if par.dir0 is not None:
-            dic_model['wnd_dir'] = numpy.full(longitude.shape, par.dir0)
-        else:
-            dic_model['wnd_dir'] = None
+    dic_model = read_tools.get_model_data(par.model_file, par.norm0, par.dir0,
+                                          longitude.shape)
 
     # # -- Compute Geometry
     logger.info('Compute Geometry')

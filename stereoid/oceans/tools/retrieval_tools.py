@@ -15,7 +15,6 @@ from scipy.signal import medfilt
 logger = logging.getLogger(__name__)
 logging.getLogger('numba').setLevel(logging.WARNING)
 
-
 def smooth2d(data: np.ndarray, s: int) -> np.ndarray:
     return smooth1d(smooth1d(data, s, axis=0), s, axis=1)
 
@@ -31,7 +30,8 @@ def read_L1(ifile: str, var: str
             ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     ''' Read L1 data from pickle or dictionnary'''
     if os.path.splitext(ifile)[1] == '.nc':
-        dic = read_tools.read_netcdf(ifile, var)
+        list_var = [var, 'longitude', 'latitude', 'inc']
+        dic = read_tools.read_netcdf(ifile, list_var=list_var)
     else:
         dic = read_tools.read_pickle(ifile)
     array = dic[var]
@@ -45,7 +45,8 @@ def read_model(ifile: str, var: str
                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     ''' Read L1 data from pickle or dictionnary'''
     if os.path.splitext(ifile)[1] == '.nc':
-        dic = read_tools.read_netcdf(ifile, var)
+        list_var = [var, 'longitude', 'latitude']
+        dic = read_tools.read_netcdf(ifile, list_var=list_var)
     else:
         dic = read_tools.read_pickle(ifile)
     array = dic[var]
@@ -77,10 +78,13 @@ def mask_invalid_retrieval(w_u: np.ndarray, w_v: np.ndarray, j1a:np.ndarray,
     """Mask invalid values when values retrieved are outside the range of the
     LUTs"""
     shape0, shape1 = np.shape(w_u)
-    shape3 = np.shape(j1a)[2]
-    j1a2 = j1a.reshape((shape0, shape1, shape3, shape3))
-    j1d02 = j1d0.reshape((shape0, shape1, shape3, shape3))
-    j1min = np.nanmin(np.nanmin(j1a2 + j1d02, axis=2), axis=2)
+    if logger.getEffectiveLevel() == logging.DEBUG:
+        shape3 = np.shape(j1a)[2]
+        j1a2 = j1a.reshape((shape0, shape1, shape3, shape3))
+        j1d02 = j1d0.reshape((shape0, shape1, shape3, shape3))
+        j1min = np.nanmin(np.nanmin(j1a2 + j1d02, axis=2), axis=2)
+    else:
+        j1min = (j1a + j1d0).reshape((shape0, shape1))
     w_u[np.where(j1min > threshold_j)] = float("nan")
     w_v[np.where(j1min > threshold_j)] = float("nan")
     return w_u, w_v
@@ -142,6 +146,10 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
         pol_ind = 1
     else:
         pol_ind = 0
+    if logger.getEffectiveLevel() == logging.DEBUG:
+        debug = True
+    else:
+        debug = False
     nrcs = dic_l1['nrcs'][:, :, :, pol_ind]
     imacs = dic_l1['imacs'][:, :, :, pol_ind]
     dir0 = np.degrees(dir0)
@@ -165,7 +173,8 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
                                 sigma_dir0=sigma_dir0[ind],
                                 sigma_norm0=sigma_norm0[ind],
                                 weight_imacs=weight_imacs[ind],
-                                weight_nrcs=weight_nrcs[ind], window=None)
+                                weight_nrcs=weight_nrcs[ind], window=None,
+                                debug=debug)
         w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
         if logger.getEffectiveLevel() == logging.DEBUG:
             import pickle
