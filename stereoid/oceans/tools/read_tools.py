@@ -2,6 +2,7 @@ import netCDF4
 import pickle
 from typing import Optional
 import os
+import numpy as np
 
 
 def get_model_data(model_file: str, norm0: float, dir0: float, size: list
@@ -13,6 +14,10 @@ def get_model_data(model_file: str, norm0: float, dir0: float, size: list
         else:
             _dic = read_pickle(model_file)
             dic = _dic['model']
+        if "wnd_norm" not in dic.keys():
+            dic["wnd_norm"] = np.sqrt(dic["wnd_u"]**2 + dic["wnd_v"]**2)
+        if "wnd_dir" not in dic.keys():
+            dic["wnd_dir"] = np.arctan2(dic["wnd_v"], dic["wnd_u"])
     else:
         dic = {}
         if norm0 is not None:

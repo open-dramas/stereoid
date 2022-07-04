@@ -72,7 +72,7 @@ def make_default(p):
     p.obs_file = getattr(p, 'obs_file', 'default_harmony')
     lvariable = ["Doppler", "Backscatter", "imacs", "cut_off"]
     p.list_variable = getattr(p, 'list_variable', lvariable)
-    p.model_reader = getattr(p, "model_reader")
+    p.model_reader = getattr(p, "model_reader", "California")
     p.l1_resolution = getattr(p, "l1_resolution", 1E3)
 
 
@@ -98,6 +98,7 @@ def make_default_fwd(p):
     p.swan_file = getattr(p, 'swan_file', _dirf)
     p.read_from_netcdf = getattr(p, 'read_from_netcdf', False)
     p.fetch = getattr(p, 'fetch', 100e3)
+    p.k_l = getattr(p, 'k_l', None)
 
 
 def make_default_inv(p):
@@ -251,7 +252,7 @@ def run_stereoid_fwd(par):
         list_model_key = ("longitude", "latitude", "sst", "tsc_v", "tsc_u", "wnd_u",
                           "wnd_v")
         for key in list_model_key:
-            dicm[key] = _dic["model"][key]
+            dicm[key] = dic_final["model"][key]
             write_tools.save_L2(nfile, dicm, global_attr=par)
     dic_geometry_s = {}
     for key in dic_geometry.keys():

@@ -333,9 +333,9 @@ class RetrievalModel(object):
                 j1bmat[ind, :, :] = j1b
                 j1d0mat[ind, :, :] = j1d0
             else:
-                j1amat[ind, 0, 0] = np.nanmin(j1a) #j1a[indind]
-                j1bmat[ind, 0, 0] = np.nanmin(j1b) #[indind] #np.nanmin(j1b)
-                j1d0mat[ind, 0, 0] = np.nanmin(j1d0)
+                j1amat[ind, 0, 0] = np.nanmin(j1a)
+                j1bmat[ind, 0, 0] = np.nanmin(j1b + j1b)
+                j1d0mat[ind, 0, 0] = np.nanmin(j1a + j1b + j1d0)
         return w_u, w_v, fdca, j1amat, j1bmat, j1d0mat
 
     def __retr_l1_cart(self, nrcs_v: np.ndarray, imacs_v: np.ndarray,
