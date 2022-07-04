@@ -266,18 +266,28 @@ class RetrievalModel(object):
                            dca_lut: np.ndarray, imacs_lut: np.ndarray,
                            iwa_lut: np.ndarray, w_u_v: np.ndarray,
                            w_v_v: np.ndarray,
-                           progress_bar: Optional[bool] = True
+                           progress_bar: Optional[bool] = True,
+                           debug: Optional[bool] = False
                            ) -> Tuple[np.ndarray, np.ndarray, np.ndarray,
                                       np.ndarray, np.ndarray, np.ndarray]:
         # TODO remove w_u_v
         """Estimate wind using brute force loop."""
-        w_u = np.zeros(nrcs_f.shape[0])
-        w_v = np.zeros(nrcs_f.shape[0])
+        w_u = np.zeros((nrcs_f.shape[0]))
+        w_v = np.zeros((nrcs_f.shape[0]))
         wdir = np.arctan2(w_v_v.reshape((w_v_v.size, 1)),
                           w_u_v.reshape((1, w_u_v.size,)))
-        j1amat = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
-        j1bmat = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
-        j1d0mat = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
+        if debug:
+            j1amat = np.full((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]),
+                             np.nan)
+            j1bmat = np.full((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]),
+                             np.nan)
+            j1d0mat = np.full((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]),
+                              np.nan)
+        else:
+            j1amat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
+            j1bmat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
+            j1d0mat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
+
         fdca = np.zeros(nrcs_f.shape)
         nus = nrcs_lut.shape[3]
         # pg = progress_bar
@@ -318,9 +328,14 @@ class RetrievalModel(object):
             w_u[ind] = w_u_v[u_ind]
             w_v[ind] = w_v_v[v_ind]
             fdca[ind] = dca_lut[iwa_ind, pol_ind, inc_ind[ind], v_ind, u_ind]
-            j1amat[ind, :, :] = j1a
-            j1bmat[ind, :, :] = j1b
-            j1d0mat[ind, :, :] = j1d0
+            if debug:
+                j1amat[ind, :, :] = j1a
+                j1bmat[ind, :, :] = j1b
+                j1d0mat[ind, :, :] = j1d0
+            else:
+                j1amat[ind, 0, 0] = np.nanmin(j1a) #j1a[indind]
+                j1bmat[ind, 0, 0] = np.nanmin(j1b) #[indind] #np.nanmin(j1b)
+                j1d0mat[ind, 0, 0] = np.nanmin(j1d0)
         return w_u, w_v, fdca, j1amat, j1bmat, j1d0mat
 
     def __retr_l1_cart(self, nrcs_v: np.ndarray, imacs_v: np.ndarray,
@@ -365,10 +380,6 @@ class RetrievalModel(object):
             w_v = np.zeros(nrcs_f.shape[0])
             wdir = np.arctan2(self.fwdm.w_v.reshape((self.fwdm.w_v.size, 1)),
                               self.fwdm.w_u.reshape((1, self.fwdm.w_u.size,)))
-            j1a = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
-            j1b = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
-            j1d0 = np.zeros((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]))
-            fdca = np.zeros(nrcs_f.shape)
             n_lut = np.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
             d_lut = np.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
             i_lut = np.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
@@ -380,7 +391,8 @@ class RetrievalModel(object):
                                            pol_ind, inc_ind, dir0_f, dir0_spr,
                                            sigma_dir0, norm0_f, sigma_norm0,
                                            n_lut, d_lut, i_lut, self.waveage,
-                                           self.fwdm.w_u, self.fwdm.w_v)
+                                           self.fwdm.w_u, self.fwdm.w_v,
+                                           debug=debug)
             w_u, w_v, fdca, j1a, j1b, j1d0 = _res
             fdca = fdca.reshape(shp_in)
             if fdca.ndim == 3:
