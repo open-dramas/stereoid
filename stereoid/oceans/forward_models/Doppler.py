@@ -76,7 +76,7 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     I_lim = np.logical_and( k > 0, k < k_d )
     sL_i = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.cos( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
     sL_ci = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.sin( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
-    sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    #sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
 
     # swell wave mss (only in case there is swell)
     sL_sw = np.sqrt( A_sw ** 2 * k_sw ** 2 / 2 )
@@ -105,9 +105,9 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     h_s = np.sqrt( np.sum( S[ I_lim ] * dks[ I_lim ] ) )  # below eq. 5 Kudry et al. (2005)
     tmp = np.exp( -k_r ** 2 * h_s ** 2 )
     R = Fresnel_coeff_normal( pol = pol, eps_w = co.eps_w ) * tmp  # Fresnel coefficients
-    sigma_0sp = R ** 2 / (np.cos( theta ) ** 4 * 2 * sL_ci * sL_i) * np.exp( -np.tan( theta ) ** 2 / (2 * sL_sp ** 2) )
+    sigma_0sp = R ** 2 / (np.cos( theta ) ** 4 * 2 * sL_ci * sL_i) * np.exp( -np.tan( theta ) ** 2 / (2 * sL_i ** 2) )
     dsigma_0sp = R ** 2 / (np.cos( theta + dtheta ) ** 4 * 2 * sL_ci * sL_i) * np.exp(
-        -np.tan( theta + dtheta ) ** 2 / (2 * sL_sp ** 2) ) - sigma_0sp
+        -np.tan( theta + dtheta ) ** 2 / (2 * sL_i ** 2) ) - sigma_0sp
 
     ## Bragg scattering (eq. A5, Kudry et al, 2003)
     Sr_temp = 0.5 * S[ int( (len( ky ) - 1) / 2 ), : ] + 0.5 * np.flip( S[ int( (len( ky ) - 1) / 2 ), : ] )
@@ -254,7 +254,7 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     I_lim = np.logical_and( k > 0, k < k_d )
     sL_i = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.cos( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
     sL_ci = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.sin( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
-    sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    #sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
 
     # swell wave mss (only in case there is swell)
     sL_sw = np.sqrt( A_sw ** 2 * k_sw ** 2 / 2 )
@@ -285,10 +285,10 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     Rvv2 = (Fresnel_coeff_normal( pol = 'V', eps_w = co.eps_w ) * tmp)**2  # Fresnel coefficients
     #Rhh2 = (Fresnel_coeff_normal( pol = 'H', eps_w = co.eps_w ) * tmp)**2
     sL_ci_sL_i_2 = 2 * sL_ci * sL_i
-    tmp = np.exp( -np.tan( theta ) ** 2 / (2 * sL_sp ** 2) ) / (np.cos( theta ) ** 4 * sL_ci_sL_i_2)
+    tmp = np.exp( -np.tan( theta ) ** 2 / (2 * sL_i ** 2) ) / (np.cos( theta ) ** 4 * sL_ci_sL_i_2)
     sigma_0sp_vv = Rvv2 * tmp
     #sigma_0sp_hh = Rhh2 * tmp
-    tmp = np.exp(-np.tan(theta + dtheta)**2 / (2 * sL_sp ** 2)) / (np.cos(theta + dtheta) ** 4 * sL_ci_sL_i_2)
+    tmp = np.exp(-np.tan(theta + dtheta)**2 / (2 * sL_i ** 2)) / (np.cos(theta + dtheta) ** 4 * sL_ci_sL_i_2)
     dsigma_0sp_vv = Rvv2 * tmp - sigma_0sp_vv
     #dsigma_0sp_hh = Rhh2 * tmp - sigma_0sp_hh
     ## Bragg scattering (eq. A5, Kudry et al, 2003)
@@ -402,7 +402,7 @@ def tilt_transfer_func(S, kx, ky, dks, theta, k_r):
     I_lim = np.logical_and( k > 0, k < k_d )
     sL_i = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.cos( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
     sL_ci = np.sqrt( np.sum( k[ I_lim ] ** 2 * np.sin( phi_k[ I_lim ] ) ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
-    sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    #sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
 
     # dtheta
     dtheta = 1E-5
@@ -414,10 +414,10 @@ def tilt_transfer_func(S, kx, ky, dks, theta, k_r):
     Rvv2 = (Fresnel_coeff_normal( pol = 'V', eps_w = co.eps_w ) * tmp) ** 2  # Fresnel coefficients
     # Rhh2 = (Fresnel_coeff_normal( pol = 'H', eps_w = co.eps_w ) * tmp)**2
     sL_ci_sL_i_2 = 2 * sL_ci * sL_i
-    tmp = np.exp( -np.tan( theta ) ** 2 / (2 * sL_sp ** 2) ) / (np.cos( theta ) ** 4 * sL_ci_sL_i_2)
+    tmp = np.exp( -np.tan( theta ) ** 2 / (2 * sL_i ** 2) ) / (np.cos( theta ) ** 4 * sL_ci_sL_i_2)
     sigma_0sp_vv = Rvv2 * tmp
     # sigma_0sp_hh = Rhh2 * tmp
-    tmp = np.exp( -np.tan( theta + dtheta ) ** 2 / (2 * sL_sp ** 2) ) / (np.cos( theta + dtheta ) ** 4 * sL_ci_sL_i_2)
+    tmp = np.exp( -np.tan( theta + dtheta ) ** 2 / (2 * sL_i ** 2) ) / (np.cos( theta + dtheta ) ** 4 * sL_ci_sL_i_2)
     dsigma_0sp_vv = Rvv2 * tmp - sigma_0sp_vv
     # dsigma_0sp_hh = Rhh2 * tmp - sigma_0sp_hh
 
@@ -506,12 +506,13 @@ if __name__ == '__main__':
 
             rat = np.array( [ s_spec * (1 - q), s_bragg * (1 - q), s_break * q ] ) / (
                     s_spec * (1 - q) + s_bragg * (1 - q) + s_break * q)
+            print(rat)
 
             V, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM( S, k_x, k_y, dks, theta_i[ i ], alpha, v_c, phi_c,
                                                                         k_sw,
                                                                         phi_sw, A_sw, phi_w, u_10, pol = 'H', rat = rat, degrees = 'True' )
 
-            print(c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br)
+            #print(c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br)
 
             # plt.plot(theta_i[i],V,'k.')
             if i == 0:

@@ -223,7 +223,7 @@ def apply_model( A, xhat, y = np.zeros( 2 ) ):
 
 # this computes spectra and cross-spectra if there would be a wind-wave system only
 # set lambda_c is you want to use another cut-off (currently not implemented)
-def wind_wave_correction( obsgeo, inc_m, kx, ky, kx_ku, ky_ku, u10, phi_w, fetch, n, cross = True, noise = True,
+def wind_wave_correction( obsgeo, inc_m, kx, ky, kx_ku, ky_ku, u10, phi_w, fetch, n, cross = True, noise = False,
                           ord = 4, lambda_c = 0 ):
     """
 
