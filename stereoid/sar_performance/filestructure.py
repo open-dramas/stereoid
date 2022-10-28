@@ -18,7 +18,7 @@ def sarperf_files(main_dir, rxname, mode="IWS",
     # rxname = 'sentinel'
     # For companions, is_bistatic should be True
     if parpath is None:
-        parpath = os.path.join(main_dir, 'PAR', f'Hrmny_{run_id}.cfg')
+        parpath = os.path.join(main_dir, 'PAR', f'Hrmny_{runid}.cfg')
     conf = cfg.ConfigFile(parpath)
     # extract relevant info from conf
     rxcnf = getattr(conf, rxname)
