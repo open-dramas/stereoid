@@ -14,10 +14,11 @@ from scipy.interpolate.interpnd import _ndim_coords_from_arrays
 
 
 class SceneGenerator(object):
-    def __init__(self, fwdm, x_res, y_res):
+    def __init__(self, fwdm, x_res, y_res, n_orbs=1):
         self.fwdm = fwdm
         self.x_res = x_res
         self.y_res = y_res
+        self.n_orbs = n_orbs
 
     # get neXtSIM data within an overpass and reproject velocities
     def neXtSIM_inswath(self, datadir, fname, swth, lat_min=68):
@@ -42,12 +43,22 @@ class SceneGenerator(object):
         # read data
         n = readsim.read_neXtSIM_npz(datadir, fname)
 
+       # read some relevant data
+        if self.n_orbs == 1:
+            lat_s=swth.lats
+            lon_s = swth.lons
+            northing = swth.master_northing
+        else:
+            lat_s=swth.master_swath.lat
+            lon_s = swth.master_swath.lon
+            northing = swth.master_swath.Northing
+        shp=lon_s.shape
+
         # make a polygon to read the data of interest
-        shp = swth.lons.shape
-        lat_n = swth.lats[:, 0];
-        lat_f = swth.lats[:, shp[1] - 1]
-        lon_n = swth.lons[:, 0];
-        lon_f = swth.lons[:, shp[1] - 1]
+        lat_n = lat_s[:, 0];
+        lat_f = lat_s[:, shp[1] - 1]
+        lon_n = lon_s[:, 0];
+        lon_f = lon_s[:, shp[1] - 1]
         lon_n = lon_n[lat_n > lat_min];
         lat_n = lat_n[lat_n > lat_min]
         lon_f = lon_f[lat_f > lat_min];
@@ -98,11 +109,11 @@ class SceneGenerator(object):
         v_n = -u[I] * np.sin(np.deg2rad(lon_m[I] + 45)) + v[I] * np.cos(np.deg2rad(lon_m[I] + 45))
 
         # convert velocities to cross-track (x) and along-track (y) velocities
-        cosn = np.cos(swth.northing.ravel())
-        sinn = np.sin(swth.northing.ravel())
+        cosn = np.cos(northing.ravel())
+        sinn = np.sin(northing.ravel())
         # FIXME: check issues with dateline
-        cosn = griddata((swth.lons.ravel(), swth.lats.ravel()), cosn, (lon_m[I], lat_m[I]), method='nearest')
-        sinn = griddata((swth.lons.ravel(), swth.lats.ravel()), sinn, (lon_m[I], lat_m[I]), method='nearest')
+        cosn = griddata((lon_s.ravel(), lat_s.ravel()), cosn, (lon_m[I], lat_m[I]), method='nearest')
+        sinn = griddata((lon_s.ravel(), lat_s.ravel()), sinn, (lon_m[I], lat_m[I]), method='nearest')
         v_x = v_e * cosn - v_n * sinn
         v_y = v_n * cosn + v_e * sinn
 
@@ -138,17 +149,21 @@ class SceneGenerator(object):
             interpolated ground velocities in radar reference frame [m/s]
         """
 
+        # get lats and lons of the original swath
+        if self.n_orbs == 1:
+            lats = swth.lats
+            lons = swth.lons
+        else:
+            lats = swth.master_swath.lat
+            lons = swth.master_swath.lon
+
         # compute azimuth time t for each location of the original swath
-        t = np.arange(swth.lons.shape[0]) * t_res
-        t = np.outer(t, np.ones(swth.lons.shape[1]))
+        t = np.arange(lons.shape[0]) * t_res
+        t = np.outer(t, np.ones(lons.shape[1]))
 
         # compute a cross-track index for the original swath
         # nx=np.arange(swth.lons.shape[1])
         # nx = np.outer(np.ones(swth.lons.shape[0]), nx)
-
-        # get lats and lons of the original swath
-        lons = swth.lons
-        lats = swth.lats
 
         # remove all data below the minimum latitude to speed up the process
         I = lats[:, 0] > lat_min
@@ -160,6 +175,11 @@ class SceneGenerator(object):
         # generate a high resolution grid
         dt = y_res / V
         t_int = np.arange(np.min(t), np.max(t), dt)
+
+        # dateline
+        if np.max(lons)-np.min(lons) > 270:
+            lons[lons < 0]= lons[lons < 0] +  360
+            lon_m[lon_m < 0]= lon_m[lon_m < 0] +  360
 
         # interpolate longitudes and latitudes
         # this assumes the cross-track already has sufficient grid points
@@ -234,7 +254,7 @@ class SceneGenerator(object):
         """
 
         # get geometry
-        ObsGeoTrio.sentinel1.set_swath(inc_m0,x1D)
+        ObsGeoTrio.sentinel1.set_swath(inc_m0, x1D)
         ObsGeoTrio.concordia.set_swath(inc_m0, x1D)
         ObsGeoTrio.discordia.set_swath(inc_m0, x1D)
         inc_m = ObsGeoTrio.sentinel1._inc_m
