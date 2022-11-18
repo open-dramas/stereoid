@@ -12,9 +12,9 @@ class constants:
     s_wb = np.sqrt( 0.19 )  # square of the mean square slope of enhanced surface roughness (Kudryavtsev et al, 2003)
     eps_wb = 5E-3  # ratio of vert. to horiz. scale of breaking zone (Kudry et al, 2003)
     theta_wb = 5E-2  # mean tilt of non-Bragg scattering (Kudryavtsev et al, 2003)
-    n_g = 5#10  # power number (Kudryavtsev et al, 2014)
-    alpha_g = 3E-3  # some constant (Kudryavtsev et al, 2005)
-    a = 3.5E-3#5E-3  # saturation level (Kydry et al, 2014)
+    n_g = 10#10  # power number (Kudryavtsev et al, 2014)
+    #alpha_g = 4E-3  # some constant (Kudryavtsev et al, 2005)
+    a = 3.1E-3#5E-3  # saturation level (Kydry et al, 2014)
     rho_w = 1000  # density of sea water
     c_q = 5  # constant for wave breaking (Kudry et al, 2003)
     Kappa = 0.4  # Van Karman constant (Kudry et al, 2003, eq. 19)
@@ -33,5 +33,5 @@ class constants:
     tau_br=0.5 # Bragg (this might be k-dependent Kudry et al. (1997), it differs from mu in Schulz et al. (2005))
     tau_sp=2 # Specular reflections (not used, calculated somewhere)
     c_sn=4.5E-3 # cross-pol parameter for Bragg scattering (eq. A4, Kudryavtsev et al. 2019)
-    Cm_b = 0.038  # mean value of C_b over transition interval (below A14, Yurovskaya et al. (2013))
+    Cm_b = 0.04  # mean value of C_b over transition interval (below A14, Yurovskaya et al. (2013))
     u10_to_driftvel = 0.011  # relation between U10 and effective surface drift velocity, Quilfen '98'
