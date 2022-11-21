@@ -675,8 +675,8 @@ class SpectralNoiseModel(object):
         shp = S.shape
 
         # DC is removed, but would be by definition 1 * surface area
-        I = 1
-        DC = I * A
+        I2 = 1 ** 2
+        DC = I2 * A
 
         # first mean, then the biased spectrum
         S_bar = (np.sum( S ) + DC) / shp[ 0 ] / shp[ 1 ]
@@ -704,8 +704,8 @@ class SpectralNoiseModel(object):
         shp = S.shape
 
         # DC is removed, but would be by definition 1 * surface area
-        I = 1
-        DC = I * A
+        I2 = 1 ** 2
+        DC = I2 * A / (2 * np.pi) ** 2
 
         # we add back DC to the spectrum
         S[ 0, 0 ] = DC
@@ -717,13 +717,17 @@ class SpectralNoiseModel(object):
                                        Nx=shp[1], Ny=shp[0])
 
         # the pyramid should be convoluted with the spectrum S
-        # FIXME: carefully check this normalization
+        # FIXME: carefully check this normalization and the ifft vs fft order
         # in case of uncorrelated samples the pyramid becomes flat and has the value 1
-        pyramid = np.real(np.fft.ifft2(np.fft.fft2(specmask["mask"])**2)) / shp[1] / shp[0]
+        pyramid = np.real(np.fft.fft2(np.fft.ifft2(specmask["mask"])**2)) / shp[1] / shp[0]
+        #from matplotlib import pyplot as plt
+        #plt.imshow(np.fft.fftshift(pyramid))
+        #plt.colorbar()
+        #plt.show()
 
         # to scale it properly for uncorrelated samples, as in Goldfinger, we need again the division '/ shp[1] / shp[0]'
         # we have to take the convolution of the pyramid with the spectrum (can actually be done in one step)
-        S_bar = np.fft.ifft2(np.fft.fft2(S)*np.fft.fft2(pyramid)) / shp[ 0 ] / shp[ 1 ]
+        S_bar = np.fft.fft2(np.fft.ifft2(S)*np.fft.ifft2(pyramid)) / shp[ 0 ] / shp[ 1 ]
         Sc = S + S_bar / n
         Sc[0,0]=0
 
@@ -731,6 +735,31 @@ class SpectralNoiseModel(object):
         sigma_Sc = Sc / np.sqrt( n )
 
         return Sc, sigma_Sc
+
+    # add system noise (as a constant)
+    #FIXME: I do not think it works like this
+    def add_noise_additive(self,sigma0,NESZ,S,n=25):
+        """
+
+        Parameters
+        ----------
+        sigma0: backscatter
+        NESZ: noise equivalent sigma zero
+        S: two-dimensional cross-spectrum
+
+        Returns
+        -------
+        Sn: spectrum with additive noise
+        """
+
+        # normalized NESZ
+        sigma_n=NESZ/(sigma0+NESZ)
+
+        # add noise
+        shp=S.shape
+        S=S+sigma_n/np.sqrt(2)/n* (np.random.rand(shp[0],shp[1]) + 1j*np.real(S)+np.random.rand(shp[0],shp[1]))
+
+        return S
 
 # %%
 

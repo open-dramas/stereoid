@@ -130,7 +130,7 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     ## transfer functions
     # complex hydrodynamic modulation functions (Hansen2012, eq. 10, 11, 12, 17 and 21)
     Mh_br = co.m_k * np.cos( phi_k ) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
-    Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * (kx * k_inv) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+    Mh_wb = 1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * (kx * k_inv) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
     Mh = (1 - 1j * tau_sp) / (1 + tau_sp ** 2) * co.m_k * np.cos( phi_k - phi_sw ) ** 2  # eq. 10/11
     I_lim=np.logical_and(k > k_p, k < k_d)
     sL=np.sum( S[I_lim] * k[I_lim] ** 2 * dks[I_lim] )
@@ -140,18 +140,31 @@ def DopRIM( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_
     Mt_sp = 1 / sigma_0sp * dsigma_0sp / dtheta  # scalar
     Mt_br = 1 / sigma_0br * dsigma_0br / dtheta  # scalar
     Mt_wb = 1 / sigma_0wb * dsigma_0wb / dtheta  # scalar
+    #from matplotlib import pyplot as plt
+    #plt.imshow(np.real(Mh_br))
+    #plt.colorbar()
+    #plt.show()
+    #print(np.sum( -Mt_br / np.tan( theta ) * np.cos(
+    #    0 - phi_k[ I_lim ] ) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) , np.sum( np.real( Mh_br[ I_lim ] ) * np.cos(
+    #    0 - phi_k[ I_lim ] ) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ), np.sum( np.imag( Mh_br[ I_lim ] ) / np.tan(
+    #    theta ) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ))
+
+    #print(np.sum(-Mt_wb / np.tan(theta) * np.cos(
+    #    0 - phi_k[I_lim]) * C[I_lim] * k[I_lim] ** 2 * S[I_lim] * dks[I_lim]), np.sum(np.real(Mh_wb[I_lim]) * np.cos(
+    #    0 - phi_k[I_lim]) * C[I_lim] * k[I_lim] ** 2 * S[I_lim] * dks[I_lim]), np.sum(np.imag(Mh_wb[I_lim]) / np.tan(
+    #    theta) * C[I_lim] * k[I_lim] ** 2 * S[I_lim] * dks[I_lim]))
 
     ## modulated contributions to Doppler
     # be aware c_br and c_wb are actually multiplied by sL**2, which is compensated in the last equation for Doppler velocity
     # we apply the same thing for c_sp
     # equation 5 for br and wb and equation 18 for sp
     I_lim = np.logical_and( k > 0, k < k_d )
-    c_br = np.sum( ((-Mt_br / np.tan( theta ) + np.real( Mh_br[ I_lim ] )) * np.cos(
+    c_br = np.sum( ((-Mt_br / np.tan( theta ) - np.real( Mh_br[ I_lim ] )) * np.cos(
         0 - phi_k[ I_lim ] ) + np.imag( Mh_br[ I_lim ] ) / np.tan(
         theta )) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )
 
     I_lim = np.logical_and( k > 0, k < k_wb / 10 )
-    c_wb = np.sum( ((-Mt_wb / np.tan( theta ) + np.real( Mh_wb[ I_lim ] )) * np.cos(
+    c_wb = np.sum( ((-Mt_wb / np.tan( theta ) - np.real( Mh_wb[ I_lim ] )) * np.cos(
         0 - phi_k[ I_lim ] ) + np.imag( Mh_wb[ I_lim ] ) / np.tan( theta )) * C[ I_lim ] *
                    k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )  # k_wb/10 is the limit
 
@@ -318,7 +331,7 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     ## transfer functions
     # complex hydrodynamic modulation functions (Hansen2012, eq. 10, 11, 12, 17 and 21)
     Mh_br = co.m_k * np.cos( phi_k ) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
-    Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * (kx * k_inv) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+    Mh_wb = 1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * (kx * k_inv) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
     Mh = (1 - 1j * tau_sp) / (1 + tau_sp ** 2) * co.m_k * np.cos( phi_k - phi_sw ) ** 2  # eq. 10/11
     I_lim=np.logical_and(k > k_p, k < k_d)
     sL=np.sum( S[I_lim] * k[I_lim] ** 2 * dks[I_lim] )
@@ -335,14 +348,14 @@ def DopRIM_DP( S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, p
     # we apply the same thing for c_sp
     # equation 5 for br and wb and equation 18 for sp
     I_lim = np.logical_and( k > 0, k < k_d )
-    c_br_vv = np.sum( ((-Mt_br_vv / np.tan( theta ) + np.real( Mh_br[ I_lim ] )) * np.cos(
+    c_br_vv = np.sum( ((-Mt_br_vv / np.tan( theta ) - np.real( Mh_br[ I_lim ] )) * np.cos(
         0 - phi_k[ I_lim ] ) + np.imag( Mh_br[ I_lim ] ) / np.tan(
         theta )) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )
-    c_br_hh = np.sum( ((-Mt_br_hh / np.tan( theta ) + np.real( Mh_br[ I_lim ] )) * np.cos(
+    c_br_hh = np.sum( ((-Mt_br_hh / np.tan( theta ) - np.real( Mh_br[ I_lim ] )) * np.cos(
         0 - phi_k[ I_lim ] ) + np.imag( Mh_br[ I_lim ] ) / np.tan(
         theta )) * C[ I_lim ] * k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )
     I_lim = np.logical_and( k > 0, k < k_wb / 10 )
-    c_wb = np.sum( ((-Mt_wb / np.tan( theta ) + np.real( Mh_wb[ I_lim ] )) * np.cos(
+    c_wb = np.sum( ((-Mt_wb / np.tan( theta ) - np.real( Mh_wb[ I_lim ] )) * np.cos(
         0 - phi_k[ I_lim ] ) + np.imag( Mh_wb[ I_lim ] ) / np.tan( theta )) * C[ I_lim ] *
                    k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] )  # k_wb/10 is the limit
 
