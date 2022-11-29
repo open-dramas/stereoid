@@ -349,10 +349,16 @@ def make_SAR_spectra(
     fi=numpy.ones((spec_samp[0],spec_samp[1]))/spec_samp[0]/spec_samp[1]
     w_x=numpy.cos(model["wnd_dir"])*model["wnd_norm"]
     w_y=numpy.sin(model["wnd_dir"])*model["wnd_norm"]
-    w_x = conv(w_x, fi, 'same')
-    w_y = conv(w_y, fi, 'same')
+    w_x = conv2(w_x, fi, 'same')
+    w_y = conv2(w_y, fi, 'same')
     model["wnd_norm"]=numpy.sqrt(w_x**2+w_y**2)
     model["wnd_dir"] = numpy.arctan2(w_y,w_x)
+
+    # no modulation transfer functions
+    mod_transfer['ux']=numpy.zeros(mod_transfer['ux'].shape)
+    mod_transfer['uy']=numpy.zeros(mod_transfer['ux'].shape)
+    mod_transfer['vx']=numpy.zeros(mod_transfer['ux'].shape)
+    mod_transfer['vy']=numpy.zeros(mod_transfer['ux'].shape)
 
     # Polarimetry for rotations
     rxpol, polbase = obs_tools.set_polarization(rxpol)
