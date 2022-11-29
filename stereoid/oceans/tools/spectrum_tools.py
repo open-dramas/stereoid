@@ -3,6 +3,7 @@ from collections import namedtuple
 from typing import Tuple, Optional
 
 import numpy
+from scipy.signal import convolve2d
 import numpy.typing as npt
 import stereoid.oceans.waves.wave_spectra as swave_spectra
 import stereoid.oceans.waves.spectral_conversions as spectral_conv
@@ -21,6 +22,8 @@ logger = logging.getLogger(__name__)
 ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 G = 9.81
 
+def conv2(x, y, mode='same'):
+    return numpy.rot90(convolve2d(numpy.rot90(x, 2), numpy.rot90(y, 2), mode=mode), 2)
 
 def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int) -> dict:
     """Wavelengths and wave number on grids
@@ -193,7 +196,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # transfer functions
         # the transfer functions do not consider relaxation,
         # so only apply this to short waves
-        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
+        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm / wn["k"] ** -4, 0)
         dN = (
             mod_transfer["ux"] * model["dudx"][i, j]
             + mod_transfer["vx"] * model["dvdx"][i, j]
@@ -203,7 +206,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # wave action after current
         N = Nm + dN
         # curvature after current
-        B_sw = N / wn["omega"] * wn["k"]
+        B_sw = N / wn["omega"] * wn["k"] * wn["k"] ** 4
 
         # the long waves of SWAN are merged with the short waves
         if k_l is None:
@@ -234,7 +237,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # are captured using transfer functions
         # the transfer functions do not consider relaxation,
         # so only apply this to short waves
-        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
+        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] / wn["k"] ** 4 * Bm, 0)
         dN = (
                 mod_transfer["ux"] * model["dudx"][i, j]
                 + mod_transfer["vx"] * model["dvdx"][i, j]
@@ -251,7 +254,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # FIXME Wind transfer function off. To be consistent use 20km * 20km
         # average wind speed and direction in line 225 and turn wind transfer
         # function on.
-        B_sw = N / wn["omega"] * wn["k"] # + dB
+        B_sw = N / wn["omega"] * wn["k"] * wn["k"] ** 4 # + dB
 
         # the long waves of SWAN are merged with the short waves
         if k_l is None:
@@ -341,6 +344,16 @@ def make_SAR_spectra(
     model_shp = model["wnd_norm"].shape
     mshp = (int(numpy.floor(model_shp[0] / spec_samp[0])),
             int(numpy.floor(model_shp[1] / spec_samp[1])))
+
+    # we will take a mean spectra and wind speed per spectrum
+    fi=numpy.ones((spec_samp[0],spec_samp[1]))/spec_samp[0]/spec_samp[1]
+    w_x=numpy.cos(model["wnd_dir"])*model["wnd_norm"]
+    w_y=numpy.sin(model["wnd_dir"])*model["wnd_norm"]
+    w_x = conv(w_x, fi, 'same')
+    w_y = conv(w_y, fi, 'same')
+    model["wnd_norm"]=numpy.sqrt(w_x**2+w_y**2)
+    model["wnd_dir"] = numpy.arctan2(w_y,w_x)
+
     # Polarimetry for rotations
     rxpol, polbase = obs_tools.set_polarization(rxpol)
     # compute one SAR spectrum per [spec_samp] km x [spec_samp] km

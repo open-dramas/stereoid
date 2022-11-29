@@ -942,7 +942,10 @@ def cutoff_and_macs(waves: dict, obsgeo,
 
         # compute cut-off
         p0 = [0., 100.]  # initial settings
-        Fcoeff, var_matrix = curve_fit(fit_cut_off, y, rho_y, p0=p0)
+        try:
+            Fcoeff, var_matrix = curve_fit(fit_cut_off, y, rho_y, p0=p0)
+        except RuntimeError:
+            Fcoeff = [0, 0]
         cutoff = np.real(Fcoeff[1])
         # from matplotlib import pyplot as plt
         # plt.plot(y,rho_y)
