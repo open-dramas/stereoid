@@ -354,7 +354,7 @@ def make_SAR_spectra(
     model["wnd_norm"]=numpy.sqrt(w_x**2+w_y**2)
     model["wnd_dir"] = numpy.arctan2(w_y,w_x)
 
-    # no modulation transfer functions
+    # set modulation transfer functions to zero
     mod_transfer['ux']=numpy.zeros(mod_transfer['ux'].shape)
     mod_transfer['uy']=numpy.zeros(mod_transfer['ux'].shape)
     mod_transfer['vx']=numpy.zeros(mod_transfer['ux'].shape)
