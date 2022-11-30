@@ -192,6 +192,17 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
             wn["k_x"], wn["k_y"], nwnd_local, 0, rwnd_dir, wn["dks"], S=S_lw
         )
 
+        # FIXME: we simply override the transfer functions for now
+        # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
+        if numpy.mean(mod_transfer["ux"]) != 0:
+            Tux, Tvx, Tuy, Tvy = hr_var.Rascle2017_currents(
+                Bm * wn["k"] ** -4, wn["k_x"], wn["k_y"], nwnd_local, fetch, m_star=0.9
+            )
+            Tw = hr_var.Johannessen2005_wind(
+                wn["k_x"], wn["k_y"], nwnd_local, rwnd_dir, m_star=0.9
+            )
+            mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
+
         # the effects of currents on the short waves are captured using
         # transfer functions
         # the transfer functions do not consider relaxation,
@@ -232,6 +243,17 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
             wn["k_x"], wn["k_y"], nwnd_local, fetch, rwnd_dir, wn["dks"])
         # Bm, B_neq, B_eq, I_swpc = Kudry(
         #     wn["k_x"], wn["k_y"], nwnd_mean, fetch, rwnd_dir, wn["dks"])
+
+        # FIXME: we simply override the transfer functions for now
+        # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
+        if numpy.mean(mod_transfer["ux"]) != 0:
+            Tux, Tvx, Tuy, Tvy = hr_var.Rascle2017_currents(
+                Bm * wn["k"] ** -4, wn["k_x"], wn["k_y"], nwnd_local, fetch, m_star=0.9
+            )
+            Tw = hr_var.Johannessen2005_wind(
+                wn["k_x"], wn["k_y"], nwnd_local, rwnd_dir, m_star=0.9
+            )
+            mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
 
         # the effects of currents and wind anomalies on the short waves
         # are captured using transfer functions
