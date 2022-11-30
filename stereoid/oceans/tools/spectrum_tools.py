@@ -368,13 +368,14 @@ def make_SAR_spectra(
             int(numpy.floor(model_shp[1] / spec_samp[1])))
 
     # we will take a mean spectra and wind speed per spectrum
-    fi=numpy.ones((spec_samp[0],spec_samp[1]))/spec_samp[0]/spec_samp[1]
-    w_x=numpy.cos(model["wnd_dir"])*model["wnd_norm"]
-    w_y=numpy.sin(model["wnd_dir"])*model["wnd_norm"]
-    w_x = conv2(w_x, fi, 'same')
-    w_y = conv2(w_y, fi, 'same')
-    model["wnd_norm"]=numpy.sqrt(w_x**2+w_y**2)
-    model["wnd_dir"] = numpy.arctan2(w_y,w_x)
+    if spec_type != spec_type == "SWAN_noneq" or spec_type == "Elf_none":
+        fi=numpy.ones((spec_samp[0],spec_samp[1]))/spec_samp[0]/spec_samp[1]
+        w_x=numpy.cos(model["wnd_dir"])*model["wnd_norm"]
+        w_y=numpy.sin(model["wnd_dir"])*model["wnd_norm"]
+        w_x = conv2(w_x, fi, 'same')
+        w_y = conv2(w_y, fi, 'same')
+        model["wnd_norm"]=numpy.sqrt(w_x**2+w_y**2)
+        model["wnd_dir"] = numpy.arctan2(w_y,w_x)
 
     # set modulation transfer functions to zero
     mod_transfer['ux']=numpy.zeros(mod_transfer['ux'].shape)
