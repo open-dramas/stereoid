@@ -161,7 +161,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
     # TO DO check
     i, j = ind
     Kudry = swave_spectra.Kudry_spec
-    if spec_type == "SWAN_noneq" or spec_type == "Elf_none":
+    if spec_type == "SWAN_noneq" or spec_type == "Elf_noneq":
         if ws is None:
             S_lw = 0                # this is going to screw us
             print("SWAN wave spectrum not found!")
@@ -368,7 +368,7 @@ def make_SAR_spectra(
             int(numpy.floor(model_shp[1] / spec_samp[1])))
 
     # we will take a mean spectra and wind speed per spectrum
-    if spec_type != spec_type == "SWAN_noneq" or spec_type == "Elf_none":
+    if spec_type != spec_type == "SWAN_noneq" or spec_type == "Elf_noneq":
         fi=numpy.ones((spec_samp[0],spec_samp[1]))/spec_samp[0]/spec_samp[1]
         w_x=numpy.cos(model["wnd_dir"])*model["wnd_norm"]
         w_y=numpy.sin(model["wnd_dir"])*model["wnd_norm"]
