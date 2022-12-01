@@ -194,9 +194,10 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
 
         # FIXME: we simply override the transfer functions for now
         # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
+        Sm = numpy.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
         if numpy.mean(mod_transfer["ux"]) != 0:
             Tux, Tvx, Tuy, Tvy = hr_var.Rascle2017_currents(
-                Bm * wn["k"] ** -4, wn["k_x"], wn["k_y"], nwnd_local, fetch, m_star=0.9
+                Sm, wn["k_x"], wn["k_y"], nwnd_local, fetch, m_star=0.9
             )
             Tw = hr_var.Johannessen2005_wind(
                 wn["k_x"], wn["k_y"], nwnd_local, rwnd_dir, m_star=0.9
@@ -217,7 +218,8 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # wave action after current
         N = Nm + dN
         # curvature after current
-        B_sw = N / wn["omega"] * wn["k"] * wn["k"] ** 4
+        B_sw = numpy.where(wn["k"] > 0, N / wn["omega"] * wn["k"] * wn["k"] ** 4, 0)
+        B_sw[B_sw < 0] = 0
 
         # the long waves of SWAN are merged with the short waves
         if k_l is None:
@@ -246,9 +248,10 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
 
         # FIXME: we simply override the transfer functions for now
         # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
+        Sm = numpy.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
         if numpy.mean(mod_transfer["ux"]) != 0:
             Tux, Tvx, Tuy, Tvy = hr_var.Rascle2017_currents(
-                Bm * wn["k"] ** -4, wn["k_x"], wn["k_y"], nwnd_local, fetch, m_star=0.9
+                Sm, wn["k_x"], wn["k_y"], nwnd_local, fetch, m_star=0.9
             )
             Tw = hr_var.Johannessen2005_wind(
                 wn["k_x"], wn["k_y"], nwnd_local, rwnd_dir, m_star=0.9
@@ -276,7 +279,8 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # FIXME Wind transfer function off. To be consistent use 20km * 20km
         # average wind speed and direction in line 225 and turn wind transfer
         # function on.
-        B_sw = N / wn["omega"] * wn["k"] * wn["k"] ** 4 # + dB
+        B_sw = numpy.where(wn["k"] > 0, N / wn["omega"] * wn["k"] * wn["k"] ** 4, 0) # + dB
+        B_sw[B_sw < 0] = 0
 
         # the long waves of SWAN are merged with the short waves
         if k_l is None:
