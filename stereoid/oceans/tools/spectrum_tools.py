@@ -208,7 +208,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # transfer functions
         # the transfer functions do not consider relaxation,
         # so only apply this to short waves
-        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm / wn["k"] ** -4, 0)
+        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Sm, 0)
         dN = (
             mod_transfer["ux"] * model["dudx"][i, j]
             + mod_transfer["vx"] * model["dvdx"][i, j]
@@ -262,7 +262,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # are captured using transfer functions
         # the transfer functions do not consider relaxation,
         # so only apply this to short waves
-        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] / wn["k"] ** 4 * Bm, 0)
+        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Sm, 0)
         dN = (
                 mod_transfer["ux"] * model["dudx"][i, j]
                 + mod_transfer["vx"] * model["dvdx"][i, j]
