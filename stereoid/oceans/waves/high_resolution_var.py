@@ -38,30 +38,24 @@ def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
 
     # derivative of the wave action spectrum
     # this limit doesn't really matter, we override this anyway
-    k_lim = kp*10
+    k_lim = kp*1.0
     # FIXME: check this, maybe we should use the 'absolute' values for kx here
     dk_x = np.gradient( kx, axis = 1 )
     dk_y = np.gradient( ky, axis = 0 )
     dN_x = np.gradient( N, axis = 1 )
     dN_y = np.gradient( N, axis = 0 )
 
-    # this for loop is based on Kudry2005, eq. 43-47
+    # this is based on Kudry2005, eq. 43-47
     shp = kx.shape
     Tux = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
     Tvx = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
     Tuy = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
     Tvy = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
-    # go through all kx,ky
-    # FIXME: for-loops not necessary
-    for i in range( 0, shp[ 0 ] ):
-        for j in range( 0, shp[ 1 ] ):
-            if k[ i, j ] > k_lim:
-
-                # compute T for kx,ky
-                Tux[ i, j ] = tau[ i, j ] * kx[ i, j ] * dN_x[ i, j ] / dk_x[ i, j ]
-                Tvx[ i, j ] = tau[ i, j ] * ky[ i, j ] * dN_x[ i, j ] / dk_x[ i, j ]
-                Tuy[ i, j ] = tau[ i, j ] * kx[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
-                Tvy[ i, j ] = tau[ i, j ] * ky[ i, j ] * dN_y[ i, j ] / dk_y[ i, j ]
+    # compute T for kx,ky
+    Tux[ k > k_lim ] = tau[ k > k_lim ] * kx[ k > k_lim ] * dN_x[ k > k_lim ] / dk_x[ k > k_lim ]
+    Tvx[ k > k_lim ] = tau[ k > k_lim ] * ky[ k > k_lim ] * dN_x[ k > k_lim ] / dk_x[ k > k_lim ]
+    Tuy[ k > k_lim ] = tau[ k > k_lim ] * kx[ k > k_lim ] * dN_y[ k > k_lim ] / dk_y[ k > k_lim ]
+    Tvy[ k > k_lim ] = tau[ k > k_lim ] * ky[ k > k_lim ] * dN_y[ k > k_lim ] / dk_y[ k > k_lim ]
 
     # for the x-y axis
     # FIXME: check if this is okay
