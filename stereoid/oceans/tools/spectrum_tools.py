@@ -368,8 +368,8 @@ def make_SAR_spectra(
         Cospectra, Cross-spectra, imacs, cut-off, incidence
     """
     model_shp = model["wnd_norm"].shape
-    mshp = (int(numpy.floor(model_shp[0] / spec_samp[0])),
-            int(numpy.floor(model_shp[1] / spec_samp[1])))
+    mshp = (int(numpy.ceil(model_shp[0] / spec_samp[0])),
+            int(numpy.ceil(model_shp[1] / spec_samp[1])))
 
     # we will take a mean spectra and wind speed per spectrum
     if spec_type != spec_type == "SWAN_noneq" or spec_type == "Elf_noneq":
