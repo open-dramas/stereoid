@@ -33,6 +33,7 @@ def rotation_companion(obs_geo, inc_tx: float, ws: dict
     float, array, array
     bistatic angle, vtx, wts
     """
+    # FIXME: this monostatic equivalent angle should be changed
     bistatic_angle_me = obs_geo.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
     xy, uv = obs_tools.compute_rotation(bistatic_angle_me, ws)
     vtx, wts = wrappers.interp_weights(xy, uv)
@@ -129,7 +130,6 @@ def backscatter_doppler(
     # Change referentiel for direction of waves from SWAN:
     nwnd_mean = numpy.mean(model["wnd_norm"])
     tools.print_info_spec(spec_type)
-    wnd_dir_mean = numpy.mean(model["wnd_dir"])
     (obs_geo_concordia, obs_geo_discordia) = (
         obs_geo_trio.concordia,
         obs_geo_trio.discordia,
