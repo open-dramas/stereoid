@@ -358,6 +358,8 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks, S=0 ):
     B_pc[ B_pc != B_pc ] = 0
     B = (1 - f) * B_neq + f * (B_w + B_pc)
     B[ k == 0 ] = 0
+    # FIXME: negative B's occur in the opposite direction as the wind
+    B[ B < 0 ] = 0
 
     # from matplotlib import pyplot as plt
     # plt.plot(k[500,500:],B[500,500:])
@@ -368,7 +370,7 @@ def Kudry_spec( kx, ky, u_10, fetch, phi_w, dks, S=0 ):
     # plt.yscale('log')
     # plt.show()
 
-    return B, B_neq, (B_w + B_pc), Q_wb + Q_pc
+    return B, B_neq, B_w + B_pc, Q_wb + Q_pc
 
 
 # this is based on Yuroskaya et al. (2013) and KCM14, and should resemble eq. 20 of Kudry2005
@@ -544,8 +546,44 @@ def jonswap_hs( k, phi, omega_p, phi_w, Hs, dks, gamma = 3.3 ):
 
 
 if __name__ == "__main__":
-    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib import pyplot as plt
+    import stereoid.oceans.forward_models.backscatter as backscatter
 
+    # wavelengths and wave numbers
+    g = 9.81
+    n_k = 200  # number of frequencies single side (total 2*n_k - 1)
+    lambda_min = 0.01  # minimum wave length
+    lambda_max = 2000  # maximum wave length
+    k_min = 2 * np.pi / lambda_max  # minimum wave number
+    k_max = 2 * np.pi / lambda_min  # should at least pass the Bragg wave number
+    # k_x = k_min * np.arange( 1, n_k + 1 )  # vector of wave numbers (single side)
+    k_x = np.reshape(10 ** np.linspace(np.log10(k_min), np.log10(k_max), n_k), (1, n_k))
+    # k_x[ 20: ] = k_x[ 20: ] * 1.015 ** np.arange( 1, n_k - 20 )  # extend domain (distance increase higher wave noms)
+    k_x = np.append(np.append(-np.flip(k_x), 0), k_x)  # double sided spectrum
+    dk = np.gradient(k_x, 1)
+    k_x = np.dot(np.ones((n_k * 2 + 1, 1)), k_x.reshape(1, n_k * 2 + 1))  # two dimensional
+    k_y = np.transpose(k_x)
+    k = np.sqrt(k_x ** 2 + k_y ** 2)
+    omega = np.where(k > 0, np.sqrt(g * k), 0)
+    phi = np.arctan2(k_y, k_x)  # 0 is cross-track direction waves, 90 along-track
+    dks = np.outer(dk, dk)  # patch size
+
+    u_10 = 10
+    fetch = 500E3
+    phi_w=90
+    B, B_lw, B_sw, _ = Kudry_spec(k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks)
+    S = np.where(k > 0, B * k ** -4, 0)
+
+    plt.imshow(B,origin='lower',vmax=0.005)
+    plt.colorbar()
+    plt.show()
+
+    plt.plot(B[:,250])
+    plt.show()
+
+
+    '''
     Nr = 128
     Nd = 72
     r0 = 800
@@ -567,3 +605,4 @@ if __name__ == "__main__":
         plt.grid();
         plt.ylim( [ 1e-5, 1e5 ] );
         plt.show()
+    '''

@@ -3,6 +3,7 @@ from collections import namedtuple
 from typing import Tuple, Optional
 
 import numpy
+from scipy.signal import convolve2d
 import numpy.typing as npt
 import stereoid.oceans.waves.wave_spectra as swave_spectra
 import stereoid.oceans.waves.spectral_conversions as spectral_conv
@@ -21,6 +22,8 @@ logger = logging.getLogger(__name__)
 ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 G = 9.81
 
+def conv2(x, y, mode='same'):
+    return numpy.rot90(convolve2d(numpy.rot90(x, 2), numpy.rot90(y, 2), mode=mode), 2)
 
 def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int) -> dict:
     """Wavelengths and wave number on grids
@@ -158,7 +161,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
     # TO DO check
     i, j = ind
     Kudry = swave_spectra.Kudry_spec
-    if spec_type == "SWAN_noneq" or spec_type == "Elf_none":
+    if spec_type == "SWAN_noneq" or spec_type == "Elf_noneq":
         if ws is None:
             S_lw = 0                # this is going to screw us
             print("SWAN wave spectrum not found!")
@@ -189,11 +192,23 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
             wn["k_x"], wn["k_y"], nwnd_local, 0, rwnd_dir, wn["dks"], S=S_lw
         )
 
+        # FIXME: we simply override the transfer functions for now
+        # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
+        Sm = numpy.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
+        if numpy.mean(mod_transfer["ux"]) != 0:
+            Tux, Tvx, Tuy, Tvy = hr_var.Rascle2017_currents(
+                Sm, wn["k_x"], wn["k_y"], nwnd_local, fetch, m_star=0.9
+            )
+            Tw = hr_var.Johannessen2005_wind(
+                wn["k_x"], wn["k_y"], nwnd_local, rwnd_dir, m_star=0.9
+            )
+            mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
+
         # the effects of currents on the short waves are captured using
         # transfer functions
         # the transfer functions do not consider relaxation,
         # so only apply this to short waves
-        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
+        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Sm, 0)
         dN = (
             mod_transfer["ux"] * model["dudx"][i, j]
             + mod_transfer["vx"] * model["dvdx"][i, j]
@@ -203,7 +218,8 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # wave action after current
         N = Nm + dN
         # curvature after current
-        B_sw = N / wn["omega"] * wn["k"]
+        B_sw = numpy.where(wn["k"] > 0, N / wn["omega"] * wn["k"] * wn["k"] ** 4, 0)
+        B_sw[B_sw < 0] = 0
 
         # the long waves of SWAN are merged with the short waves
         if k_l is None:
@@ -230,11 +246,23 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # Bm, B_neq, B_eq, I_swpc = Kudry(
         #     wn["k_x"], wn["k_y"], nwnd_mean, fetch, rwnd_dir, wn["dks"])
 
+        # FIXME: we simply override the transfer functions for now
+        # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
+        Sm = numpy.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
+        if numpy.mean(mod_transfer["ux"]) != 0:
+            Tux, Tvx, Tuy, Tvy = hr_var.Rascle2017_currents(
+                Sm, wn["k_x"], wn["k_y"], nwnd_local, fetch, m_star=0.9
+            )
+            Tw = hr_var.Johannessen2005_wind(
+                wn["k_x"], wn["k_y"], nwnd_local, rwnd_dir, m_star=0.9
+            )
+            mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
+
         # the effects of currents and wind anomalies on the short waves
         # are captured using transfer functions
         # the transfer functions do not consider relaxation,
         # so only apply this to short waves
-        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Bm, 0)
+        Nm = numpy.where(wn["k"] > 0, wn["omega"] / wn["k"] * Sm, 0)
         dN = (
                 mod_transfer["ux"] * model["dudx"][i, j]
                 + mod_transfer["vx"] * model["dvdx"][i, j]
@@ -251,7 +279,8 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # FIXME Wind transfer function off. To be consistent use 20km * 20km
         # average wind speed and direction in line 225 and turn wind transfer
         # function on.
-        B_sw = N / wn["omega"] * wn["k"] # + dB
+        B_sw = numpy.where(wn["k"] > 0, N / wn["omega"] * wn["k"] * wn["k"] ** 4, 0) # + dB
+        B_sw[B_sw < 0] = 0
 
         # the long waves of SWAN are merged with the short waves
         if k_l is None:
@@ -339,8 +368,25 @@ def make_SAR_spectra(
         Cospectra, Cross-spectra, imacs, cut-off, incidence
     """
     model_shp = model["wnd_norm"].shape
-    mshp = (int(numpy.floor(model_shp[0] / spec_samp[0])),
-            int(numpy.floor(model_shp[1] / spec_samp[1])))
+    mshp = (int(numpy.ceil(model_shp[0] / spec_samp[0])),
+            int(numpy.ceil(model_shp[1] / spec_samp[1])))
+
+    # we will take a mean spectra and wind speed per spectrum
+    if spec_type != spec_type == "SWAN_noneq" or spec_type == "Elf_noneq":
+        fi=numpy.ones((spec_samp[0],spec_samp[1]))/spec_samp[0]/spec_samp[1]
+        w_x=numpy.cos(model["wnd_dir"])*model["wnd_norm"]
+        w_y=numpy.sin(model["wnd_dir"])*model["wnd_norm"]
+        w_x = conv2(w_x, fi, 'same')
+        w_y = conv2(w_y, fi, 'same')
+        model["wnd_norm"]=numpy.sqrt(w_x**2+w_y**2)
+        model["wnd_dir"] = numpy.arctan2(w_y,w_x)
+
+    # set modulation transfer functions to zero
+    mod_transfer['ux']=numpy.zeros(mod_transfer['ux'].shape)
+    mod_transfer['uy']=numpy.zeros(mod_transfer['ux'].shape)
+    mod_transfer['vx']=numpy.zeros(mod_transfer['ux'].shape)
+    mod_transfer['vy']=numpy.zeros(mod_transfer['ux'].shape)
+
     # Polarimetry for rotations
     rxpol, polbase = obs_tools.set_polarization(rxpol)
     # compute one SAR spectrum per [spec_samp] km x [spec_samp] km
