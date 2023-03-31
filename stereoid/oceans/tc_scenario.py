@@ -343,7 +343,7 @@ def tc_wake_kudry19(input_file, show_plots=False):
     h_bc_s = np.zeros((NM,Ny,Nx))
     h_bc_s[0,:,:] = -w01[0]*d0[0,:,:]*N1*c[0]/g
     Es = np.zeros((NM,))
-    Es[0] = np.max(np.abs(h_bc[0,:,:]))
+    Es[0] = np.max(np.abs(h_bc_s[0,:,:]))
     for nm in range(1, NM):
         h_bc_s[nm,:,:] = -w01[nm]*d0[nm,:,:]*N1*c[nm]/g + h_bc_s[nm-1,:,:]
         Es[nm] = np.max(np.abs(h_bc_s[nm,:,:]-h_bc_s[nm-1,:,:]))
@@ -404,7 +404,7 @@ def tc_wake_scene(tc_wake_dct: dict,
     # convert wind stress to wind speed with Cd=1e-3, air_density = 1.22 kg/m^3
 
     dx = tc_wake_dct['x'][0,1] - tc_wake_dct['x'][0,0]
-    dx = tc_wake_dct['y'][1,0] - tc_wake_dct['y'][0,0]
+    dy = tc_wake_dct['y'][1,0] - tc_wake_dct['y'][0,0]
     # print(dx)
     # print(dy)
     lat0 = tc_wake_dct['lat0']
