@@ -430,6 +430,8 @@ def tc_wake_scene(tc_wake_dct: dict,
                                   yo, axis=0, extrapolate=True)
         sst = drtls.linresample(drtls.linresample(sst, xo, axis=1, extrapolate=True),
                                 yo, axis=0, extrapolate=True)
+        ssha = drtls.linresample(drtls.linresample(ssha, xo, axis=1, extrapolate=True),
+                                yo, axis=0, extrapolate=True)
         lon = drtls.linresample(drtls.linresample(lon, xo, axis=1, extrapolate=True),
                                 yo, axis=0, extrapolate=True)
         lat = drtls.linresample(drtls.linresample(lat, xo, axis=1, extrapolate=True),
@@ -443,18 +445,20 @@ def tc_wake_scene(tc_wake_dct: dict,
         wind_v[np.isnan(wind_v)] = 0
         tsc_v[np.isnan(tsc_v)] = 0
         sst[np.isnan(sst)] = 25
+        ssha[np.isnan(ssha)] = -999
         wind_v = np.stack([ndimage.rotate(wind_v[:, :, 0], rot_angle),
                            ndimage.rotate(wind_v[:, :, 1], rot_angle)], axis=-1)
         tsc_v = np.stack([ndimage.rotate(tsc_v[:, :, 0], rot_angle),
                           ndimage.rotate(tsc_v[:, :, 1], rot_angle)], axis=-1)
         sst = ndimage.rotate(sst, rot_angle)
+        ssha = ndimage.rotate(ssha, rot_angle)
         lat = ndimage.rotate(lat, rot_angle)
         lon = ndimage.rotate(lon, rot_angle)
         rot_m = np.array([[np.cos(np.radians(rot_angle)), np.sin(np.radians(rot_angle))],
                           [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
         wind_v = np.einsum("lk,ijk->ijl", rot_m, wind_v)
         tsc_v = np.einsum("lk,ijk->ijl", rot_m, tsc_v)
-    dic_out = {'tsc': tsc_v, 'wnd': wind_v, 'sst': sst,
+    dic_out = {'tsc': tsc_v, 'wnd': wind_v, 'sst': sst, 'ssha': ssha,
                'lon': lon, 'lat': lat, 'grid_spacing': smp_out}
     return dic_out, smp_out
 
