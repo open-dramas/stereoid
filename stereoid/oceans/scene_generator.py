@@ -177,13 +177,23 @@ class SceneGenerator(object):
             # Here we assume that both tdca and tisv are linked to filtered wind
             tdca = self.fwdm.fwd_crt(pol, wspd_x, wspd_y,
                                      inc_m_d, obs_geo_a.inc_b, obs_geo_a.bist_ang, what='dca')
+            imacs = self.fwdm.fwd_crt(pol, wspd_x, wspd_y,
+                                     inc_m_d, obs_geo_a.inc_b, obs_geo_a.bist_ang, what='imacs')
+            cutoff = self.fwdm.fwd_crt(pol, wspd_x, wspd_y,
+                                       inc_m_d, obs_geo_a.inc_b, obs_geo_a.bist_ang, what='cut_off')
         else:
             tdca = self.fwdm.fwd_crt(pol, self.w_x, self.w_y,
                                      inc_m_d, obs_geo_a.inc_b, obs_geo_a.bist_ang, what='dca')
+            imacs = self.fwdm.fwd_crt(pol, self.w_x, self.w_y,
+                                     inc_m_d, obs_geo_a.inc_b, obs_geo_a.bist_ang, what='imacs')
+            cutoff = self.fwdm.fwd_crt(pol, self.w_x, self.w_y,
+                                     inc_m_d, obs_geo_a.inc_b, obs_geo_a.bist_ang, what='cut_off')
         if len(shp) == 3:
             mask = ((wspd_x**2 + wspd_y**2) <= ((self.fwdm.wspd_min + 0.1)**2))
             for ind in range(shp[2]):
                 tdca[:, :, ind] = np.where(mask, 0, tdca[:, :, ind])
+                imacs[:, :, ind] = np.where(mask, 0, imacs[:, :, ind])
+                cutoff[:, :, ind] = np.where(mask, 0, cutoff[:, :, ind])
         # Add tsc Doppler
         inc_m_r = obs_geo_a.inc_m
         inc_b_a_r = obs_geo_a.inc_b
@@ -223,7 +233,7 @@ class SceneGenerator(object):
         delta_nrcs = self.__correlate_geonoise(tnrcs * errm.reshape(shp), obs_geo_a, correlation_model)
         delta_isv = self.__correlate_geonoise(np.random.randn(nsmp).reshape(shp) * self.fwdm.sigma_isv, obs_geo_a, correlation_model)
         delta_dca = self.__correlate_geonoise(np.random.randn(nsmp).reshape(shp) * self.fwdm.sigma_dca, obs_geo_a, correlation_model)
-        return tnrcs + delta_nrcs, tsc_dop + tdca + delta_dca  # , tisv + delta_isv
+        return tnrcs + delta_nrcs, tsc_dop + tdca + delta_dca, imacs, cutoff  # , tisv + delta_isv
 
     def l1(self, obs_geo_a, obs_geo_b, correlation_model='cosine', pol=1):
         if self.cart:
