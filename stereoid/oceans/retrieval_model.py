@@ -272,8 +272,8 @@ class RetrievalModel(object):
                                       np.ndarray, np.ndarray, np.ndarray]:
         # TODO remove w_u_v
         """Estimate wind using brute force loop."""
-        w_u = np.zeros((nrcs_f.shape[0]))
-        w_v = np.zeros((nrcs_f.shape[0]))
+        ww_u = np.zeros((nrcs_f.shape[0]), dtype=np.float64)
+        ww_v = np.zeros((nrcs_f.shape[0]), dtype=np.float64)
         wdir = np.arctan2(w_v_v.reshape((w_v_v.size, 1)),
                           w_u_v.reshape((1, w_u_v.size,)))
         if debug:
@@ -297,7 +297,7 @@ class RetrievalModel(object):
             if dir0_f is None:
                 j1d0 = np.zeros((1, 1))
             elif norm0 is None:
-                iwa = np.mean(iwa_lut)
+                iwa = np.min(iwa_lut)
                 _angle = np.angle(np.exp(1j * (wdir - dir0_f[ind])))
                 j1d0 = np.abs(_angle) > dir0_spr
                 j1d0 = 1e4 / sigma_dir0**2 * j1d0  # .reshape((j1d0.size, 1))
@@ -311,7 +311,8 @@ class RetrievalModel(object):
                 j1d0 = (np.sqrt((w_u_vf - u0)**2 + (w_v_vf - v0)**2)
                         / sigma_norm0**2)
 
-            iwa_ind = np.argmin(np.abs(iwa_lut - iwa))
+            iwa_diff = np.abs(iwa_lut - iwa)
+            iwa_ind = np.argmin(iwa_diff)
             nrcs_tv = nrcs_f[ind]
             imacs_tv = imacs_f[ind]
             var_nrcs = (sigma_nrcs_scl * nrcs_tv)**2
@@ -325,8 +326,8 @@ class RetrievalModel(object):
             u_ind = indind % nus
             v_ind = int(indind / nus)
             # v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
-            w_u[ind] = w_u_v[u_ind]
-            w_v[ind] = w_v_v[v_ind]
+            ww_u[ind] = w_u_v[u_ind]
+            ww_v[ind] = w_v_v[v_ind]
             fdca[ind] = dca_lut[iwa_ind, pol_ind, inc_ind[ind], v_ind, u_ind]
             if debug:
                 j1amat[ind, :, :] = j1a
@@ -336,7 +337,7 @@ class RetrievalModel(object):
                 j1amat[ind, 0, 0] = np.nanmin(j1a)
                 j1bmat[ind, 0, 0] = np.nanmin(j1b + j1b)
                 j1d0mat[ind, 0, 0] = np.nanmin(j1a + j1b + j1d0)
-        return w_u, w_v, fdca, j1amat, j1bmat, j1d0mat
+        return ww_u, ww_v, fdca, j1amat, j1bmat, j1d0mat
 
     def __retr_l1_cart(self, nrcs_v: np.ndarray, imacs_v: np.ndarray,
                        fetch: float, sigma_nrcs_db: float,
