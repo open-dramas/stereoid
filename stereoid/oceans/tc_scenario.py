@@ -389,7 +389,8 @@ def tc_wake_kudry19(input_file, show_plots=False):
 
 def tc_wake_scene(tc_wake_dct: dict, 
                   smp_out: Optional[float] = None,
-                  rot_angle: Optional[float] = 0,
+                  tc_heading: Optional[float] = -90,
+                  orb_heading: Optional[float] = -8,
                   lon0: Optional[float] = -60
                   ) -> Tuple[dict, float]:
     """
@@ -411,9 +412,11 @@ def tc_wake_scene(tc_wake_dct: dict,
     # We can potentially rotate x and y
     x = tc_wake_dct['x'] 
     y = tc_wake_dct['y']
-
-    lon = lon0 + np.degrees(x / (cnst.r_earth * np.cos(np.radians(lat0))))
-    lat = lat0 + np.degrees(y /cnst.r_earth)
+    scn_rot = np.radians(tc_heading + 90)
+    xr = x * np.cos(scn_rot) + y * np.sin(scn_rot)
+    yr = y * np.cos(scn_rot) - x * np.sin(scn_rot)
+    lon = lon0 + np.degrees(xr / (cnst.r_earth * np.cos(np.radians(lat0))))
+    lat = lat0 + np.degrees(yr /cnst.r_earth)
     sst = tc_wake_dct['SST']
     ssha = tc_wake_dct['SSHA']
     if smp_out is None:
@@ -441,6 +444,7 @@ def tc_wake_scene(tc_wake_dct: dict,
     # sst = np.transpose(sst)
     # lat = np.transpose(lat)
     # lon = np.transpose(lon)
+    rot_angle = -orb_heading + np.degrees(scn_rot)
     if rot_angle != 0:
         wind_v[np.isnan(wind_v)] = 0
         tsc_v[np.isnan(tsc_v)] = 0
@@ -452,8 +456,17 @@ def tc_wake_scene(tc_wake_dct: dict,
                           ndimage.rotate(tsc_v[:, :, 1], rot_angle)], axis=-1)
         sst = ndimage.rotate(sst, rot_angle)
         ssha = ndimage.rotate(ssha, rot_angle)
-        lat = ndimage.rotate(lat, rot_angle)
-        lon = ndimage.rotate(lon, rot_angle)
+        xn = np.arange(sst.shape[1])[np.newaxis,:] * dx
+        yn = np.arange(sst.shape[0])[:, np.newaxis] * dx
+        xr = xn * np.cos(np.radians(orb_heading)) + yn * np.sin(np.radians(orb_heading))
+        yr = yn * np.cos(np.radians(orb_heading)) - xn * np.sin(np.radians(orb_heading))
+        lonn = np.degrees(xr / (cnst.r_earth * np.cos(np.radians(lat0))))
+        latn = np.degrees(yr /cnst.r_earth)
+        lat_ = ndimage.rotate(lat, rot_angle, cval=-999)
+        lon_ = ndimage.rotate(lon, rot_angle, cval=-999)
+        indorg = np.unravel_index(np.argmin((lat_ - lat0)**2 + (lon_ - lon0)**2), lat_.shape)
+        lat = latn - latn[indorg[0], indorg[1]] + lat0
+        lon = lonn - lonn[indorg[0], indorg[1]] + lon0
         rot_m = np.array([[np.cos(np.radians(rot_angle)), np.sin(np.radians(rot_angle))],
                           [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
         wind_v = np.einsum("lk,ijk->ijl", rot_m, wind_v)
@@ -474,11 +487,11 @@ if __name__ == '__main__':
     mat = sp.io.loadmat(input_file)
     ref_output_file = '/Users/plopezdekker/Documents/WORK/Harmony/DATA/TCs/hector2018/hector2018_10082018_output.mat'
     #ref_output_file = '/Users/plopezdekker/Documents/WORK/Harmony/DATA/TCs/jimena2017/jimena2015_03092015_output.mat'
-    tc_dict = tc_wake_kudry19(input_file)
+    # tc_dict = tc_wake_kudry19(input_file)
 
-    tc_scn, smp_out = tc_wake_scene(tc_dict, smp_out=2e3, rot_angle=-10)
+    tc_scn, smp_out = tc_wake_scene(tc_dict, smp_out=2e3, orb_heading=-10, tc_heading=-80)
     print(tc_scn['wnd'].shape)
-    print(tc_scn['tsc'].shape)
+    print(tc_scn['tsc'].shape)  
 
     mtsc = np.linalg.norm(tc_scn['tsc'], axis=-1)
     # mtsc = np.sqrt(scn['usfc']**2 + scn['vsfc']**2)
@@ -495,6 +508,11 @@ if __name__ == '__main__':
                                 tc_scn['tsc'][:, :, 0], tc_scn['tsc'][:, :, 1],
                                 color=mtsc, cmap='viridis_r')
     plt.colorbar(strm_wind.lines)
-    plt.figure()
-    plt.imshow(tc_scn['wnd'][:,:,0])
-
+    # plt.figure()
+    # plt.imshow(tc_scn['wnd'][:,:,0], origin='lower')
+    # plt.figure()
+    # plt.imshow(tc_scn['lon'], origin='lower')
+    # plt.colorbar()
+    # plt.figure()
+    # plt.imshow(tc_scn['lat'], origin='lower')
+    # plt.colorbar()
