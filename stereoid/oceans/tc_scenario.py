@@ -456,8 +456,8 @@ def tc_wake_scene(tc_wake_dct: dict,
                           ndimage.rotate(tsc_v[:, :, 1], rot_angle)], axis=-1)
         sst = ndimage.rotate(sst, rot_angle)
         ssha = ndimage.rotate(ssha, rot_angle)
-        xn = np.arange(sst.shape[1])[np.newaxis,:] * dx
-        yn = np.arange(sst.shape[0])[:, np.newaxis] * dx
+        xn = np.arange(sst.shape[1])[np.newaxis,:] * smp_out
+        yn = np.arange(sst.shape[0])[:, np.newaxis] * smp_out
         xr = xn * np.cos(np.radians(orb_heading)) + yn * np.sin(np.radians(orb_heading))
         yr = yn * np.cos(np.radians(orb_heading)) - xn * np.sin(np.radians(orb_heading))
         lonn = np.degrees(xr / (cnst.r_earth * np.cos(np.radians(lat0))))
