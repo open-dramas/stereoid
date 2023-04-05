@@ -133,10 +133,8 @@ def IWRAP_forward(v, phi, theta, pol):
     !---------------------------------------------------------------------
        """
 
-    # from numpy import cos, exp, tanh, array, where
-
-    thetm = 60.0
-    thethr = 20.0
+    #thetm = 60.0
+    #thethr = 20.0
 
     # get model parameters
     theta_m, beta, gamma_1, gamma_2, c0, c1, c2, d0, d1, d2, d3=IWRAP_model_parameters_Belmonte(pol)
@@ -175,27 +173,32 @@ def IWRAP_forward(v, phi, theta, pol):
     A0 = 10 ** betai * v ** (gamma_1i + gamma_2i * np.log10(v))
 
     sigma_0 = A0 * (1 + a1 * np.cos(phi) + a2 * np.cos(2 * phi))
+    #print(a2)
 
     return sigma_0, a1, a2, A0
 
+# FIXME: dont' use this, not properly tested
+def IWRAP_inverse_MonteCarlo(sigma_0, theta, phi, pol='VV', est_dir=0, est_v=0):
+    """
 
-def IWRAP_inverse_MonteCarlo(sigma_0, theta, phi, pol,est_dir=0):
-    # this function uses a Monte Carlo for the wind speed and wind direction
-    # input:
-    # sigma_0: NRCS vector
-    # theta: incidence angle [deg]
-    # phi: azimuth angle [deg]
-    # est_dir: first estimate of wind direction [deg]
+    Parameters
+    ----------
+    sigma_0: 3*N vector of backscatter [dB]
+    theta: 3*N vector of monostatic equivalent incident angles [rad]
+    phi: 3*N vector of ground-range directions [rad]
+    pol: polarization ('VV' or 'HH')
+    est_dir: first estimate of wind direction [rad]
 
-    ## We require some constants
-    # incidence angles model (theta also converted to a non masked array)
-    if isinstance(theta, np.ma.MaskedArray):
-        theta = np.ma.MaskedArray.filled(theta)
-    theta = np.deg2rad(theta)
-    phi = np.deg2rad(phi)
+    N is the number of observation sets (three directions)
+
+    Returns
+    -------
+
+    """
 
     # get model parameters
     theta_m, beta, gamma_1, gamma_2, c0, c1, c2, d0, d1, d2, d3=IWRAP_model_parameters_Belmonte(pol)
+    shp=theta.shape
 
     # interpolation
     f = scipy.interpolate.interp1d(theta_m, beta, fill_value='extrapolate');
@@ -219,150 +222,48 @@ def IWRAP_inverse_MonteCarlo(sigma_0, theta, phi, pol,est_dir=0):
     f = scipy.interpolate.interp1d(theta_m, d3, fill_value='extrapolate');
     d3i = f(theta)
 
-    ## wind speed
-    # let's get the approximate wind speed using A0
-    # this is only precise if the sampling in azimuth is enough
-    if est_dir==0:
-        v = np.arange(5, 62.5, 5)
-        Delta = 1000
-        ws = 0
-        wdir = 0
-        vdir = np.deg2rad(np.arange(0, 360, 10))
-        # wind speed
-        for i in range(0, len(v)):
-            A0 = 10 ** betai * v[i] ** (gamma_1i + gamma_2i * np.log10(v[i]))
-            a1 = c0i + c1i * v[i] + c2i * v[i] ** 2
-            a2 = d0i + d1i * v[i] + d2i * v[i] * np.tanh(v[i] / d3i)
-            ## wind direction
-            for j in range(0, len(vdir)):
-                sigma_est = A0 * (1 + a1 * np.cos(vdir[j] - phi) + a2 * np.cos(2 * (vdir[j] - phi)))
-                if np.mean((sigma_0 - sigma_est) ** 2) < Delta:
-                    wdir = vdir[j]
-                    ws = v[i]
-                    Delta = np.mean((sigma_0 - sigma_est) ** 2)
+    ## go through all locations
+    vx = np.arange(-60, 60.01, 1)
+    vy = np.arange(-60, 60.01, 1)
+    vx,vy=np.meshgrid(vx,vy)
+    v= np.sqrt(vx**2 + vy**2)
+    vdir=np.arctan2(vy,vx)
+    vx=vx.ravel()
+    vy=vy.ravel()
+    v=v.ravel()
+    vdir=vdir.ravel()
 
-    ## wind speed
-    # this is with a first estimate of the wind speed
-    if est_dir != 0:
-        v = np.arange(5, 62.5, 5)
-        Delta = 1000
-        ws = 0
-        wdir = 0
-        vdir = np.deg2rad(np.mod(est_dir+np.arange(-90, 90, 10),360))
-        # wind speed
-        for i in range(0, len(v)):
-            A0 = 10 ** betai * v[i] ** (gamma_1i + gamma_2i * np.log10(v[i]))
-            a1 = c0i + c1i * v[i] + c2i * v[i] ** 2
-            a2 = d0i + d1i * v[i] + d2i * v[i] * np.tanh(v[i] / d3i)
-            ## wind direction
-            for j in range(0, len(vdir)):
-                sigma_est = A0 * (1 + a1 * np.cos(vdir[j] - phi) + a2 * np.cos(2 * (vdir[j] - phi)))
-                if np.mean((sigma_0 - sigma_est) ** 2) < Delta:
-                    wdir = vdir[j]
-                    ws = v[i]
-                    Delta = np.mean((sigma_0 - sigma_est) ** 2)
+    vx_est=np.zeros(shp[1])
+    vy_est = np.zeros(shp[1])
+    for i in range(0,theta.shape[1]):
+        for j in range(0,theta.shape[0]):
+            I=np.logical_and(np.absolute(np.angle(np.exp(1j*(est_dir[i]-vdir)))) < np.pi/8,np.absolute(v-est_v[i]) < 10)
+            if len(I) == 0:
+                I = np.logical_and(np.absolute(np.angle(np.exp(1j * (est_dir[i] - vdir)))) < np.pi / 4,
+                                   np.absolute(v - est_v[i]) < 10)
 
-    # final estimate
-    A0 = 10 ** betai * ws ** (gamma_1i + gamma_2i * np.log10(ws))
-    a1 = c0i + c1i * ws + c2i * ws ** 2
-    a2 = d0i + d1i * ws + d2i * ws * np.tanh(ws / d3i)
-    sigma_est = A0 * (1 + a1 * np.cos(wdir - phi) + a2 * np.cos(2 * (wdir - phi)))
-    wdir = np.rad2deg(wdir)
+            v_temp=v[I]
+            vdir_temp=vdir[I]
+            vx_temp=vx[I]
+            vy_temp = vy[I]
+            sigma_est = np.zeros((len(v_temp), shp[0]))
+            A0 = 10 ** betai[j,i] * v_temp ** (gamma_1i[j,i] + gamma_2i[j,i] * np.log10(v_temp))
+            a1 = c0i[j,i] + c1i[j,i] * v_temp + c2i[j,i] * v_temp ** 2
+            a2 = d0i[j,i] + d1i[j,i] * v_temp + d2i[j,i] * v_temp * np.tanh(v_temp / d3i[j,i])
+            sigma_est[:,j] = A0 * (1 + a1 * np.cos(vdir_temp + np.pi - phi[j,i]) + a2 * np.cos(2 * (vdir_temp + np.pi - phi[j,i])))
 
-    '''
-    plt.figure(figsize=(10,5))
-    plt.subplot(1,2,1)
-    plt.plot(np.rad2deg(phi), sigma_0, '.')
-    plt.plot(np.rad2deg(phi), sigma_est, '.')
-    plt.ylim((0,0.5))
-    plt.title('ws:' + str(ws) + 'm/s, wdir:' + str(wdir) + 'deg')
-    plt.subplot(1,2,2)
-    plt.plot(np.rad2deg(phi), sigma_0-sigma_est, '.')
-    plt.ylim((-0.5,0.5))
-    plt.show()
-    '''
-    return ws, wdir, sigma_est
-
-def IWRAP_windfromA0(A0,theta,pol):
-    # A0: A0 parameter fitted using a model including two harmonics
-    # theta: mean of the incidence angle [rad]
-
-    # get parameters
-    theta_m, beta, gamma_1, gamma_2, c0, c1, c2, d0, d1, d2, d3=IWRAP_model_parameters_Belmonte(pol)
-    f = scipy.interpolate.interp1d(theta_m, beta, fill_value='extrapolate');
-    betai = f(theta)
-    f = scipy.interpolate.interp1d(theta_m, gamma_1, fill_value='extrapolate');
-    gamma_1i = f(theta)
-    f = scipy.interpolate.interp1d(theta_m, gamma_2, fill_value='extrapolate');
-    gamma_2i = f(theta)
-
-    # estimate velocity
-    v = np.arange(5, 62.5, 2.5)
-    A0_est = 10 ** betai * v ** (gamma_1i + gamma_2i * np.log10(v))
-    I=np.argmin(np.absolute(A0-A0_est))
-
-    return v[I], A0_est[I]
+        I=np.argmin(np.sum(np.absolute(sigma_0[:,i]-sigma_est)**2,axis=1))
+        #print(np.sum(np.absolute(sigma_0[:,i]-sigma_est)**2,axis=1))
+        vx_est[i] = vx_temp[I]
+        vy_est[i] = vy_temp[I]
 
 
-
-def IWRAP_inverse_fast(sigma_0, theta, phi, wdir_est, A0_lu, a1_lu, a2_lu, v_lu):
-    ## Deprecated
-    # All the input should de vectors
-    # phi: azimuth angle in degrees
-    # theta: incidence angle
-    # sigma_0: input observations
-
-    # This inversion applies a quick trick to estimate first wind direction and then the wind speed.
-    # It might not work very well with a small number of NRCS samples.
-    # We also do not use theta, so only use it when the variations in theta are small.
-
-    v = 0
-
-    # to radians
-    theta = np.deg2rad(theta)
-    phi = np.deg2rad(phi)
-
-    # estimate wind direction using the cosine dependence
-    sigma_0r = sigma_0 - np.mean(sigma_0)
-    # X1=np.sum(sigma_0r*np.exp(-1j*phi))
-    X2 = np.sum(sigma_0r * np.exp(-2j * phi))
-    # wdir1=np.arctan2(np.imag(X1),np.real(X1))*180/np.pi
-    wdir2 = np.arctan2(np.imag(X2), np.real(X2)) * 180 / np.pi / 2
-    # print(wdir2)
-    # print(wdir_est)
-
-    # unwrap (this appears to work)
-    N = np.round((wdir_est - wdir2) / 90)
-    wdir2 = wdir2 + N * 90.0
-
-    # using the wind-direction, we will estimate A0,a1,a2
-    # print(wdir2)
-    D = np.ones((len(phi), 3))
-    D[:, 1] = np.cos(np.deg2rad(wdir2) - phi)
-    D[:, 2] = np.cos(2 * (np.deg2rad(wdir2) - phi))
-    xhat = np.linalg.lstsq(D, sigma_0, rcond=None)
-    yhat = np.dot(D, xhat[0])
-    # plt.plot(sigma_0r)
-    # plt.plot(D[:,1]*0.1)
-    # plt.plot(yhat)
-    # plt.show()
-
-    # parameters
-    A0 = xhat[0][0]
-    a1 = xhat[0][1] / A0
-    a2 = xhat[0][2] / A0
-
-    # fix wind-speed solely on A0
-    # sigma_0 = A0 * (1 + a1 * np.cos(phi) + a2 * np.cos(2 * phi))
-    I = np.argmin(np.absolute(A0 - A0_lu))
-    v = v_lu[I]
-
-    return v, wdir2, A0, a1, a2  # output also the A0,a1,a2-parameters for plots
-
+    return vx_est, vy_est
 
 if __name__ == "__main__":
     from matplotlib import pyplot as plt
 
+    '''
     # make a look-up table for v only
     wdir_rel = 0
     pol = 'VV'
@@ -384,11 +285,12 @@ if __name__ == "__main__":
     plt.show()
     print(np.rad2deg(theta_m))
     '''
+
     # test for relative wind direction
     pol = 'VV'
-    wdir = 45
+    wdir = 0
     wdir_rel = wdir - np.linspace(0, 360, 32, endpoint=False)
-    theta_i = 21 * np.ones(32)  # np.linspace(49,51,64)
+    theta_i = 30 * np.ones(32)  # np.linspace(49,51,64)
     vi = 45
     sigma_0, a1_i, a2_i, A0_i = IWRAP_forward(vi, wdir_rel, theta_i, pol)
     sigma_0n = np.random.randn(len(sigma_0)) * (0.001)
@@ -400,7 +302,7 @@ if __name__ == "__main__":
     plt.xlabel("wind direction [deg]")
     plt.ylabel("$\sigma_0$ [dB]")
     plt.show()
-    
+    '''
     # inversion
     wdir_e = wdir + np.random.randn(1) * 10  # give it some estimate of wind direction
     phi = np.linspace(0, 360, 32, endpoint=False)
