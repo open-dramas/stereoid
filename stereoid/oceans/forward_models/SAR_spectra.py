@@ -510,7 +510,7 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # radar wave number scaled to the monostatic equivalent
 
         # get tilt transfer functions
-        Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func(S_ku, kx_ku, ky_ku, dks_ku, theta_m, k_r)
+        Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func(S_ku, kx_ku, ky_ku, dks_ku, theta_m, k_r, phi_w)
 
         # hydrodynamic transfer functions
         k_wb = k_r / 10
@@ -1076,7 +1076,7 @@ def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, u10=15.0,
 
         # get tilt transfer functions
         Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func(S_ku, kx_ku,
-                                                              ky_ku, dks_ku, theta, K_R)
+                                                              ky_ku, dks_ku, theta, K_R, phi_w)
 
         # hydrodynamic transfer functions
         # FIXME: the tau's need to be updated like in the bistatic function
