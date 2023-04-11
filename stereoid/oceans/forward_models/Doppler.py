@@ -76,7 +76,8 @@ def DopRIM(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w
     I_lim = np.logical_and(k > 0, k < k_d)
     sL_i = np.sqrt(np.sum(k[I_lim] ** 2 * np.cos(phi_k[I_lim]) ** 2 * S[I_lim] * dks[I_lim]))
     sL_ci = np.sqrt(np.sum(k[I_lim] ** 2 * np.sin(phi_k[I_lim]) ** 2 * S[I_lim] * dks[I_lim]))
-    # sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    sL_cr = np.sqrt(np.sum(k[I_lim] ** 2 * np.sin(phi_k[I_lim] - phi_w) ** 2 * S[I_lim] * dks[I_lim]))
+    sL_up = np.sqrt(np.sum(k[I_lim] ** 2 * np.cos(phi_k[I_lim] - phi_w) ** 2 * S[I_lim] * dks[I_lim]))
 
     # swell wave mss (only in case there is swell)
     sL_sw = np.sqrt(A_sw ** 2 * k_sw ** 2 / 2)
@@ -105,8 +106,8 @@ def DopRIM(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w
     h_s = np.sqrt(np.sum(S[I_lim] * dks[I_lim]))  # below eq. 5 Kudry et al. (2005)
     tmp = np.exp(-k_r ** 2 * h_s ** 2)
     R = Fresnel_coeff_normal(pol=pol, eps_w=co.eps_w) * tmp  # Fresnel coefficients
-    sigma_0sp = R ** 2 / (np.cos(theta) ** 4 * 2 * sL_ci * sL_i) * np.exp(-np.tan(theta) ** 2 / (2 * sL_i ** 2))
-    dsigma_0sp = R ** 2 / (np.cos(theta + dtheta) ** 4 * 2 * sL_ci * sL_i) * np.exp(
+    sigma_0sp = R ** 2 / (np.cos(theta) ** 4 * 2 * sL_cr * sL_up) * np.exp(-np.tan(theta) ** 2 / (2 * sL_i ** 2))
+    dsigma_0sp = R ** 2 / (np.cos(theta + dtheta) ** 4 * 2 * sL_cr * sL_up) * np.exp(
         -np.tan(theta + dtheta) ** 2 / (2 * sL_i ** 2)) - sigma_0sp
 
     ## Bragg scattering (eq. A5, Kudry et al, 2003)
@@ -174,13 +175,7 @@ def DopRIM(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w
 
     ## mean doppler contributions from scattering facets
     # equation 15 for sp, equation 19 for wb and phase velocity for br (see between equation 8-9)
-    # FIXME: check the correct orientation
-    # PLD 21/03/2022
-    # c_br_bar = 1.0 * C_br * np.cos( phi_w )
-    # We remove this phase velocity component, which assumes that ressonant waves follow the
-    # disperssion relation.
-    # c_br_bar = 1.0 * C_br * np.cos( phi_w )
-    # Instead, we assume an effective drift
+    # FIXME: this should be scaled for the bistatic case
     c_br_bar = (co.drift_vel_offset + co.u10_to_driftvel * u_10_local) * np.cos(phi_w)
 
     I_lim = np.logical_and(k > 0, k < k_wb)
@@ -188,6 +183,7 @@ def DopRIM(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w
                np.sum(k_inv[I_lim] * Lambda[I_lim] * dks[I_lim])
 
     I_lim = np.logical_and(k > 0, k < k_d)
+    # FIXME: check if this is correct, they like to use cross-wind and along-wind first and then correct for the radar direction
     c_sp_bar = np.cos(0) / sL_i ** 2 * \
                np.sum(np.cos(phi_k[I_lim]) * C[I_lim] * k[I_lim] ** 2 * S[I_lim] * dks[I_lim]) + \
                np.sin(0) / sL_ci ** 2 * \
@@ -268,7 +264,8 @@ def DopRIM_DP(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, ph
     I_lim = np.logical_and(k > 0, k < k_d)
     sL_i = np.sqrt(np.sum(k[I_lim] ** 2 * np.cos(phi_k[I_lim]) ** 2 * S[I_lim] * dks[I_lim]))
     sL_ci = np.sqrt(np.sum(k[I_lim] ** 2 * np.sin(phi_k[I_lim]) ** 2 * S[I_lim] * dks[I_lim]))
-    # sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    sL_cr = np.sqrt(np.sum(k[I_lim] ** 2 * np.sin(phi_k[I_lim] - phi_w) ** 2 * S[I_lim] * dks[I_lim]))
+    sL_up = np.sqrt(np.sum(k[I_lim] ** 2 * np.cos(phi_k[I_lim] - phi_w) ** 2 * S[I_lim] * dks[I_lim]))
 
     # swell wave mss (only in case there is swell)
     sL_sw = np.sqrt(A_sw ** 2 * k_sw ** 2 / 2)
@@ -298,11 +295,11 @@ def DopRIM_DP(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, ph
     tmp = np.exp(-k_r ** 2 * h_s ** 2)
     Rvv2 = (Fresnel_coeff_normal(pol='V', eps_w=co.eps_w) * tmp) ** 2  # Fresnel coefficients
     # Rhh2 = (Fresnel_coeff_normal( pol = 'H', eps_w = co.eps_w ) * tmp)**2
-    sL_ci_sL_i_2 = 2 * sL_ci * sL_i
-    tmp = np.exp(-np.tan(theta) ** 2 / (2 * sL_i ** 2)) / (np.cos(theta) ** 4 * sL_ci_sL_i_2)
+    sL_cr_sL_up_2 = 2 * sL_cr * sL_up
+    tmp = np.exp(-np.tan(theta) ** 2 / (2 * sL_i ** 2)) / (np.cos(theta) ** 4 * sL_cr_sL_up_2)
     sigma_0sp_vv = Rvv2 * tmp
     # sigma_0sp_hh = Rhh2 * tmp
-    tmp = np.exp(-np.tan(theta + dtheta) ** 2 / (2 * sL_i ** 2)) / (np.cos(theta + dtheta) ** 4 * sL_ci_sL_i_2)
+    tmp = np.exp(-np.tan(theta + dtheta) ** 2 / (2 * sL_i ** 2)) / (np.cos(theta + dtheta) ** 4 * sL_cr_sL_up_2)
     dsigma_0sp_vv = Rvv2 * tmp - sigma_0sp_vv
     # dsigma_0sp_hh = Rhh2 * tmp - sigma_0sp_hh
     ## Bragg scattering (eq. A5, Kudry et al, 2003)
@@ -365,13 +362,7 @@ def DopRIM_DP(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, ph
         theta)) * sL_sw ** 2
 
     ## mean doppler contributions from scattering facets
-    # equation 15 for sp, equation 19 for wb and phase velocity for br (see between equation 8-9)
-    # FIXME: check the correct orientation
-    # PLD 21/03/2022
-    # We remove this phase velocity component, which assumes that ressonant waves follow the
-    # disperssion relation.
-    # c_br_bar = 1.0 * C_br * np.cos( phi_w )
-    # Instead, we assume an effective drift
+    # FIXME: this should be scaled for the bistatic case
     c_br_bar = (co.drift_vel_offset + co.u10_to_driftvel * u_10_local) * np.cos(phi_w)
 
     I_lim = np.logical_and(k > 0, k < k_wb)
@@ -379,6 +370,7 @@ def DopRIM_DP(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, ph
                np.sum(k_inv[I_lim] * Lambda[I_lim] * dks[I_lim])
 
     I_lim = np.logical_and(k > 0, k < k_d)
+    # FIXME: check if this is correct, they like to use cross-wind and along-wind first and then correct for the radar direction
     c_sp_bar = np.cos(0) / sL_i ** 2 * \
                np.sum(np.cos(phi_k[I_lim]) * C[I_lim] * k[I_lim] ** 2 * S[I_lim] * dks[I_lim]) + \
                np.sin(0) / sL_ci ** 2 * \
@@ -388,7 +380,7 @@ def DopRIM_DP(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, ph
 
 
 # for bi-static variants, rotate the input spectrum, wind direction, current direction and swell direction by -alpha_p/2 or alpha_p/2
-def tilt_transfer_func(S, kx, ky, dks, theta, k_r):
+def tilt_transfer_func(S, kx, ky, dks, theta, k_r, phi_w):
     """
 
     Parameters
@@ -398,6 +390,7 @@ def tilt_transfer_func(S, kx, ky, dks, theta, k_r):
     ky: along-track wave number
     theta: incident angle of monostatic equivalent
     k_r: radar wave number of monostatic equivalent
+    phi_w: wind speed [rad]
 
     Returns
     -------
@@ -418,7 +411,8 @@ def tilt_transfer_func(S, kx, ky, dks, theta, k_r):
     I_lim = np.logical_and(k > 0, k < k_d)
     sL_i = np.sqrt(np.sum(k[I_lim] ** 2 * np.cos(phi_k[I_lim]) ** 2 * S[I_lim] * dks[I_lim]))
     sL_ci = np.sqrt(np.sum(k[I_lim] ** 2 * np.sin(phi_k[I_lim]) ** 2 * S[I_lim] * dks[I_lim]))
-    # sL_sp = np.sqrt( np.sum( k[ I_lim ] ** 2 * S[ I_lim ] * dks[ I_lim ] ) )
+    sL_cr = np.sqrt(np.sum(k[I_lim] ** 2 * np.sin(phi_k[I_lim] - phi_w) ** 2 * S[I_lim] * dks[I_lim]))
+    sL_up = np.sqrt(np.sum(k[I_lim] ** 2 * np.cos(phi_k[I_lim] - phi_w) ** 2 * S[I_lim] * dks[I_lim]))
 
     # dtheta
     dtheta = 1E-5
@@ -429,11 +423,11 @@ def tilt_transfer_func(S, kx, ky, dks, theta, k_r):
     tmp = np.exp(-k_r ** 2 * h_s ** 2)
     Rvv2 = (Fresnel_coeff_normal(pol='V', eps_w=co.eps_w) * tmp) ** 2  # Fresnel coefficients
     # Rhh2 = (Fresnel_coeff_normal( pol = 'H', eps_w = co.eps_w ) * tmp)**2
-    sL_ci_sL_i_2 = 2 * sL_ci * sL_i
-    tmp = np.exp(-np.tan(theta) ** 2 / (2 * sL_i ** 2)) / (np.cos(theta) ** 4 * sL_ci_sL_i_2)
+    sL_cr_sL_up_2 = 2 * sL_cr * sL_up
+    tmp = np.exp(-np.tan(theta) ** 2 / (2 * sL_i ** 2)) / (np.cos(theta) ** 4 * sL_cr_sL_up_2)
     sigma_0sp_vv = Rvv2 * tmp
     # sigma_0sp_hh = Rhh2 * tmp
-    tmp = np.exp(-np.tan(theta + dtheta) ** 2 / (2 * sL_i ** 2)) / (np.cos(theta + dtheta) ** 4 * sL_ci_sL_i_2)
+    tmp = np.exp(-np.tan(theta + dtheta) ** 2 / (2 * sL_i ** 2)) / (np.cos(theta + dtheta) ** 4 * sL_cr_sL_up_2)
     dsigma_0sp_vv = Rvv2 * tmp - sigma_0sp_vv
     # dsigma_0sp_hh = Rhh2 * tmp - sigma_0sp_hh
 

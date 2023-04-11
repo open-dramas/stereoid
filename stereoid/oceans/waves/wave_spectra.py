@@ -501,46 +501,69 @@ def jonswap_frechot( k, phi, omega_p, phi_w, alpha = 0.0081, gamma = 3.3 ):
 
 # another JONSWAP, so that we can input Hs, phi, omega_p
 # outputs on a Cartesian grid
-def jonswap_hs( k, phi, omega_p, phi_w, Hs, dks, gamma = 3.3 ):
-    # Input:
-    # k [rad/m]: two-dimensional wave numbers (from Cartesian grid)
-    # phi [rad]: two-dimensional direction grid
-    # omega_p [rad/s]: peak angular frequency
-    # phi_w [rad]: peak wave direction
-    # Hs [m]: significant wave height
-    # dks [(rad/m)^2]: two-dimensional Cartesian grid spacing
-    # gamma: peak enhancement factor
+def jonswap_hs( k, phi, omega_p, phi_p, Hs, dks, gamma = 3.3, phi_w=None, k_w=2 * np.pi / 5 ):
+    """
+
+    Parameters
+    ----------
+    k [rad/m]: two-dimensional wave numbers (from Cartesian grid)
+    phi [rad]: two-dimensional direction grid
+    omega_p [rad/s]: peak angular frequency
+    phi_p [rad]: peak wave direction
+    Hs [m]: significant wave height
+    dks [(rad/m)^2]: two-dimensional Cartesian grid spacing
+    gamma: peak enhancement factor
+    phi_w: wind direction (set only if you want a 'curving' spectrum)
+    k_w:
+
+    Returns
+    -------
+    S: wind-wave spectrum
+    """
 
     # some parameters
     g = 9.81
+    k_p = omega_p ** 2 / g
     omega = np.sqrt( g * k )
     sigma = np.ones( k.shape ) * 0.07
     sigma[ omega > omega_p ] = 0.09
     mu = np.ones( k.shape ) * 5
     mu[ omega > omega_p ] = -2.5
 
-    # 'one-dimensional' spectrum (Brettschneider1959, Hasselmann1973)
+    # 'one-dimensional' spectrum (Brettschneider1959, Hasselmann1973, OchiHubble1976)
     # FIXME: check normalization with peak_enh (we now simply normalize by a scaling in the last line of this script)
     peak_enh = gamma ** (np.exp( -(omega - omega_p) ** 2 / (2 * sigma ** 2 * omega_p ** 2) ))
     S_omega = 5 / 16 * Hs ** 2 * omega_p ** 4 / omega ** 5 * np.exp( -5 / 4 * (omega_p / omega) ** 4 ) * peak_enh
 
     # scaling from 'omega' to 'k' (Frechot2006)
-    S_k = 1 / 2 * np.sqrt( g / k ) * S_omega
+    S_k = np.where(k != 0, 1 / 2 * np.sqrt( g / k ) * S_omega, 0)
 
     # spread parameter (Frechot2006, Mitsuayasu1975)
     u = 0.855 * g / omega_p
     s = 11.5 * (g / (omega_p * u)) ** 2.5 * (omega / omega_p) ** mu
+    s[omega / omega_p < 1]=11.5 * (g / (omega_p * u)) ** 2.5
 
-    # spread (Longuet-Higgins 1963)
+    # spread (Longuet-Higgins 1963) with some curving trick
+    phi_d=phi_p*np.ones(k.shape) # wave direction
+    if phi_w != None: # this introduces the curving
+        phi_d = np.where(k >= k_p, np.angle(np.exp(1j * (phi_p)) * (1 - (k - k_p) / (k_w - k_p)) + np.exp(1j * (phi_w)) * (k - k_p) / (k_w - k_p)),phi_p)
     N = 1 / 2 / np.sqrt( np.pi ) * sp.special.gamma( s + 1 ) / sp.special.gamma( s + 0.5 )
-    dphi = (phi_w - phi + np.pi) % (2 * np.pi) - np.pi  # including unwrapping
-    D = N * np.cos( (dphi) / 2 ) ** (2 * s)
+    dphi = np.angle(np.exp(1j * (phi_d - phi)))  # including unwrapping
+    D = N * np.cos( dphi / 2 ) ** (2 * s)
 
     # takes into account scaling to two-dimensional Cartesian (1/k)
     S = S_k * D / k
+    #from matplotlib import pyplot as plt
+    #from pylab import figure, cm
+    #cmap2 = cm.get_cmap('plasma', 15)
+    #plt.figure(figsize=(10,10))
+    #plt.imshow(np.log10(np.fft.fftshift(S_k * D)),origin='lower',cmap=cmap2, vmin=-10)
+    #plt.colorbar()
+    #plt.show()
 
     # normalization
-    S = S * (Hs ** 2 / 16 ) / np.sum(S[S==S]*dks[S==S])
+    #print(np.sum(S[S==S]*dks),(Hs ** 2 / 16 )) # Check Torsethaugen1993
+    S = S * (Hs ** 2 / 16 ) / np.sum(S[S==S]*dks)
 
     return S
 

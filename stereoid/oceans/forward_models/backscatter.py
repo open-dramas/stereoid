@@ -67,8 +67,10 @@ def backscatter_Kudry2005(S, kx, ky, dks,
     # large-scale wave mss  # limits for integration not needed if we input S(k < k_d)
     s_i = np.sqrt(
         np.sum( k[ k < k_d ] ** 2 * np.cos( phi_k[ k < k_d ] ) ** 2 * S[ k < k_d ] * dks[ k < k_d ] ) )
-    s_ci = np.sqrt(
-        np.sum( k[ k < k_d ] ** 2 * np.sin( phi_k[ k < k_d ] ) ** 2 * S[ k < k_d ] * dks[ k < k_d ] ) )
+    s_cr = np.sqrt(
+        np.sum( k[ k < k_d ] ** 2 * np.sin( phi_k[ k < k_d ] - phi_w ) ** 2 * S[ k < k_d ] * dks[ k < k_d ] ) )
+    s_up = np.sqrt(
+        np.sum(k[k < k_d] ** 2 * np.cos(phi_k[k < k_d] - phi_w) ** 2 * S[k < k_d] * dks[k < k_d]))
 
     # Fresnel coefficients at zero incidence angle (the exponential factor below eq. 5, Kudry2005)
     # FIXME: check if this is not double accounting
@@ -76,7 +78,7 @@ def backscatter_Kudry2005(S, kx, ky, dks,
     R = Fresnel_coeff_normal( pol = pol, eps_w = co.eps_w ) * np.exp( -4 * k_r ** 2 * h_s ** 2 )
 
     # specular reflection (factor 2 missing in Kudry et al. (2005), compare with Yan Yuan and Kudry et al. (2003)
-    s_spec = np.absolute( R ) ** 2 / (2 * np.cos( theta ) ** 4 * s_i * s_ci) * np.exp(
+    s_spec = np.absolute( R ) ** 2 / (2 * np.cos( theta ) ** 4 * s_up * s_cr) * np.exp(
         -np.tan( theta ) ** 2 / (2 * s_i ** 2) )
 
     #### Bragg scattering
