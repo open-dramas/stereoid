@@ -66,7 +66,7 @@ def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int) -> dict:
 
 
 def wave_number_grids_sar(scene_size: int, dx: Optional[float] = 5,
-                          dy: Optional[float] = 16):
+                          dy: Optional[float] = 5):
     """
     Wave numbers for SAR spectra in a Cartesian grids (kx=cross,ky=along)
     Parameters:
