@@ -163,7 +163,8 @@ S = 0.072  # Surface tension of water in N/m
 X_0 = 22e3  # Dimensionless fetch
 
 
-def elfouhaily_spread( k, theta, U_10, fetch ):
+def elfouhaily_spread( k, theta, U_10, fetch, dtheta = 0 ):
+    #print(dtheta)
     # Eq. 3 (below)
     k_0 = g / U_10 ** 2
     # Eq. 4 (below)
@@ -189,11 +190,15 @@ def elfouhaily_spread( k, theta, U_10, fetch ):
     a_0 = np.log( 2. ) / 4.
     a_p = 4.
     a_m = 0.13 * ustar / cK_m
-
     # Eq. 57
     Delta = np.tanh( a_0 + a_p * (cK / cK_p) ** 2.5 + a_m * (cK_m / cK) ** 2.5 )
     # Eq. 49
-    G = np.where( (theta >= -np.pi / 2.) & (theta < np.pi / 2.), (1. + Delta * np.cos( 2. * theta )) / (np.pi), 0 )
+    if dtheta == 0:
+        G = np.where( (theta >= -np.pi / 2.) & (theta < np.pi / 2.), (1. + Delta * np.cos( 2. * theta )) / (np.pi), 0 )
+    else:
+        dphi1=np.pi/2 - theta
+        dphi2=theta + np.pi/2
+        G = (1. + Delta * np.cos( 2. * theta )) / (2 * np.pi) * (1 + np.tanh( dphi1 / dtheta ) * np.tanh( dphi2 / dtheta ) )
 
     return G
 
@@ -571,7 +576,6 @@ def jonswap_hs( k, phi, omega_p, phi_p, Hs, dks, gamma = 3.3, phi_w=None, k_w=2 
 if __name__ == "__main__":
     import numpy as np
     from matplotlib import pyplot as plt
-    import stereoid.oceans.forward_models.backscatter as backscatter
 
     # wavelengths and wave numbers
     g = 9.81
@@ -595,15 +599,38 @@ if __name__ == "__main__":
     u_10 = 10
     fetch = 500E3
     phi_w=90
-    B, B_lw, B_sw, _ = Kudry_spec(k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks)
-    S = np.where(k > 0, B * k ** -4, 0)
+    #Bk, B_lw, B_sw, _ = Kudry_spec(k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks)
+    #Sk = np.where(k > 0, Bk * k ** -4, 0)
 
-    plt.imshow(B,origin='lower',vmax=0.005)
+    dphi = np.angle(np.exp(1j * (phi - np.deg2rad(phi_w))))
+    Se = np.where(k > 0, elfouhaily_spread(k, dphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
+    Be = k**4 * Se
+    #print(np.sum(Se*dks))
+
+    Se2 = np.where(k > 0, elfouhaily_spread(k, dphi, u_10, fetch, dtheta=0.01) * elfouhaily(k, u_10, fetch) / k, 0)
+    Be2 = k ** 4 * Se2
+    #print(np.sum(Se2 * dks))
+
+    #plt.figure(figsize=(15, 5))
+    #plt.subplot(1, 3, 1)
+    #plt.imshow(dphi, origin='lower', vmin=-np.pi, vmax=np.pi,cmap='hsv')
+    #plt.colorbar()
+    #plt.show()
+
+    plt.figure(figsize=(15,5))
+    #plt.subplot(1,3,1)
+    #plt.imshow((Bk),origin='lower',vmin=0.001, vmax=0.01)
+    #plt.colorbar()
+    plt.subplot(1, 3, 2)
+    plt.imshow(np.log10(Be), origin='lower', vmin=-5, vmax=-2)
+    plt.colorbar()
+    plt.subplot(1, 3, 3)
+    plt.imshow(np.log10(Be2), origin='lower', vmin=-5, vmax=-2)
     plt.colorbar()
     plt.show()
 
-    plt.plot(B[:,250])
-    plt.show()
+    #plt.plot(B[:,250])
+    #plt.show()
 
 
     '''
