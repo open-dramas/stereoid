@@ -468,7 +468,10 @@ def make_SAR_spectra(
                 S = numpy.zeros(numpy.shape(wn_grid["dks"]))
                 dphi = numpy.angle(numpy.exp(1j*(wn_grid["phi"] - rwnd_dir)))
                 k = wn_grid["k"]
-                elf = (swave_spectra.elfouhaily_spread(k, dphi, nwnd_local, fetch)
+                # FIXME: replaced with a different spreading function
+                #elf = (swave_spectra.elfouhaily_spread(k, dphi, nwnd_local, fetch)
+                #       * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
+                elf = (swave_spectra.DandP_spread(k, dphi, nwnd_local, fetch)
                        * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
                 S = numpy.where(k > 0, elf, 0)
 
