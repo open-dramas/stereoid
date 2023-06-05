@@ -66,3 +66,4 @@ ipython_config.py
 # Directories that contain data
 RESULTS/
 DATA/
+.DS_Store

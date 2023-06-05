@@ -67,9 +67,11 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', f
     if len(d.shape) > 3:
         #print("Selecting %s", sat)
         d = xrdata[varname].sel(sat=sat, pol=pol).values[2:-2]
-    if (varname in ["nrcs"]) and db:
+    if (varname in ["nrcs", "NRCS"]) and db:
         d = 10*np.log10(d)
-    #d = ma.masked_invalid(d)
+    # d = ma.masked_invalid(d)
+    print(d.min())
+    print(d.max())
     if vmin is None:
         vmin = np.nanmin(d)
     if vmax is None:
@@ -128,13 +130,13 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', f
             bcmap = guess_cmap(bmin, bmax)
         bim = ax.pcolormesh(basedata.longitude.values, basedata.latitude.values, based,
                             transform=ccrs.PlateCarree(), zorder=3,
-                            vmin=bmin, vmax=bmax)
+                            vmin=bmin, vmax=bmax, shading='nearest')
         bim.set_cmap(bcmap)
 
 
     im = ax.pcolormesh(xrdata.longitude.values[2:-2], xrdata.latitude.values[2:-2], d,
                        transform=ccrs.PlateCarree(), zorder=4,
-                       vmin=vmin, vmax=vmax,alpha=alpha) #, transform=rotated_pole)
+                       vmin=vmin, vmax=vmax,alpha=alpha, shading='nearest') #, transform=rotated_pole)
     im.set_cmap(cmap)
     #ax.add_feature(rivers_10m, zorder=5)
     #ax.coastlines(resolution='10m', zorder=4)

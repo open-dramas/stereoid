@@ -842,6 +842,10 @@ class FwdModelRIM(object):
             data = self.isv_im_crt
         elif what.lower() == "isv_re":
             data = self.isv_re_crt
+        elif what.lower() == "imacs":
+            data = self.imacs_crt
+        elif what.lower() == "cut_off":
+            data = self.cut_off_crt
         else:
             data = self.nrcs_crt
 
