@@ -965,7 +965,8 @@ def cutoff_and_macs(waves: dict, obsgeo,
         # Gaussian weighting for MACS
         kx_0 = 2 * np.pi / 17.5
         sigma_kx = 0.05
-        sigma_ky = 2 * np.pi / 600
+        # FIXME: this cosine is an approximation
+        sigma_ky = 2 * np.pi / 600 * np.cos(alpha_rot)
         macs_filt = (np.exp(-(ky_h) ** 2 / sigma_ky ** 2)
                      * np.exp(-(kx_h - kx_0) ** 2 / sigma_kx ** 2))
         macs_filt = macs_filt / np.sum(macs_filt)
