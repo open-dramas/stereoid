@@ -584,6 +584,8 @@ def corr_func_bist(waves: dict, T_I, theta_t, theta_r, alpha, R_t, R_r,
     # alpha_p = np.arccos(R_t / R_r)
     # if alpha < 0:
     #    alpha_p = -alpha_p
+    # Fixme: I inflate T_I here for checking
+    T_I=5*T_I
 
     # some relevant vectors
     U_t = np.array([0, V, 0])  # velocity vectors
@@ -967,9 +969,9 @@ def cutoff_and_macs(waves: dict, obsgeo,
         sigma_kx = 0.05
         # FIXME: this cosine is an approximation
         # FIXME: changed Gaussian to have a harder cut
-        sigma_ky = 2 * np.pi / 600 * np.cos(alpha_rot)
-        macs_filt = (np.exp(-(ky_h) ** 4 / sigma_ky ** 4)
-                     * np.exp(-(kx_h - kx_0) ** 4 / sigma_kx ** 4))
+        sigma_ky = 2 * np.pi / 600 #* np.cos(alpha_rot)
+        macs_filt = (np.exp(-(ky_h) ** 2 / sigma_ky ** 2)
+                     * np.exp(-(kx_h - kx_0) ** 2 / sigma_kx ** 2))
         macs_filt = macs_filt / np.sum(macs_filt)
         # from matplotlib import pyplot as plt
         # plt.imshow( np.fft.fftshift( macs_filt ), origin = 'lower' )
