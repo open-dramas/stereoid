@@ -584,8 +584,8 @@ def corr_func_bist(waves: dict, T_I, theta_t, theta_r, alpha, R_t, R_r,
     # alpha_p = np.arccos(R_t / R_r)
     # if alpha < 0:
     #    alpha_p = -alpha_p
-    # Fixme: I inflate T_I here for checking
-    T_I=5*T_I
+    # Fixme: I deflate T_I here for checking
+    T_I=0.0001*T_I
 
     # some relevant vectors
     U_t = np.array([0, V, 0])  # velocity vectors
