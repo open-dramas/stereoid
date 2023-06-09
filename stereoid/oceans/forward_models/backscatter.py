@@ -8,6 +8,161 @@ from stereoid.oceans.waves.wave_spectra import Kudry_spec
 from stereoid.oceans.waves.wave_spectra import spec_peak
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 
+
+def backscatter_Kudry2023(S, kx, ky, dks,phi_w =0,theta= 35,u_10 = 10,k_r = 0,degrees: Optional[bool] = True):
+    """
+
+    Parameters
+    ----------
+    S: wave spectrum
+    kx: cross-track wave number
+    ky: along-track wave number
+    dks: two-dimensional spectral resolution
+    phi_w: wind direction
+    theta: incident angle
+    u_10: wind speed
+    k_r: wave number corrected for the bistatic geometry
+    degrees: boolean
+
+    Returns
+    -------
+
+    """
+
+
+    # to radians
+    if degrees:
+        theta = np.deg2rad( theta )
+        phi_w = np.deg2rad( phi_w )
+    u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
+
+    # radar wave length
+    if k_r == 0:
+        la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
+        k_r = 2 * np.pi / la_r  # radar wave number
+
+    # angular frequency and some conversions
+    k = np.sqrt( kx ** 2 + ky ** 2 )
+    k_inv = 1 / k
+    k_inv[ 0, 0 ] = 0
+    C = np.sqrt( co.g / k + co.gamma * k / co.rho_w )
+    C[ 0, 0 ] = 0  # phase velocity
+    phi_k = np.arctan2( ky, kx )  # wave directions
+
+    k_d = co.d * k_r
+    k_wb = 2 * np.pi / 0.3  # Kudry et al. 2005, above eq. 19
+    k_wb_r = np.min( (co.b_r * k_r, k_wb) )
+
+    # spectral conversions
+    # we have to be careful, single sided B might be required
+    B = k ** 4 * S  # saturation spectrum
+    B[ 0, 0 ] = 0
+
+    ### specular scattering
+    # FIXME: not considered for now, do not use this script at low incident angles
+    sigma_sp=0
+
+    #### Bragg scattering
+    # set of slopes, incidence angles and a new set of wave numbers for Bragg scattering
+    # the probability density function for n
+    s_br = np.sqrt( np.sum( np.cos( phi_k[ k < k_d ] ) ** 2 * k[ k < k_d ] ** 2 * S[ k < k_d ] * dks[ k < k_d ] ) )
+    nk = 400  # hardcoded
+    n = np.linspace( -5 * s_br, 5 * s_br, nk, endpoint = True )
+    dn = n[ 1 ] - n[ 0 ]
+    P = 1 / (np.sqrt( 2 * np.pi ) * s_br) * np.exp( -0.5 * n ** 2 / s_br ** 2 )
+
+    # incidence angles and a new set of wave numbers for Bragg scattering
+    dtheta = 1E-10
+    theta_prime = theta - np.arctan( n )
+    theta_prime2 = theta - np.arctan( n ) + dtheta
+    I2=np.absolute( theta_prime2 ) < np.pi / 2
+    P2 = P[I2]
+    I = np.absolute(theta_prime) < np.pi / 2
+    P = P[I]  # angles larger than 90 degree cannot exist
+    theta_prime = theta_prime[ I ]
+    theta_prime2 = theta_prime2[ I2 ]
+    k_b = 2 * k_r * np.sin( theta_prime )  # check this np.absolute()
+    k_b2 = 2 * k_r * np.sin( theta_prime2 )  # check this np.absolute()
+
+    # reflection coefficients (for each local incidence angle)
+    G_VV = scattering_coeff( theta_prime, pol = 'V' )
+    G_HH = scattering_coeff( theta_prime, pol = 'H' )
+
+    # recompute the spectrum for the wave numbers k_b # this has to be fixed, it works with a double sided spectrum
+    # FIXME: we assume the radar direction is 0, so we can simply interpolate at ky=0
+    Sr_temp = 0.5 * S[ int( (len( ky ) - 1) / 2 ), : ] + 0.5 * np.flip( S[ int( (len( ky ) - 1) / 2 ), : ] )
+    kx_temp = kx[int((len(ky) - 1) / 2), :]
+    Sr_bragg = np.interp(k_b, kx_temp[kx_temp > 0], Sr_temp[kx_temp > 0])
+
+    # compute bragg scattering for each wave number k_b, eq. 3, Kudry et al. (2005)
+    s_bragg_VV = 16 * np.pi * k_r ** 4 * np.absolute( G_VV ) ** 2 * Sr_bragg
+    s_bragg_HH = 16 * np.pi * k_r ** 4 * np.absolute( G_HH ) ** 2 * Sr_bragg
+
+    # Bragg scattering (integrate over certain limits to exclude specular reflections)
+    I_lim = 2 * k_r * np.sin( np.absolute( theta_prime ) ) >= k_d  # eq. 4, Kudry et al. (2005)
+    sigma_br_VV = np.sum( s_bragg_VV[ I_lim ] * P[ I_lim ] * dn )  # eq. 3, Kudry et al. (2005)
+    sigma_br_HH = np.sum( s_bragg_HH[I_lim] * P[I_lim] * dn)  # eq. 3, Kudry et al. (2005)
+
+    # derivative of Bragg scattering
+    # FIXME: not fully consistent with the original DopRIM (in Doppler.py), where we use ds_0brdt for the derivative
+    Sr2_bragg = np.interp(k_b2, kx_temp[kx_temp > 0], Sr_temp[kx_temp > 0])
+    G2_VV = scattering_coeff(theta_prime2, pol='V')
+    G2_HH = scattering_coeff(theta_prime2, pol='H')
+    s2_bragg_VV = 16 * np.pi * k_r ** 4 * np.absolute(G2_VV) ** 2 * Sr2_bragg
+    s2_bragg_HH = 16 * np.pi * k_r ** 4 * np.absolute(G2_HH) ** 2 * Sr2_bragg
+    #I_lim = 2 * k_r * np.sin(np.absolute(theta_prime2)) >= k_d  # eq. 4, Kudry et al. (2005)
+    dsigmadt_br_VV = 1 / sigma_br_VV * (np.sum(s2_bragg_VV[I_lim] * P2[I_lim] * dn) - sigma_br_VV) / dtheta
+    dsigmadt_br_HH = 1 / sigma_br_HH * (np.sum(s2_bragg_HH[I_lim] * P2[I_lim] * dn) - sigma_br_HH) / dtheta
+    print(dsigmadt_br_VV,dsigmadt_br_HH)
+
+    #### wave breaking
+    # NRCS and tilting function
+    dtheta = 1E-5  # equation 60, Kudry et al. (2003)
+    # Note, below eq. 60 they make claims that the below is -3.4 an -8.8 at theta=40,45 deg, this is not exactly correct
+    s_0wb = (1 / np.cos( theta )) ** 4 / co.s_wb ** 2 * np.exp(
+        -np.tan( theta ) ** 2 / co.s_wb ** 2 ) + co.eps_wb / co.s_wb ** 2
+    s_0wb2 = (1 / np.cos(theta)) ** 4 / co.s_wb ** 2 * np.exp(
+        -np.tan(theta + dtheta) ** 2 / co.s_wb ** 2) + co.eps_wb / co.s_wb ** 2
+    ds_0wb = s_0wb2 - s_0wb
+    M_wb = 1 / s_0wb * ds_0wb / dtheta
+
+    # distribution of wave breakers
+    # k_p = spec_peak( u_10, F )  # spectral peak
+    alpha, n, C_b = tuning_param_wb( u_star, C, k )  # Yurovskaya et al. (2013)
+    Lambda = k_inv / 2 * (B / alpha) ** (n + 1)
+
+    # fraction of wave breakers
+    # FIXME: check this, maybe the lowest k should be related to k_p (Lambda is only valid in the equilibrium range)
+    I_lims = np.logical_and( k > 0, k < k_wb_r )
+    Lambda_int = np.sum( Lambda[ I_lims ] * k_inv[ I_lims ] * dks[ I_lims ] )
+    A_wb = np.sum( Lambda[ I_lims ] * k_inv[ I_lims ] * dks[ I_lims ] * np.cos( -phi_k[ I_lims ] ) ) / Lambda_int
+    q = co.c_q * Lambda_int  # eq. 27 in Kudry et al. (2005) and eq. 56 in Kudry et al. (2003)
+
+    # wave breaking backscatter
+    sigma_wb = s_0wb * (1 + M_wb * co.theta_wb * A_wb)
+    # FIXME: not fully consistent with the original DopRIM (in Doppler.py), where we use ds_0wbdt for the derivative
+    dsigmadt_wb = 1/sigma_wb * (s_0wb2 * (1 + M_wb * co.theta_wb * A_wb) - sigma_wb) / dtheta
+
+    # downwind, upwind and crosswind wave breaking backscatter
+    # FIXME: didn't really carefully check up- and downwind, but shouldn't matter
+    #A_wb_up = np.sum(Lambda[I_lims] * k_inv[I_lims] * dks[I_lims] * np.cos(phi_w - phi_k[I_lims])) / Lambda_int
+    #A_wb_do = np.sum(Lambda[I_lims] * k_inv[I_lims] * dks[I_lims] * np.cos(phi_w + np.pi - phi_k[I_lims])) / Lambda_int
+    #A_wb_cr1 = np.sum(Lambda[I_lims] * k_inv[I_lims] * dks[I_lims] * np.cos(phi_w + np.pi/2 - phi_k[I_lims])) / Lambda_int
+    #A_wb_cr2 = np.sum(Lambda[I_lims] * k_inv[I_lims] * dks[I_lims] * np.cos(phi_w - np.pi/2 - phi_k[I_lims])) / Lambda_int
+    #sigma_wb_do = s_0wb * (1 + M_wb * co.theta_wb * A_wb_up)
+    #sigma_wb_up = s_0wb * (1 + M_wb * co.theta_wb * A_wb_do)
+    #sigma_wb_cr1 = s_0wb * (1 + M_wb * co.theta_wb * A_wb_cr1)
+    #sigma_wb_cr2 = s_0wb * (1 + M_wb * co.theta_wb * A_wb_cr2)
+
+    # save all NRCS
+    # in radar los direction; downwind, upwind, crosswind; derivatives
+    sigma_los=np.array([sigma_sp, sigma_br_VV, sigma_br_HH, sigma_wb])
+    #sigma_duc=np.array([sigma_wb_do, sigma_wb_up, sigma_wb_cr1, sigma_wb_cr2])
+    dsigmadth=np.array([0, dsigmadt_br_VV, dsigmadt_br_HH, dsigmadt_wb])
+
+    return sigma_los, dsigmadth, q
+
+
 # Kudryavtsev et al. (2005) backscatter
 # for a bistatic system, a polarization rotation is required for each scattering mechanism 'backscatter_Kudry2005'
 # for bi-static variants, rotate the input spectrum and wind speed by -alpha/2 or alpha/2
@@ -102,7 +257,8 @@ def backscatter_Kudry2005(S, kx, ky, dks,
     # recompute the spectrum for the wave numbers k_b # this has to be fixed, it works with a double sided spectrum
     # FIXME: we assume the radar direction is 0, so we can simply interpolate at ky=0
     Sr_temp = 0.5 * S[ int( (len( ky ) - 1) / 2 ), : ] + 0.5 * np.flip( S[ int( (len( ky ) - 1) / 2 ), : ] )
-    Sr_bragg = np.interp( k_b, kx[ int( (len( ky ) - 1) / 2 ), : ], Sr_temp )
+    kx_temp=kx[int((len(ky) - 1) / 2), :]
+    Sr_bragg = np.interp( k_b, kx_temp[kx_temp > 0], Sr_temp[kx_temp > 0] )
 
     # compute bragg scattering for each wave number k_b, eq. 3, Kudry et al. (2005)
     s_bragg = 16 * np.pi * k_r ** 4 * np.absolute( G ) ** 2 * Sr_bragg
@@ -289,22 +445,30 @@ if __name__ == '__main__':
         # wave spectrum using Elfouhaily et al. (1997)
         u_10 = 8
         fetch = 200E3
-        B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, phi_w, dks )
+        B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks )
         S = np.where( k > 0, B * k ** -4, 0 )
 
         plt.subplot( 1, 3, j + 1 )
-        theta_i = np.arange( 2, 80, 2 )
+        plt.grid('on')
+        theta_i = np.arange( 31, 46, 1 )
         for i in range( 0, len( theta_i ) ):
-            s_spec, s_bragg, s_break, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ], pol = 'V', u_10 = u_10, k_r = 0 )
+            #s_spec, s_bragg, s_break, q = backscatter.backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ], pol = 'V', u_10 = u_10, k_r = 0 )
+            sigma_los, dsigmadth, q=backscatter_Kudry2023(S, k_x, k_y, dks,phi_w=phi_w,theta=theta_i[i], u_10=u_10, k_r=0, degrees = True)
+            s_spec=sigma_los[0]
+            s_bragg_vv=sigma_los[1]
+            s_bragg_hh = sigma_los[2]
+            s_break=sigma_los[3]
 
             if i == 0:
                 plt.plot( theta_i[ i ], 10 * np.log10( s_spec * (1 - q) ), 'b*', label='$\sigma_{sp}$' )
-                plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'g*', label='$\sigma_{br}$' )
+                plt.plot( theta_i[ i ], 10 * np.log10( s_bragg_vv * (1 - q) ), 'g*', label='$\sigma_{br,vv}$' )
+                plt.plot( theta_i[i], 10 * np.log10(s_bragg_hh * (1 - q)), 'y*', label='$\sigma_{br,hh}$')
                 plt.plot( theta_i[ i ], 10 * np.log10( s_break * q ), 'r*', label='$\sigma_{wb}$' )
 
             if i != 0:
                 plt.plot( theta_i[ i ], 10 * np.log10( s_spec * (1 - q) ), 'b*' )
-                plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'g*' )
+                plt.plot( theta_i[ i ], 10 * np.log10( s_bragg_vv * (1 - q) ), 'g*' )
+                plt.plot( theta_i[i], 10 * np.log10( s_bragg_hh * (1 - q)), 'y*')
                 plt.plot( theta_i[ i ], 10 * np.log10( s_break * q ), 'r*' )
 
 

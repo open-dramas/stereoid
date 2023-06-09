@@ -33,3 +33,5 @@ class constants:
     Cm_b = 0.035  # mean value of C_b over transition interval (below A14, Yurovskaya et al. (2013))
     u10_to_driftvel = 0.009  # relation between U10 and effective surface drift velocity, Quilfen '98'
     drift_vel_offset = 0.011  # constant not explicitly mentioned in Quilfen '98'
+    c_beta=0.04 # is actually the same as Cm_b, but we use it for Kudry2023
+    n_k = 1  # nobody knows what this number should be (Kudryavtsev et al. 2023)
