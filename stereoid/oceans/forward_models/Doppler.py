@@ -57,9 +57,9 @@ def DopRIM2023_DP(S, kx, ky, dks, theta, u_10, phi_w, k_r, u_10_local=0):
     #A_wb_pi = 2 * (1 + delta_np) * np.exp(-np.log(2 * (1 + delta_np) / (1 - delta_np)) * (2 * np.pi / np.pi) ** 2)
     # from Kudryavtsev et al. (2003/2005) for wave breaking, split into breakers moving towards and away from you
     I_lims = np.logical_and( kx > 0, k < k_wc )
-    A_wb = np.sum( Lambda[ I_lims ] * k_inv[ I_lims ] * dks[ I_lims ] ) #/ Lambda_int
+    A_wb = np.sum( Lambda[ I_lims ] * k_inv[ I_lims ] * np.absolute(np.cos(phi[ I_lims ])) * dks[ I_lims ] ) #/ Lambda_int
     I_lims = np.logical_and(kx < 0, k < k_wc)
-    A_wb_pi = np.sum( Lambda[I_lims] * k_inv[I_lims] * dks[I_lims] ) #/ Lambda_int
+    A_wb_pi = np.sum( Lambda[I_lims] * k_inv[I_lims] * np.absolute(np.cos(phi[ I_lims ])) * dks[I_lims] ) #/ Lambda_int
     Sr_temp = S[int((len(ky) - 1) / 2), :]
     kx_temp = kx[int((len(ky) - 1) / 2), :]  # go to logaritmic domain for better interpolation
     S_br = 10 ** np.interp(np.log10(k_br), np.log10(kx_temp[kx_temp > 0]), np.log10(Sr_temp[kx_temp > 0]))
@@ -81,7 +81,7 @@ def DopRIM2023_DP(S, kx, ky, dks, theta, u_10, phi_w, k_r, u_10_local=0):
     beta_wc=co.c_beta*(u_star/c_np)**2 # below equation 23, note c_np=c_wc FIXME: not sure if this is exactly correct
     mu_wc=co.n_g*beta_wc*omega_np/omega # note omega_np=omega_wc#
     # FIXME: this is simplified for now (the equation anyway has far too many tweaking terms)
-    Mh_wb = co.n_k / 2  * (co.n_g + 1) * (1 + 0.5 * np.cos( 2 * phi )) / k_np * (1 - 1j * mu_wc) / (1 + mu_wc ** 2)
+    Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos( 2 * phi )) / k_np * (1 - 1j * mu_wc) / (1 + mu_wc ** 2)
 
     # long-wave Doppler
     I_lim = np.logical_and(k > 0, k < k_br*d)
