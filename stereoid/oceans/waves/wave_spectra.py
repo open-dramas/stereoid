@@ -267,6 +267,175 @@ def DandP_spread(k, theta, u_10, fetch):
 # some constants
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 
+# Kudry et al. (2005) spectrum
+# FIXME: there is an anomaly is S at low wave numbers in the upwind direction
+# FIXME: possibly related to combination of B's in bottom of the code
+# FIXME: there is a 'disconuity' caused by the combination of B's
+def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0):
+    """
+
+    Parameters
+    ----------
+    kx
+    phi_k
+    u_10
+    fetch
+    phi_w
+    S
+
+    Returns
+    -------
+
+    """
+
+    # let's ignore the log(0) and 1/0 errors (they will be handled properly)
+    import warnings
+    warnings.simplefilter(action="ignore", category=RuntimeWarning)
+
+    # conversion of angles
+    # phi_w = np.deg2rad( phi_w )
+
+    # gradients and grids
+    dk = np.gradient(k)
+    dphi = (phi_k[1] - phi_k[0]) * np.ones(len(phi_k))
+    k, phi_k = np.meshgrid(k, phi_k)
+    dk, dphi = np.meshgrid(dk, dphi)
+
+    # wave numbers
+    I = k > 0
+    k_inv = np.where(I, 1 / k, 0)
+    C = np.where(I, np.sqrt(g * k_inv + co.gamma * k / co.rho_w), 0)  # phase speed
+    omega_k = np.where(I, np.sqrt(g * k + co.gamma * k ** 3 / co.rho_w), 0)  # angular velocity
+
+    ## some required paramaters
+    if fetch != 0:
+        k_p = spec_peak(u_10, fetch)
+    if fetch == 0:
+        I_kp = np.argmax(S)
+        k_p = k.ravel()[I_kp]
+    k_wb = 2 * np.pi / 0.3
+    k_gamma = np.sqrt(co.g / co.gamma * co.rho_w)
+    u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)
+    alpha, n, C_b = tuning_param_wb(u_star, C, k)
+
+    ## non-equilibrium from Elfouhaily et al. (1999)
+    # dphi = phi_k - phi_w
+    # dphi[ dphi < -np.pi ] = dphi[ dphi < -np.pi ] + np.pi * 2
+    # PLD 2022/08/04 fixed wrapping of angles to make sure dphi is always betweem
+    # -pi and pi
+    deltaphi = np.angle(np.exp(1j * (phi_k - phi_w)))
+    if fetch != 0:
+        # FIXME: we use now an alternative spreading function to avoid discontinuities at the edges
+        #S = np.where(k > 0, elfouhaily_spread(k, dphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
+        S = np.where(k > 0, DandP_spread(k, deltaphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
+
+    B_neq = k ** 4 * S
+    f = phi_func((k / (10 * k_p)) ** 2)
+
+    # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
+    I = k > 0
+    beta = np.zeros(k.shape)
+    beta_v = np.zeros(k.shape)
+    beta[I] = C_b[I] * (u_star / C[I]) ** 2 * np.cos(phi_k[I] - phi_w) * np.absolute(
+        np.cos(phi_k[I] - phi_w))
+    beta_v[I] = beta[I] - 4 * co.nu * k[I] ** 2 / omega_k[I]
+
+    ## some initial values
+    # equation 24, Kudry et al. (2005) reference spectrum
+    I = np.logical_and(beta_v >= 0, k > 0)
+    B_d = np.where(I, alpha * beta_v ** (1 / n), 0)
+    B = (1 - f) * B_neq + f * B_d
+
+    # based on KCM14, eq. A3
+    # this is a bit annoying in a Cartesian system, limit k_m varies with k, so the integral changes
+    # it should be similar to eq. 29 in Kudry2005
+    Q_wb = integral_wb_polar(B, k_wb, C, beta, k_inv, k, dk, dphi)
+
+    # estimate of spectrum in the cross direction, eq. 25, Kudry2005
+    I = Q_wb > 0
+    B_cr = np.where(I, alpha * (Q_wb / alpha) ** (1 / (n + 1)), 0)
+    # estimate of spectrum in the up direction, eq. 26, Kudry2005
+    I = k > 0
+    B_up = np.where(I, np.absolute(-Q_wb / beta_v), 0)
+
+    # initial values, Yurovskaya et al. (2013), eq. A9
+    B_w = np.maximum(np.maximum(B_d, np.minimum(B_cr, B_up)), 0)
+
+    # non-equilibrium low-frequencies from Elfouhaily
+    B = (1 - f) * B_neq + f * B_w
+
+    ## wind wave spectrum
+    # this is based on the iteration system of eqs. A1, A10 in Yurovskaya et al. (2013)
+    # should converge within a few steps
+    count = 0
+    while count < 5:
+        count = count + 1
+
+        # update energy source
+        # based on KCM14, eq. A3
+        Q_wb = integral_wb_polar(B, k_wb, C, beta, k_inv, k, dk, dphi)
+
+        # update energy balance
+        Q = beta_v * B_w - B_w * (B_w / alpha) ** n + Q_wb
+        dQ = beta_v - (n + 1) * (B_w / alpha) ** n
+
+        # update spectrum
+        Bupd_w = Q / dQ
+        # FIXME: some things are dirty here
+        I_lim = np.absolute(Bupd_w) > 0.001  # some hack not to let it blow up
+        Bupd_w[I_lim] = np.sign(Bupd_w[I_lim]) * B_w[I_lim] / 10  # some hack not to let it blow up
+        B_w = B_w - Bupd_w
+        B_w[B_w < 0] = 0
+
+        # use cut-off for non-equilibrium part
+        B = (1 - f) * B_neq + f * B_w
+
+        # from matplotlib import pyplot as plt
+        # plt.imshow( B , origin = 'lower')
+        # plt.colorbar()
+        # plt.show()
+
+    ## capillary wave spectrum
+    # we need some interpolation here
+    # based on the appendix of KCM14
+    k_b = k_gamma ** 2 * k_inv
+
+    # This dirty interpolation can be cleaned up
+    # FIXME: we can remove a for loop here
+    # FIXME: I think the energy goes now both ways, even though there is not much energy is the parasitics
+    Q_pc = np.zeros(k.shape)  # Note that in KMC14 they use Q_pc, but it is I_pc in Kudry2005
+    for i in range(0, len(phi_k[:, 0])):
+        for j in range(0, len(k[0, :])):
+            if k_b[i, j] < 3 * k_gamma:  # This '3' is arbitrarily set
+                q1 = np.argmin(np.absolute(k[i, :] - k_b[i, j]))
+                Q_pc[i, j] = B_w[i, q1] * beta[i, q1]
+
+    # filter function
+    k_l = 3 / 2 * k_gamma
+    k_h = k_gamma ** 2 / (co.d * k_gamma)
+    pf = phi_func((k / k_l) ** 2) - phi_func((k / k_h) ** 2)
+    Q_pc = Q_pc * pf
+
+    # parasitic capillaries
+    B_pc = alpha / 2 * (
+            -4 * co.nu * k ** 2 / omega_k + np.sqrt((4 * co.nu * k ** 2 / omega_k) ** 2 + 4 * Q_pc / alpha))
+    # FIXME: we have to check this little issue, sometimes the argument in the square-root becomes negative
+    B_pc[B_pc != B_pc] = 0
+    B = (1 - f) * B_neq + f * (B_w + B_pc)
+    B[k == 0] = 0
+    # FIXME: negative B's occur in the opposite direction as the wind
+    B[B < 0] = 0
+
+    # from matplotlib import pyplot as plt
+    # plt.plot(k[500,500:],B[500,500:])
+    # plt.plot( k[ 500, 500: ], B_w[ 500, 500: ] )
+    # plt.xlim([1E1,1E4])
+    # plt.ylim( [ 1E-4, 1E-2 ] )
+    # plt.xscale('log')
+    # plt.yscale('log')
+    # plt.show()
+
+    return B, B_neq, B_w, B_pc
 
 # Kudry et al. (2005) spectrum
 # FIXME: there is an anomaly is S at low wave numbers in the upwind direction
@@ -334,6 +503,8 @@ def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0):
     I = np.logical_and(beta_v >= 0, k > 0)
     B_d = np.where(I, alpha * beta_v ** (1 / n), 0)
     B = (1 - f) * B_neq + f * B_d
+    #print(np.sum(B*dks))
+
 
     # based on KCM14, eq. A3
     # this is a bit annoying in a Cartesian system, limit k_m varies with k, so the integral changes
@@ -370,6 +541,7 @@ def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0):
 
         # update spectrum
         Bupd_w = Q / dQ
+        #FIXME: some things are dirty here
         I_lim = np.absolute(Bupd_w) > 0.001  # some hack not to let it blow up
         Bupd_w[I_lim] = np.sign(Bupd_w[I_lim]) * B_w[I_lim] / 10  # some hack not to let it blow up
         B_w = B_w - Bupd_w
@@ -391,6 +563,7 @@ def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0):
     ky_b = k_b * np.sin(phi_k)
 
     # This dirty interpolation can be cleaned up
+    # FIXME: I think the energy goes now both ways, even though there is not much energy is the parasitics
     Q_pc = np.zeros(k.shape)  # Note that in KMC14 they use Q_pc, but it is I_pc in Kudry2005
     for i in range(0, len(kx_b[0, :])):
         for j in range(0, len(ky_b[:, 0])):
@@ -441,7 +614,7 @@ def integral_wb(B, k_wb, C, beta, k_inv, dks, k):
         # this function is a combination of eq. 16 and A2
         # (replace Lambda by beta*B*k_inv, the alpha will be captured later in the c_b_w)
         integ[i] = np.sum(C[I] * beta[I] * B[I] * k_inv[I] ** 2 * dks[I])
-    poly = np.polyfit(k_int, integ, 5)
+    poly = np.polyfit(k_int, integ, 5) # to smooth the discrete nature
 
     # for each k in the Cartesian system kx, ky, we need the integral
     # above k_wb*10 the integral is constant
@@ -457,6 +630,35 @@ def integral_wb(B, k_wb, C, beta, k_inv, dks, k):
 
     return Q_wb
 
+# this is based on Yuroskaya et al. (2013) and KCM14, and should resemble eq. 20 of Kudry2005
+def integral_wb_polar(B, k_wb, C, beta, k_inv, k, dk, dphi):
+    # let's evaluate the integral in the relevant range
+    # in this interval the integral varies
+    k_int = np.linspace(np.min(k[k > 0]) * 10, k_wb * 10, 20, endpoint=True)
+    k_m = k_int / 10  # for each k_int a limit for the integral
+
+    # integrals for each k_int and fit it
+    integ = np.zeros(len(k_int))
+    for i in range(0, len(k_int)):
+        I = np.logical_and(k > 0, k < k_m[i])
+        # this function is a combination of eq. 16 and A2
+        # (replace Lambda by beta*B*k_inv, the alpha will be captured later in the c_b_w)
+        integ[i] = np.sum(C[I] * beta[I] * B[I] * k_inv[I] * dk[I] * dphi[I])
+    poly = np.polyfit(k_int, integ, 5) # to smooth the discrete nature
+
+    # for each k in the Cartesian system kx, ky, we need the integral
+    # above k_wb*10 the integral is constant
+    I = np.logical_and(k > 0, k < k_wb)
+    integ_2D = np.where(k > k_wb * 10, np.sum(C[I] * beta[I] * B[I] * k_inv[I] * dk[I] * dphi[I]), 0)
+
+    # below k_wb*10 it varies
+    I = np.logical_and(k > 0, k <= k_wb * 10)
+    integ_2D[I] = np.polyval(poly, k[I])
+
+    # energy
+    Q_wb = np.where(k > 0, co.c_b_w * C ** -1 * integ_2D, 0)
+
+    return Q_wb
 
 # based on A10 in Kydry et al. (2014)
 def phi_func(x):
@@ -474,7 +676,8 @@ def tuning_param_wb(u_star, C, k):
     k_gamma = np.sqrt(g * co.rho_w / co.gamma)  # wave number of minimum phase velocity (from Elfouhaily et al. 1997)
     k_b = 1 / 4 * k_gamma
     f = np.zeros(k.shape)
-    f[I] = (1 + np.tanh(2 * (np.log(k[I]) - np.log(k_b)))) / 2
+    #f[I] = (1 + np.tanh(2 * (np.log(k[I]) - np.log(k_b)))) / 2
+    f[I] = phi_func(k[I]/k_b)
 
     # tuning parameter n
     n = np.zeros(k.shape)
@@ -510,6 +713,28 @@ def merge_spectra(B_lw, B_sw, k_x, k_y, k_l):
     # returns merged spectrum
     return B
 
+
+def merge_spectra_polar(B_lw, B_sw, k, phi, k_l):
+    '''
+
+    Parameters
+    ----------
+    B_lw: long-wave curvature
+    B_sw: short-wave curvature
+    k: wave number vector (1D)
+    phi: wave direction (1D)
+    k_l: wave number limit
+
+    Returns
+    -------
+
+    '''
+    k, phi = np.meshgrid(k, phi)
+    f = phi_func((k / k_l) ** 2)  # I want to have multiple phi-functions, this one rolls off very fast
+    B = (1 - f) * B_lw + f * B_sw
+
+    # returns merged spectrum
+    return B
 
 ######################### JONSWAP ########################
 # Based on Jocelyn Frechot (2006). Realistic simulation of ocean surface using wave spectra (not checked, be careful)
@@ -628,6 +853,8 @@ if __name__ == "__main__":
     import numpy as np
     from matplotlib import pyplot as plt
 
+    print(2*np.pi/spec_peak(8, 200E3))
+    '''
     # wavelengths and wave numbers
     g = 9.81
     n_k = 100  # number of frequencies single side (total 2*n_k - 1)
@@ -684,7 +911,7 @@ if __name__ == "__main__":
     # plt.plot(B[:,250])
     # plt.show()
 
-    '''
+    
     Nr = 128
     Nd = 72
     r0 = 800

@@ -25,7 +25,7 @@ def seastatebias_twoscale(S, kx, ky, dk):
     # sea state bias
     # FIXME: intuitively I would say, single-sided spectrum, we have to argue why
     # FIXME: carefully check if scaling is correct
-    I=k>0 & k < 2*np.pi/0.3
+    I=np.logical_and(k>0, k < 2*np.pi/0.3)
     ssb=np.sum(S[I]*M_k[I]*dk*dk)
 
     return ssb
