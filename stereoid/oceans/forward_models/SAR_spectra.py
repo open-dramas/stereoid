@@ -487,6 +487,7 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
     T_I = np.zeros(k.shape)
 
     if np.logical_and(mtf != 'RIM',mtf != 'RIM2023'):
+        print('Warning! Only RIM2023 implemented for polar!')
         return T_I
 
     if np.logical_or(mtf == 'RIM',mtf == 'RIM2023'):
@@ -494,8 +495,9 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # radar wave number scaled to the monostatic equivalent
 
         # get tilt transfer functions
-        '''
         if mtf == 'RIM':
+            print('Warning! Only RIM2023 implemented for polar!')
+        '''
             Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func(S_ku, kx_ku, ky_ku, dks_ku, theta_m, k_r, phi_w)
 
             # hydrodynamic transfer functions
