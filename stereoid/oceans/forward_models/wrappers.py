@@ -44,6 +44,7 @@ def make_grids_bistatic(shape: np.ndarray, nrcs_list_key: Optional[list]=LIST_BI
     qb1 = np.zeros(shape)
     return s_grd, d_grd, qb1
 
+# Monostatic wrapper for polar spectra
 def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
                              fetch, degrees=True, u10_local=0, k_r=0):
     """
@@ -51,9 +52,8 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
     Parameters
     ----------
     S
-    k_x
-    k_y
-    dks
+    k
+    phi
     phi_w
     obs_geo
     U_mean
@@ -101,7 +101,7 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
               'wave_breaking_cross': d_wbcr}
     return s_mono, d_mono, qt
 
-
+# Monostatic equivalent wrapper for polar spectra
 def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_geo_angles,
                                  U_mean, fetch, pol, degrees=True, k_r=0, u10_local=0):
     """
@@ -109,9 +109,8 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     Parameters
     ----------
     S
-    k_x
-    k_y
-    dks
+    k
+    phi
     phi_w
     obs_geo_me_angles
     obs_geo_angles
@@ -162,7 +161,7 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     # bistatic Radar Imaging Model (RIM)
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=inc_me,
                                                       u_10=U_mean,
-                                                      k_r=k_r, degrees=False)
+                                                      k_r=k_r)
 
     st_sp=sigma_los[0]
     st_br = sigma_los[1]

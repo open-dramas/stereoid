@@ -161,7 +161,10 @@ def compute_swh(grid_wn: dict) -> float:
     Hs = numpy.sum(numpy.sum(grid_wn["S"] * dkx, axis=1) * dky, axis=0)
     return Hs
 
-
+# This function provides basically three options to construct the wave spectrum:
+# 1) LUT type: local Elfouhaily long-wave spectrum with Kudry short-wave spectrum
+# 2) Elf_noneq: local Elfouhaily long-wave spectrum with Kudry short-wave spectrum, short-wave alterations by currents
+# 3) SWAN_noneq: SWAN long-wave spectrum with Kudry short-wave spectrum, short-wave alterations by currents
 def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
                  mod_transfer: dict, ind: list, fetch: Optional[float] = 100e3,
                  swell: Optional[bool] = False,
@@ -289,6 +292,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
                 # this is a bit ugly
                 k_temp, phi_temp = numpy.meshgrid(wn["k"], wn["phi"])
                 k_p=k_temp.ravel()[I_kp]
+                k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
                 k_l = 10 * k_p
                 B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"],k_l)
             else:
@@ -296,6 +300,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
                 k_p = numpy.sqrt(
                     wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
                 )
+                k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
                 k_l = 10 * k_p
                 B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"],k_l)
 
@@ -304,11 +309,10 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # wnd_anomaly = model["wnd_anomaly"][i, j]
         # wnd_transfer = mod_transfer["wnd"]
 
-        # this creates a mean Kudry spectrum using non-local wind speed
+        # this creates a mean Kudry spectrum using local wind speed
         # and direction
         # the non-equilibrium part of the spectrum comes from a mean
         # Elfouhaily spectrum
-        # this should be altered by wind and current transfer functions
         if short_wave_spec_type == 'polar':
             Bm, B_neq, B_w, B_pc = Kudry_polar(
                 wn["k"], wn["phi"], nwnd_local, fetch, rwnd_dir
@@ -363,13 +367,13 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         B_sw[B_sw < 0] = 0
 
         # the long waves of SWAN are merged with the short waves
-        # the long waves of SWAN are merged with the short waves
         if k_l is None:
             I_kp = numpy.argmax(S_lw)
             if short_wave_spec_type == 'polar':
                 # this is a bit ugly
                 k_temp, phi_temp = numpy.meshgrid(wn["k"], wn["phi"])
                 k_p = k_temp.ravel()[I_kp]
+                k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
                 k_l = 10 * k_p
                 B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
             else:
@@ -377,6 +381,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
                 k_p = numpy.sqrt(
                     wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
                 )
+                k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
                 k_l = 10 * k_p
                 B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], k_l)
     else:
