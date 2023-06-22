@@ -49,6 +49,7 @@ def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> d
     # vector of wave numbers (single side)
     k = numpy.reshape(10 ** numpy.linspace(numpy.log10(k_min),
                                            numpy.log10(k_max), n_k), (1, n_k))
+    print(k.shape)
 
     # directions
     nphi = 72
@@ -62,7 +63,7 @@ def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> d
     dphi = 2 * numpy.pi / nphi * numpy.ones(len(phi))
 
     return {"k": k,
-            "omega": omega, "phi": phi, "dk": dk, "dphi": phi}
+            "omega": omega, "phi": phi, "dk": dk, "dphi": dphi}
 
 
 def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int) -> dict:
@@ -473,8 +474,8 @@ def make_SAR_spectra(
     mshp = (int(numpy.ceil(model_shp[0] / spec_samp[0])),
             int(numpy.ceil(model_shp[1] / spec_samp[1])))
 
-    # we will take a mean spectra and wind speed per spectrum
-    if spec_type != spec_type == "SWAN_noneq" or spec_type == "Elf_noneq":
+    # we will take low-pass spectra and wind speed per spectrum
+    if spec_type == "SWAN_noneq" or spec_type == "Elf_noneq":
         fi = numpy.ones((spec_samp[0], spec_samp[1])) / spec_samp[0] / spec_samp[1]
         w_x = numpy.cos(model["wnd_dir"]) * model["wnd_norm"]
         w_y = numpy.sin(model["wnd_dir"]) * model["wnd_norm"]
@@ -484,6 +485,7 @@ def make_SAR_spectra(
         model["wnd_dir"] = numpy.arctan2(w_y, w_x)
 
     # set modulation transfer functions to zero
+    # effectively we ignore the effect of currents on the transfer functions
     mod_transfer['ux'] = numpy.zeros(mod_transfer['ux'].shape)
     mod_transfer['uy'] = numpy.zeros(mod_transfer['ux'].shape)
     mod_transfer['vx'] = numpy.zeros(mod_transfer['ux'].shape)
@@ -496,7 +498,7 @@ def make_SAR_spectra(
     kshp = wn_grid["k"].shape
     pg = progress_bar
 
-    # co-spectra
+    # co-spectra and cross=spectra
     listsat = ("S1", "HA", "HB")
     co_spec = {}
     cr_spec = {}
@@ -510,6 +512,7 @@ def make_SAR_spectra(
         macs[key] = {}
         cutoff[key] = {}
 
+    # some dictionaries for the output of spectra and derived parameters
     # shp = kx.shape
     SHPshp = (mshp[0], mshp[1], kshp[0], kshp[1])
     incidence = numpy.zeros((mshp[1]))
@@ -537,7 +540,7 @@ def make_SAR_spectra(
 
     tools.print_info_spec(spec_type)
     # look in two directions through the scene
-    for j in tools.progress(0, model_shp[1], step=spec_samp[1], progress_bar=pg):
+    for j in tools.progress(0, model_shp[1], step=spec_samp[1], progress_bar=pg): # this goes through the 'x-direction'
 
         # observations geometry
         (obs_geo_c_angles_j, obs_geo_d_angles_j,
@@ -561,15 +564,22 @@ def make_SAR_spectra(
         # rotations for cutoff computations (trailing satellite)
         vtx_t, wts_t = rotation_cutoff(HB_angles, wn_grid)
 
-        for i in range(0, model_shp[0], spec_samp[0]):
-            # wind-wave model for SAR transfer function
+        for i in range(0, model_shp[0], spec_samp[0]):  # this goes through the 'y-direction'
+
+
+            # This computes a local wind-wave spectrum for SAR transfer function
+            # The wind-wave spectrum S_ku is computed on a logaritmic wave number grid
             # FIXME: this ignores local current effects
             B, S_ku = compute_spec(ws, wn, model, model_shp, spec_type,
                                    mod_transfer, (i, j), fetch=fetch, swell=swell, short_wave_spec_type=short_wave_spec_type, k_l=k_l)
             rwnd_dir = model["wnd_dir"][i, j]
             nwnd_local = model["wnd_norm"][i, j]
-            if spec_type == "LUT":
-                S = numpy.zeros(numpy.shape(wn_grid["dks"]))
+
+            # This computes the 'resolved' wave spectrum on a Cartesian grid
+            # To this wave spectrum the transfer functions will be applied
+            # Note Elf_noneq and LUT will give exactly the same output
+            if spec_type == "LUT" or spec_type == "Elf_noneq":
+                #S = numpy.zeros(numpy.shape(wn_grid["dks"]))
                 dphi = numpy.angle(numpy.exp(1j * (wn_grid["phi"] - rwnd_dir)))
                 k = wn_grid["k"]
                 # FIXME: replaced with a different spreading function
@@ -597,14 +607,13 @@ def make_SAR_spectra(
 
             ii = int(i / spec_samp[0])
             jj = int(j / spec_samp[1])
-
             incidence[jj] = inc_tx
-            # we need the short-wave Kudryavtsev spectrum (S_ku)
-            # and its wave numbers (kx_ku, ky_ku)
-            # Long Swell
+
+            # Resolved wave spectrum
             wn_grid["S"] = S
-            # Short Swell
+            # Wind-wave spectrum for transfer functions
             wn["S"] = S_ku
+            # This function computes the polarimetric transfer functions, the cross-covariance functions and eventually the spectra
             cospec_tmp, crspec_tmp = SAR_model.run_spectra_SWB(obs_geo_trio,
                                                                inc_tx, wn_grid,
                                                                wn, nwnd_local,
@@ -613,9 +622,10 @@ def make_SAR_spectra(
                                                                noise=noise,
                                                                nord=4,
                                                                polbase=rxpol,
-                                                               fetch=fetch)
+                                                               fetch=fetch,
+                                                               short_wave_spec_type='polar')
 
-            # co-spectra
+            # store co-spectra and cross-spectra
             for sat in cospec_tmp.keys():
                 for pol in cospec_tmp[sat].keys():
                     # co-spectra
