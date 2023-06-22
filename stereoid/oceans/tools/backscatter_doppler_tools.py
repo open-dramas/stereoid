@@ -243,6 +243,7 @@ def backscatter_doppler(
             # Note also that inside the monostatic equivalent wrapper the multiplication with wave breaking fraction q is already done
             # rotate the spectrum
             if short_wave_spec_type == 'polar':
+                wn["S"] = S
                 Sb=obs_tools.compute_rotation_polar(bistatic_angle_me, wn)
                 # call the bistatic wrapper
                 # bkscatt = wrappers.backscatter_Doppler_bistatic
@@ -300,6 +301,7 @@ def backscatter_doppler(
             # Analog to the bistatic heading scatter and Doppler
             # rotate the spectrum
             if short_wave_spec_type == 'polar':
+                wn["S"] = S
                 Sb=obs_tools.compute_rotation_polar(bistatic_angle_me_d, wn)
                 # call the bistatic wrapper
                 # bkscatt = wrappers.backscatter_Doppler_bistatic
