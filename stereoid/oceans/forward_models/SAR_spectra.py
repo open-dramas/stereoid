@@ -22,6 +22,8 @@ import stereoid.oceans.forward_models.wrappers as wrappers
 from stereoid.oceans import ObsGeoAngles
 from stereoid.polarimetry import pol_rotations as polrot
 import stereoid.oceans.tools.observation_tools as obs_tools
+from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023
+from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023_polar
 import logging
 
 logger = logging.getLogger(__name__)
@@ -40,7 +42,8 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                     noise: Optional[bool] = True,
                     polbase: Optional[list] = ['m', 'M'],
                     nord: Optional[int] = 5,
-                    fetch: Optional[float] = 100E3):
+                    fetch: Optional[float] = 100E3,
+                    short_wave_spec_type: Optional[str] = 'polar'):
     """
 
     Parameters
@@ -49,10 +52,10 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     inc_m: float
         Incidence angle in rad
     long_waves: dict
-        Long wave spectrum dictionnary with S, k_x, k_y 
+        Long wave spectrum dictionnary with S, k_x, k_y
         S has the same size as the SAR spectrum
     short_waves: dict
-        short-wave Kudryavtsev spectrum with S, k_x, k_y
+        short-wave Kudryavtsev spectrum with S(2D), k_x(2D), k_y(2D) or S(1D), k(1D), phi(1D)
     u10: float
         this is a non-local mean wind direction
         (maybe a 20 km x 20 km average)
@@ -105,8 +108,9 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     # # beyond this point every angle is in degrees ##
 
     # grid resolution
-    dk_ku = np.gradient(short_waves["k_x"][0, :])
-    dks_ku = np.outer(dk_ku, dk_ku)
+    if short_wave_spec_type != 'polar':
+        dk_ku = np.gradient(short_waves["k_x"][0, :])
+        dks_ku = np.outer(dk_ku, dk_ku)
 
     # ######### monostatic ##########
     # ranges for the monostatic and the first bistatic
@@ -115,25 +119,46 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     # compute monostatic scattering coefficients
     obsgeo_angles = ObsGeoAngles(inc_m, None, 0)
     # FIXME: this wrapper implicitely assumes 'V' as transmit pol
-    S_ku = copy.deepcopy(short_waves["S"])
-    kx_ku = copy.deepcopy(short_waves["k_x"])
-    ky_ku = copy.deepcopy(short_waves["k_y"])
+    if short_wave_spec_type == 'polar':
+        S_ku = copy.deepcopy(short_waves["S"])
+        k_ku = copy.deepcopy(short_waves["k"])
+        phi_ku = copy.deepcopy(short_waves["phi"])
+    else:
+        S_ku = copy.deepcopy(short_waves["S"])
+        kx_ku = copy.deepcopy(short_waves["k_x"])
+        ky_ku = copy.deepcopy(short_waves["k_y"])
     S = copy.deepcopy(long_waves["S"])
     kx = copy.deepcopy(long_waves["k_x"])
     ky = copy.deepcopy(long_waves["k_y"])
     nwnd = np.mean(u10)
-    s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(S_ku, kx_ku, ky_ku,
+    if short_wave_spec_type == 'polar':
+        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(S_ku, k_ku, phi_ku,
+                                                              phi_w,
+                                                              obsgeo_angles, u10,
+                                                              fetch, degrees=False)
+
+        # compute RAR transfer functions
+        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_m,
+                                                              0, mtf='RIM2023',
+                                                              S_ku=S_ku,
+                                                              k_ku=k_ku,
+                                                              phi_ku=phi_ku,
+                                                              phi_w=phi_w, u10=u10)
+    else:
+        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(S_ku, kx_ku, ky_ku,
                                                           dks_ku, phi_w,
                                                           obsgeo_angles, u10,
                                                           fetch, degrees=False)
 
-    # compute RAR transfer functions
-    T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, ky, inc_m, inc_m,
-                                                          0, mtf='RIM',
-                                                          S_ku=S_ku,
-                                                          kx_ku=kx_ku,
-                                                          ky_ku=ky_ku, dks_ku=dks_ku,
-                                                          phi_w=phi_w, u10=u10)
+        # compute RAR transfer functions
+        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_m,
+                                                              0, mtf='RIM2023',
+                                                              S_ku=S_ku,
+                                                              k_ku=k_ku,
+                                                              phi_ku=phi_ku,
+                                                              phi_w=phi_w, u10=u10)
+
+
 
     nrcs_co = (s_mono["Bragg"] + s_mono["specular"]) * (1 - q) + s_mono["wave_breaking"] * q
     rat = np.array(
@@ -239,14 +264,19 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
                   cross: Optional[bool] = True, noise: Optional[bool] = True,
                   nord: Optional[int] = 4, magic_num: Optional[float] = 100,
                   pol: Optional[str] = 'V', rxpol: Optional[list] = ['m', 'M'],
-                  fetch: Optional[float] = 100E3):
+                  fetch: Optional[float] = 100E3, short_wave_spec_type: Optional[str] = 'polar'):
     S = copy.deepcopy(long_waves["S"])
     kx = copy.deepcopy(long_waves["k_x"])
     ky = copy.deepcopy(long_waves["k_y"])
-    S_ku = copy.deepcopy(short_waves["S"])
-    kx_ku = copy.deepcopy(short_waves["k_x"])
-    ky_ku = copy.deepcopy(short_waves["k_y"])
-    dks_ku = copy.deepcopy(short_waves["dks"])
+    if short_wave_spec_type == 'polar':
+        S_ku = copy.deepcopy(short_waves["S"])
+        k_ku = copy.deepcopy(short_waves["k"])
+        phi_ku = copy.deepcopy(short_waves["phi"])
+    else:
+        S_ku = copy.deepcopy(short_waves["S"])
+        kx_ku = copy.deepcopy(short_waves["k_x"])
+        ky_ku = copy.deepcopy(short_waves["k_y"])
+        dks_ku = copy.deepcopy(short_waves["dks"])
 
     # angles and ranges
     Rr = obs_geo_x.swth_geo.inc2r_r(inc_m)
@@ -257,23 +287,34 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
                              (np.sin(inc_m) + np.cos(bist_ang_x) * np.sin(inc_b_x)))
 
     # Rotation of the short wave spectrum
-    xy, uv = obs_tools.compute_rotation(alpha_rot_x, short_waves)
-    vtx, wts = griddata_step1(xy, uv)
+    if short_wave_spec_type == 'polar':
+        S_ku_rot=obs_tools.compute_rotation_polar(alpha_rot_x, short_waves)
+    else:
+        xy, uv = obs_tools.compute_rotation(alpha_rot_x, short_waves)
+        vtx, wts = griddata_step1(xy, uv)
+        S_ku_rot = griddata_step2(S_ku.flatten(), vtx, wts)
+        S_ku_rot = S_ku_rot.reshape(S_ku.shape)
     obsgeo_me = ObsGeoAngles(inc_me_x, None, alpha_rot_x)
     k_rx = K_R * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
 
-    s_me, d_bi = wrappers.backscatter_Doppler_monoeq(S_ku, kx_ku, ky_ku, dks_ku, phi_w, obsgeo_me, obsgeo_angles,
+    if short_wave_spec_type == 'polar':
+        s_me, d_bi = wrappers.backscatter_Doppler_monoeq_polar(S_ku_rot, k_ku, phi_ku, phi_w, obsgeo_me, obsgeo_angles,
+                                                         nwnd_local, fetch, pol, k_r=k_rx, degrees=False)
+        _res = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_b_x, bist_ang_x,
+                                      mtf='RIM2023', S_ku=S_ku_rot, k_ku=k_ku,
+                                      phi_ku=phi_ku, phi_w=phi_w, u10=nwnd_local)
+    else:
+        s_me, d_bi = wrappers.backscatter_Doppler_monoeq(S_ku_rot, kx_ku, ky_ku, dks_ku, phi_w, obsgeo_me, obsgeo_angles,
                                                      nwnd_local, fetch, pol, k_r=k_rx, degrees=False)
+        _res = transfer_func_RAR_bist(kx, ky, inc_m, inc_b_x, bist_ang_x,
+                                      mtf='RIM2023', S_ku=S_ku_rot, kx_ku=kx_ku,
+                                      ky_ku=ky_ku, dks_ku=dks_ku, phi_w=phi_w, u10=nwnd_local)
 
     # compute RAR transfer functions
-    S_ku_rot = griddata_step2(S_ku.flatten(), vtx, wts)
-    S_ku_rot = S_ku_rot.reshape(S_ku.shape)
     msg = f'angles inc {np.degrees(inc_m):.3f}, inc_b {np.degrees(inc_b_x):.3f}, bist_ang {np.degrees(bist_ang_x):.3f}'
     logger.debug(msg)
     logger.debug(f'wind dir {np.rad2deg(phi_w):.3f}, norm {nwnd_local:.3f}')
-    _res = transfer_func_RAR_bist(kx, ky, inc_m, inc_b_x, bist_ang_x,
-                                  mtf='RIM', S_ku=S_ku_rot, kx_ku=kx_ku,
-                                  ky_ku=ky_ku, dks_ku=dks_ku, phi_w=phi_w, u10=nwnd_local)
+
     T_sp, T_br_hh, T_br_vv, T_wb = _res
 
     # polarimetry (I think this will only work without any cross-terms,
@@ -397,6 +438,122 @@ def compute_noise(sigma_n):
 
     return N
 
+# bistatic RAR transfer functions
+def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
+                           phi_w=0.0, u10=10.0, S_ku=0,
+                           k_ku=0, phi_ku=0, fetch=100E3):
+    """Transfer function for RAR bistatic
+    kx: array
+        Wave number in range
+    ky: array
+        Wave number in azimuth
+    theta_t: float
+        angle in rad
+    theta_r: float
+        angle in rad
+    alpha: float
+        rotation angle in rad
+    mtf = 'Schulz': str
+        MTF type choose between Schulz, RIM, Fresnel
+    phi_w = 0: float
+        Wind direction in rad
+    u10 = 15: float
+        Waves?
+    S_ky = 0: float
+    kx_ku = 0: float
+    ky_ku = 0: float
+    dks_ku = 0: float
+    fetch = 100E3: float
+
+    """
+    # angular frequency and some conversions
+    g = 9.81
+    k = np.sqrt(kx ** 2 + ky ** 2)
+    omega = np.sqrt(g * k)
+    phi = np.arctan2(ky, kx)
+
+    # some relevant angles for the monostatic approximation
+    rt_hat = np.array([np.sin(theta_t), 0, np.cos(theta_t)])  # unit vector for the transmitter
+    rr_hat = np.array(
+        [np.sin(theta_r) * np.cos(alpha), np.sin(theta_r) * np.sin(alpha), np.cos(theta_r)])  # for the receiver
+    r2w_hat = rt_hat + rr_hat  # two-way vector
+    theta_m = np.arccos(r2w_hat[2]/np.linalg.norm(r2w_hat))  # monostatic-equivalent incident angle
+    alpha_m = np.arctan2(np.sin(alpha) * np.sin(theta_r),
+                         np.sin(theta_t) + np.cos(alpha) * np.sin(theta_r))  # monostatic-equivalent range direction
+    k_r = K_R * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
+    #print(alpha,alpha_m)
+
+    k_l = (kx * np.cos(alpha_m) - ky * np.sin(alpha_m))
+    T_I = np.zeros(k.shape)
+
+    if np.logical_and(mtf != 'RIM',mtf != 'RIM2023'):
+        return T_I
+
+    if np.logical_or(mtf == 'RIM',mtf == 'RIM2023'):
+        # this mtf is derived from Hansen et al. (2012) [consistency SWB]
+        # radar wave number scaled to the monostatic equivalent
+
+        # get tilt transfer functions
+        '''
+        if mtf == 'RIM':
+            Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func(S_ku, kx_ku, ky_ku, dks_ku, theta_m, k_r, phi_w)
+
+            # hydrodynamic transfer functions
+            k_wb = k_r / 10
+            C_wb = np.sqrt(co.g / k_wb + co.gamma * k_wb / co.rho_w)
+            omega_wb = np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
+            k_br = 2 * k_r * np.sin(theta_m)
+            C_br = np.sqrt(co.g / k_br + co.gamma * k_br / co.rho_w)
+            omega_br = np.sqrt(g * k_br + co.gamma * k_br ** 3 / co.rho_w)
+            u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
+            _, n_br, C_b_br = tuning_param_wb(u_star, C_br * np.ones(1), k_br * np.ones(1))
+            # m_g = 2 / n_br  # Kudry et al. (2003)
+            beta_br = C_b_br * (u_star / C_br) ** 2  # Kudry et al. (1997)
+            tau_br = n_br * beta_br[0] * omega_br / omega
+            _, n_wb, C_b_wb = tuning_param_wb(u_star, C_wb * np.ones(1), k_wb * np.ones(1))
+            # m_g = 2 / n_wb
+            beta_wb = C_b_wb * (u_star / C_wb) ** 2
+            tau_wb = n_wb * beta_wb[0] * omega_wb / omega
+            Mh_br = co.m_k * np.cos(phi) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
+            Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (
+                    1 + tau_wb ** 2)
+        '''
+
+        if mtf == 'RIM2023':
+            sigma_los, dsigmadth, q_s = backscatter_Kudry2023_polar(S_ku, k_ku, phi_ku, phi_w=phi_w, theta=theta_m,
+                                                              u_10=u10,
+                                                              k_r=k_r, degrees=False)
+            Mt_sp=dsigmadth[0] # is zero
+            Mt_br_vv=dsigmadth[1]
+            Mt_br_hh=dsigmadth[2]
+            Mt_wb=dsigmadth[3]
+
+            # hydrodynamic transfer functions
+            k_wb = k_r / 10
+            C_wb = np.sqrt(co.g / k_wb + co.gamma * k_wb / co.rho_w)
+            omega_wb = np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
+            u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
+            beta_wb = co.c_beta * (u_star / C_wb) ** 2
+            tau_wb = co.n_g * beta_wb[0] * omega_wb / omega
+            # Fixme: check if k_wb^-1 factor should be in
+            Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            Mh_br = np.zeros(Mh_wb.shape)
+            Mh_sp = np.zeros(Mh_wb.shape)
+
+        # specular variations can be ignored
+        # I think that the hydro transfer functions are now consistent with Schulz-Stellenfleth and Hansen
+        # I think there is an error in Kudry et al. (1997)
+        # The tilt transfer functions are not in-line with Li et al. (2019)
+        # FIXME: this should be rigorously checked
+        k_l = (kx * np.cos(alpha_m) - ky * np.sin(alpha_m))
+        T_sp = -1j * k_l * Mt_sp + k * Mh_sp - 1j * k_l / np.tan(theta_m)
+        T_br_hh = -1j * k_l * Mt_br_hh + k * Mh_br - 1j * k_l / np.tan(theta_m)
+        T_br_vv = -1j * k_l * Mt_br_vv + k * Mh_br - 1j * k_l / np.tan(theta_m)
+        T_wb = -1j * k_l * Mt_wb + k * Mh_wb - 1j * k_l / np.tan(theta_m)
+
+        return T_sp, T_br_hh, T_br_vv, T_wb
+
 
 
 # bistatic RAR transfer functions
@@ -502,35 +659,58 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         T_I = -1j * k_l * 1 / sigma * dsigmadtheta
     T_I[T_I != T_I] = 0
 
-    if mtf != 'RIM':
+    if np.logical_and(mtf != 'RIM',mtf != 'RIM2023'):
         return T_I
 
-    if mtf == 'RIM':
+    if np.logical_or(mtf == 'RIM',mtf == 'RIM2023'):
         # this mtf is derived from Hansen et al. (2012) [consistency SWB]
         # radar wave number scaled to the monostatic equivalent
 
         # get tilt transfer functions
-        Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func(S_ku, kx_ku, ky_ku, dks_ku, theta_m, k_r, phi_w)
+        if mtf == 'RIM':
+            Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb = tilt_transfer_func(S_ku, kx_ku, ky_ku, dks_ku, theta_m, k_r, phi_w)
 
-        # hydrodynamic transfer functions
-        k_wb = k_r / 10
-        C_wb = np.sqrt(co.g / k_wb + co.gamma * k_wb / co.rho_w)
-        omega_wb = np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
-        k_br = 2 * k_r * np.sin(theta_m)
-        C_br = np.sqrt(co.g / k_br + co.gamma * k_br / co.rho_w)
-        omega_br = np.sqrt(g * k_br + co.gamma * k_br ** 3 / co.rho_w)
-        u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
-        _, n_br, C_b_br = tuning_param_wb(u_star, C_br * np.ones(1), k_br * np.ones(1))
-        # m_g = 2 / n_br  # Kudry et al. (2003)
-        beta_br = C_b_br * (u_star / C_br) ** 2  # Kudry et al. (1997)
-        tau_br = n_br * beta_br[0] * omega_br / omega
-        _, n_wb, C_b_wb = tuning_param_wb(u_star, C_wb * np.ones(1), k_wb * np.ones(1))
-        # m_g = 2 / n_wb
-        beta_wb = C_b_wb * (u_star / C_wb) ** 2
-        tau_wb = n_wb * beta_wb[0] * omega_wb / omega
-        Mh_br = co.m_k * np.cos(phi) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
-        Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (
-                1 + tau_wb ** 2)
+            # hydrodynamic transfer functions
+            k_wb = k_r / 10
+            C_wb = np.sqrt(co.g / k_wb + co.gamma * k_wb / co.rho_w)
+            omega_wb = np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
+            k_br = 2 * k_r * np.sin(theta_m)
+            C_br = np.sqrt(co.g / k_br + co.gamma * k_br / co.rho_w)
+            omega_br = np.sqrt(g * k_br + co.gamma * k_br ** 3 / co.rho_w)
+            u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
+            _, n_br, C_b_br = tuning_param_wb(u_star, C_br * np.ones(1), k_br * np.ones(1))
+            # m_g = 2 / n_br  # Kudry et al. (2003)
+            beta_br = C_b_br * (u_star / C_br) ** 2  # Kudry et al. (1997)
+            tau_br = n_br * beta_br[0] * omega_br / omega
+            _, n_wb, C_b_wb = tuning_param_wb(u_star, C_wb * np.ones(1), k_wb * np.ones(1))
+            # m_g = 2 / n_wb
+            beta_wb = C_b_wb * (u_star / C_wb) ** 2
+            tau_wb = n_wb * beta_wb[0] * omega_wb / omega
+            Mh_br = co.m_k * np.cos(phi) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
+            Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (
+                    1 + tau_wb ** 2)
+
+        if mtf == 'RIM2023':
+            sigma_los, dsigmadth, q_s = backscatter_Kudry2023(S_ku, kx_ku, ky_ku, dks_ku, phi_w=phi_w, theta=theta_m,
+                                                              u_10=u10,
+                                                              k_r=k_r, degrees=False)
+            Mt_sp=dsigmadth[0] # is zero
+            Mt_br_vv=dsigmadth[1]
+            Mt_br_hh=dsigmadth[2]
+            Mt_wb=dsigmadth[3]
+
+            # hydrodynamic transfer functions
+            k_wb = k_r / 10
+            C_wb = np.sqrt(co.g / k_wb + co.gamma * k_wb / co.rho_w)
+            omega_wb = np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
+            u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
+            beta_wb = co.c_beta * (u_star / C_wb) ** 2
+            tau_wb = co.n_g * beta_wb[0] * omega_wb / omega
+            # Fixme: check if k_wb^-1 factor should be in
+            Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            Mh_br = np.zeros(Mh_wb.shape)
+            Mh_sp = np.zeros(Mh_wb.shape)
 
         # specular variations can be ignored
         # I think that the hydro transfer functions are now consistent with Schulz-Stellenfleth and Hansen
@@ -538,7 +718,7 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # The tilt transfer functions are not in-line with Li et al. (2019)
         # FIXME: this should be rigorously checked
         k_l = (kx * np.cos(alpha_m) - ky * np.sin(alpha_m))
-        T_sp = -1j * k_l * Mt_sp + 0 - 1j * k_l / np.tan(theta_m)
+        T_sp = -1j * k_l * Mt_sp + k * Mh_sp - 1j * k_l / np.tan(theta_m)
         T_br_hh = -1j * k_l * Mt_br_hh + k * Mh_br - 1j * k_l / np.tan(theta_m)
         T_br_vv = -1j * k_l * Mt_br_vv + k * Mh_br - 1j * k_l / np.tan(theta_m)
         T_wb = -1j * k_l * Mt_wb + k * Mh_wb - 1j * k_l / np.tan(theta_m)

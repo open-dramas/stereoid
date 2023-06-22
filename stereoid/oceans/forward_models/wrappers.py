@@ -71,8 +71,8 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
 
     # monostatic backscatter (RIM)
     # Radar Imaging Model (RIM)
-    sigma_los, dsigmadth, qt = backscatter_Kudry2023(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean,
-                                                      k_r=k_r, degrees=False)
+    sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean,
+                                                      k_r=k_r)
 
     s_mono = {'Bragg': sigma_los[1], 'specular': sigma_los[0], 'wave_breaking': sigma_los[3],
               'wave_breaking_cross': sigma_los[3]}
