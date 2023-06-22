@@ -5,8 +5,7 @@ from typing import Optional, Tuple
 import numpy as np
 import scipy as sp
 import stereoid.oceans.forward_models.backscatter as backscatter
-import stereoid.oceans.forward_models.backscatter_Kudry2023 as backscatter_Kudry2023
-import stereoid.oceans.forward_models.backscatter_Kudry2023 as backscatter_Kudry2023_polar
+from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023, backscatter_Kudry2023_polar
 from stereoid.oceans.forward_models.Doppler import DopRIM, DopRIM_DP, DopRIM2023_DP, DopRIM2023_DP_polar
 from stereoid.oceans.bistatic_pol import elfouhaily as Elf_pol
 import scipy.spatial.qhull as qhull
