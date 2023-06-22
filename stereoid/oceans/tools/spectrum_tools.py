@@ -49,7 +49,7 @@ def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> d
     # vector of wave numbers (single side)
     k = numpy.reshape(10 ** numpy.linspace(numpy.log10(k_min),
                                            numpy.log10(k_max), n_k), (1, n_k))
-    print(k.shape)
+    print(len(k),k_min,k_max)
 
     # directions
     nphi = 72
