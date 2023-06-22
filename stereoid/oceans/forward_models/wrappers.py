@@ -86,7 +86,7 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
 
     # monostatic Doppler RIM (DopRIM)
     # FIXME: this is a bit ugly, DopRIM2023_DP calls implicitly backscatter_Kudry2023
-    c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP(S, k, phi,
+    c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP_polar(S, k, phi,
                                                                                obs_geo.inc_m, U_mean,
                                                                                phi_w, k_r=k_r)
 
