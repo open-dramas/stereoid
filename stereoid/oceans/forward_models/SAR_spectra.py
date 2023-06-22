@@ -539,7 +539,7 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
             tau_wb = co.n_g * beta_wb * omega_wb / omega
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
-            Mh_wb = 1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            Mh_wb = np.where(k > 0, 1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2),0)
             Mh_br = np.zeros(Mh_wb.shape)
             Mh_sp = np.zeros(Mh_wb.shape)
 
