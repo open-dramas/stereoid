@@ -28,7 +28,7 @@ def Rascle2014_currents( S, k, phi, u_10, fetch, m_star = 1, mtf_type='reduced' 
     # k and phi matrices
     dk = np.gradient(k)
     dphi = (phi[1] - phi[0]) * np.ones(len(phi))
-    k, phi_k = np.meshgrid(k, phi)
+    k, phi = np.meshgrid(k, phi)
     dk, dphi = np.meshgrid(dk, dphi)
 
     # angular velocity and group velocity
