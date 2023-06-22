@@ -524,7 +524,7 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         if mtf == 'RIM2023':
             sigma_los, dsigmadth, q_s = backscatter_Kudry2023_polar(S_ku, k_ku, phi_ku, phi_w=phi_w, theta=theta_m,
                                                               u_10=u10,
-                                                              k_r=k_r, degrees=False)
+                                                              k_r=k_r)
             Mt_sp=dsigmadth[0] # is zero
             Mt_br_vv=dsigmadth[1]
             Mt_br_hh=dsigmadth[2]
