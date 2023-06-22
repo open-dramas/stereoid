@@ -439,7 +439,7 @@ def compute_noise(sigma_n):
     return N
 
 # bistatic RAR transfer functions
-def transfer_func_RAR_bist_polar(k, phi, theta_t, theta_r, alpha, mtf='Schulz',
+def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
                            phi_w=0.0, u10=10.0, S_ku=0,
                            k_ku=0, phi_ku=0, fetch=100E3):
     """Transfer function for RAR bistatic
