@@ -47,10 +47,9 @@ def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> d
     # number
     # k_x = k_min * np.arange(1, n_k + 1)
     # vector of wave numbers (single side)
-    k = numpy.reshape(10 ** numpy.linspace(numpy.log10(k_min),
-                                           numpy.log10(k_max), n_k), (1, n_k))
-    print(k)
-    print(k_min,k_max)
+    k = 10 ** numpy.linspace(numpy.log10(k_min),
+                                           numpy.log10(k_max), n_k)
+
 
     # directions
     nphi = 72
