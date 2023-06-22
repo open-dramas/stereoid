@@ -439,7 +439,7 @@ def compute_noise(sigma_n):
     return N
 
 # bistatic RAR transfer functions
-def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
+def transfer_func_RAR_bist_polar(k, phi, theta_t, theta_r, alpha, mtf='Schulz',
                            phi_w=0.0, u10=10.0, S_ku=0,
                            k_ku=0, phi_ku=0, fetch=100E3):
     """Transfer function for RAR bistatic
@@ -536,10 +536,10 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
             omega_wb = np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
             u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
             beta_wb = co.c_beta * (u_star / C_wb) ** 2
-            tau_wb = co.n_g * beta_wb[0] * omega_wb / omega
-            # Fixme: check if k_wb^-1 factor should be in
-            Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            tau_wb = co.n_g * beta_wb * omega_wb / omega
+            #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            Mh_wb = 1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
             Mh_br = np.zeros(Mh_wb.shape)
             Mh_sp = np.zeros(Mh_wb.shape)
 
@@ -683,11 +683,11 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
             _, n_br, C_b_br = tuning_param_wb(u_star, C_br * np.ones(1), k_br * np.ones(1))
             # m_g = 2 / n_br  # Kudry et al. (2003)
             beta_br = C_b_br * (u_star / C_br) ** 2  # Kudry et al. (1997)
-            tau_br = n_br * beta_br[0] * omega_br / omega
+            tau_br = n_br * beta_br * omega_br / omega
             _, n_wb, C_b_wb = tuning_param_wb(u_star, C_wb * np.ones(1), k_wb * np.ones(1))
             # m_g = 2 / n_wb
             beta_wb = C_b_wb * (u_star / C_wb) ** 2
-            tau_wb = n_wb * beta_wb[0] * omega_wb / omega
+            tau_wb = n_wb * beta_wb * omega_wb / omega
             Mh_br = co.m_k * np.cos(phi) ** 2 * (1 - 1j * tau_br) / (1 + tau_br ** 2)
             Mh_wb = -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (
                     1 + tau_wb ** 2)
@@ -707,10 +707,10 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
             omega_wb = np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
             u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
             beta_wb = co.c_beta * (u_star / C_wb) ** 2
-            tau_wb = co.n_g * beta_wb[0] * omega_wb / omega
-            # Fixme: check if k_wb^-1 factor should be in
-            Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            tau_wb = co.n_g * beta_wb * omega_wb / omega
+            #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            Mh_wb = 1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
             Mh_br = np.zeros(Mh_wb.shape)
             Mh_sp = np.zeros(Mh_wb.shape)
 
