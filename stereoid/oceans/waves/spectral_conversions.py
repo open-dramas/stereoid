@@ -77,8 +77,8 @@ def SWAN2Polar( E, f_s, phi_s, k, phi ):
 
     # compute wave numbers for the interpolation grid
     k, phi = np.meshgrid(k, phi)
-    kx = k * np.cos(phi_s)
-    ky = k * np.sin(phi_s)
+    kx = k * np.cos(phi)
+    ky = k * np.sin(phi)
 
     # df
     df = np.reshape( np.gradient( f_s ), [ len( f_s ), 1 ] )
