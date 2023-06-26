@@ -168,7 +168,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     # print(rat[0],rat[1],rat[2])
     _res = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt)
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-    MV = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
+    MV = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
     MV = np.absolute(MV)
     # probably some rounding issues, or problems at (kx,ky==0.5ks)
     MV[0, 0] = 0
@@ -176,7 +176,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     TH_I = T_wb * 1.0
     _res = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt)
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-    MH = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
+    MH = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
     # probably some rounding issues, or problems at (kx,ky==0.5ks)
     MH = np.absolute(MH)
     MH[0, 0] = 0
@@ -342,7 +342,7 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
     Tm_I = np.angle(xcov_bi2[:, :, 0, 0]) * magic_num
     _res = corr_func_bist(long_waves, Tm_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr)
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-    Bm = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
+    Bm = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
     Bm = np.absolute(Bm)
     # probably some rounding issues, or problems at (kx,ky==0.5ks)
     Bm[0, 0] = 0
@@ -350,7 +350,7 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
     TM_I = np.angle(xcov_bi2[:, :, 1, 1]) * magic_num
     _res = corr_func_bist(long_waves, TM_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr)
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-    BM = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
+    BM = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
     BM = np.absolute(BM)
     # probably some rounding issues, or problems at (kx,ky==0.5ks)
     BM[0, 0] = 0
@@ -378,11 +378,11 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
         _res = corr_func_bist(long_waves, Tm_I, inc_m, inc_b_x, bist_ang_x, Rt,
                               Rr, dT=0.075)
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-        Bm_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
+        Bm_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
         _res = corr_func_bist(long_waves, TM_I, inc_m, inc_b_x, bist_ang_x, Rt,
                               Rr, dT=0.075)
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
-        BM_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=2)
+        BM_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
 
         # add noise to the cross-spectrum
         if noise is True:
@@ -539,6 +539,7 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
             tau_wb = co.n_g * beta_wb * omega_wb / omega
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            # FIXME: we have to be careful with the sign here
             Mh_wb = np.where(k > 0, 1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2),0)
             Mh_br = np.zeros(Mh_wb.shape)
             Mh_sp = np.zeros(Mh_wb.shape)
