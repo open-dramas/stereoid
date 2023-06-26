@@ -577,8 +577,7 @@ def make_SAR_spectra(
 
             # This computes the 'resolved' wave spectrum on a Cartesian grid
             # To this wave spectrum the transfer functions will be applied
-            # Note Elf_noneq and LUT will give exactly the same output
-            if spec_type == "LUT" or spec_type == "Elf_noneq":
+            if spec_type == "LUT":# or spec_type == "Elf_noneq":
                 #S = numpy.zeros(numpy.shape(wn_grid["dks"]))
                 dphi = numpy.angle(numpy.exp(1j * (wn_grid["phi"] - rwnd_dir)))
                 k = wn_grid["k"]
