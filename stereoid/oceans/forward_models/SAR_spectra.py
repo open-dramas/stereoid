@@ -711,7 +711,7 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
             tau_wb = co.n_g * beta_wb * omega_wb / omega
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
-            Mh_wb = 1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
+            Mh_wb = np.where(k > 0, -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2),0)
             Mh_br = np.zeros(Mh_wb.shape)
             Mh_sp = np.zeros(Mh_wb.shape)
 
@@ -721,10 +721,10 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # The tilt transfer functions are not in-line with Li et al. (2019)
         # FIXME: this should be rigorously checked
         k_l = (kx * np.cos(alpha_m) - ky * np.sin(alpha_m))
-        T_sp = -1j * k_l * Mt_sp + k * Mh_sp - 1j * k_l / np.tan(theta_m)
-        T_br_hh = -1j * k_l * Mt_br_hh + k * Mh_br - 1j * k_l / np.tan(theta_m)
-        T_br_vv = -1j * k_l * Mt_br_vv + k * Mh_br - 1j * k_l / np.tan(theta_m)
-        T_wb = -1j * k_l * Mt_wb + k * Mh_wb - 1j * k_l / np.tan(theta_m)
+        T_sp = -1j * k_l * Mt_sp + k * Mh_sp #- 1j * k_l / np.tan(theta_m)
+        T_br_hh = -1j * k_l * Mt_br_hh + k * Mh_br #- 1j * k_l / np.tan(theta_m)
+        T_br_vv = -1j * k_l * Mt_br_vv + k * Mh_br #- 1j * k_l / np.tan(theta_m)
+        T_wb = -1j * k_l * Mt_wb + k * Mh_wb #- 1j * k_l / np.tan(theta_m)
 
         return T_sp, T_br_hh, T_br_vv, T_wb
 
