@@ -130,7 +130,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     S = copy.deepcopy(long_waves["S"])
     kx = copy.deepcopy(long_waves["k_x"])
     ky = copy.deepcopy(long_waves["k_y"])
-    nwnd = np.mean(u10)
+    #nwnd = np.mean(u10)
     if short_wave_spec_type == 'polar':
         s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(S_ku, k_ku, phi_ku,
                                                               phi_w,
@@ -139,7 +139,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
 
         # compute RAR transfer functions
         T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_m,
-                                                              0, mtf='RIM2023',
+                                                              0., mtf='RIM2023',
                                                               S_ku=S_ku,
                                                               k_ku=k_ku,
                                                               phi_ku=phi_ku,
@@ -151,11 +151,11 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                                                           fetch, degrees=False)
 
         # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_m,
+        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, ky, inc_m, inc_m,
                                                               0, mtf='RIM2023',
                                                               S_ku=S_ku,
-                                                              k_ku=k_ku,
-                                                              phi_ku=phi_ku,
+                                                              kx_ku=kx_ku,
+                                                              ky_ku=ky_ku, dks_ku=dks_ku,
                                                               phi_w=phi_w, u10=u10)
 
 
@@ -222,7 +222,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     # two mono-static cospectra
     Cm, CM, Cm_cr, CM_cr = func_spectrum(obs_geo_concordia, inc_m,
                                          obsgeo_angles,
-                                         long_waves, short_waves, nwnd, phi_w,
+                                         long_waves, short_waves, u10, phi_w,
                                          num_looks, Rt,
                                          cross=cross, noise=noise, nord=nord,
                                          magic_num=100, fetch=fetch,
@@ -239,7 +239,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     Dm, DM, Dm_cr, DM_cr = func_spectrum(obs_geo_discordia, inc_m,
                                          # Dm, DM, Dm_cr, DM_cr = func_spectrum(obs_geo_concordia, inc_m,
                                          obsgeo_angles,
-                                         long_waves, short_waves, nwnd, phi_w,
+                                         long_waves, short_waves, u10, phi_w,
                                          num_looks, Rt,
                                          cross=cross, noise=noise, nord=nord,
                                          magic_num=100, fetch=fetch,
@@ -536,11 +536,11 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
             omega_wb = np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
             u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
             beta_wb = co.c_beta * (u_star / C_wb) ** 2
-            tau_wb = co.n_g * beta_wb * omega_wb / omega
+            mu_wb = co.n_g * beta_wb * omega_wb / omega
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
             # FIXME: we have to be careful with the sign here
-            Mh_wb = np.where(k > 0, -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2),0)
+            Mh_wb = np.where(k > 0, -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * mu_wb) / (1 + mu_wb ** 2),0)
             Mh_br = np.zeros(Mh_wb.shape)
             Mh_sp = np.zeros(Mh_wb.shape)
 
@@ -708,10 +708,10 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
             omega_wb = np.sqrt(g * k_wb + co.gamma * k_wb ** 3 / co.rho_w)
             u_star = u10 * np.sqrt((0.8 + 0.065 * u10) * 1e-3)  # drag velocity
             beta_wb = co.c_beta * (u_star / C_wb) ** 2
-            tau_wb = co.n_g * beta_wb * omega_wb / omega
+            mu_wb = co.n_g * beta_wb * omega_wb / omega
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) / k_wb * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
             #Mh_wb = co.n_k / 2 * (co.n_g + 1) * (1 + 0.5 * np.cos(2 * phi)) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2)
-            Mh_wb = np.where(k > 0, -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * tau_wb) / (1 + tau_wb ** 2),0)
+            Mh_wb = np.where(k > 0, -1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * mu_wb) / (1 + mu_wb ** 2),0)
             Mh_br = np.zeros(Mh_wb.shape)
             Mh_sp = np.zeros(Mh_wb.shape)
 
