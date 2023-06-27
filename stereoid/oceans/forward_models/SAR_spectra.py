@@ -800,6 +800,7 @@ def corr_func_bist(waves: dict, T_I, theta_t, theta_r, alpha, R_t, R_r,
     #                          + (kx / k * np.sin(theta_t) + 1j * np.cos(theta_t)))
     # aux_x = 1 / (dydx * (1 + np.cos(alpha_p)) + np.sin(alpha_p) * np.sin(theta_t))
     # aux_y = 1 / (1 + np.cos(alpha_p) + dxdy * np.sin(alpha_p) * np.sin(theta_t))
+    T_I=T_I*0
 
     # 'SAR' transfer functions
     T_x = aux * aux_x
