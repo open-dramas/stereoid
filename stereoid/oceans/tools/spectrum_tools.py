@@ -480,9 +480,9 @@ def make_SAR_spectra(
         # FIXME: if spec_samp is even, we have 1 row/column overlap between successive spectra
         L0=spec_samp[0]
         L1 = spec_samp[1]
-        if numpy.mod(spec_samp[0]):
+        if numpy.mod(spec_samp[0]) == 0:
             L0=L0+1
-        if numpy.mod(spec_samp[1]):
+        if numpy.mod(spec_samp[1]) == 0:
             L1=L1+1
         fi = numpy.ones((L0, L1)) / L0 / L1
         w_x = numpy.cos(model["wnd_dir"]) * model["wnd_norm"]
