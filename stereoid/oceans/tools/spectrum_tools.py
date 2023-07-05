@@ -474,22 +474,31 @@ def make_SAR_spectra(
     mshp = (int(numpy.ceil(model_shp[0] / spec_samp[0])),
             int(numpy.ceil(model_shp[1] / spec_samp[1])))
 
-    # we will take low-pass spectra and wind speed per spectrum
-    if spec_type == "SWAN_noneq" or spec_type == "Elf_noneq":
+    # we will take low-pass filtered input grids to compute the spectra
+    # FIXME: we assume that for real scenes spec_samp is never 1, but for the LUT it is. You do not want any filtering applied for the LUT.
+    if spec_samp[0] != 1: # this lives under the assumption that both directions it is not 1
         fi = numpy.ones((spec_samp[0], spec_samp[1])) / spec_samp[0] / spec_samp[1]
         w_x = numpy.cos(model["wnd_dir"]) * model["wnd_norm"]
         w_y = numpy.sin(model["wnd_dir"]) * model["wnd_norm"]
         w_x = conv2(w_x, fi, 'same')
         w_y = conv2(w_y, fi, 'same')
+
+        # filter wind
         model["wnd_norm"] = numpy.sqrt(w_x ** 2 + w_y ** 2)
         model["wnd_dir"] = numpy.arctan2(w_y, w_x)
 
+        # filter current gradients
+        model["dudy"]=conv2(model["dudy"], fi, 'same')
+        model["dudx"]=conv2(model["dudx"], fi, 'same')
+        model["dvdy"]=conv2(model["dvdy"], fi, 'same')
+        model["dvdx"]=conv2(model["dvdx"], fi, 'same')
+
     # set modulation transfer functions to zero
     # effectively we ignore the effect of currents on the transfer functions
-    mod_transfer['ux'] = numpy.zeros(mod_transfer['ux'].shape)
-    mod_transfer['uy'] = numpy.zeros(mod_transfer['ux'].shape)
-    mod_transfer['vx'] = numpy.zeros(mod_transfer['ux'].shape)
-    mod_transfer['vy'] = numpy.zeros(mod_transfer['ux'].shape)
+    #mod_transfer['ux'] = numpy.zeros(mod_transfer['ux'].shape)
+    #mod_transfer['uy'] = numpy.zeros(mod_transfer['ux'].shape)
+    #mod_transfer['vx'] = numpy.zeros(mod_transfer['ux'].shape)
+    #mod_transfer['vy'] = numpy.zeros(mod_transfer['ux'].shape)
 
     # Polarimetry for rotations
     rxpol, polbase = obs_tools.set_polarization(rxpol)
@@ -569,7 +578,6 @@ def make_SAR_spectra(
 
             # This computes a local wind-wave spectrum for SAR transfer function
             # The wind-wave spectrum S_ku is computed on a logaritmic wave number grid
-            # FIXME: this ignores local current effects
             B, S_ku = compute_spec(ws, wn, model, model_shp, spec_type,
                                    mod_transfer, (i, j), fetch=fetch, swell=swell, short_wave_spec_type=short_wave_spec_type, k_l=k_l)
             rwnd_dir = model["wnd_dir"][i, j]

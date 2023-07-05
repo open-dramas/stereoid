@@ -139,7 +139,8 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
                   threshold_nrcs: Optional[float] = 1,
                   filter_nrcs_length: Optional[int] = 5,
                   weight_imacs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]],
-                  weight_nrcs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]]
+                  weight_nrcs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]],
+                  retrieval_type: Optional[str] = 'two_step'
                   ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     ''' Wind stress retrieval '''
     if pol == 'V':
@@ -155,7 +156,11 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
     dir0 = np.degrees(dir0)
     wnd_dir = dir0.copy()
     wnd_norm = norm0.copy()
+
+    # pyramidal processing, the index goes through the pyramidal levels
     for ind in range(len(sigma_norm0)):
+
+        # filtering applied for the pyramid levels
         logger.info(f'process level {ind} of pyramid with {rfac[ind]} filtering')
         if rfac[ind] != 1:
             _res = filter_nrcs(nrcs, wnd_dir, wnd_norm, imacs, retm.incm_ind,
@@ -167,21 +172,42 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
             lr_wnd_norm = wnd_norm.copy()
             lr_imacs = imacs.copy()
             retm.incm_ind_lr = retm.incm_ind.copy()
-        _res = retm.retrieval_1(lr_nrcs, lr_imacs, fetch, dir0=lr_wnd_dir,
-                                norm0=lr_wnd_norm, sigma_nrcs_db=0.2,
-                                sigma_imacs=sigma_imacs[ind],
-                                sigma_dir0=sigma_dir0[ind],
-                                sigma_norm0=sigma_norm0[ind],
-                                weight_imacs=weight_imacs[ind],
-                                weight_nrcs=weight_nrcs[ind], window=None,
-                                debug=debug)
+        print(lr_nrcs.shape)
+
+        # select retrieval method (standard is two-step)
+        if retrieval_type == 'two_step':
+            # FIXME: iwa is now just set to zero
+            # X = fetch * G / norm0[ind]**2
+            # iwa = 0.84 * np.tanh((X / X_0)**0.4)**(-0.75) * np.ones(lr_nrcs.shape)
+            iwa = np.zeros(lr_wnd_dir.shape)
+            _res = retm.retrieval_2(lr_nrcs, lr_imacs, iwa, dir0=lr_wnd_dir,
+                                    norm0=lr_wnd_norm, sigma_nrcs_db=0.2,
+                                    sigma_imacs=sigma_imacs[ind],
+                                    sigma_dir0=sigma_dir0[ind],
+                                    sigma_norm0=sigma_norm0[ind],
+                                    weight_imacs=weight_imacs[ind],
+                                    weight_nrcs=weight_nrcs[ind], window=None,
+                                    debug=debug)
+        else:
+            _res = retm.retrieval_1(lr_nrcs, lr_imacs, fetch, dir0=lr_wnd_dir,
+                                    norm0=lr_wnd_norm, sigma_nrcs_db=0.2,
+                                    sigma_imacs=sigma_imacs[ind],
+                                    sigma_dir0=sigma_dir0[ind],
+                                    sigma_norm0=sigma_norm0[ind],
+                                    weight_imacs=weight_imacs[ind],
+                                    weight_nrcs=weight_nrcs[ind], window=None,
+                                    debug=debug)
         w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
+
+        # debugging
         if logger.getEffectiveLevel() == logging.DEBUG:
             import pickle
             _dic = {'wnd_u': w_u, 'wnd_v': w_v, 'dca': dca_fwd}
                     #  'j1a': j1a, 'j1b': j1b, 'j1d0': j1d0}
             with open(f'l{ind}_rfac_{rfac[ind]}.pyo', 'wb') as f:
                 pickle.dump(_dic, f)
+
+        # temporary storage for pyramidal retrieval
         if rfac[ind] != 1:
             w_u_tmp = np.repeat(np.repeat(w_u, rfac[ind], axis=0), rfac[ind],
                                 axis=1)
@@ -190,15 +216,23 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
         else:
             w_u_tmp = w_u
             w_v_tmp = w_v
+
+        # update first-guess wind speed and direction
         wnd_dir = np.rad2deg(np.arctan2(w_v_tmp, w_u_tmp))
         wnd_norm = np.sqrt(w_u_tmp**2 + w_v_tmp**2)
+
+    # clear NaN's
     w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1d0, threshold_j)
     w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length,
                                  threshold_nrcs)
+
+    # apply filter to estimated Dopplers
     filt_dca_fwd = np.full(np.shape(dca_fwd), np.nan)
     for ind in range(3):
         filt_dca_fwd[:, :, ind] = gaussian_filter(dca_fwd[:, :, ind],
                                                   sigma=sigma_dca)
+
+    # output wind vector and wave-Dopplers
     return w_u, w_v, filt_dca_fwd
 
 
@@ -210,5 +244,7 @@ def retrieve_tsc(dic_l1: dict, retm, dca_fwd: np.ndarray
     # dca_fwd = dca_fwd * mskout[:,:, np.newaxis]
     dca_fwd[dca_fwd == 0] = np.nan
     dca = dic_l1['dop'][:, :, :, 1]
+    print(dca.shape)
+    print(dca_fwd.shape)
     tscv, a, b025 = retm.tscv(dca, dca_fwd, s1_weight=0.25)
     return tscv[:, :, 0], tscv[:, :, 1]

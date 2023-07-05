@@ -398,6 +398,15 @@ def worker_lut(*args):
     mod_transfer, wn = spectrum_tools.spectrum_short_waves_swan(
         model, par["lambda_min"], par["lambda_max"], par["n_k"], fetch=fetch
     )
+    # override model transfer functions
+    # FIXME: I do not think this is really necessary, but it is a precaution
+    mod_transfer['ux'] = numpy.zeros(mod_transfer['ux'].shape)
+    mod_transfer['uy'] = numpy.zeros(mod_transfer['ux'].shape)
+    mod_transfer['vx'] = numpy.zeros(mod_transfer['ux'].shape)
+    mod_transfer['vy'] = numpy.zeros(mod_transfer['ux'].shape)
+
+
+
     iwn = int(_wnd_norm)
     fm = int(fetch)
     wan = int(_iwa*100)
