@@ -328,6 +328,7 @@ class RetrievalModel(object):
 
             # two-step retrieval
             it_max=2
+            v_temp = 10
             for it in range (0,it_max):
 
                 # cost function for the NRCS
@@ -343,7 +344,10 @@ class RetrievalModel(object):
                 _diff = (imacs_lut[iwa_ind, pol_ind, inc_ind[ind]] - imacs_tv) ** 2
                 j1b = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
                 if it == 0:
-                    j1b = j1b/100
+                    j1b = j1b*0
+                else:
+                    if v_temp < 7:
+                        j1b = j1b*0
 
                 # total cost function (NRCS + iMACS + first guess)
                 j1 = j1a + j1b + j1d0
@@ -355,6 +359,7 @@ class RetrievalModel(object):
                 if it == 0:
                     j2 = np.sum((nrcs_lut[:, pol_ind, inc_ind[ind], v_ind, u_ind] - nrcs_tv) ** 2, axis=-1)
                     iwa_ind = np.argmin(j2)
+                    v_temp=np.sqrt(w_u_v[u_ind]**2+w_v_v[v_ind]**2)
 
             # get stress-equivalent wind speed
             # v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)

@@ -477,7 +477,14 @@ def make_SAR_spectra(
     # we will take low-pass filtered input grids to compute the spectra
     # FIXME: we assume that for real scenes spec_samp is never 1, but for the LUT it is. You do not want any filtering applied for the LUT.
     if spec_samp[0] != 1: # this lives under the assumption that both directions it is not 1
-        fi = numpy.ones((spec_samp[0], spec_samp[1])) / spec_samp[0] / spec_samp[1]
+        # FIXME: if spec_samp is even, we have 1 row/column overlap between successive spectra
+        L0=spec_samp[0]
+        L1 = spec_samp[1]
+        if numpy.mod(spec_samp[0]):
+            L0=L0+1
+        if numpy.mod(spec_samp[1]):
+            L1=L1+1
+        fi = numpy.ones((L0, L1)) / L0 / L1
         w_x = numpy.cos(model["wnd_dir"]) * model["wnd_norm"]
         w_y = numpy.sin(model["wnd_dir"]) * model["wnd_norm"]
         w_x = conv2(w_x, fi, 'same')
@@ -584,9 +591,29 @@ def make_SAR_spectra(
             nwnd_local = model["wnd_norm"][i, j]
 
             # This computes the 'resolved' wave spectrum on a Cartesian grid
-            # To this wave spectrum the transfer functions will be applied
-            if spec_type == "LUT":# or spec_type == "Elf_noneq":
-                #S = numpy.zeros(numpy.shape(wn_grid["dks"]))
+            # To this wave spectrum the SAR spectral transfer functions will be applied
+            if spec_type == "SWAN_noneq" or spec_type == "Elf_noneq":
+                ws_dir = 90 - (ws.dir - 180)
+                # # on this grid the SAR spectrum is computed
+                # get long-wave spectrum as the average of
+                spec_count = 0
+                E = numpy.zeros(ws.efth[0, j + i * model_shp[1], :, :].shape)
+                # FIXME: we make the odd/even spec_samp to odd filter length (so creates overlap)
+                for jj in range(j - int(spec_samp[1] / 2), j + int(spec_samp[1] / 2) + 1):
+                    for ii in range(i - int(spec_samp[0] / 2), i + int(spec_samp[0] / 2) + 1):
+                        if numpy.logical_and(jj > -1, jj < model_shp[1]):
+                            if numpy.logical_and(ii > -1, ii < model_shp[0]):
+                                E_temp = ws.efth[0, j + i * model_shp[1], :, :]
+                                E_temp = numpy.array(E_temp.values)
+                                E = E + E_temp
+                                spec_count = spec_count + 1
+                E = E / spec_count
+                S = spectral_conv.SWAN2Cartesian(
+                    E, ws.freq.values, ws_dir.values, wn_grid["k_x"],
+                    wn_grid["k_y"], wn_grid["dks"])
+                S[0, 0] = 0
+            else:
+                # S = numpy.zeros(numpy.shape(wn_grid["dks"]))
                 dphi = numpy.angle(numpy.exp(1j * (wn_grid["phi"] - rwnd_dir)))
                 k = wn_grid["k"]
                 # FIXME: replaced with a different spreading function
@@ -596,16 +623,6 @@ def make_SAR_spectra(
                        * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
                 S = numpy.where(k > 0, elf, 0)
 
-            else:
-                ws_dir = 90 - (ws.dir - 180)
-                # # on this grid the SAR spectrum is computed
-                # get long-wave spectrum
-                E = ws.efth[0, j + i * model_shp[1], :, :]
-                E = numpy.array(E.values)
-                S = spectral_conv.SWAN2Cartesian(
-                    E, ws.freq.values, ws_dir.values, wn_grid["k_x"],
-                    wn_grid["k_y"], wn_grid["dks"])
-                S[0, 0] = 0
 
             # scaling to work with Fourier transforms
             # S = S * dks * dks * numberofk * numberofk
