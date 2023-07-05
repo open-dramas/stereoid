@@ -853,7 +853,18 @@ if __name__ == "__main__":
     import numpy as np
     from matplotlib import pyplot as plt
 
-    print(2*np.pi/spec_peak(8, 200E3))
+    u10=10
+    fetch=600E3
+    print(2*np.pi/spec_peak(u10, fetch))
+
+    k_m = 2 * np.pi / 0.017
+    # Eq. 3 (below)
+    k_0 = g / u10 ** 2
+    # Eq. 4 (below)
+    X = k_0 * fetch
+    # Eq. 37: Inverse wave age
+    Omega_c = 0.84 * np.tanh((X / X_0) ** (0.4)) ** (-0.75)
+    print(Omega_c)
     '''
     # wavelengths and wave numbers
     g = 9.81
