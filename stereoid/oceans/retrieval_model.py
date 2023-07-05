@@ -321,13 +321,15 @@ class RetrievalModel(object):
                 iwa = np.min(iwa_lut)*1.0
             else:
                 iwa = iwa_f[ind]*1.0
+            # FIXME: override this for now (we need low-pass filtered wind speed to condition the iwa)
+            iwa = np.min(iwa_lut) * 1.0
 
             # get the index of the nearest iwa
             iwa_diff = np.abs(iwa_lut - iwa)
             iwa_ind = np.argmin(iwa_diff)
 
             # two-step retrieval
-            it_max=2
+            it_max = 2
             v_temp = 10
             for it in range (0,it_max):
 
@@ -344,10 +346,10 @@ class RetrievalModel(object):
                 _diff = (imacs_lut[iwa_ind, pol_ind, inc_ind[ind]] - imacs_tv) ** 2
                 j1b = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
                 if it == 0:
-                    j1b = j1b*0
+                    j1b = j1b*0.01
                 else:
                     if v_temp < 7:
-                        j1b = j1b*0
+                        j1b = j1b*0.01
 
                 # total cost function (NRCS + iMACS + first guess)
                 j1 = j1a + j1b + j1d0
