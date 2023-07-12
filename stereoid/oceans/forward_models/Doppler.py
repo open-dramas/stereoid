@@ -176,7 +176,7 @@ def DopRIM2023_DP(S, kx, ky, dks, theta, u_10, phi_w, k_r, u_10_local=0):
     # A_wb = 2 * (1 + delta_np) * np.exp(-np.log(2 * (1 + delta_np) / (1 - delta_np)) * (2 * 0 / np.pi) ** 2)
     # A_wb_pi = 2 * (1 + delta_np) * np.exp(-np.log(2 * (1 + delta_np) / (1 - delta_np)) * (2 * np.pi / np.pi) ** 2)
     # from Kudryavtsev et al. (2003/2005) for wave breaking, split into breakers moving towards and away from you
-    I_lims = k < k_wc
+    I_lims = np.logical_and(k > 0, k < k_wc)
     Lambda_int = np.sum(Lambda[I_lims] * k_inv[I_lims] * dks[I_lims])
     A_wb = np.sum(Lambda[I_lims] * k_inv[I_lims] * np.cos(-phi[I_lims]) * dks[I_lims])
     Sr_temp = S[int((len(ky) - 1) / 2), :]
@@ -224,7 +224,7 @@ def DopRIM2023_DP(S, kx, ky, dks, theta, u_10, phi_w, k_r, u_10_local=0):
 
     return c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh
 
-
+# FIXME: be very careful with the signs of the MTF's (not sure if they are fully correction in the 'old DopRIM's'
 # this is the implementation for a multi-wave system as defined in Hansen et al. (2012), equations refer to this paper
 # for bi-static variants, rotate the input spectrum, wind direction, current direction and swell direction towards the range direction
 def DopRIM(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w, u_10, pol='V', k_r=0,
@@ -691,7 +691,7 @@ if __name__ == '__main__':
     g = 9.81
     n_k = 100
     lambda_min = 0.005
-    lambda_max = 500
+    lambda_max = 1000
     k_min = 2 * np.pi / lambda_max  # minimum wave number
     k_max = 2 * np.pi / lambda_min  # should at least pass the Bragg wave
     k = 10 ** np.linspace(np.log10(k_min), np.log10(k_max), n_k)
@@ -700,6 +700,7 @@ if __name__ == '__main__':
     omega = np.where(k > 0, np.sqrt(g * k), 0)
     dk = np.gradient(k)
     dphi = 2 * np.pi / nphi * np.ones(len(phi))
+
 
     # wave spectrum using Elfouhaily et al. (1997)
     u_10 = 10
@@ -732,7 +733,7 @@ if __name__ == '__main__':
         phi_w = j * 90.0
 
         # wave spectrum using Elfouhaily et al. (1997)
-        u_10 = 10
+        u_10 = 17
         fetch = 500E3
         B, B_neq, B_w, B_pc = Kudry_spec_polar(k, phi, u_10, fetch, np.deg2rad(phi_w), S=0)
         S = np.where(kv > 0, B * kv ** -4, 0)
@@ -742,7 +743,7 @@ if __name__ == '__main__':
         theta_i = np.arange(31, 46, 1)
         for i in range(0, len(theta_i)):
             sigma_los, dsigmadth, q = backscatter_Kudry2023_polar(S, k, phi, phi_w=np.deg2rad(phi_w),
-                                                                  theta=np.deg2rad(theta_i[i]), u_10=10, k_r=0)
+                                                                  theta=np.deg2rad(theta_i[i]), u_10=u_10, k_r=0)
             s_spec = sigma_los[0]
             s_bragg_vv = sigma_los[1]
             s_bragg_hh = sigma_los[2]
@@ -755,7 +756,7 @@ if __name__ == '__main__':
                                                                                              u_10, np.deg2rad(phi_w),
                                                                                              k_r=0)
             #print(c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh)
-
+            print(s_bragg_vv,s_break)
             if i == 0:
                 # plt.plot( theta_i[ i ], rat[ 0 ],'.b', label='specular' )
                 # plt.plot( theta_i[ i ], rat[ 2 ],'.r', label='wave breaking' )
@@ -841,7 +842,7 @@ if __name__ == '__main__':
             s_break = sigma_los[3]
             rat = np.array([s_spec * (1 - q), s_bragg_vv * (1 - q), s_break * q]) / (
                     s_spec * (1 - q) + s_bragg_vv * (1 - q) + s_break * q)
-            # print(rat)
+            #print(rat)
 
             # V, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM(S, k_x, k_y, dks, theta_i[i], alpha, v_c, phi_c,
             #                                                           k_sw,
