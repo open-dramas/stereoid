@@ -4,6 +4,9 @@ import pickle
 
 import numpy
 import xarray as xr
+from scipy.signal import convolve2d
+from scipy.ndimage import median_filter
+#from scipy.interpolate import RBFInterpolator
 import drama.utils.resample as dr_resample
 
 import stereoid.oceans.read_scenario_California as read_scenario_California
@@ -488,6 +491,8 @@ def worker_lut(*args):
         nfile = f"{_pat}.nc"
         write_tools.save_lut(nfile, dic_final, dic_dim, ["imacs", "cut_off"])
 
+def conv2(x, y, mode='same'):
+    return numpy.rot90(convolve2d(numpy.rot90(x, 2), numpy.rot90(y, 2), mode=mode), 2)
 
 def run_inversion(par):
     ''' reconstruct wind and current using inversion algorithm '''
@@ -513,12 +518,36 @@ def run_inversion(par):
             latitude = + lat
             incident = + numpy.array(inc)
     for key, value in dic_l1.items():
+        # the imacs and cutoff have to be resampled as they are generated on a lower resolution than the NRCS
         if key == 'cut_off' or key == 'imacs':
             resampled_array = numpy.zeros_like(dic_l1["nrcs"])
+
             for i_sat in range(value.shape[2]):
                 for i_pol in range(value.shape[3]):
+
+                    # this gives the opportunity to filter the imacs and cutoff before resampling
+                    # FIXME: should be eaten from par file
+                    filt_imacs = 5
+                    filt_cutoff = 3
+                    if filt_imacs != None and key == 'imacs':
+                        #sig = filt_imacs*1.
+                        #n = numpy.arange(-3 * sig, 3 * sig + 1)
+                        #filt = numpy.outer(numpy.exp(-0.5 * n ** 2 / sig ** 2), numpy.exp(-0.5 * n ** 2 / sig ** 2))
+                        #filt = filt / numpy.sum(filt)
+                        #dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
+                        dic_l1[key][..., i_sat, i_pol] = median_filter(dic_l1[key][..., i_sat, i_pol],(filt_imacs,filt_imacs))
+                    if filt_cutoff != None and key == 'cut_off':
+                        #sig = filt_cutoff*1.
+                        #n = numpy.arange(-3 * sig, 3 * sig + 1)
+                        #filt = numpy.outer(numpy.exp(-0.5 * n ** 2 / sig ** 2), numpy.exp(-0.5 * n ** 2 / sig ** 2))
+                        #filt = filt / numpy.sum(filt)
+                        #dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
+                        dic_l1[key][..., i_sat, i_pol] = median_filter(dic_l1[key][..., i_sat, i_pol],(filt_cutoff,filt_cutoff))
+
+                    # resampling of the imacs and cutoff
                     resampled_array[..., i_sat, i_pol] = dr_resample.lincongrid2d(dic_l1[key][..., i_sat, i_pol], dic_l1["nrcs"].shape[0:2])
             dic_l1[key] = resampled_array
+
     # # -- Read Model
     logger.info('Read Model')
     dic_model = read_tools.get_model_data(par.model_file, par.norm0, par.dir0,
