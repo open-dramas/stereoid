@@ -107,23 +107,26 @@ def mask_invalid_nrcs(w_u: np.ndarray, w_v: np.ndarray, nrcs: np.ndarray,
 
 
 def filter_nrcs(nrcs: np.ndarray, wnd_dir: np.ndarray, wnd_norm: np.ndarray,
-                imacs: np.ndarray, incm: np.ndarray, rfac: int
+                imacs: np.ndarray, cut_off: np.ndarray, incm: np.ndarray, rfac: int
                 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     shp_nrcs = (np.round(nrcs.shape[0] / rfac), np.round(nrcs.shape[1] / rfac))
     shape = (int(shp_nrcs[0]), int(shp_nrcs[1]), nrcs.shape[2])
     lr_nrcs = np.full(shape, np.nan)
     lr_imacs = np.full(shape, np.nan)
+    lr_cut_off = np.full(shape, np.nan)
     for ind in range(3):
         tmp = gaussian_filter(drtls.db(nrcs[:, :, ind]), sigma=(rfac / 2))
         lr_nrcs[:, :, ind] = 10**(tmp[::rfac, ::rfac] / 10)
         tmp = gaussian_filter(imacs[:, :, ind], sigma=(rfac / 2))
         lr_imacs[:, :, ind] = + tmp[::rfac, ::rfac]
+        tmp = gaussian_filter(cut_off[:, :, ind], sigma=(rfac / 2))
+        lr_cut_off[:, :, ind] = + tmp[::rfac, ::rfac]
     tmp = gaussian_filter(wnd_dir[:, :], sigma=(rfac / 2))
     lr_wnd_dir = + tmp[::rfac, ::rfac]
     tmp = gaussian_filter(wnd_norm[:, :], sigma=(rfac / 2))
     lr_wnd_norm = + tmp[::rfac, ::rfac]
     lr_incm = + incm[::rfac]
-    return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm
+    return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
 
 
 def retrieve_wind(dic_l1: dict, retm, fetch: float,
@@ -153,6 +156,7 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
         debug = False
     nrcs = dic_l1['nrcs'][:, :, :, pol_ind]
     imacs = dic_l1['imacs'][:, :, :, pol_ind]
+    cut_off = dic_l1['cut_off'][:, :, :, pol_ind]
     dir0 = np.degrees(dir0)
     wnd_dir = dir0.copy()
     wnd_norm = norm0.copy()
@@ -163,24 +167,20 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
         # filtering applied for the pyramid levels
         logger.info(f'process level {ind} of pyramid with {rfac[ind]} filtering')
         if rfac[ind] != 1:
-            _res = filter_nrcs(nrcs, wnd_dir, wnd_norm, imacs, retm.incm_ind,
+            _res = filter_nrcs(nrcs, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind,
                                rfac[ind])
-            lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr = _res
+            lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr, lr_cut_off = _res
         else:
             lr_nrcs = nrcs.copy()
             lr_wnd_dir = wnd_dir.copy()
             lr_wnd_norm = wnd_norm.copy()
             lr_imacs = imacs.copy()
+            lr_cut_off = cut_off.copy()
             retm.incm_ind_lr = retm.incm_ind.copy()
-        print(lr_nrcs.shape)
 
         # select retrieval method (standard is two-step)
         if retrieval_type == 'two_step':
-            # FIXME: iwa is now just set to zero
-            # X = fetch * G / norm0[ind]**2
-            # iwa = 0.84 * np.tanh((X / X_0)**0.4)**(-0.75) * np.ones(lr_nrcs.shape)
-            iwa = np.zeros(lr_wnd_dir.shape)
-            _res = retm.retrieval_2(lr_nrcs, lr_imacs, iwa, dir0=lr_wnd_dir,
+            _res = retm.retrieval_2(lr_nrcs, lr_imacs, lr_cut_off, dir0=lr_wnd_dir,
                                     norm0=lr_wnd_norm, sigma_nrcs_db=0.2,
                                     sigma_imacs=sigma_imacs[ind],
                                     sigma_dir0=sigma_dir0[ind],

@@ -526,23 +526,33 @@ def run_inversion(par):
                 for i_pol in range(value.shape[3]):
 
                     # this gives the opportunity to filter the imacs and cutoff before resampling
-                    # FIXME: should be eaten from par file
-                    filt_imacs = 5
-                    filt_cutoff = 3
-                    if filt_imacs != None and key == 'imacs':
-                        #sig = filt_imacs*1.
-                        #n = numpy.arange(-3 * sig, 3 * sig + 1)
-                        #filt = numpy.outer(numpy.exp(-0.5 * n ** 2 / sig ** 2), numpy.exp(-0.5 * n ** 2 / sig ** 2))
-                        #filt = filt / numpy.sum(filt)
-                        #dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
-                        dic_l1[key][..., i_sat, i_pol] = median_filter(dic_l1[key][..., i_sat, i_pol],(filt_imacs,filt_imacs))
-                    if filt_cutoff != None and key == 'cut_off':
-                        #sig = filt_cutoff*1.
-                        #n = numpy.arange(-3 * sig, 3 * sig + 1)
-                        #filt = numpy.outer(numpy.exp(-0.5 * n ** 2 / sig ** 2), numpy.exp(-0.5 * n ** 2 / sig ** 2))
-                        #filt = filt / numpy.sum(filt)
-                        #dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
-                        dic_l1[key][..., i_sat, i_pol] = median_filter(dic_l1[key][..., i_sat, i_pol],(filt_cutoff,filt_cutoff))
+                    if par.filt_imacs != None and key == 'imacs':
+
+                        if par.filt_type == 'median':
+                            dic_l1[key][..., i_sat, i_pol] = median_filter(dic_l1[key][..., i_sat, i_pol],
+                                                                           (par.filt_imacs, par.filt_imacs))
+                        else:
+                            sig = par.filt_imacs*1.
+                            n = numpy.arange(-3 * sig, 3 * sig + 1)
+                            filt = numpy.outer(numpy.exp(-0.5 * n ** 2 / sig ** 2), numpy.exp(-0.5 * n ** 2 / sig ** 2))
+                            filt = filt / numpy.sum(filt)
+                            dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
+
+                    if par.filt_cutoff != None and key == 'cut_off':
+                        if par.filt_type == 'median':
+                            dic_l1[key][..., i_sat, i_pol] = median_filter(dic_l1[key][..., i_sat, i_pol],
+                                                                       (par.filt_cutoff, par.filt_cutoff))
+                        else:
+                            sig = par.filt_cutoff*1.
+                            n = numpy.arange(-3 * sig, 3 * sig + 1)
+                            filt = numpy.outer(numpy.exp(-0.5 * n ** 2 / sig ** 2), numpy.exp(-0.5 * n ** 2 / sig ** 2))
+                            filt = filt / numpy.sum(filt)
+                            dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
+
+                    # this removes the iwa dependence, so that cut_off is not used in the minimization
+                    if par.no_iwa == 1 and key == 'cut_off':
+                        dic_l1[key][..., i_sat, i_pol]=0
+                        print('Warning! No iwa considered. Only for retrieval type 2.')
 
                     # resampling of the imacs and cutoff
                     resampled_array[..., i_sat, i_pol] = dr_resample.lincongrid2d(dic_l1[key][..., i_sat, i_pol], dic_l1["nrcs"].shape[0:2])
