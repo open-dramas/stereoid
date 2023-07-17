@@ -469,7 +469,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
             for (i_pol, pol) in enumerate(dic[phyvar][sat].keys()):
                 if phyvar == "imacs":
                     current_ncvar[..., i_sat, i_pol] = np.imag(dic[phyvar][sat][pol])
-                    current_ncvar2[..., i_sat, i_pol] = np.real(dic[phyvar2][sat][pol])
+                    current_ncvar2[..., i_sat, i_pol] = np.real(dic[phyvar][sat][pol])
                 else:
                     current_ncvar[..., i_sat, i_pol] = dic[phyvar][sat][pol]
         for key in secondary_variables:
