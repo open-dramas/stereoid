@@ -188,13 +188,15 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
     """
     # FIXME: override this function, it is not clear why it gives NaN's
     d = np.zeros_like(field)
-    #mask = np.linalg.norm(field, axis=-1) > 0
-    #fmask = drutl.smooth(mask, decim)
-    #d[:,:,0] = np.where(mask > 0, drutl.smooth(field[:,:,0], decim)/fmask,0)
-    #d[:,:,1] = np.where(mask > 0, drutl.smooth(field[:,:,1], decim)/fmask,0)
-    dfilt=np.ones((decim,decim))/decim**2
-    d[:, :, 0]=  conv2(field[:,:,0], dfilt)
-    d[:, :, 1] = conv2(field[:,:,1], dfilt)
+    mask = np.linalg.norm(field, axis=-1) > 0
+    field[:, :, 0] = np.where(mask > 0, field[:, :, 0], 0)
+    field[:, :, 1] = np.where(mask > 0, field[:, :, 1], 0)
+    fmask = drutl.smooth(mask, decim)
+    d[:,:,0] = np.where(mask > 0, drutl.smooth(field[:,:,0], decim)/fmask,0)
+    d[:,:,1] = np.where(mask > 0, drutl.smooth(field[:,:,1], decim)/fmask,0)
+    #dfilt=np.ones((decim,decim))/decim**2
+    #d[:, :, 0]=  conv2(field[:,:,0], dfilt)
+    #d[:, :, 1] = conv2(field[:,:,1], dfilt)
     d = d[2:-2:decim,::decim, :]
 
     #d = ma.masked_invalid(d)

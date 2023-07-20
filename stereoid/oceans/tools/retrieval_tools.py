@@ -55,7 +55,7 @@ def read_model(ifile: str, var: str
     return array, lon, lat
 
 
-def fwd_model_rim(list_lut: dict, obs_geo, dx: float):
+def fwd_model_rim(list_lut: dict, obs_geo, dx: float, normalise_imacs: bool):
     ''' Compute forward model for RIM '''
     nrcs = list_lut['nrcs']['xarray']
     dop = list_lut['dop']['xarray']
@@ -63,7 +63,7 @@ def fwd_model_rim(list_lut: dict, obs_geo, dx: float):
     cut_off = list_lut['cut_off']['xarray']
 
     fwdm = FwdModelRIM(nrcs, dop, imacs, cut_off, None, dspd=2,
-                       duvec=0.25, model="RIM")
+                       duvec=0.25, model="RIM", normalise_imacs=normalise_imacs)
 
     # # Instantiate retrieval model
     retm = RetrievalModel(fwdm, obs_geo.concordia, obs_geo.discordia,
@@ -143,7 +143,8 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
                   filter_nrcs_length: Optional[int] = 5,
                   weight_imacs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]],
                   weight_nrcs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]],
-                  retrieval_type: Optional[str] = 'two_step'
+                  retrieval_type: Optional[str] = 'two_step',
+                  mask_invalid: Optional[bool] = True
                   ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     ''' Wind stress retrieval '''
     if pol == 'V':
@@ -222,8 +223,9 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
         wnd_norm = np.sqrt(w_u_tmp**2 + w_v_tmp**2)
 
     # clear NaN's
-    w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1d0, threshold_j)
-    w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length,
+    if mask_invalid == True:
+        w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1d0, threshold_j)
+        w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length,
                                  threshold_nrcs)
 
     # apply filter to estimated Dopplers

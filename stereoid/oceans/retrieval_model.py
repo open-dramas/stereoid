@@ -321,6 +321,7 @@ class RetrievalModel(object):
             it_max = 2
             v_temp = 10
             for it in range (0,it_max):
+                cut_off_tv = cut_off_f[ind]
 
                 # cost function for the NRCS
                 nrcs_tv = nrcs_f[ind]
@@ -335,10 +336,11 @@ class RetrievalModel(object):
                 _diff = (imacs_lut[cut_off_ind, pol_ind, inc_ind[ind]] - imacs_tv) ** 2
                 j1b = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
                 if it == 0:
-                    j1b = j1b*0.01
+                    j1b = np.zeros(j1a.shape)
                 else:
-                    if v_temp < 6:
-                        j1b = j1b*0.01
+                    # FIXME: these settings are a bit arbitrary
+                    if v_temp < 7 or np.mean(cut_off_tv) < 70:
+                        j1b = np.zeros(j1a.shape)
 
                 # total cost function (NRCS + iMACS + first guess)
                 j1 = j1a + j1b + j1d0
@@ -349,11 +351,14 @@ class RetrievalModel(object):
                 # find an updated estimate of the iwa from the cut-off and iterate one more time
                 if it == 0:
                     v_temp = np.sqrt(w_u_v[u_ind] ** 2 + w_v_v[v_ind] ** 2)
-                    cut_off_tv = cut_off_f[ind]
                     j2 = np.sum((cut_off_lut[:, pol_ind, inc_ind[ind], v_ind, u_ind] - cut_off_tv) ** 2, axis=-1)
+                    if np.mean(cut_off_tv) < 70:
+                        j2=np.sum((cut_off_lut[:, pol_ind, inc_ind[ind], v_ind, u_ind] - np.ones(3)*70) ** 2, axis=-1)
                     cut_off_ind = np.argmin(j2)
-                    if v_temp < 6:
-                        cut_off_ind=0
+
+                    # for whenever you do not want to use the cutoff (in par file set no_iwa=1)
+                    if np.mean(cut_off_tv) == 0:
+                        cut_off_ind = 0
 
             # get stress-equivalent wind speed
             # v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
