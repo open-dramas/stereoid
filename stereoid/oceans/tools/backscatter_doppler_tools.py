@@ -530,11 +530,11 @@ def backscatter_doppler(
         # Add TSC Doppler
         wl = 2 * numpy.pi / k0
         a = numpy.zeros(obs_geo_concordia._inc_m.shape + (3, 2))
-        a[..., 0, 0] = 2 / wl * numpy.sin(obs_geo_concordia._inc_m)
-        a[..., 1, 0] = 1 / wl * (numpy.sin(obs_geo_concordia._inc_m) + numpy.sin(obs_geo_concordia.inc_b) * numpy.cos(obs_geo_concordia.bist_ang))
+        a[..., 0, 0] = - 2 / wl * numpy.sin(obs_geo_concordia._inc_m)
+        a[..., 1, 0] = - 1 / wl * (numpy.sin(obs_geo_concordia._inc_m) + numpy.sin(obs_geo_concordia.inc_b) * numpy.cos(obs_geo_concordia.bist_ang))
         a[..., 1, 1] = 1 / wl * numpy.sin(obs_geo_concordia.inc_b) * numpy.sin(obs_geo_concordia.bist_ang)
 
-        a[..., 2, 0] = 1 / wl * (numpy.sin(obs_geo_discordia._inc_m) + numpy.sin(obs_geo_discordia.inc_b) * numpy.cos(obs_geo_discordia.bist_ang))
+        a[..., 2, 0] = - 1 / wl * (numpy.sin(obs_geo_discordia._inc_m) + numpy.sin(obs_geo_discordia.inc_b) * numpy.cos(obs_geo_discordia.bist_ang))
         a[..., 2, 1] = 1 / wl * numpy.sin(obs_geo_discordia.inc_b) * numpy.sin(obs_geo_discordia.bist_ang)
         tsc = numpy.stack([model['tsc_u'], model['tsc_v']], axis=-1)
         tsc_dop = numpy.einsum('...ij,...j->...i', a, tsc)

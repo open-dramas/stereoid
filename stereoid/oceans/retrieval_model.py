@@ -339,7 +339,7 @@ class RetrievalModel(object):
                     j1b = np.zeros(j1a.shape)
                 else:
                     # FIXME: these settings are a bit arbitrary
-                    if v_temp < 7 or np.mean(cut_off_tv) < 70:
+                    if np.logical_and(np.mean(cut_off_tv) < 70,np.mean(cut_off_tv) > 0):
                         j1b = np.zeros(j1a.shape)
 
                 # total cost function (NRCS + iMACS + first guess)
@@ -795,7 +795,7 @@ class RetrievalModel(object):
                 bist_ang_b_r = bist_ang_b_r.reshape((1, 1))
         if self.stereo:
             a = np.zeros(inc_m_r.shape + (3, 2))
-            a[..., 2, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_b_r)
+            a[..., 2, 0] = - 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_b_r)
                                      * np.cos(bist_ang_b_r))
             a[..., 2, 1] = 1 / wl * np.sin(inc_b_b_r) * np.sin(bist_ang_b_r)
         else:
@@ -804,9 +804,9 @@ class RetrievalModel(object):
         # The product with  np.sqrt(s1_weight) is a hack,
         # we make the signal smaller
         # so that it weights less in the inversion
-        a[..., 0, 0] = 1 / wl * 2 * np.sin(inc_m_r) * np.sqrt(s1_weight)
+        a[..., 0, 0] = - 1 / wl * 2 * np.sin(inc_m_r) * np.sqrt(s1_weight)
         a[..., 0, 1] = 0
-        a[..., 1, 0] = 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_a_r)
+        a[..., 1, 0] = - 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_a_r)
                                  * np.cos(bist_ang_a_r))
         a[..., 1, 1] = 1 / wl * np.sin(inc_b_a_r) * np.sin(bist_ang_a_r)
         if weighted:
