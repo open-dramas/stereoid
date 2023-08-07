@@ -323,7 +323,7 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0):
     # dphi[ dphi < -np.pi ] = dphi[ dphi < -np.pi ] + np.pi * 2
     # PLD 2022/08/04 fixed wrapping of angles to make sure dphi is always betweem
     # -pi and pi
-    deltaphi = np.angle(np.exp(1j * (phi_k - phi_w)))
+    deltaphi = np.angle*(np.exp(1j * (phi_k - phi_w)))
     if fetch != 0:
         # FIXME: we use now an alternative spreading function to avoid discontinuities at the edges
         #S = np.where(k > 0, elfouhaily_spread(k, dphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
@@ -853,8 +853,8 @@ if __name__ == "__main__":
     import numpy as np
     from matplotlib import pyplot as plt
 
-    u10=10
-    fetch=600E3
+    u10=5
+    fetch=300E3
     print(2*np.pi/spec_peak(u10, fetch))
 
     k_m = 2 * np.pi / 0.017
