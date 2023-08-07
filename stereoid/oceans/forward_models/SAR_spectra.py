@@ -569,7 +569,7 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
 # bistatic RAR transfer functions
 def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
                            phi_w=0.0, u10=10.0, S_ku=0,
-                           kx_ku=0, ky_ku=0, dks_ku=0, fetch=100E3):
+                           kx_ku=0, ky_ku=0, dks_ku=0, fetch=100E3, pol='V'):
     """Transfer function for RAR bistatic
     kx: array
         Wave number in range
@@ -592,6 +592,8 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
     ky_ku = 0: float
     dks_ku = 0: float
     fetch = 100E3: float
+    pol = 'V': str
+        Polarization (only for Kirchhoff)
 
     """
     # angular frequency and some conversions
@@ -636,9 +638,12 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         # (Elfouhaily et al. 2001) [for Fred]
         # FIXME  this should be rigorously checked
         # monostatic equivalent, so use scaled k_r
+        psi=90
+        if pol=='H':
+            psi=0
         dtheta = 0.001
-        G1 = elfouhaily_coefficient(90, 0, np.degrees(theta_m), 0, np.degrees(theta_m), k_r)
-        G2 = elfouhaily_coefficient(90, 0, np.degrees(theta_m + dtheta), 0,
+        G1 = elfouhaily_coefficient(psi, 0, np.degrees(theta_m), 0, np.degrees(theta_m), k_r)
+        G2 = elfouhaily_coefficient(psi, 0, np.degrees(theta_m + dtheta), 0,
                                     np.degrees(theta_m + dtheta), k_r)
         #print(G1-G2)
         #print(theta_m,np.degrees(theta_m))
@@ -648,13 +653,13 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
         k_br2 = 2 * k_r * np.sin(theta_m + dtheta)
         Sp1 = elfouhaily(k_br1, u10, fetch)  # fetch hardcoded here, but I guess it will not change much
         Sp2 = elfouhaily(k_br2, u10, fetch)  # fetch hardcoded here, but I guess it will not change much
-        dphi = (phi_w + alpha_m + np.pi) % (2 * np.pi) - np.pi  # including unwrapping
+        dphi = np.angle(np.exp(1j * (phi_w + alpha_m)))  # including unwrapping
         D1 = elfouhaily_spread(k_br1, dphi, u10, fetch)
         D2 = elfouhaily_spread(k_br2, dphi, u10, fetch)
-        Sr1 = 0.5 * Sp1 * D1 / k_br1 * 2 # FIXME: check factor 2
+        Sr1 = 0.5 * Sp1 * D1 / k_br1 * 2 # FIXME: check factor 2 (don't think it matters, it cancels)
         Sr2 = 0.5 * Sp2 * D2 / k_br2 * 2
         #print(Sr1)
-        dphi = (phi_w - np.pi + alpha_m + np.pi) % (2 * np.pi) - np.pi  # including unwrapping
+        dphi = np.angle(np.exp(1j * (phi_w + alpha_m-np.pi)))  # including unwrapping
         D1 = elfouhaily_spread(k_br1, dphi, u10, fetch)
         D2 = elfouhaily_spread(k_br2, dphi, u10, fetch)
         Sr1 = Sr1 + 0.5 * Sp1 * D1 / k_br1 * 2 # FIXME: check factor 2
