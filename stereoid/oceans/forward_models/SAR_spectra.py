@@ -1179,6 +1179,254 @@ def fit_cut_off(y, *p):
     return np.exp(-np.pi ** 2 * (y - y0) ** 2 / (la ** 2))
 
 
+# SEASTAR RAR transfer functions
+def transfer_func_RAR_SEASTAR(kx, ky, theta, alpha, mtf='Kirchhoff',
+                           phi_w=0.0, u10=10.0, fetch=100E3, pol='V'):
+    """Transfer function for RAR bistatic
+    kx: array
+        Wave number in range
+    ky: array
+        Wave number in azimuth
+    theta_t: float
+        angle in rad
+    theta_r: float
+        angle in rad
+    alpha: float
+        rotation angle in rad
+    mtf = 'Schulz': str
+        MTF type choose between Schulz, RIM, Fresnel
+    phi_w = 0: float
+        Wind direction in rad
+    u10 = 15: float
+        Waves?
+    S_ky = 0: float
+    kx_ku = 0: float
+    ky_ku = 0: float
+    dks_ku = 0: float
+    fetch = 100E3: float
+    pol = 'V': str
+        Polarization (only for Kirchhoff)
+
+    """
+    # angular frequency and some conversions
+    g = 9.81
+    k = np.sqrt(kx ** 2 + ky ** 2)
+    k_l = (kx * np.cos(alpha) - ky * np.sin(alpha))
+
+    T_I = np.zeros(k.shape)
+    if mtf == 'Kirchhoff':
+        # (Elfouhaily et al. 2001) [for Fred]
+        # FIXME  this should be rigorously checked
+        # monostatic equivalent, so use scaled k_r
+        psi=90
+        if pol=='H':
+            psi=0
+        dtheta = 0.001
+        G1 = elfouhaily_coefficient(psi, 0, np.degrees(theta), 0, np.degrees(theta), K_R)
+        G2 = elfouhaily_coefficient(psi, 0, np.degrees(theta + dtheta), 0,
+                                    np.degrees(theta + dtheta), K_R)
+        #print(G1-G2)
+        #print(theta_m,np.degrees(theta_m))
+
+        # Elfouhaily wave spectrum
+        k_br1 = 2 * K_R * np.sin(theta)
+        k_br2 = 2 * K_R * np.sin(theta + dtheta)
+        Sp1 = elfouhaily(k_br1, u10, fetch)  # fetch hardcoded here, but I guess it will not change much
+        Sp2 = elfouhaily(k_br2, u10, fetch)  # fetch hardcoded here, but I guess it will not change much
+        dphi = np.angle(np.exp(1j * (phi_w + alpha)))  # including unwrapping
+        D1 = elfouhaily_spread(k_br1, dphi, u10, fetch)
+        D2 = elfouhaily_spread(k_br2, dphi, u10, fetch)
+        Sr1 = 0.5 * Sp1 * D1 / k_br1 * 2 # FIXME: check factor 2 (don't think it matters, it cancels)
+        Sr2 = 0.5 * Sp2 * D2 / k_br2 * 2
+        #print(Sr1)
+        dphi = np.angle(np.exp(1j * (phi_w + alpha-np.pi)))  # including unwrapping
+        D1 = elfouhaily_spread(k_br1, dphi, u10, fetch)
+        D2 = elfouhaily_spread(k_br2, dphi, u10, fetch)
+        Sr1 = Sr1 + 0.5 * Sp1 * D1 / k_br1 * 2 # FIXME: check factor 2
+        Sr2 = Sr2 + 0.5 * Sp2 * D2 / k_br2 * 2
+        #print(Sr1)
+
+        # Delta sigma
+        sigma = 16 * np.pi * K_R ** 2 * G1 * Sr1  # equation 17 Elfouhaily 2001
+        dsigmadtheta = 16 * np.pi * K_R ** 2 * (G2 * Sr2 - G1 * Sr1) / dtheta
+        #print(1 / sigma * dsigmadtheta)
+        T_I = -1j * k_l * 1 / sigma * dsigmadtheta
+    T_I[T_I != T_I] = 0
+
+    return T_I
+
+# this is the SEASTAR equivalent of corr_func (Kleinherenbrink et al. (2022))
+# be aware the x- and y-axis are switched in the paper
+def corr_func_SEASTAR(waves: dict, T_I, theta, alpha, R_t, V=7400, dT=0):
+    """
+    this is the bistatic equivalent of corr_func (Kleinherenbrink et al(2022))
+    waves: dict["S", "k_x", "k_y"]
+        two-dimensional directional wave spectrum (Krogstad 1992: it is not
+        symmetrical, but directional)
+    T_I: float
+        hydrodynamic relaxation rate
+    theta_t: float
+        incidence angle
+    theta_r: float
+        incidence angle
+    alpha: float
+        angle
+    R_t: float
+        range
+    R_r: float
+        range
+    V: float
+        platform velocity
+    dT: float
+        effective time between looks
+    """
+    # Swell parameters
+    S = copy.deepcopy(waves["S"])
+    kx = copy.deepcopy(waves["k_x"])
+    ky = copy.deepcopy(waves["k_y"])
+    g = 9.81
+    k = np.sqrt(kx ** 2 + ky ** 2)
+    omega = np.sqrt(g * k)
+
+    # compute some additional angles
+    # alpha_p = np.arccos(R_t / R_r)
+    # if alpha < 0:
+    #    alpha_p = -alpha_p
+
+    # some relevant vectors
+    U_t = np.array([0, V, 0])  # velocity vectors
+    U_r = np.array([0, V, 0])
+    xhat = np.array([1, 0, 0])  # x/y directions
+    yhat = np.array([0, 1, 0])
+    rhatt = np.array([np.sin(theta) * np.cos(alpha), np.sin(theta) * np.sin(alpha), np.cos(theta)])
+    rhatr = np.array([np.sin(theta) * np.cos(alpha), np.sin(theta) * np.sin(alpha), np.cos(theta)])
+
+    # spatial derivatives of unit vectors
+    drhattdx = (xhat - np.sum(rhatt * xhat) * rhatt) / R_t
+    drhatrdx = (xhat - np.sum(rhatr * xhat) * rhatr) / R_t
+    drhattdy = (yhat - np.sum(rhatt * yhat) * rhatt) / R_t
+    drhatrdy = (yhat - np.sum(rhatr * yhat) * rhatr) / R_t
+
+    # ######### Transfer functions ###########
+    # auxiliary functions
+    # since I reversed order this might become messy (check this)
+    dxdy = np.sin(alpha) * np.sin(theta) / (np.sin(theta) + np.cos(alpha) * np.sin(theta))
+    dydx = 1 / dxdy
+    proj_x = kx / k * (np.sin(theta) + np.sin(theta) * np.cos(alpha))
+    proj_y = - ky / k * np.sin(theta) * np.sin(alpha)
+    proj_z = 1j * (np.cos(theta) + np.cos(theta))
+    aux = - omega * (proj_x + proj_y + proj_z)
+    aux_x = 1 / ((np.sum(U_t * drhattdx) + np.sum(U_r * drhatrdx)) + (np.sum(U_t * drhattdy) + np.sum(U_r * drhatrdy)) * dydx)
+    aux_y = 1 / ((np.sum(U_t * drhattdx) + np.sum(U_r * drhatrdx)) * dxdy + (np.sum(U_t * drhattdy) + np.sum(U_r * drhatrdy)))
+
+    # Deprecated
+    # aux = -R_t / V * omega * (1 / np.cos(alpha_p)**2 * (
+    #        (kx * np.cos(alpha_p) - ky * np.sin(alpha_p)) / k * np.sin(theta_r) + 1j * np.cos(theta_r))
+    #                          + (kx / k * np.sin(theta_t) + 1j * np.cos(theta_t)))
+    # aux_x = 1 / (dydx * (1 + np.cos(alpha_p)) + np.sin(alpha_p) * np.sin(theta_t))
+    # aux_y = 1 / (1 + np.cos(alpha_p) + dxdy * np.sin(alpha_p) * np.sin(theta_t))
+    #T_I=T_I*0
+
+    # 'SAR' transfer functions
+    T_x = aux * aux_x
+    T_y = aux * aux_y
+    T_x[T_x != T_x] = 0
+    T_y[T_y != T_y] = 0
+
+    # ######### Cross-spectral functions ###########
+    # cross-spectral functions
+    N_II_pos = 0.5 * T_I * np.conj(T_I) * np.exp(-1j * omega * dT)
+    N_yy_pos = 0.5 * T_y * np.conj(T_y) * np.exp(-1j * omega * dT)
+    N_xx_pos = 0.5 * T_x * np.conj(T_x) * np.exp(-1j * omega * dT)
+    N_Iy_pos = 0.5 * T_I * np.conj(T_y) * np.exp(-1j * omega * dT)
+    N_yI_pos = 0.5 * T_y * np.conj(T_I) * np.exp(-1j * omega * dT)
+    N_Ix_pos = 0.5 * T_I * np.conj(T_x) * np.exp(-1j * omega * dT)
+    N_xI_pos = 0.5 * T_x * np.conj(T_I) * np.exp(-1j * omega * dT)
+    N_yx_pos = 0.5 * T_y * np.conj(T_x) * np.exp(-1j * omega * dT)
+    N_xy_pos = 0.5 * T_x * np.conj(T_y) * np.exp(-1j * omega * dT)
+
+    # we need conj(N_II(-k))*S(-k)
+    # this is under the assumption that we have a even number of samples
+    # the principle is as follows:
+    # 1. an FFT has outputs for wave numbers stored as [0 to N/2-1 and -N/2 to -1]*k_f
+    # 2. after the FFTSHIFT this is [-N/2 to N/2-1]*k_f
+    # 3. by flipping the output you get [N/2-1 running downwards to -N/2]
+    # 4. here we do the multiplication np.conj(N_xx(-k)) * S(-k)
+    # 5. because of the 'odd beast' at N/2 we have to shift the whole set by 1 step using np.roll
+    # 5. The IFFTSHIFT ensures for outputs as [0 downwards to -N/2 and N/2-1 downwards to 1]
+    # we can speed this up, but this makes is easier to interpret
+    # Nk = len(k[:, 0])
+    S_neg = np.fft.fftshift(S)
+    S_neg = np.flipud(np.fliplr(S_neg))
+    N_II_neg = np.fft.fftshift(N_II_pos)
+    N_yy_neg = np.fft.fftshift(N_yy_pos)
+    N_xx_neg = np.fft.fftshift(N_xx_pos)
+    N_Iy_neg = np.fft.fftshift(N_Iy_pos)
+    N_yI_neg = np.fft.fftshift(N_yI_pos)
+    N_Ix_neg = np.fft.fftshift(N_Ix_pos)
+    N_xI_neg = np.fft.fftshift(N_xI_pos)
+    N_yx_neg = np.fft.fftshift(N_yx_pos)
+    N_xy_neg = np.fft.fftshift(N_xy_pos)
+    N_II_neg = np.flipud(np.fliplr(N_II_neg))
+    N_yy_neg = np.flipud(np.fliplr(N_yy_neg))
+    N_xx_neg = np.flipud(np.fliplr(N_xx_neg))
+    N_Iy_neg = np.flipud(np.fliplr(N_Iy_neg))
+    N_yI_neg = np.flipud(np.fliplr(N_yI_neg))
+    N_Ix_neg = np.flipud(np.fliplr(N_Ix_neg))
+    N_xI_neg = np.flipud(np.fliplr(N_xI_neg))
+    N_yx_neg = np.flipud(np.fliplr(N_yx_neg))
+    N_xy_neg = np.flipud(np.fliplr(N_xy_neg))
+    SN_II_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_II_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_yy_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_yy_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_xx_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_xx_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_yI_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_yI_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_Iy_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_Iy_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_xI_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_xI_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_Ix_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_Ix_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_yx_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_yx_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_xy_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_xy_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+
+    # ######### Correlation functions ###########
+    # correlation functions
+    rho_II = np.real(np.fft.ifft2(N_II_pos * S + SN_II_neg))  # / (2*np.pi)**2
+    rho_yy = np.real(np.fft.ifft2(N_yy_pos * S + SN_yy_neg))  # / (2*np.pi)**2
+    rho_xx = np.real(np.fft.ifft2(N_xx_pos * S + SN_xx_neg))  # / (2*np.pi)**2
+    rho_Iy = np.real(np.fft.ifft2(N_Iy_pos * S + SN_Iy_neg))  # / (2*np.pi)**2
+    rho_yI = np.real(np.fft.ifft2(N_yI_pos * S + SN_yI_neg))  # / (2*np.pi)**2
+    rho_Ix = np.real(np.fft.ifft2(N_Ix_pos * S + SN_Ix_neg))  # / (2*np.pi)**2
+    rho_xI = np.real(np.fft.ifft2(N_xI_pos * S + SN_xI_neg))  # / (2*np.pi)**2
+    rho_yx = np.real(np.fft.ifft2(N_yx_pos * S + SN_yx_neg))  # / (2*np.pi)**2
+    rho_xy = np.real(np.fft.ifft2(N_xy_pos * S + SN_xy_neg))  # / (2*np.pi)**2
+
+    # check scaling
+    '''
+    S_neg= np.fft.ifftshift( np.roll( np.roll( S_neg, 1, axis = 0 ), 1, axis = 1 ) )
+    rho_ee=np.real( np.fft.ifft2( 0.5*S + 0.5*S_neg) )
+    print(np.sqrt(rho_ee[0,0])*4)
+
+    dk=kx[0,1]-kx[0,0]
+    shp=kx.shape
+    S_unsc=S/dk/dk/shp[0]/shp[1]
+    S_unsc_neg=S/dk/dk/shp[0]/shp[1]
+    rho_ee_check=np.sum((0.5*S_unsc+0.5*S_unsc_neg)*dk*dk)
+    print( np.sqrt( rho_ee_check ) * 4 )
+    '''
+
+    return rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx
+
+
+
+
+
 ## This function is for the monostatic case, but is not rigorously checked anymore. Use the bistatic one!!!
 # monostatic RAR transfer functions
 def transfer_func_RAR(kx, ky, theta, mtf='Schulz', phi_w=0.0, u10=15.0,
