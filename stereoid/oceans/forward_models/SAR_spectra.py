@@ -1310,10 +1310,10 @@ def corr_func_SEASTAR(waves: dict, T_I, theta, alpha, R_t, V=7400, dT=0):
     # ######### Transfer functions ###########
     # auxiliary functions
     # since I reversed order this might become messy (check this)
-    dxdy = np.sin(alpha) * np.sin(theta) / (np.sin(theta) + np.cos(alpha) * np.sin(theta))
+    dxdy = np.sin(alpha) * np.sin(theta) / (np.cos(alpha) * np.sin(theta))
     dydx = 1 / dxdy
-    proj_x = kx / k * (np.sin(theta) + np.sin(theta) * np.cos(alpha))
-    proj_y = - ky / k * np.sin(theta) * np.sin(alpha)
+    proj_x = kx / k * np.sin(theta) * np.cos(alpha) * 2
+    proj_y = - ky / k * np.sin(theta) * np.sin(alpha) * 2
     proj_z = 1j * (np.cos(theta) + np.cos(theta))
     aux = - omega * (proj_x + proj_y + proj_z)
     aux_x = 1 / ((np.sum(U_t * drhattdx) + np.sum(U_r * drhatrdx)) + (np.sum(U_t * drhattdy) + np.sum(U_r * drhatrdy)) * dydx)
