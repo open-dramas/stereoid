@@ -457,12 +457,19 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         current_ncvar = handler.createVariable(phyvar, 'f4', (DIM_AZ, DIM_GRG, DIM_SAT, DIM_POL))
         current_ncvar.unit = unit
         current_ncvar.long_name = long_name
+        # FIXME: this is a dirty way to store the real part of the macs also
+        if phyvar == "imacs":
+            phyvar2="rmacs"
+            current_ncvar2 = handler.createVariable(phyvar2, 'f4', (DIM_AZ, DIM_GRG, DIM_SAT, DIM_POL))
+            current_ncvar2.unit = unit
+            current_ncvar2.long_name = long_name
         for (i_sat, sat) in enumerate(dic[phyvar].keys()):
             if sat == "incidence":
                 continue
             for (i_pol, pol) in enumerate(dic[phyvar][sat].keys()):
                 if phyvar == "imacs":
                     current_ncvar[..., i_sat, i_pol] = np.imag(dic[phyvar][sat][pol])
+                    current_ncvar2[..., i_sat, i_pol] = np.real(dic[phyvar][sat][pol])
                 else:
                     current_ncvar[..., i_sat, i_pol] = dic[phyvar][sat][pol]
         for key in secondary_variables:

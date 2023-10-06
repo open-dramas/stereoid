@@ -12,6 +12,7 @@ from cartopy.io.shapereader import Reader
 from cartopy.feature import ShapelyFeature
 from cartopy.mpl.gridliner import LONGITUDE_FORMATTER, LATITUDE_FORMATTER
 import matplotlib.ticker as mticker
+from scipy.signal import convolve2d
 
 def guess_cmap(vmin, vmax):
     if vmax < 0:
@@ -70,8 +71,8 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', f
     if (varname in ["nrcs", "NRCS"]) and db:
         d = 10*np.log10(d)
     # d = ma.masked_invalid(d)
-    print(d.min())
-    print(d.max())
+    #print(d.min())
+    #print(d.max())
     if vmin is None:
         vmin = np.nanmin(d)
     if vmax is None:
@@ -165,6 +166,8 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', f
             ax.text(0.05, 0.98, txt, transform=ax.transAxes, fontsize=14,
                     verticalalignment='top', bbox=props, zorder=6)
 
+def conv2(x, y, mode='same'):
+    return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
 
 def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 10),
               vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None,widths=1,
@@ -183,13 +186,19 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
     :param pproj: map projection used
     :return:
     """
+    # FIXME: override this function, it is not clear why it gives NaN's
     d = np.zeros_like(field)
-    #print(d.shape)
     mask = np.linalg.norm(field, axis=-1) > 0
+    field[:, :, 0] = np.where(mask > 0, field[:, :, 0], 0)
+    field[:, :, 1] = np.where(mask > 0, field[:, :, 1], 0)
     fmask = drutl.smooth(mask, decim)
     d[:,:,0] = np.where(mask > 0, drutl.smooth(field[:,:,0], decim)/fmask,0)
     d[:,:,1] = np.where(mask > 0, drutl.smooth(field[:,:,1], decim)/fmask,0)
+    #dfilt=np.ones((decim,decim))/decim**2
+    #d[:, :, 0]=  conv2(field[:,:,0], dfilt)
+    #d[:, :, 1] = conv2(field[:,:,1], dfilt)
     d = d[2:-2:decim,::decim, :]
+
     #d = ma.masked_invalid(d)
     if vmin is None:
         vmin = np.nanmin(d)

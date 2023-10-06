@@ -7,6 +7,7 @@ from scipy.interpolate import griddata
 
 
 # inversion of the RIM
+'''
 def RIM_inversion( obsfile, LUTdir, wdir_est, pol = 'V', atd = 300 ):
     """Invert wind speed and direction from backscatter
 
@@ -81,7 +82,7 @@ def RIM_inversion( obsfile, LUTdir, wdir_est, pol = 'V', atd = 300 ):
 
     # improve wind speed/direction and get wave-Doppler
     print( 'step 3: get wave-Doppler')
-    #'''
+
     wdopp = np.zeros( (shp[0],shp[1],3) )
     for j in range(0, shp[ 1 ] ):
         if np.mod( j, 10 ) == 0:
@@ -118,7 +119,7 @@ def RIM_inversion( obsfile, LUTdir, wdir_est, pol = 'V', atd = 300 ):
             u10[ i, j ] = U10[ J[ 0 ] ]
             wdir[ i, j ] = WDIR[ J[ 1 ] ]
             wdopp[ i, j, : ] = dopp_LUT[ J[ 0 ], J[ 1 ], I, : ]
-    #'''
+
 
     wdir[wdir < 0]=wdir[wdir < 0]+360
 
@@ -162,7 +163,6 @@ def prepare_LUTS( S1_data, HA_data, HB_data, u10, wdir, incm, nws = 21, nwd = 72
     nrcs_LUT[ :, :, :, 1 ] = griddata( (xi, yi, zi), HA_data.ravel(), (X, Y, Z), method = 'linear' ).reshape( SHP )
     nrcs_LUT[ :, :, :, 2 ] = griddata( (xi, yi, zi), HB_data.ravel(), (X, Y, Z), method = 'linear' ).reshape( SHP )
 
-    '''
     print(nrcs_LUT.shape)
     print(SHP)
     print(INCM.shape)
@@ -176,10 +176,9 @@ def prepare_LUTS( S1_data, HA_data, HB_data, u10, wdir, incm, nws = 21, nwd = 72
     plt.subplot( 1, 3, 3 )
     plt.plot( nrcs_LUT[ 5, :, 10, 2 ] )
     plt.show()
-    '''
 
     return nrcs_LUT, U10, WDIR, INCM
-
+'''
 
 if __name__ == "__main__":
     wdir_est = np.ones( (500, 240) ) * 270

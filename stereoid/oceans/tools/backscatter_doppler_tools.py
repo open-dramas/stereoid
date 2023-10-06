@@ -33,8 +33,11 @@ def rotation_companion(obs_geo, inc_tx: float, ws: dict
     float, array, array
     bistatic angle, vtx, wts
     """
-    # FIXME: this monostatic equivalent angle should be changed
-    bistatic_angle_me = obs_geo.swth_geo.inc2bistatic_angle_az(inc_tx) / 2
+    bist_ang = obs_geo.swth_geo.inc2bistatic_angle_az(inc_tx)
+    inc_rx = obs_geo.swth_geo.inc2slave_inc(inc_tx)
+    bistatic_angle_me=numpy.arctan2(numpy.sin(bist_ang) * numpy.sin(inc_rx),
+                             (numpy.sin(inc_tx) + numpy.cos(bist_ang) * numpy.sin(inc_rx)))
+
     xy, uv = obs_tools.compute_rotation(bistatic_angle_me, ws)
     vtx, wts = wrappers.interp_weights(xy, uv)
     # kr_c = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
@@ -51,6 +54,7 @@ def backscatter_doppler(
     rxpol: Optional[str] = "mM",
     swell: Optional[bool] = False,
     spec_type: Optional[str] = "SWAN_noneq",
+    short_wave_spec_type: Optional[str] = 'polar',
     progress_bar: Optional[bool] = True,
     fetch: Optional[float] = 100e3,
     k_l: Optional[float] = None,
@@ -121,13 +125,12 @@ def backscatter_doppler(
         else:
             nrcsd[key] = {polbase[0]: numpy.zeros(SHP), polbase[1]: numpy.zeros(SHP)}
             dopd[key] = {polbase[0]: numpy.zeros(SHP), polbase[1]: numpy.zeros(SHP)}
-    # cov_bi1 = np.zeros(SHP + (2,2))
-    # cov_bi2 = np.zeros(SHP + (2,2))
-    # cov_mono = np.zeros(SHP + (2,))
+
     # bistatic (trailing)
     nrcs_me2, dop_me2, qb2 = wrappers.make_grids_bistatic(SHP)
 
-    # Change referentiel for direction of waves from SWAN:
+
+    # Change reference for direction of waves from SWAN:
     nwnd_mean = numpy.mean(model["wnd_norm"])
     tools.print_info_spec(spec_type)
     (obs_geo_concordia, obs_geo_discordia) = (
@@ -141,12 +144,9 @@ def backscatter_doppler(
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
 
         # we use the griddata interpolator to rotate the spectrum
-        # in azimuth this is always the same, so we can use the same indices
+        # in azimuth this is always more-or-less the same, so we can use the same indices
 
-        # TODO: maybe check if we should use exact angle of monostatic equivalent
-        # instead of half-bistatic angle approximation
-        # AT: REVIEW calculate the bistatic angle from the equivalent monostatic
-        # index here so we don't have to keep indexing later
+        # read transmitter and receivers incident and bistatic angles
         (
             obs_geo_c_angles_j,
             obs_geo_d_angles_j,
@@ -155,104 +155,209 @@ def backscatter_doppler(
         ), obs_geo_trio.discordia.get_angles_at_index(
             [0, j]
         )
+
+        # for both the trailing and heading satellite we compute the monostatic equivalent geometry
+        # this is required for the correct computation of backscatter and Doppler (which includes a rotation of the spectrum)
+        # relevant variables are:
+        # - 'bistatic_angle_me(_d)': wrongly named, it is the angle between the ground-range direction and 'cross-track'
+        # - 'in_me(_d)': monostatic equivalent incident angle
+        # - 'kr_c/d': the effective range-projected wavelength (will not change too much)
         inc_tx = obs_geo_c_angles_j.inc_m
-        # print("Tx inc: %f" % numpy.degrees(inc_tx))
         inc_me = obs_geo_concordia.swth_geo.inc2me_inc(
             inc_tx
-        )  # Here I am assuming that it is all radians
-        # print("ME inc: %f" % numpy.degrees(inc_me))
-        bistatic_angle_me, vtx_h, wts_h = rotation_companion(obs_geo_concordia, inc_tx,  wn)
+        )
+        if short_wave_spec_type != 'polar':
+            bistatic_angle_me, vtx_h, wts_h = rotation_companion(obs_geo_concordia, inc_tx,  wn)
+        else:
+            inc_rx = obs_geo_c_angles_j.inc_b
+            bist_ang = obs_geo_c_angles_j.bist_ang
+            bistatic_angle_me = numpy.arctan2(numpy.sin(bist_ang) * numpy.sin(inc_rx),
+                                              (numpy.sin(inc_tx) + numpy.cos(bist_ang) * numpy.sin(inc_rx)))
         obs_geo_me_angles = ObsGeoAngles(inc_me, None, bistatic_angle_me)
         kr_c = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
         inc_me_d = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx)
-        bistatic_angle_me_d, vtx_t, wts_t = rotation_companion(obs_geo_discordia, inc_tx,  wn)
+        if short_wave_spec_type != 'polar':
+            bistatic_angle_me_d, vtx_t, wts_t = rotation_companion(obs_geo_discordia, inc_tx,  wn)
+        else:
+            inc_rx = obs_geo_d_angles_j.inc_b
+            bist_ang = obs_geo_d_angles_j.bist_ang
+            bistatic_angle_me_d = numpy.arctan2(numpy.sin(bist_ang) * numpy.sin(inc_rx),
+                                              (numpy.sin(inc_tx) + numpy.cos(bist_ang) * numpy.sin(inc_rx)))
         obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
         kr_d = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
 
         for i in range(0, SHP[0]):  # goes over each row (y-direction)
+
+            # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
+            # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
             B, S = spec_tools.compute_spec(ws, wn, model, SHP, spec_type,
-                                           mod_transfer, (i, j), fetch=fetch, k_l=k_l)
+                                           mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
 
             # - monostatic - #
+            # the monostatic wrapper computes monostatic backscatter, Doppler and the wave breaking fraction
+            # backscatter and Doppler are subdivided in specular, breaking, Bragg and 'cross' contributions
+            # the sum of all contributions is taken later
+            # we input two times the local wind, which is a bit of a legacy issue, but leave it in for now, it will give use some flexibility
             wnd_dir = model["wnd_dir"][i, j]
             nwnd_local = model["wnd_norm"][i, j]
+
             # call the monostatic wrapper
-            bkscatt = wrappers.backscatter_Doppler_mono
-            ij_smono, ij_dmono, qij = bkscatt(
-                S,
-                wn["k_x"],
-                wn["k_y"],
-                wn["dks"],
-                wnd_dir,
-                obs_geo_c_angles_j,
-                nwnd_mean,
-                fetch,
-                degrees=False,
-                u10_local=nwnd_local,
-            )
+            if short_wave_spec_type == 'polar':
+                bkscatt = wrappers.backscatter_Doppler_mono_polar
+                ij_smono, ij_dmono, qij = bkscatt(
+                    S,
+                    wn["k"],
+                    wn["phi"],
+                    wnd_dir,
+                    obs_geo_c_angles_j,
+                    nwnd_local,
+                    fetch,
+                    degrees=False,
+                    u10_local=nwnd_local,
+                )
+            else:
+                print("Warning! Using Cartesian spectrum might give numerical issues!")
+                bkscatt = wrappers.backscatter_Doppler_mono
+                ij_smono, ij_dmono, qij = bkscatt(
+                    S,
+                    wn["k_x"],
+                    wn["k_y"],
+                    wn["dks"],
+                    wnd_dir,
+                    obs_geo_c_angles_j,
+                    nwnd_local,
+                    fetch,
+                    degrees=False,
+                    u10_local=nwnd_local,
+                )
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
-            # - bistatic heading - #
-            # rotate the spectrum
-            Sb = wrappers.interpolate(S.flatten(), vtx_h, wts_h)
-            Sb = Sb.reshape(wn["k"].shape)
 
-            # call the bistatic wrapper
-            # bkscatt = wrappers.backscatter_Doppler_bistatic
-            bkscatt = wrappers.backscatter_Doppler_monoeq
-            # TODO: here we will need to pass the actual monostatic equivalent
-            # angle of incidence
-            # AT: REVIEW passing the monostatic equivalent inc angle
-            ij_sbi, ij_dbi = bkscatt(
-                Sb,
-                wn["k_x"],
-                wn["k_y"],
-                wn["dks"],
-                wnd_dir + bistatic_angle_me,
-                obs_geo_me_angles,
-                obs_geo_c_angles_j,
-                nwnd_mean,
-                fetch,
-                'V',
-                degrees=False,
-                k_r=kr_c,
-                u10_local=nwnd_local,
-            )
+
+            # - bistatic heading - #
+            # The bistatic scattering is computing by rotating the input spectrum into the ground-range direction
+            # Note that the associated wind direction should also be rotated
+            # Input into the wrapper requires the monostatic equivalent geometry and the projected/scaled radar wave number
+            # Note also that inside the monostatic equivalent wrapper the multiplication with wave breaking fraction q is already done
+            # rotate the spectrum
+            if short_wave_spec_type == 'polar':
+                wn["S"] = S
+                Sb=obs_tools.compute_rotation_polar(bistatic_angle_me, wn)
+                # call the bistatic wrapper
+                # bkscatt = wrappers.backscatter_Doppler_bistatic
+                bkscatt = wrappers.backscatter_Doppler_monoeq_polar
+                # TODO: here we will need to pass the actual monostatic equivalent
+                # angle of incidence
+                # AT: REVIEW passing the monostatic equivalent inc angle
+                ij_sbi, ij_dbi = bkscatt(
+                    Sb,
+                    wn["k"],
+                    wn["phi"],
+                    wnd_dir + bistatic_angle_me,
+                    obs_geo_me_angles,
+                    obs_geo_c_angles_j,
+                    nwnd_local,
+                    fetch,
+                    'V',
+                    degrees=False,
+                    k_r=kr_c,
+                    u10_local=nwnd_local,
+                )
+            else:
+                print("Warning! Using Cartesian spectrum might give numerical issues!")
+                Sb = wrappers.interpolate(S.flatten(), vtx_h, wts_h)
+                Sb = Sb.reshape(wn["k"].shape)
+                # call the bistatic wrapper
+                # bkscatt = wrappers.backscatter_Doppler_bistatic
+                bkscatt = wrappers.backscatter_Doppler_monoeq
+                # TODO: here we will need to pass the actual monostatic equivalent
+                # angle of incidence
+                # AT: REVIEW passing the monostatic equivalent inc angle
+                ij_sbi, ij_dbi = bkscatt(
+                    Sb,
+                    wn["k_x"],
+                    wn["k_y"],
+                    wn["dks"],
+                    wnd_dir + bistatic_angle_me,
+                    obs_geo_me_angles,
+                    obs_geo_c_angles_j,
+                    nwnd_local,
+                    fetch,
+                    'V',
+                    degrees=False,
+                    k_r=kr_c,
+                    u10_local=nwnd_local,
+                )
+
+
             for key in nrcs_me1.keys():
                 nrcs_me1[key][i, j] = ij_sbi[key]
             for key in dop_me1.keys():
                 dop_me1[key][i, j] = ij_dbi[key]
 
             # - bistatic trailing - #
+            # Analog to the bistatic heading scatter and Doppler
             # rotate the spectrum
-            Sb = wrappers.interpolate(S.flatten(), vtx_t, wts_t)
-            Sb = Sb.reshape(wn["k"].shape)
-
-            # call the bistatic wrapper (simply flip the bistatic angle with
-            # respect to the heading satellite)
-            # pol is set to 'V' because it is taken care of later
-            ij_sbi, ij_dbi = bkscatt(
-                Sb,
-                wn["k_x"],
-                wn["k_y"],
-                wn["dks"],
-                wnd_dir + bistatic_angle_me_d,
-                obs_geo_me_angles_d,
-                obs_geo_d_angles_j,
-                nwnd_mean,
-                fetch,
-                'V',
-                degrees=False,
-                k_r=kr_d,
-                u10_local=nwnd_local,
-            )
+            if short_wave_spec_type == 'polar':
+                #wn["S"] = S
+                Sb=obs_tools.compute_rotation_polar(bistatic_angle_me_d, wn)
+                # call the bistatic wrapper
+                # bkscatt = wrappers.backscatter_Doppler_bistatic
+                bkscatt = wrappers.backscatter_Doppler_monoeq_polar
+                # TODO: here we will need to pass the actual monostatic equivalent
+                # angle of incidence
+                # AT: REVIEW passing the monostatic equivalent inc angle
+                ij_sbi, ij_dbi = bkscatt(
+                    Sb,
+                    wn["k"],
+                    wn["phi"],
+                    wnd_dir + bistatic_angle_me_d,
+                    obs_geo_me_angles_d,
+                    obs_geo_d_angles_j,
+                    nwnd_local,
+                    fetch,
+                    'V',
+                    degrees=False,
+                    k_r=kr_c,
+                    u10_local=nwnd_local,
+                )
+            else:
+                Sb = wrappers.interpolate(S.flatten(), vtx_t, wts_t)
+                Sb = Sb.reshape(wn["k"].shape)
+                # call the bistatic wrapper
+                # bkscatt = wrappers.backscatter_Doppler_bistatic
+                bkscatt = wrappers.backscatter_Doppler_monoeq
+                # TODO: here we will need to pass the actual monostatic equivalent
+                # angle of incidence
+                # AT: REVIEW passing the monostatic equivalent inc angle
+                ij_sbi, ij_dbi = bkscatt(
+                    Sb,
+                    wn["k_x"],
+                    wn["k_y"],
+                    wn["dks"],
+                    wnd_dir + bistatic_angle_me_d,
+                    obs_geo_me_angles_d,
+                    obs_geo_d_angles_j,
+                    nwnd_mean,
+                    fetch,
+                    'V',
+                    degrees=False,
+                    k_r=kr_c,
+                    u10_local=nwnd_local,
+                )
 
             for key in nrcs_me2.keys():
                 nrcs_me2[key][i, j] = ij_sbi[key]
             for key in dop_me2.keys():
                 dop_me2[key][i, j] = ij_dbi[key]
+
+
+        # Polarimetry is handled by separating three contributions:
+        # - regular (Bragg) scattering
+        # - specular type scattering (specular and wave breaking)
+        # - cross-pol
         # Here I have a fixe geometry, i.e. all point are at the same range
         # LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross',
         #          'specular_cross', 'wave_breaking_cross']
@@ -295,6 +400,10 @@ def backscatter_doppler(
             rxpol=rxpol,
             method="fp",
         )
+
+        # NRCS and Doppler come from the (scattering) covariance matrices
+        # Note that ground-projected Doppler velocity has to be 'unlogged'
+        # The Doppler velocity is then converted to Doppler frequency [Hz]
         nrcsd["HA"][polbase[0]][:, j] = cov_bi1[:, 0, 0]
         nrcsd["HA"][polbase[1]][:, j] = cov_bi1[:, 1, 1]
         dopd["HA"][polbase[0]][:, j] = (
@@ -312,6 +421,9 @@ def backscatter_doppler(
             * numpy.sin(inc_me)
         )
         covd["HA"][:, j] = cov_bi1[:, 0, 1]
+
+        # Polarimetry for the second satellite is equivalent to the first (but with different geometry)
+        # 2nd satellite
         sigma_r = nrcs_me2["Bragg"][:, j]
         sigma_s = nrcs_me2["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
         sigma_cp = nrcs_me2["wave_breaking_cross"][:, j]
@@ -349,6 +461,8 @@ def backscatter_doppler(
             method="fp",
 
         )
+
+        # NRCS and Doppler come from the (scattering) covariance matrices
         nrcsd["HB"][polbase[0]][:, j] = cov_bi2[:, 0, 0]
         nrcsd["HB"][polbase[1]][:, j] = cov_bi2[:, 1, 1]
         dopd["HB"][polbase[0]][:, j] = (
@@ -367,6 +481,8 @@ def backscatter_doppler(
         )
         covd["HB"][:, j] = cov_bi2[:, 0, 1]
         inc_out[j] = inc_tx
+
+    # The integral scattering and Doppler for the monostatic
     if pol == "V" or pol == "v":
         nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
         nrcsd["S1"]["V"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
@@ -387,6 +503,7 @@ def backscatter_doppler(
             * numpy.sin(obs_geo_concordia._inc_m)
         )
     else:
+        print('Warning! For now only use V transmission!')
         nrcsd["S1"]["V"] = nrcs_mono["wave_breaking_cross"] * q
         nrcsd["S1"]["H"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
                             * (1 - q) + nrcs_mono["wave_breaking"] * q)
@@ -406,15 +523,18 @@ def backscatter_doppler(
             * numpy.sin(obs_geo_concordia._inc_m)
         )
     nrcsd["incidence"] = inc_out
+
+    # The Doppler velocity from the currents are added here
+    # We assume it doesn't carry any polarimetric signature
     if add_current_Doppler:
         # Add TSC Doppler
         wl = 2 * numpy.pi / k0
         a = numpy.zeros(obs_geo_concordia._inc_m.shape + (3, 2))
-        a[..., 0, 0] = 2 / wl * numpy.sin(obs_geo_concordia._inc_m)
-        a[..., 1, 0] = 1 / wl * (numpy.sin(obs_geo_concordia._inc_m) + numpy.sin(obs_geo_concordia.inc_b) * numpy.cos(obs_geo_concordia.bist_ang))
+        a[..., 0, 0] = - 2 / wl * numpy.sin(obs_geo_concordia._inc_m)
+        a[..., 1, 0] = - 1 / wl * (numpy.sin(obs_geo_concordia._inc_m) + numpy.sin(obs_geo_concordia.inc_b) * numpy.cos(obs_geo_concordia.bist_ang))
         a[..., 1, 1] = 1 / wl * numpy.sin(obs_geo_concordia.inc_b) * numpy.sin(obs_geo_concordia.bist_ang)
 
-        a[..., 2, 0] = 1 / wl * (numpy.sin(obs_geo_discordia._inc_m) + numpy.sin(obs_geo_discordia.inc_b) * numpy.cos(obs_geo_discordia.bist_ang))
+        a[..., 2, 0] = - 1 / wl * (numpy.sin(obs_geo_discordia._inc_m) + numpy.sin(obs_geo_discordia.inc_b) * numpy.cos(obs_geo_discordia.bist_ang))
         a[..., 2, 1] = 1 / wl * numpy.sin(obs_geo_discordia.inc_b) * numpy.sin(obs_geo_discordia.bist_ang)
         tsc = numpy.stack([model['tsc_u'], model['tsc_v']], axis=-1)
         tsc_dop = numpy.einsum('...ij,...j->...i', a, tsc)

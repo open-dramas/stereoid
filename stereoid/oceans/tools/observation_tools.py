@@ -1,11 +1,13 @@
 import logging
 import numpy
+from scipy import interpolate
 from collections import namedtuple
 from typing import Tuple, Optional
 
 from drama.geo.bistatic_pol import CompanionPolarizations
 import stereoid.sar_performance as sar_perf
 from stereoid.oceans import ObsGeo
+from stereoid.oceans.waves.wave_spectra import Kudry_spec_polar
 
 
 # Define logger level for debug purposes
@@ -82,7 +84,10 @@ def set_polarization(rxpol: str) -> Tuple[str, list]:
         polbase = ['m', 'M']
     return rxpol, polbase
 
-
+# this function provides the input and output (kx,ky) to be used in wrappers.griddata_step1
+# it does not do the actual rotation
+# the interpolation algorithm for rotations is split up, because all spectra at the same incident angle require
+# (more-or-less) the same rotation and it is rather slow
 def compute_rotation(alpha_rot: float, ws: dict
                      ) -> Tuple[numpy.ndarray, numpy.ndarray]:
     # rotations with alpha_rot in radians
@@ -91,3 +96,67 @@ def compute_rotation(alpha_rot: float, ws: dict
     xy = numpy.column_stack((ws["k_x"].flatten(), ws["k_y"].flatten()))
     uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
     return xy, uv
+
+# this function does an actual rotation
+def compute_rotation_polar(alpha_rot: float, ws: dict):
+    # angles
+    S=ws['S']
+    phi=ws['phi']
+    phi_int=phi-alpha_rot
+    S_int = numpy.zeros(S.shape)
+
+    # interpolation in polar coordinates is tricky due to wrapping, we will do this copying the spectrum a few times
+    # it is a bit excessive, so we can speed it up
+    phi=numpy.append(numpy.append(phi-2*numpy.pi,phi),phi+2*numpy.pi)
+    S=numpy.vstack((S,S,S))
+
+    # interpolate line-by-line
+    for i in range(0,S.shape[1]):
+        f = interpolate.interp1d(phi,S[:,i])
+        S_int[:,i]=f(phi_int)
+
+    return S_int
+
+if __name__ == '__main__':
+    import numpy as np
+    from matplotlib import pyplot as plt
+    from pylab import *
+    #import stereoid.oceans.forward_models.backscatter as backscatter
+
+    g = 9.81
+    n_k=100
+    lambda_min=0.005
+    lambda_max=1000
+    k_min = 2 * np.pi / lambda_max  # minimum wave number
+    k_max = 2 * np.pi / lambda_min  # should at least pass the Bragg wave
+    k = 10 ** np.linspace(np.log10(k_min),np.log10(k_max), n_k)
+    nphi = 72
+    phi = np.linspace(-np.pi, np.pi, nphi)
+    omega = np.where(k > 0, np.sqrt(g * k), 0)
+    dk = np.gradient(k)
+    dphi = 2 * np.pi / nphi * np.ones(len(phi))
+
+    # wave spectrum using Elfouhaily et al. (1997)
+    u_10 = 10
+    fetch = 500E3
+    phi_w = 0
+    B, B_neq, B_w, B_pc = Kudry_spec_polar(k, phi, u_10, fetch, phi_w, S=0)
+    kv,phiv=np.meshgrid(k,phi)
+    #dk, dphi = np.meshgrid(dk, dphi)
+    S = np.where(kv > 0, B * kv ** -4, 0)
+    cmap = cm.get_cmap('gist_ncar_r', 15)
+    fig, ax = plt.subplots(subplot_kw=dict(projection= 'polar'))
+    con=ax.pcolormesh(phiv, kv, np.log10(S),cmap=cmap,vmin=-15,vmax=0)
+    ax.set_rscale('log')
+    fig.colorbar(con,ax=ax)
+    plt.show()
+
+    ws = {"S": S, "k": k, "phi": phi}
+    S_int=compute_rotation_polar(np.deg2rad(21), ws)
+
+    cmap = cm.get_cmap('gist_ncar_r', 15)
+    fig, ax = plt.subplots(subplot_kw=dict(projection='polar'))
+    con = ax.pcolormesh(phiv, kv, np.log10(S_int), cmap=cmap, vmin=-15, vmax=0)
+    ax.set_rscale('log')
+    fig.colorbar(con, ax=ax)
+    plt.show()
