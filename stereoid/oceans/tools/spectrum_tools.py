@@ -304,6 +304,11 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
                 k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
                 k_l = 10 * k_p
                 B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"],k_l)
+        else:
+            if short_wave_spec_type == 'polar':
+                B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
+            else:
+                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], k_l)
 
     elif spec_type == 'Elf_noneq':
         # FIXME we don't need these two variables if we are not going to use dB
@@ -384,6 +389,11 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
                 )
                 k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
                 k_l = 10 * k_p
+                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], k_l)
+        else:
+            if short_wave_spec_type == 'polar':
+                B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
+            else:
                 B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], k_l)
     else:
         # this creates a Kudry spectrum using LUT wind speed, direction
