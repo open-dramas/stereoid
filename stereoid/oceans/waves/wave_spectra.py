@@ -271,7 +271,7 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 # FIXME: there is an anomaly is S at low wave numbers in the upwind direction
 # FIXME: possibly related to combination of B's in bottom of the code
 # FIXME: there is a 'disconuity' caused by the combination of B's
-def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0):
+def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     """
 
     Parameters
@@ -282,6 +282,8 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0):
     fetch
     phi_w
     S
+    k_cut: wavenumber limit between long and short waves, if None it is set to 10*k_p
+    note, in other functions this is k_l, but it is here already used
 
     Returns
     -------
@@ -330,7 +332,10 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0):
         S = np.where(k > 0, DandP_spread(k, deltaphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
 
     B_neq = k ** 4 * S
-    f = phi_func((k / (10 * k_p)) ** 2)
+    if k_cut == None:
+        f = phi_func((k / (10 * k_p)) ** 2)
+    else:
+        f = phi_func((k / k_cut) ** 2)
 
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0
@@ -441,7 +446,7 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0):
 # FIXME: there is an anomaly is S at low wave numbers in the upwind direction
 # FIXME: possibly related to combination of B's in bottom of the code
 # FIXME: there is a 'disconuity' caused by the combination of B's
-def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0):
+def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0, k_cut=None):
     # kx,ky [rad/m]: two-dimension wave numbers
     # u_10 [m/s]: wind speed
     # fetch [m]: fetch length for the non-equilibrium part of the spectrum
@@ -488,7 +493,10 @@ def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0):
         S = np.where(k > 0, DandP_spread(k, dphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
 
     B_neq = k ** 4 * S
-    f = phi_func((k / (10 * k_p)) ** 2)
+    if k_cut == None:
+        f = phi_func((k / (10 * k_p)) ** 2)
+    else:
+        f = phi_func((k / k_cut) ** 2)
 
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0

@@ -241,11 +241,11 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # long waves
         if short_wave_spec_type == 'polar':
             Bm, B_neq, B_w, B_pc = Kudry_polar(
-                wn["k"], wn["phi"], nwnd_local, 0, rwnd_dir, S=S_lw
+                wn["k"], wn["phi"], nwnd_local, 0, rwnd_dir, S=S_lw, k_cut=k_l
             )
         else:
             Bm, B_neq, B_eq, I_swpc = Kudry(
-                wn["k_x"], wn["k_y"], nwnd_local, 0, rwnd_dir, wn["dks"], S=S_lw
+                wn["k_x"], wn["k_y"], nwnd_local, 0, rwnd_dir, wn["dks"], S=S_lw, k_cut=k_l
             )
 
         # FIXME: we simply override the transfer functions for now
@@ -321,11 +321,11 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         # Elfouhaily spectrum
         if short_wave_spec_type == 'polar':
             Bm, B_neq, B_w, B_pc = Kudry_polar(
-                wn["k"], wn["phi"], nwnd_local, fetch, rwnd_dir
+                wn["k"], wn["phi"], nwnd_local, fetch, rwnd_dir, k_cut=k_l
             )
         else:
             Bm, B_neq, B_eq, I_swpc = Kudry(
-                wn["k_x"], wn["k_y"], nwnd_local, fetch, rwnd_dir, wn["dks"]
+                wn["k_x"], wn["k_y"], nwnd_local, fetch, rwnd_dir, wn["dks"], k_cut=k_l
             )
 
         # FIXME: we simply override the transfer functions for now
@@ -403,11 +403,11 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
 
         if short_wave_spec_type == 'polar':
             Bm, B_neq, B_w, B_pc = Kudry_polar(
-                wn["k"], wn["phi"], nwnd_local, fetch, rwnd_dir
+                wn["k"], wn["phi"], nwnd_local, fetch, rwnd_dir, k_cut=k_l
             )
         else:
             Bm, B_neq, B_eq, I_swpc = Kudry(
-                wn["k_x"], wn["k_y"], nwnd_local, fetch, rwnd_dir, wn["dks"]
+                wn["k_x"], wn["k_y"], nwnd_local, fetch, rwnd_dir, wn["dks"], k_cut=k_l
             )
         B = Bm * 1.0
 
