@@ -162,7 +162,7 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=inc_me,
                                                       u_10=U_mean,
                                                       k_r=k_r)
-    _, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=inc_me, u_10=U_mean, fetch=fetch, degrees=degrees,
+    _, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=inc_me, u_10=U_mean, fetch=fetch,
                                                   k_r=k_r)
 
     st_sp=sigma_los[0]
