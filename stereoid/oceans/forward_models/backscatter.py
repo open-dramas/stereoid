@@ -445,7 +445,7 @@ def backscatter_Kudry2005(S, kx, ky, dks,
 
 
 # this is based on Kudryavtsev et al. (2019)
-def backscatter_crosspol_polar(S, k, phi_k, theta=35, u_10=20, k_r=0, fetch=500E3):
+def backscatter_crosspol_polar(S, k, phi, theta=35, u_10=20, k_r=0, fetch=500E3):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
     # dks: two-dimensional wave number resolution of the spectrum
@@ -455,6 +455,12 @@ def backscatter_crosspol_polar(S, k, phi_k, theta=35, u_10=20, k_r=0, fetch=500E
     # k_r: radar wave length [m]
     # alpha: bistatic angle [deg]
     # fetch: fetch [m]
+
+    # gradients and grids
+    #dk = np.gradient(k)
+    #dphi = (phi[1] - phi[0]) * np.ones(len(phi))
+    k, phi = np.meshgrid(k, phi)
+    #dk, dphi = np.meshgrid(dk, dphi)
 
     # angular frequency and some conversions
     k_inv = 1 / k
