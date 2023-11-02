@@ -72,9 +72,10 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
     # Radar Imaging Model (RIM)
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean,
                                                       k_r=k_r)
+    _, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=obs_geo.inc_m, u_10=U_mean, fetch=fetch)
 
     s_mono = {'Bragg': sigma_los[1], 'specular': sigma_los[0], 'wave_breaking': sigma_los[3],
-              'wave_breaking_cross': sigma_los[3]}
+              'wave_breaking_cross': s_wbcr}
 
     s_sp=sigma_los[0]
     s_br = sigma_los[1]
@@ -161,11 +162,13 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=inc_me,
                                                       u_10=U_mean,
                                                       k_r=k_r)
+    _, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=inc_me, u_10=U_mean, fetch=fetch, degrees=degrees,
+                                                  k_r=k_r)
 
     st_sp=sigma_los[0]
     st_br = sigma_los[1]
     st_wb = sigma_los[3]
-    st_wbcr = sigma_los[3]
+    st_wbcr = st_wbcr*1.0
 
     # bistatic Doppler RIM (DopRIM)
     # FIXME: this is a bit ugly, DopRIM2023_DP calls implicitly backscatter_Kudry2023
@@ -266,9 +269,12 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
         # Radar Imaging Model (RIM)
         sigma_los, dsigmadth, q_s = backscatter_Kudry2023(S, k_x, k_y, dks, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean,
                                                           k_r=0, degrees=False)
+        _, s_wbcr = backscatter.backscatter_crosspol(S, k_x, k_y, dks, theta=obs_geo.inc_m,
+                                                     alpha=0,
+                                                     u_10=U_mean, fetch=fetch, degrees=degrees)
 
         s_mono = {'Bragg': sigma_los[1], 'specular': sigma_los[0], 'wave_breaking': sigma_los[3],
-                  'wave_breaking_cross': sigma_los[3]}
+                  'wave_breaking_cross': s_wbcr}
         s_sp = sigma_los[0]
         s_br = sigma_los[1]
         s_wb = sigma_los[3]
@@ -379,11 +385,14 @@ def backscatter_Doppler_monoeq(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_g
         sigma_los, dsigmadth, qt = backscatter_Kudry2023(S, k_x, k_y, dks, phi_w=phi_w, theta=inc_me,
                                                           u_10=U_mean,
                                                           k_r=k_r, degrees=False)
+        _, st_wbcr = backscatter.backscatter_crosspol(S, k_x, k_y, dks, theta=inc_me,
+                                                      alpha=bistatic_me, u_10=U_mean, fetch=fetch, degrees=degrees,
+                                                      k_r=k_r)
 
         st_sp=sigma_los[0]
         st_br = sigma_los[1]
         st_wb = sigma_los[3]
-        st_wbcr = sigma_los[3]
+        st_wbcr = st_wbcr*1.0
 
         # bistatic Doppler RIM (DopRIM)
         # FIXME: this is a bit ugly, DopRIM2023_DP calls implicitly backscatter_Kudry2023
