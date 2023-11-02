@@ -445,6 +445,51 @@ def backscatter_Kudry2005(S, kx, ky, dks,
 
 
 # this is based on Kudryavtsev et al. (2019)
+def backscatter_crosspol_polar(S, k, phi_k, theta=35, u_10=20, k_r=0, fetch=500E3):
+    # S: long-wave two-dimensional spectrum
+    # kx,ky: wave numbers
+    # dks: two-dimensional wave number resolution of the spectrum
+    # theta: incidence angle [deg]
+    # pol: transmit polarization
+    # u_10: wind speed
+    # k_r: radar wave length [m]
+    # alpha: bistatic angle [deg]
+    # fetch: fetch [m]
+
+    # angular frequency and some conversions
+    k_inv = 1 / k
+    k_inv[0, 0] = 0
+    C = np.sqrt(co.g / k + co.gamma * k / co.rho_w)
+    C[0, 0] = 0  # phase velocity
+
+    #### Bragg scattering
+    # we have to check the 'absolute of Gpp-Gqq', in our function we already take G already absolute
+    k_b = 2 * k_r * np.sin(theta)
+    k_d = co.d * k_b  # this is for the Kudryavtsev 2019 equation for s_n
+    # FIXME: I use the scattering coefficients from Kudry et al. (2019) here, this gives different results as 2003 or Plant
+    Gvv = scattering_coeff_Kudry2019(theta, 'V')
+    Ghh = scattering_coeff_Kudry2019(theta, 'H')
+    k_p = spec_peak(u_10, fetch)
+    Omega = u_10 * np.sqrt(k_p / co.g)
+    s_n = np.sqrt(0.5 * co.c_sn * np.log(Omega ** -2 * k_d * u_10 ** 2 / co.g))  # take half of A4
+    # FIXME: check this, in Kudry et al. (2005) double sided in (2019) not?
+    I = np.argmin(np.absolute(phi[:, 0]))
+    Ipi = 0
+    Sr_temp = 0.5 * S[I, :] + 0.5 * S[Ipi, :]
+    Sr_bragg = np.interp(k_b, k[I, :], Sr_temp)
+    B_r = Sr_bragg * k_r ** 4
+    # eq. A1c, Kudry et al. (2019)
+    s_bragg = np.pi * np.tan(theta) ** -4 * np.absolute(Gvv - Ghh) ** 2 * s_n ** 2 / np.sin(theta) ** 2 * B_r
+    #### wave breaking
+    # eq. 11, Kudry et al. (2019)
+    s_break = np.pi * np.absolute(Gvv - Ghh) ** 2 / np.tan(theta) ** 4 * co.s_wb ** 2 / (
+            2 * np.sin(theta) ** 2) * co.B_wb
+
+    return s_bragg, s_break
+
+
+
+# this is based on Kudryavtsev et al. (2019)
 def backscatter_crosspol(S, kx, ky, dks, theta=35, alpha=0, u_10=20, k_r=0, fetch=500E3, degrees=True):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers

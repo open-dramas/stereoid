@@ -751,7 +751,7 @@ def corr_func_bist(waves: dict, T_I, theta_t, theta_r, alpha, R_t, R_r,
         two-dimensional directional wave spectrum (Krogstad 1992: it is not
         symmetrical, but directional)
     T_I: float
-        hydrodynamic relaxation rate
+        RAR transfer function
     theta_t: float
         incidence angle
     theta_r: float
@@ -995,6 +995,63 @@ def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
     from matplotlib import pyplot as plt
     from matplotlib.colors import LogNorm
     '''
+
+    return S2
+
+# this is phase/height spectra transform
+def SAR_spec_bist_phase(rho_zz, rho_yy, rho_xx,
+                  rho_xy, rho_yx, kx, ky, al=1, be=0,
+                  we=1, ord=4):
+    """
+    This transform is a fast implementation to get a height, phase or I/Q spectrum. It differes from 'SAR_spec_bist' by a
+    term '1' in the RAR and rho_II is replaced by rho_zz. You can still use 'corr_func_bist', but replace T_I with
+    T_z.
+
+
+    Parameters
+    ----------
+    rho_zz:
+    cross-correlation function of heights, phases or I/Q values
+    rho_yy
+    rho_xx
+    rho_xy
+    rho_yx
+    kx
+    ky
+    al
+    be
+    we
+    ord
+
+    Returns
+    -------
+
+    """
+    # dx and dy
+    dkx = kx[0, 1] - kx[0, 0]
+    dx = 2 * np.pi / dkx / len(kx[0, :])
+    dky = ky[1, 0] - ky[0, 0]
+    dy = 2 * np.pi / dky / len(ky[:, 0])
+
+    # faster version (using an expansion)
+    S2 = np.zeros(kx.shape, dtype=complex)
+    for m in range(0, ord):
+        xfac = (kx ** 2) ** m / math.factorial(m)
+        for n in range(0, ord):
+            yfac = (ky ** 2) ** n / math.factorial(n)
+            for o in range(0, ord):
+                xy_fac = (ky * kx) ** o / math.factorial(o)
+
+                if o + n + m < ord:
+                    dS = xfac * yfac * xy_fac * np.fft.fft2(
+                        rho_xx ** m * rho_yy ** n * (rho_yx + rho_xy) ** o * (rho_zz * we))
+                    S2 = S2 + dS
+
+    S2 = np.exp(-kx ** 2 * (rho_xx[0, 0] * al + be) - ky ** 2 * (rho_yy[0, 0] * al + be) - ky * kx * (
+            rho_yx[0, 0] * al + rho_xy[0, 0] * al + 2 * be)) * S2 * dx * dy
+
+    # normalization
+    S2 = S2 / (2 * np.pi) ** 2
 
     return S2
 
