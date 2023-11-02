@@ -1,0 +1,6 @@
+[tool.pyright]
+exclude = ["**/node_modules",
+    "**/__pycache__",
+    "*/build",
+    "*.egg-info",
+]
