@@ -287,28 +287,29 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         B_sw[B_sw < 0] = 0
 
         # the long waves of SWAN are merged with the short waves
-        if k_l is None:
-            I_kp = numpy.argmax(S_lw)
-            if short_wave_spec_type == 'polar':
-                # this is a bit ugly
-                k_temp, phi_temp = numpy.meshgrid(wn["k"], wn["phi"])
-                k_p=k_temp.ravel()[I_kp]
-                k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
+        # FIXME: these if-statements are a bit excessive, shorten
+        I_kp = numpy.argmax(S_lw)
+        if short_wave_spec_type == 'polar':
+            # this is a bit ugly
+            k_temp, phi_temp = numpy.meshgrid(wn["k"], wn["phi"])
+            k_p=k_temp.ravel()[I_kp]
+            k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
+            if k_l == None:
                 k_l = 10 * k_p
-                B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"],k_l)
             else:
-                # not really sure why we are still computing this, 'k' is available
-                k_p = numpy.sqrt(
-                    wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
-                )
-                k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
-                k_l = 10 * k_p
-                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"],k_l)
+                k_l = numpy.max((10 * k_p, k_l))
+            B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"],k_l)
         else:
-            if short_wave_spec_type == 'polar':
-                B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
+            # not really sure why we are still computing this, 'k' is available
+            k_p = numpy.sqrt(
+                wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
+            )
+            k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
+            if k_l == None:
+                k_l = 10 * k_p
             else:
-                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], k_l)
+                k_l = numpy.max((10 * k_p, k_l))
+            B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"],k_l)
 
     elif spec_type == 'Elf_noneq':
         # FIXME we don't need these two variables if we are not going to use dB
@@ -373,28 +374,28 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         B_sw[B_sw < 0] = 0
 
         # the long waves of SWAN are merged with the short waves
-        if k_l is None:
-            I_kp = numpy.argmax(S_lw)
-            if short_wave_spec_type == 'polar':
-                # this is a bit ugly
-                k_temp, phi_temp = numpy.meshgrid(wn["k"], wn["phi"])
-                k_p = k_temp.ravel()[I_kp]
-                k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
+        I_kp = numpy.argmax(S_lw)
+        if short_wave_spec_type == 'polar':
+            # this is a bit ugly
+            k_temp, phi_temp = numpy.meshgrid(wn["k"], wn["phi"])
+            k_p = k_temp.ravel()[I_kp]
+            k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
+            if k_l == None:
                 k_l = 10 * k_p
-                B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
             else:
-                # not really sure why we are still computing this, 'k' is available
-                k_p = numpy.sqrt(
-                    wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
-                )
-                k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
-                k_l = 10 * k_p
-                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], k_l)
+                k_l = numpy.max((10 * k_p, k_l))
+            B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
         else:
-            if short_wave_spec_type == 'polar':
-                B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
+            # not really sure why we are still computing this, 'k' is available
+            k_p = numpy.sqrt(
+                wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
+            )
+            k_p=numpy.min((k_p, 2*numpy.pi/10 )) # do not allow peak wavelength to drop below 10 m
+            if k_l == None:
+                k_l = 10 * k_p
             else:
-                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], k_l)
+                k_l = numpy.max((10 * k_p, k_l))
+            B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], k_l)
     else:
         # this creates a Kudry spectrum using LUT wind speed, direction
         # and fetch

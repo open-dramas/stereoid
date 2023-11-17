@@ -335,8 +335,10 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     if k_cut == None:
         f = phi_func((k / (10 * k_p)) ** 2)
     else:
-        f = phi_func((k / k_cut) ** 2)
-
+        if 10 * k_p > k_cut:
+            f = phi_func((k / (10 * k_p)) ** 2)
+        else:
+            f = phi_func((k / k_cut) ** 2)
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0
     beta = np.zeros(k.shape)
@@ -496,7 +498,10 @@ def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0, k_cut=None):
     if k_cut == None:
         f = phi_func((k / (10 * k_p)) ** 2)
     else:
-        f = phi_func((k / k_cut) ** 2)
+        if 10 * k_p > k_cut:
+            f = phi_func((k / (10 * k_p)) ** 2)
+        else:
+            f = phi_func((k / k_cut) ** 2)
 
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0

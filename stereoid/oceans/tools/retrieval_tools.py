@@ -26,7 +26,7 @@ def read_lut(list_lut: dict) -> dict:
     return list_lut
 
 
-def read_L1(ifile: str, var: str
+def read_L1(ifile: str, var: str, normalise_imacs: bool = False
             ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     ''' Read L1 data from pickle or dictionnary'''
     if os.path.splitext(ifile)[1] == '.nc':
@@ -38,6 +38,12 @@ def read_L1(ifile: str, var: str
     lon = dic['longitude']
     lat = dic['latitude']
     inc = dic['inc'][:, 0]
+    if var == 'imacs':
+        if normalise_imacs == True:
+            list_var = ['rmacs', 'longitude', 'latitude', 'inc']
+            dic = read_tools.read_netcdf(ifile, list_var=list_var)
+            array=array/dic['rmacs']
+
     return array, lon, lat, inc
 
 
@@ -144,7 +150,7 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
                   weight_imacs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]],
                   weight_nrcs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]],
                   retrieval_type: Optional[str] = 'two_step',
-                  mask_invalid: Optional[bool] = True
+                  mask_invalid: Optional[bool] = True,
                   ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     ''' Wind stress retrieval '''
     if pol == 'V':

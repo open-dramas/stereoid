@@ -512,7 +512,7 @@ def run_inversion(par):
     dic_l1 = {}
     for key in ('nrcs', 'imacs', 'dop', 'cut_off'):
         _pat = os.path.join(par.data_directory, f'{par.data_pattern[key]}')
-        dic_l1[key], lon, lat, inc = retrieval_tools.read_L1(_pat, key)
+        dic_l1[key], lon, lat, inc = retrieval_tools.read_L1(_pat, key, normalise_imacs=par.normalise_imacs)
         if key == 'nrcs':
             longitude = + lon
             latitude = + lat
@@ -554,6 +554,8 @@ def run_inversion(par):
                         dic_l1[key][..., i_sat, i_pol]=0
                         print('Warning! No iwa considered. Only for retrieval type 2.')
 
+
+
                     # resampling of the imacs and cutoff
                     resampled_array[..., i_sat, i_pol] = dr_resample.lincongrid2d(dic_l1[key][..., i_sat, i_pol], dic_l1["nrcs"].shape[0:2])
             dic_l1[key] = resampled_array
@@ -569,7 +571,7 @@ def run_inversion(par):
 
     # # -- Initialize retrieval
     logger.info('Retrieve wind and currents')
-    fwdm, retm = retrieval_tools.fwd_model_rim(_lut, obs_geo, par.dx)
+    fwdm, retm = retrieval_tools.fwd_model_rim(_lut, obs_geo, par.dx, par.normalise_imacs)
 
     # # -- Retrieve wind
     _retrieve = retrieval_tools.retrieve_wind

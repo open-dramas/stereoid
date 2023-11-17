@@ -45,6 +45,7 @@ class FwdModelRIM(object):
         pol_hack=1,
         duvec=0.25,
         model="RIM",
+        normalise_imacs=False,
     ):
         """
 
@@ -133,12 +134,20 @@ class FwdModelRIM(object):
         self.imacs_waveagev = self.fwd_imacs.wave_age.values
         imacs_shp = self.fwd_imacs.imag_macs_S1_H.values.shape
         self.imacsm = np.zeros((3, imacs_shp[3], 2, imacs_shp[2], imacs_shp[1], imacs_shp[0]))
-        self.imacsm[0,:, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_S1_H.values, (3, 2, 1, 0))
-        self.imacsm[0,:, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_S1_V.values, (3, 2, 1, 0))
-        self.imacsm[1,:, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HA_m.values, (3, 2, 1, 0))
-        self.imacsm[1,:, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HA_M.values, (3, 2, 1, 0))
-        self.imacsm[2,:, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HB_m.values, (3, 2, 1, 0))
-        self.imacsm[2,:, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HB_M.values, (3, 2, 1, 0))
+        if normalise_imacs == False:
+            self.imacsm[0,:, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_S1_H.values, (3, 2, 1, 0))
+            self.imacsm[0,:, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_S1_V.values, (3, 2, 1, 0))
+            self.imacsm[1,:, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HA_m.values, (3, 2, 1, 0))
+            self.imacsm[1,:, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HA_M.values, (3, 2, 1, 0))
+            self.imacsm[2,:, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HB_m.values, (3, 2, 1, 0))
+            self.imacsm[2,:, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HB_M.values, (3, 2, 1, 0))
+        else:
+            self.imacsm[0, :, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_S1_H.values/self.fwd_imacs.imag_macs_S1_H.values, (3, 2, 1, 0))
+            self.imacsm[0, :, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_S1_V.values/self.fwd_imacs.imag_macs_S1_V.values, (3, 2, 1, 0))
+            self.imacsm[1, :, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HA_m.values/self.fwd_imacs.imag_macs_HA_m.values, (3, 2, 1, 0))
+            self.imacsm[1, :, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HA_M.values/self.fwd_imacs.imag_macs_HA_M.values, (3, 2, 1, 0))
+            self.imacsm[2, :, 0, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HB_m.values/self.fwd_imacs.imag_macs_HB_m.values, (3, 2, 1, 0))
+            self.imacsm[2, :, 1, :, :, :] = np.transpose(self.fwd_imacs.imag_macs_HB_M.values/self.fwd_imacs.imag_macs_HB_M.values, (3, 2, 1, 0))
 
         self.cut_off_wspeedv = self.fwd_cut_off.wind_norm.values
         self.cut_off_wdirv = self.fwd_cut_off.wind_direction.values
