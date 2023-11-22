@@ -243,6 +243,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
             Bm, B_neq, B_w, B_pc = Kudry_polar(
                 wn["k"], wn["phi"], nwnd_local, 0, rwnd_dir, S=S_lw, k_cut=k_l
             )
+            B_eq = B_w + B_pc
         else:
             Bm, B_neq, B_eq, I_swpc = Kudry(
                 wn["k_x"], wn["k_y"], nwnd_local, 0, rwnd_dir, wn["dks"], S=S_lw, k_cut=k_l
@@ -250,7 +251,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
 
         # FIXME: we simply override the transfer functions for now
         # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
-        Sm = numpy.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
+        Sm = numpy.where(wn["k"] > 0, B_eq * wn["k"] ** -4, 0)
         if numpy.mean(mod_transfer["ux"]) != 0: # not sure why we needed this
             if short_wave_spec_type == 'polar':
                 Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
@@ -324,6 +325,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
             Bm, B_neq, B_w, B_pc = Kudry_polar(
                 wn["k"], wn["phi"], nwnd_local, fetch, rwnd_dir, k_cut=k_l
             )
+            B_eq=B_w + B_pc
         else:
             Bm, B_neq, B_eq, I_swpc = Kudry(
                 wn["k_x"], wn["k_y"], nwnd_local, fetch, rwnd_dir, wn["dks"], k_cut=k_l
@@ -331,7 +333,7 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
 
         # FIXME: we simply override the transfer functions for now
         # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
-        Sm = numpy.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
+        Sm = numpy.where(wn["k"] > 0, B_eq * wn["k"] ** -4, 0)
         if numpy.mean(mod_transfer["ux"]) != 0:
             if short_wave_spec_type == 'polar':
                 Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
