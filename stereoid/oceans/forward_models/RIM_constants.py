@@ -5,7 +5,7 @@ class constants:
     # some constants
     g = 9.81 # gravitational constant
     gamma = 0.07275  # surface tension
-    eps_w = np.complex( 73, 18 )  # dielectric constant water
+    eps_w = complex(73, 18)  # dielectric constant water
     c = 3E8 # speed-of-light
     f_c = 5.4E9 #5.405E9  # carrier frequency (hardcoded)
     la_r = 0.056  # wavelength C-band radar (hardcoded)
