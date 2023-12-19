@@ -63,7 +63,7 @@ def make_default(p):
         p.lambda_range = getattr(p, 'lambda_range', (0.01, 1000, 200))
     p.lambda_min, p.lambda_max, p.n_k = p.lambda_range
 
-    # SAR spectrum paramters
+    # SAR spectrum parameters
     p.SAR_spectra_lambda_max = getattr(p, "SAR_spectra_lambda_max", 2000)
     p.spec_samp = tolist(getattr(p, 'spec_samp', [10, 10]))
     if len(p.spec_samp) < 2:
@@ -156,7 +156,7 @@ def run_stereoid_fwd(par):
     else:
         logger.info("Read SWAN spectra from SWAN model.")
         ws = scene_tools.read_swan_spectra(par.swan_file, sizeaz, sizer,
-                                           par.swan_in_nc, rot_angle)
+                                           par.swan_as_nc, rot_angle)
         ind = numpy.isnan(ws['efth'][0, :, 0, 0].values)
         ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
         # find the index of the first element that is not nan
