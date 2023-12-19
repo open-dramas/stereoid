@@ -43,7 +43,7 @@ class ATIPerf(object):
         else:
             self.tau = tau_ati
 
-    def sigma_phase(self, inc_0_in, sigma_0_in, az=None):
+    def sigma_phase(self, inc_0_in, sigma_0_in, coh_t=1, az=None):
         inc_0 = np.array(inc_0_in)
         if inc_0.ndim == 0:
             inc_0 = inc_0.reshape((1,))
@@ -57,21 +57,21 @@ class ATIPerf(object):
         coh_snr = insar.coh_m(snr, decibel=True)
         nlk = self.prod_res ** 2 / (self.grg_res * self.az_res)
         # FIX-ME include RASR
-        coh = coh_snr * self.sys_coh
+        coh = coh_snr * self.sys_coh * coh_t
         stdv = np.sqrt((1. - coh ** 2.) / (2. * nlk * coh ** 2.))
         return stdv
 
-    def sigma_dop(self, inc_0, sigma_0, az=None, tau=None):
+    def sigma_dop(self, inc_0, sigma_0, coh_t=1, az=None, tau=None):
         if tau is None:
             tau = self.tau
-        sigma_fd = self.sigma_phase(inc_0, sigma_0, az=az) / np.pi / 2 / tau
+        sigma_fd = self.sigma_phase(inc_0, sigma_0, coh_t=coh_t, az=az) / np.pi / 2 / tau
         return sigma_fd
 
-    def sigma_vdop(self, inc_0, sigma_0, az=None, tau=None):
+    def sigma_vdop(self, inc_0, sigma_0, coh_t=1, az=None, tau=None):
         if tau is None:
             tau = self.tau
         wl = cnst.c / self.f0
-        sigma_v = wl / 2 * self.sigma_dop(inc_0, sigma_0, az=az, tau=tau)
+        sigma_v = wl / 2 * self.sigma_dop(inc_0, sigma_0, coh_t=coh_t, az=az, tau=tau)
         return sigma_v
 
 
