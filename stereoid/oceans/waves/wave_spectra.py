@@ -18,7 +18,7 @@ X_0 = 22e3  # Dimensionless fetch
 from scipy.constants import g
 
 # Sea water rel.dielectric constant
-epsilon_sw = np.complex(73, 18)
+epsilon_sw = complex(73, 18)
 # Constant in close agreement with [Thompson, 1988] Kudryavtsev [2005]
 d = 1 / 4
 # C-band radio wave number. Estimate of sea state from Sentinel-1 SAR imagery for maritime situation awareness 1.1, 5.6 cm
