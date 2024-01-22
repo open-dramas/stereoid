@@ -288,20 +288,42 @@ class RadarModel(object):
             self.ati_nesz = ati_nesz
         if not self.degrees:
             self.inc2s1_nesz = interp.interp1d(
-                np.radians(self.s1_nesz.inc_v), self.s1_nesz.nesz
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
             )
             self.inc2dual_nesz = interp.interp1d(
-                np.radians(self.dual_nesz.inc_v), self.dual_nesz.nesz
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
             )
             self.inc2ati_nesz = interp.interp1d(
-                np.radians(self.ati_nesz.inc_v), self.ati_nesz.nesz
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
             )
         else:
-            self.inc2s1_nesz = interp.interp1d(self.s1_nesz.inc_v, self.s1_nesz.nesz)
-            self.inc2dual_nesz = interp.interp1d(
-                self.dual_nesz.inc_v, self.dual_nesz.nesz
+            self.inc2s1_nesz = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
             )
-            self.inc2ati_nesz = interp.interp1d(self.ati_nesz.inc_v, self.ati_nesz.nesz)
+            self.inc2dual_nesz = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_nesz = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
+            )
 
         self.ati_perf = None
         self.dca_perf = None
