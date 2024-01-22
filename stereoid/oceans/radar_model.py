@@ -392,32 +392,46 @@ class RadarModel(object):
         """
         Add instrument errors to input data.
         """
+        if (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim == 4):
+            # The nrcs has n_az x n_rg x n_sat x pol dimensions
+            nshp = nrcs_v[..., 0, :].shape
+        else:
+            # Assume the nrcs has n_az x n_rg x s_sat dimensions
+            nshp = nrcs_v[..., 0].shape
         shp = nrcs_v.shape
-        nshp = nrcs_v[..., 0].shape
-        # dca_f = dca_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
-        # nrcs_f = nrcs_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
+        n_sat = shp[2]
         dca_o = np.zeros_like(dca_v)
 
         if noise:
-            s_dop = self.s1_dca_perf.sigma_dop(np.degrees(t_inc_m), drtls.db(nrcs_v[..., 0]))
-            dca_o[..., 0] = dca_v[..., 0] + s_dop * np.random.randn(*nshp)
-            s_dop1 = self.ati_perf.sigma_dop(np.degrees(t_inc_m), drtls.db(nrcs_v[..., 1]), tau=tau_ati)
-            s_dop2 = self.dca_perf.sigma_dop(np.degrees(t_inc_m), drtls.db(nrcs_v[..., 1]))
+            t_inc_m_degrees = np.degrees(t_inc_m)
+            if (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim == 4):
+                # Add a singleton dimension. When this is passed to
+                # DCAPerf's sigma_dop it is fed to the NESZ 1D
+                # interpolator. The interpolator respects the input
+                # shape and returns an NESZ of shape n_az_lut x n_rg x
+                # 1 but we select the middle of the aperture in
+                # azimuth so it becomes n_rg x 1. Then, when the ratio
+                # of NRCS to NESZ is used to find the SNR they
+                # broadcast to n_az x n_rg x n_pol.
+                t_inc_m_degrees = t_inc_m_degrees[..., np.newaxis]
+            breakpoint()
+            s_dop = self.s1_dca_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 0]))
+            dca_o[:, :, 0] = dca_v[:, :, 0] + s_dop * np.random.randn(*nshp)
+            s_dop1 = self.ati_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 1]), tau=tau_ati)
+            s_dop2 = self.dca_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 1]))
             if best:
                 s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
             else:
                 s_dop = s_dop1
-            dca_o[..., 1] = dca_v[..., 1] + s_dop * np.random.randn(*nshp)
-            if shp[-1] == 3:
-                s_dop1 = self.ati_perf.sigma_dop(np.degrees(t_inc_m), drtls.db(nrcs_v[..., 2]), tau=tau_ati)
-                s_dop2 = self.dca_perf.sigma_dop(np.degrees(t_inc_m), drtls.db(nrcs_v[..., 2]))
+            dca_o[:, :, 1] = dca_v[:, :, 1] + s_dop * np.random.randn(*nshp)
+            if n_sat == 3:
+                s_dop1 = self.ati_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 2]), tau=tau_ati)
+                s_dop2 = self.dca_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 2]))
                 if best:
                     s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
                 else:
                     s_dop = s_dop1
-                # print("Debug...")
-                # print(s_dop.shape)
-                dca_o[..., 2] = dca_v[..., 2] + s_dop * np.random.randn(*nshp)
+                dca_o[:, :, 2] = dca_v[:, :, 2] + s_dop * np.random.randn(*nshp)
             nrcs_o = nrcs_v + np.random.randn(*nrcs_v.shape) * self.sigma_nrcs(nrcs_v)
         else:
             nrcs_o = nrcs_v

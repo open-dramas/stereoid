@@ -190,19 +190,16 @@ class DCAPerf(object):
         :param degree:
         :return:
         """
-        inc_0 = np.array(inc_0_in)
-        if inc_0.ndim == 0:
-            inc_0 = inc_0.reshape((1,))
-        sigma_0 = np.array(sigma_0_in)
-        if sigma_0.ndim == 0:
-            sigma_0 = sigma_0.reshape((1,))
+        inc_0 = np.atleast_1d(inc_0_in)
+        sigma_0 = np.atleast_1d(sigma_0_in)
         if az is None:
             az = self.caz
         nesz = self.inc2nesz(inc_0)[az]
         snr = sigma_0 - nesz
         # FIXME: treating ambiguity as white noise, ignoring spectrum
         # Need a better strategy for different values of PRF
-        swths = self.sar_modes.inc2swath(inc_0 + np.zeros_like(snr), degree=degree)
+        swths = self.sar_modes.inc2swath(inc_0, degree=degree)
+        swths = np.broadcast_to(swths, snr.shape)
         unique_swaths = np.unique(swths)
         sigma_fd = np.zeros_like(sigma_0_in)
         for swth in unique_swaths:
