@@ -414,7 +414,6 @@ class RadarModel(object):
                 # of NRCS to NESZ is used to find the SNR they
                 # broadcast to n_az x n_rg x n_pol.
                 t_inc_m_degrees = t_inc_m_degrees[..., np.newaxis]
-            breakpoint()
             s_dop = self.s1_dca_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 0]))
             dca_o[:, :, 0] = dca_v[:, :, 0] + s_dop * np.random.randn(*nshp)
             s_dop1 = self.ati_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 1]), tau=tau_ati)
