@@ -137,12 +137,12 @@ def save_lut(filename: str, dic: dict, dic_dim: dict, list_var: list):
             pass
         if phyvar == 'nrcs':
             _shp = dic['nrcs']['HB']['M'].shape
-            unit = 'dB'
-            long_name = 'Backscatter for satellite '
+            unit = 'Linear'
+            long_name = 'Backscatter for satellite'
         elif phyvar == 'dop':
             _shp = dic['dop']['HB']['M'].shape
             unit = 'Hz'
-            long_name = 'Doppler for satellite '
+            long_name = 'Doppler for satellite'
         elif phyvar == 'imacs':
             _shp = dic['imacs']['HB']['M'].shape
             unit = ''
@@ -418,12 +418,12 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         _filename = os.path.join(_path, f"{phyvar}_L1_{_bn}")
         if phyvar == 'nrcs':
             _shp = dic['nrcs']['HB']['M'].shape
-            unit = 'dB'
-            long_name = 'Backscatter for satellite '
+            unit = 'Linear'
+            long_name = 'Backscatter for satellite'
         elif phyvar == 'dop':
             _shp = dic['dop']['HB']['M'].shape
             unit = 'Hz'
-            long_name = 'Doppler for satellite '
+            long_name = 'Doppler for satellite'
         elif phyvar == 'imacs':
             _shp = dic['imacs']['HB']['M'].shape
             unit = ''
