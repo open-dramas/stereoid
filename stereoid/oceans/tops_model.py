@@ -131,8 +131,6 @@ def tops_parameters(
     burst_length = mean_ground_rectilinear_v * burst_duration
     overlap_length = mean_ground_rectilinear_v * burst_overlap
     nr_of_bursts = 8
-    az_length = nr_of_bursts * burst_length - (nr_of_bursts - 1) * overlap_length
-    az_start = 100e3
     return TOPSParameters(
         burst_length, overlap_length, burst_duration, burst_overlap, nr_of_bursts
     )
