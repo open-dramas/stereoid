@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Union
+from typing import Union, Optional
 from pathlib import Path
 
 import drama.constants as d_constants
@@ -15,9 +15,9 @@ import xarray as xr
 import stereoid.oceans.radar_model
 import stereoid.utils.config as st_config
 
-BURST_DURATION = 2.75  # focus burst length in seconds
+BURST_DURATION = 3  # focus burst length in seconds
 BURST_OVERLAP = 0.22  # in seconds
-SLC_AZ_SAMPLING = 2.05e-3  # in seconds
+SLC_AZ_SAMPLING = 2e-3  # in seconds
 SLC_NR_DEMARC_LINES = 20
 
 
@@ -30,6 +30,9 @@ class TOPSParameters:
     burst_duration: float
     overlap_duration: float
     nr_of_bursts: int
+    inc_near: npt.NDArray
+    inc_far: npt.NDArray
+    burst_sensing_duration: npt.NDArray
 
     def acq_az_length(self) -> float:
         return (
@@ -48,46 +51,235 @@ class TOPSAcquisitions:
     def __init__(
         self,
         parameters: TOPSParameters,
-        az_start: float,
+        az_offset: float,
         az_sampling: float = SLC_AZ_SAMPLING,
         nr_demarc_lines: int = SLC_NR_DEMARC_LINES,
     ):
         self.parameters = parameters
-        self.az_start = az_start
+        self.az_offset = az_offset
         self.az_sampling = az_sampling
         self.nr_demarc_lines = nr_demarc_lines
 
     def get_burst(self, subswath: xr.Dataset, burst_nr: int) -> xr.Dataset:
+        """
+        Retrieve a specific burst from the given subswath dataset.
+
+        Parameters
+        ----------
+        subswath : xarray.Dataset
+            Dataset representing the subswath from which to extract the burst.
+
+        burst_nr : int
+            The number of the burst to retrieve. The minimum is 1 and the
+            maximum is determined by the number of bursts within the
+            acquisition.
+
+        Returns
+        -------
+        xarray.Dataset
+            Dataset representing the specified burst.
+
+        Notes
+        -----
+        This method extracts and returns a specific burst from the provided subswath dataset.
+        The burst number (burst_nr) indicates the position of the desired burst.
+
+        Examples
+        --------
+        >>> burst_data = tops_acqs.get_burst(subswath_data, 2)
+        """
+        az_start = subswath.isel(az=0).az
         burst_length = self.parameters.burst_length
         overlap_length = self.parameters.overlap_length
-        burst_beginning = self.az_start + (
+        starting_point = self.az_offset + az_start
+        burst_beginning = starting_point + (
             (burst_nr - 1) * (burst_length - overlap_length)
         )
-        burst_end = self.az_start + (
+        burst_end = starting_point + (
             burst_nr * burst_length - (burst_nr - 1) * overlap_length
         )
-        burst = subswath.sel(az=slice(burst_beginning, burst_end))
+        az_mask = (subswath.az >= burst_beginning) & (subswath.az <= burst_end)
+        burst = subswath.isel(az=az_mask)
+        # burst = subswath.sel(az=slice(burst_beginning, burst_end))
         demarc_interval = self.az_sampling * self.nr_demarc_lines
         mean_ground_rectilinear_v = self.parameters.mean_ground_rectilinear_v()
         demarc_length = demarc_interval * mean_ground_rectilinear_v
         mask_beginning = burst.az < (burst.az.min() + demarc_length)
         mask_end = burst.az > (burst.az.max() - demarc_length)
-        mask_demarc = np.logical_or(mask_beginning, mask_end)
+        mask_demarc = mask_beginning | mask_end
 
         burst_duration, burst_overlap = (
             self.parameters.burst_duration,
             self.parameters.overlap_duration,
         )
-        burst_beginning_zdt = (burst_nr - 1) * (burst_duration - burst_overlap)
-        burst_end_zdt = burst_nr * burst_duration - (burst_nr - 1) * burst_overlap
-        zero_doppler_time = np.linspace(
-            burst_beginning_zdt, burst_end_zdt, burst.az.shape[0]
-        )
+        zero_doppler_time = (
+            burst.az - self.az_offset
+        ).to_numpy() / mean_ground_rectilinear_v
         burst = burst.assign_coords(azimuth_time=("az", zero_doppler_time))
-        burst = burst.assign_attrs(azimuth_overlap_length=overlap_length)
+        # These are the exact zero-Doppler times of the first and last lines but
+        # since we are not interpolating the subswath to these exact values, the
+        # first and last values of zero_doppler_time can be different. Store
+        # these exact values as attributes.
+        switching_time = (subswath.subswath_number - 1) * 0.9
+        burst_beginning_zdt = switching_time + (burst_nr - 1) * (
+            burst_duration - burst_overlap
+        )
+        burst_end_zdt = (
+            switching_time + burst_nr * burst_duration - (burst_nr - 1) * burst_overlap
+        )
+        cycle_time = 2.75
+        initial_sensing_time = (
+            0
+            if (burst_nr == 1 and subswath.subswath_number == 1)
+            else self.parameters.burst_sensing_duration[subswath.subswath_number - 1]
+        )
+        subswath_switching_time = 0.01
+        if subswath.subswath_number == 1:
+            initial_sensing_time = 0
+        else:
+            previous_subswath = subswath.subswath_number - 1
+            i_of_previous_subswath = (previous_subswath - 1) % 3
+            initial_sensing_time = (
+                np.sum(
+                    self.parameters.burst_sensing_duration[: i_of_previous_subswath + 1]
+                )
+                + len(range(i_of_previous_subswath + 1)) * subswath_switching_time
+            )
+        first_line_sensing_time = initial_sensing_time + (burst_nr - 1) * cycle_time
+        last_line_sensing_time = (
+            first_line_sensing_time
+            + self.parameters.burst_sensing_duration[subswath.subswath_number - 1]
+        )
+        sensing_time = np.interp(
+            burst.az,
+            np.linspace(burst_beginning, burst_end),
+            np.linspace(first_line_sensing_time, last_line_sensing_time),
+        )
+        burst = burst.assign(sensing_time=("az", sensing_time))
+        burst = burst.assign_attrs(
+            azimuth_overlap_length=overlap_length,
+            first_zdt=burst_beginning_zdt,
+            last_zdt=burst_end_zdt,
+            first_line_sensing_time=first_line_sensing_time,
+            last_line_sensing_time=last_line_sensing_time,
+        )
         burst["nrcs"] = burst.nrcs.where(~mask_demarc, np.nan)
         burst = burst.assign(mask_demarc=mask_demarc)
         return burst
+
+    def mosaic(
+        self, subswath: xr.Dataset, nr_of_bursts: int, remove_overlap: bool
+    ) -> xr.Dataset:
+        """
+        Mosaic multiple bursts along the azimuth direction.
+
+        Parameters
+        ----------
+        subswath : xarray.Dataset
+            Dataset representing the subswath from which bursts are extracted.
+
+        nr_of_bursts : int
+            Number of bursts to mosaic.
+
+        remove_overlap : bool
+            Whether to remove the overlap regions of the bursts.
+
+        Returns
+        -------
+        xarray.Dataset
+            Mosaicked dataset containing bursts concatenated along the azimuth direction.
+
+        Notes
+        -----
+        This method extracts bursts from the given subswath, removes azimuth overlap,
+        and concatenates them along the azimuth direction to create a mosaicked dataset.
+
+        The azimuth overlap length is determined from the attributes of the first burst.
+        The specified number of bursts (nr_of_bursts) are processed and mosaicked.
+
+        Examples
+        --------
+        >>> mosaic_dataset = tops_acqs.mosaic(subswath_data, 3)
+        """
+        az_sampling = subswath.az[1] - subswath.az[0]
+        b1 = self.get_burst(subswath, 1)
+        if remove_overlap:
+            overlap_length = b1.attrs["azimuth_overlap_length"]
+            samples_overlap = int(np.floor(overlap_length / az_sampling) / 2)
+            if not samples_overlap:
+                raise ValueError(
+                    "There are no overlapping samples to remove. This can occur then the sampling is too coarse or if the bursts are created without the overlap regions.",
+                    overlap_length,
+                    az_sampling,
+                )
+            b1 = b1.isel(az=slice(samples_overlap, -samples_overlap))
+        lines = np.linspace(0, len(b1.az) - 1, len(b1.az))
+        b1 = b1.assign_coords(line=("az", lines))
+        b1 = b1.swap_dims({"az": "line"})
+        bursts = [b1]
+        for i in range(2, nr_of_bursts + 1):
+            burst = self.get_burst(subswath, i)
+            if remove_overlap:
+                burst = burst.isel(az=slice(samples_overlap, -samples_overlap))
+            lines = np.linspace(
+                bursts[i - 2].isel(line=-1).line + 1,
+                bursts[i - 2].isel(line=-1).line + 1 + len(burst.az) - 1,
+                len(burst.az),
+            )
+            burst = burst.assign_coords(line=("az", lines))
+            burst = burst.swap_dims({"az": "line"})
+            bursts.append(burst)
+        return xr.concat(bursts, dim="line")
+
+    def extract_subswath(
+        self, data: xr.Dataset, subswath_nr: int, drop_invalid: Optional[bool] = False
+    ) -> xr.Dataset:
+        """
+        Extract a specific subswath from the given dataset.
+
+        Parameters
+        ----------
+        data : xarray.Dataset
+            The input dataset containing subswaths.
+
+        subswath_nr : int
+            The number indicating the subswath to be extracted starting from 1.
+
+        drop_invalid : bool
+            If True, the samples that correspond to switching time from the
+            previous burst to the current one are dropped. If False, the samples
+            at that location are replaced with NaN.
+
+        Returns
+        -------
+        xarray.Dataset
+            Dataset representing the specified subswath.
+
+        Notes
+        -----
+        This method extracts and returns a specific subswath from the provided xarray dataset.
+        The subswath number (subswath_nr) is used to identify the desired subswath.
+        """
+        subswath_nr -= 1
+        inc_near = self.parameters.inc_near[subswath_nr]
+        inc_far = self.parameters.inc_far[subswath_nr]
+        subswath_mask = np.logical_and(
+            data.inc.isel(sat=0) >= inc_near, data.inc.isel(sat=0) <= inc_far
+        ).to_numpy()
+        subswath_range_cut = data.isel(grg=subswath_mask)
+        subswath_switching_time = 0.9
+        mean_ground_rectilinear_v = self.parameters.mean_ground_rectilinear_v()
+        azimuth_switching_gap = (
+            subswath_switching_time * mean_ground_rectilinear_v * subswath_nr
+        )
+        starting_az = subswath_range_cut.az.min()
+        subswath_starting_az = starting_az + azimuth_switching_gap
+        subswath_range_cut = subswath_range_cut.assign_attrs(
+            subswath_number=subswath_nr + 1
+        )
+        return subswath_range_cut.where(
+            subswath_range_cut.az >= subswath_starting_az, np.nan, drop=drop_invalid
+        )
 
 
 def tops_parameters(
@@ -111,18 +303,17 @@ def tops_parameters(
     parfile = paths["par"] / par_file_name
     par_data = cfg.ConfigFile(parfile)
     swath = d_swath_geo.SingleSwath(par_file=parfile, orb_type="sunsync")
-    qgeo = d_geo.QuickRadarGeometry(swath.Horb, degrees=True)
+    qgeo = d_geo.QuickRadarGeometry(swath.Horb, degrees=False)
     r_e = linalg.norm(
         swath.xyz[swath.asc_idx[0] : swath.asc_idx[-1], 0], axis=1
     )  # Local earth radius at near range over an entire orbit
     cs = CubicSpline(swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0], r_e)
     r_e = cs(latitude)
-    inc_near = par_data.IWS.inc_near
-    # inc_far = par_data.IWS.inc_far
+    inc_near = np.deg2rad(par_data.IWS.inc_near)
     n = np.sqrt(d_constants.gm_earth / swath.a**3)
     theta_l = qgeo.inc_to_look(inc_near[0])
     beta = inc_near[0] - theta_l
-    v_g = r_e * n * np.cos(np.deg2rad(beta))
+    v_g = r_e * n * np.cos(beta)
     v_s = np.linalg.norm(swath.v_ecef[swath.asc_idx[0] : swath.asc_idx[-1]], axis=1)
     cs = CubicSpline(swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0], v_s)
     v_s = cs(latitude)
@@ -131,8 +322,16 @@ def tops_parameters(
     burst_length = mean_ground_rectilinear_v * burst_duration
     overlap_length = mean_ground_rectilinear_v * burst_overlap
     nr_of_bursts = 8
+    inc_far = np.deg2rad(par_data.IWS.inc_far)
     return TOPSParameters(
-        burst_length, overlap_length, burst_duration, burst_overlap, nr_of_bursts
+        burst_length,
+        overlap_length,
+        burst_duration,
+        burst_overlap,
+        nr_of_bursts,
+        inc_near,
+        inc_far,
+        par_data.IWS.burst_length,
     )
 
 
