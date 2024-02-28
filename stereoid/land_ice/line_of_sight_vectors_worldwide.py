@@ -43,17 +43,17 @@ class LOSVectors():
         timeline = LatLonTimeline(par_file=self.par_file, lats=self.lats, lons=self.lons,
                                   inc_angle_range=(self.mode.incs[0, 0], self.mode.incs[-1, 1]),
                                   dlat=orbit_resolution, dlon=orbit_resolution)
-
-        self.inc_asc = [np.rad2deg(acq.theta_i) for acq in timeline.asc_acqs]
-        self.inc_dsc = [np.rad2deg(acq.theta_i) for acq in timeline.desc_acqs]
+        asc_acqs, dsc_acqs = timeline.compute_timeline()
+        self.inc_asc = [np.rad2deg(acq.theta_i) for acq in asc_acqs]
+        self.inc_dsc = [np.rad2deg(acq.theta_i) for acq in dsc_acqs]
         self.inc_tot = [np.rad2deg(np.concatenate((acq_asc.theta_i, acq_desc.theta_i))) for (acq_asc, acq_desc) in
-                   zip(timeline.asc_acqs, timeline.desc_acqs)]
+                   zip(asc_acqs, dsc_acqs)]
 
         # northing points on ground
-        self.northing_asc = [np.rad2deg(acq.northing) for acq in timeline.asc_acqs]
-        self.northing_dsc = [np.rad2deg(acq.northing) for acq in timeline.desc_acqs]
+        self.northing_asc = [np.rad2deg(acq.northing) for acq in asc_acqs]
+        self.northing_dsc = [np.rad2deg(acq.northing) for acq in dsc_acqs]
         self.northing_tot = [np.rad2deg(np.concatenate((acq_asc.northing, acq_desc.northing))) for (acq_asc, acq_desc) in
-                        zip(timeline.asc_acqs, timeline.desc_acqs)]
+                        zip(asc_acqs, dsc_acqs)]
 
     def get_los_vectors(self, sat_dist=250000):
         """

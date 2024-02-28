@@ -1,31 +1,16 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "m.kleinherenbrink@tudelft.nl"
 
-import os
 import numpy as np
-from netCDF4 import Dataset
 from drama import constants as const
-import drama.utils as drtls
 from drama.io import cfg as cfg
-from matplotlib import pyplot as plt
-from stereoid.oceans import ObsGeo
-import xarray as xr
-
+import drama.utils as drtls
 
 class FwdModel(object):
-    def __init__(self, shp, par_file,snow_props,ice_props):
-        self.shp = shp
+    def __init__(self, par_file,snow_props,ice_props):
         self.par_file = par_file
         self.snow_props = snow_props # snow props requires 4 inputs [CDC,roughness,correlation length,depth]
         self.ice_props = ice_props # ice props requires 3 inputs [CDC,roughness,correlation length]
-
-    @property
-    def shp(self):
-        return self.__shp
-
-    @shp.setter
-    def shp(self, shp):
-        self.__shp = shp
 
     @property
     def par_file(self):
@@ -51,69 +36,40 @@ class FwdModel(object):
     def ice_props(self, ice_props):
         self.__ice_props = ice_props
 
-    # compute velocities in the line-of-sight direction
-    # in the Stereo formation it is assumed that the bistatic and incidence angles are the same
-    # this is not necessarily the case, so we should adjust this later
-    def vel_los(self, u, v, inc_m, inc_b, bist_ang):
-        vlosH1 = np.zeros((self.shp))  # vlos for Harmony flying ahead
-        vlosH2 = np.zeros((self.shp))  # vlos for Harmony flying behind
-        vlosS = np.zeros((self.shp))  # vlos for Sentinel
-
-        # effective angles in bi-static configuration
-        inc_eff = np.deg2rad((inc_m + inc_b) / 2)  # in radians
-        bist_eff = np.deg2rad(bist_ang / 2)
-
-        # assumption that the scene is small and therefore a single los
-        # towards the satellite is positive
-        # ground velocity
-        vlosS = -v
-        vlosH1 = -v * np.cos(bist_eff) + u * np.sin(bist_eff)
-        vlosH2 = -v * np.cos(bist_eff) - u * np.sin(bist_eff)
-
-        # los velocity (towards the midpoint between H and S)
-        vlosS = vlosS * np.sin(np.deg2rad(inc_m))
-        vlosH1 = vlosH1 * np.sin(inc_eff)
-        vlosH2 = vlosH2 * np.sin(inc_eff)
-
-        # returns velocities in los
-        return vlosH1, vlosH2, vlosS
 
     # compute interferometric phase difference and dca
-    # in the Stereo formation it is assumed that the bistatic and incidence angles are the same
-    # this is not necessarily the case, so we should adjust this later
     def fwd_ph_dca(self, u, v, inc_m, inc_b, bist_ang):
+        """
+
+        Parameters
+        ----------
+        u
+        v
+        inc_m
+        inc_b
+        bist_ang
+
+        Returns
+        -------
+
+        """
         # get some settings
-        cfgdata = cfg.ConfigFile(drtls.get_parFile(self.par_file))
-
-        # call to get los velocities
-        vlosH1, vlosH2, vlosS = self.vel_los(u, v, inc_m, inc_b, bist_ang)
-
-        # compute effective bistatic angle
-        bist_eff = np.deg2rad(bist_ang / 2)
-
-        # some equations to compute dca
-        dca = np.zeros((self.shp[0], self.shp[1], 3))
-        f = cfgdata.sar.f0
-        c = const.c
-        # equation from chapter 25, Skolnik
-        dca[:, :, 0] = 2 * vlosH1 * np.cos(bist_eff) * f / c
-        dca[:, :, 1] = 2 * vlosS * f / c
-        dca[:, :, 2] = 2 * vlosH2 * np.cos(bist_eff) * f / c
+        cfgdata = cfg.ConfigFile(drtls.get_par_file(self.par_file))
 
         # some equations to compute phase diff
-        phase = np.zeros((self.shp[0], self.shp[1], 3))
-        az_ba = cfgdata.airbus_ati_rx.azimuth_spacing*2
-        V = np.sqrt(const.gm_earth / (cfgdata.orbit.Horb + const.r_earth))
-        dt = az_ba / V / 2
+        f = cfgdata.sar.f0
+        c = const.c
+        la= c / f
 
-        # two times the range difference to the midpoint between H and S,
-        # multiplied with the cosine of half of the bistatic angle,
-        # divided by the wavelength, multiplied by 2*pi
-        phase[:, :, 0] = 2 * vlosH1 * dt * np.cos(bist_eff) * 2 * np.pi * f / c
-        phase[:, :, 1] = 0#2 * vlosS * dt * np.pi * f / c
-        phase[:, :, 2] = 2 * vlosH2 * dt * np.cos(bist_eff) * 2 * np.pi * f / c
+        # vectors and unit vectors
+        rthat=[np.sin(inc_m), 0, np.cos(inc_m)]
+        rrhat=[np.cos(bist_ang)*np.sin(inc_b), np.sin(bist_ang)*np.sin(inc_b), np.cos(inc_b)]
 
-        return dca, phase
+        # positive phase when moving towards the satellite (this is equation 3+4 in Kleinherenbrink et al. (2021))
+        # we express it as Doppler to stay consistent with dca of S1, note that this requires noise scaling
+        dopp = 1 / la * ( -(rthat[0] + rrhat[0] ) * u + rrhat[1] * v)
+
+        return dopp
 
     # compute di-electric constants for two layer-model
     def CDC(self):
@@ -145,9 +101,9 @@ class FwdModel(object):
     # downward Fresnel reflection and transmission coefficients
     def Fresnel_downward(self,k_0,eps_a,eps_s,eps_i,inc_m,delta_z):
         # Fresnel reflection/transmission coefficients and phase changes
-        omega_0 = k_0 * np.sqrt(eps_a - np.sin(np.deg2rad(inc_m)) ** 2) # air
-        omega_1 = k_0 * np.sqrt(eps_s - np.sin(np.deg2rad(inc_m)) ** 2) # snow
-        omega_2 = k_0 * np.sqrt(eps_i - np.sin(np.deg2rad(inc_m)) ** 2) # ice
+        omega_0 = k_0 * np.sqrt(eps_a - np.sin(inc_m) ** 2) # air
+        omega_1 = k_0 * np.sqrt(eps_s - np.sin(inc_m) ** 2) # snow
+        omega_2 = k_0 * np.sqrt(eps_i - np.sin(inc_m) ** 2) # ice
         u_1 = np.exp(1j * omega_1 * delta_z)  # phase change in the snow layer (only one necessary)
         r_dH_01 = (omega_0 - omega_1) / (
                 omega_0 + omega_1)  # Fresnel reflection coefficient at air-snow interface (downward)
@@ -207,7 +163,20 @@ class FwdModel(object):
         return T_dH_1,T_dV_1,R_dH_1,R_dV_1,T_uH_1,T_uV_1,R_uH_1,R_uV_1
 
     # compute monostatic nrcs two-layer model (Komarov et al., 2014,2015)
-    def fwd_nrcs_monostatic(self, shp, inc_m, f0=5.4e9):
+    def fwd_nrcs_monostatic(self, inc_m, f0=5.4e9):
+        """
+
+        Parameters
+        ----------
+        inc_m
+        f0
+
+        Returns
+        -------
+        nrcs:
+            nrcs in four polarizations
+        """
+
         ### compute monostatic nrcs
         # some constants
         k_0 = 2 * np.pi * f0 / const.c  # wavenumber
@@ -237,30 +206,14 @@ class FwdModel(object):
         # reflection and transmission coefficients through layers
         T_dH_1,T_dV_1,R_dH_1,R_dV_1,T_uH_1,T_uV_1,R_uH_1,R_uV_1=self.Refl_coeff(t_dH_01,t_dH_12,r_uH_01,r_dH_12,t_dV_01,t_dV_12,r_uV_01,r_dV_12,r_dH_01,t_uH_01,r_dV_01,t_uV_01,u_1)
 
-        # Alexander Komarov:
-        #"Thus, Equations 10 and 11 become:
-        #L = (- w0 / ws * t1(0, 1) * u / (1 + r1(1, 2) * r1(0, 1) * u ^ 2)) * (1 + r1(1, 2))
-        #M = (- w0 / k0 * t1(0, 1) * u / (1 + r1(1, 2) * r1(0, 1) * u ^ 2)) * (1 - r1(1, 2))"
-        # I think the minus sign and t1(0,1) is not correct. It should probably be t2(0,1) and no minus, because t1(0,1) != -t1(1,0)
-
         # auxiliariy variables (only required for the ice layer)
         # eventually q_0 should be vectorised for the bi-static stuff
-        q_0 = k_0 * np.sin(np.deg2rad(inc_m))  # assume that surface is anisotropic (spectrum is independent of azimuth angle, azimuth angle is anyway zero)
+        q_0 = k_0 * np.sin(inc_m)  # assume that surface is anisotropic (spectrum is independent of azimuth angle, azimuth angle is anyway zero)
         w_s = np.sqrt(k_0 ** 2 * eps_s - q_0 ** 2)
         w_0 = np.sqrt(k_0 ** 2 - q_0 ** 2)
         L_H = w_0 / w_s * t_uH_01 * u_1 / (1 + r_dH_12 * r_dH_01 * u_1 ** 2) * (1 + r_dH_12)  # this is actually L_H(q_0)
         L_V = w_0 / w_s * t_uV_01 * u_1 / (1 + r_dV_12 * r_dV_01 * u_1 ** 2) * (1 + r_dV_12)  # this is actually L_V(q_0)
         M_V = w_0 / k_0 * t_uV_01 * u_1 / (1 + r_dV_12 * r_dV_01 * u_1 ** 2) * (1 - r_dV_12)
-
-        # auxiliary variables for a second alternative formulation (which come in handy for the bistatic case)
-        # this is based on the first alternative (as in Eq. 50/51 of Kolmarov et al. (2014))
-        #T_H_1= w_s / w_0 * t_dH_01 * u_1
-        #T_V_1= w_s / ( eps_s * w_0 ) * t_dV_01 * u_1
-        #R_H_1 = - r_dH_01 * u_1 ** 2
-        #R_V_1 = - r_dV_01 * u_1 ** 2
-        #L_H_alt2 = w_0 / w_s * T_H_1 / (1 - r_dH_12 * R_H_1) * (1 + r_dH_12)
-        #L_V_alt2 = w_0 / w_s * T_V_1 / (1 - r_dV_12 * R_V_1) * (1 + r_dV_12)
-        #M_V_alt2 = w_0 / k_0 * T_V_1 / (1 - r_dV_12 * R_V_1) * (1 - r_dV_12)
 
         # surface spectra
         # this is how I interpret q:
@@ -271,25 +224,14 @@ class FwdModel(object):
         K_s = 2 * np.pi * L_s ** 2 * sigma_s ** 2 / (1 + q ** 2 * L_s ** 2) ** 1.5
 
         # ice
-        inc_m = np.deg2rad(inc_m)
         nrcs_ice_hh = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(L_H) ** 4 * K_i
         nrcs_ice_vv = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(
             eps_s / eps_i * np.sin(inc_m) ** 2 * L_V ** 2 + M_V ** 2) ** 2 * K_i
-        #print(nrcs_ice_hh)
-        #print(nrcs_ice_vv)
-
-        #nrcs_ice_hh_alt2 = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(L_H_alt2 ** 2) ** 2 * K_i
-        #nrcs_ice_vv_alt2 = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(
-        #    np.sin(inc_m) ** 2 * eps_s / eps_i * L_V_alt2 ** 2 + M_V_alt2 ** 2) ** 2 * K_i
-        #print(nrcs_ice_hh_alt2)
-        #print(nrcs_ice_vv_alt2)
 
         # snow
         nrcs_snow_hh = k_0 ** 4 * np.absolute(delta_Es) ** 2 / (4 * np.pi) * np.absolute(1 + R_dH_1) ** 4 * K_s
         nrcs_snow_vv = k_0 ** 4 * np.absolute(delta_Es) ** 2 / (4 * np.pi) * np.absolute(
-            np.sin(np.deg2rad(inc_m)) ** 2 / eps_s * (1 + R_dV_1) ** 2 + (1 - R_dV_1) ** 2 * np.cos(np.deg2rad(inc_m)) ** 2) ** 2 * K_s
-        #print(nrcs_snow_hh)
-        #print(nrcs_snow_vv)
+            np.sin(inc_m) ** 2 / eps_s * (1 + R_dV_1) ** 2 + (1 - R_dV_1) ** 2 * np.cos(inc_m) ** 2) ** 2 * K_s
 
         # total
         nrcs_hh = nrcs_ice_hh + nrcs_snow_hh
@@ -302,7 +244,21 @@ class FwdModel(object):
         return nrcs_hh, nrcs_vv, nrcs_hv, nrcs_vh
 
     # compute bistatic nrcs two-layer model (Komarov et al., 2014,2015)
-    def fwd_nrcs_bistatic(self, shp, inc_m, inc_b, bist_ang, f0=5.4e9):
+    def fwd_nrcs_bistatic(self, inc_m, inc_b, bist_ang, f0=5.4e9):
+        """
+
+        Parameters
+        ----------
+        inc_m
+        inc_b
+        bist_ang
+        f0
+
+        Returns
+        -------
+        nrcs:
+            nrcs in four polarizations
+        """
         ### compute bistatic nrcs
         # some constants
         k_0 = 2 * np.pi * f0 / const.c  # wavenumber
@@ -335,7 +291,7 @@ class FwdModel(object):
 
         # auxiliariy variables (only required for the ice layer)
         # here we use the amplitudes of q_0
-        q_0 = k_0 * np.sin(np.deg2rad(inc_m))  # assume that surface is anisotropic (spectrum is independent of azimuth angle, azimuth angle is anyway zero)
+        q_0 = k_0 * np.sin(inc_m)  # assume that surface is anisotropic (spectrum is independent of azimuth angle, azimuth angle is anyway zero)
         w_s_q0 = np.sqrt(k_0 ** 2 * eps_s - q_0 ** 2)
         w_0_q0 = np.sqrt(k_0 ** 2 - q_0 ** 2)
         L_H_q0 = w_0_q0 / w_s_q0 * t_uH_01_0 * u_1_0 / (1 + r_dH_12_0 * r_dH_01_0 * u_1_0 ** 2) * (1 + r_dH_12_0)
@@ -343,73 +299,38 @@ class FwdModel(object):
         M_V_q0 = w_0_q0 / k_0 * t_uV_01_0 * u_1_0 / (1 + r_dV_12_0 * r_dV_01_0 * u_1_0 ** 2) * (1 - r_dV_12_0)
 
         # repeat the previous steps for q instead of q_0
-        q = k_0 * np.sin(np.deg2rad(inc_b))
+        q = k_0 * np.sin(inc_b)
         w_s_q = np.sqrt(k_0 ** 2 * eps_s - q ** 2)
         w_0_q = np.sqrt(k_0 ** 2 - q ** 2)
         L_H_q = w_0_q / w_s_q * t_uH_01 * u_1 / (1 + r_dH_12 * r_dH_01 * u_1 ** 2) * (1 + r_dH_12)
         L_V_q = w_0_q / w_s_q * t_uV_01 * u_1 / (1 + r_dV_12 * r_dV_01 * u_1 ** 2) * (1 + r_dV_12)
         M_V_q = w_0_q / k_0 * t_uV_01 * u_1 / (1 + r_dV_12 * r_dV_01 * u_1 ** 2) * (1 - r_dV_12)
 
-        # auxiliary variables for a second alternative formulation (which come in handy for the bistatic case)
-        # this is based on the first alternative (as in Eq. 50/51 of Kolmarov et al. (2014))
-        #T_H_1 = w_s_q0 / w_0_q0 * t_dH_01 * u_1 # check minus sign (doesn't matter for the final result)
-        #T_V_1 = w_s_q0 / (eps_s * w_0_q0) * t_dV_01 * u_1 # check minus sign (doesn't matter for the final result)
-        #R_H_1 = -r_dH_01 * u_1 ** 2
-        #R_V_1 = -r_dV_01 * u_1 ** 2
-        #L_H_q0_alt2 = w_0_q0 / w_s_q0 * T_H_1 / (1 - r_dH_12 * R_H_1) * (1 + r_dH_12)
-        #L_V_q0_alt2 = w_0_q0 / w_s_q0 * T_V_1 / (1 - r_dV_12 * R_V_1) * (1 + r_dV_12)
-        #M_V_q0_alt2 = w_0_q0 / k_0 * T_V_1 / (1 - r_dV_12 * R_V_1) * (1 - r_dV_12)
-        #T_H_1 = w_s_q / w_0_q * t_dH_01 * u_1 # check minus sign (doesn't matter for the final result)
-        #T_V_1 = w_s_q / (eps_s * w_0_q) * t_dV_01 * u_1 # check minus sign (doesn't matter for the final result)
-        #R_H_1 = -r_dH_01 * u_1 ** 2
-        #R_V_1 = -r_dV_01 * u_1 ** 2
-        #L_H_q_alt2 = w_0_q / w_s_q * T_H_1 / (1 - r_dH_12 * R_H_1) * (1 + r_dH_12)
-        #L_V_q_alt2 = w_0_q / w_s_q * T_V_1 / (1 - r_dV_12 * R_V_1) * (1 + r_dV_12)
-        #M_V_q_alt2 = w_0_q / k_0 * T_V_1 / (1 - r_dV_12 * R_V_1) * (1 - r_dV_12)
-
         # surface spectra
         # we have to use some vectors here
-        bist_ang = 180 - bist_ang
-        bist_ang = np.deg2rad(bist_ang)
-        inc_m = np.deg2rad(inc_m)
-        inc_b = np.deg2rad(inc_b)
+        bist_ang = np.pi - bist_ang # reversed direction for 'q'
         xvec=np.zeros((2,1)); xvec[0]=1
         yvec=np.zeros((2,1)); yvec[1]=1
-        # These equation (and spectra) will not be valid at low incidence angle
-        # Bistatic (inc_b=45,bist_ang=0) should give the same for HH as bistatic (inc_b=0,bist_ang=45) for VV, but this is not the case.
-        # Incidence angles of 0 will kill the q, but bistatic angles not
+
         # According to Komarov et al. (2014), validity is between 20 and 60 degrees
         q_0=k_0 * np.sin(inc_m)*(xvec*np.cos(0)+yvec*np.sin(0))
         q=k_0 * np.sin(inc_b)*(xvec*np.cos(bist_ang)+yvec*np.sin(bist_ang))
 
-        # in case of monostatic q_enter is -2*q_0, besides the small inclination change we expect q_enter to be smaller,
+        # in case of monostatic q_enter is -2*q_0, besides the small inclination change we expect q2 to be smaller,
         # because of the effect of the bistatic angle
         qd = q - q_0  # assumption that the surface is isotropic (this is what we enter into the spectrum)
-        q_enter = np.sqrt(qd[0] ** 2 + qd[1] ** 2) # watch out, compared to the monostatic this can give a sign change (later squared so no problem)
-        q_enter = q_enter[0]
-        K_i = 2 * np.pi * L_i ** 2 * sigma_i ** 2 / ( 1 + q_enter ** 2 * L_i ** 2) ** 1.5
-        K_s = 2 * np.pi * L_s ** 2 * sigma_s ** 2 / (1 + q_enter ** 2 * L_s ** 2) ** 1.5
+        q2 = np.sqrt(qd[0] ** 2 + qd[1] ** 2) # watch out, compared to the monostatic this can give a sign change (later squared so no problem)
+        q2 = q2[0]
+        K_i = 2 * np.pi * L_i ** 2 * sigma_i ** 2 / ( 1 + q2 ** 2 * L_i ** 2) ** 1.5
+        K_s = 2 * np.pi * L_s ** 2 * sigma_s ** 2 / (1 + q2 ** 2 * L_s ** 2) ** 1.5
 
         # ice
+        bist_ang=-bist_ang + np.pi # revert back
         nrcs_ice_hh = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(L_H_q0*L_H_q) ** 2 * np.cos(bist_ang-0) ** 2 * K_i
         nrcs_ice_vv = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(eps_s / eps_i *
             np.sin(inc_m) * np.sin(inc_b) * L_V_q0 * L_V_q - M_V_q0 * M_V_q * np.cos(bist_ang-0)) ** 2 * K_i
         nrcs_ice_hv = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(L_H_q0 * M_V_q) ** 2 * np.sin(bist_ang-0) ** 2 * K_i
         nrcs_ice_vh = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(L_H_q * M_V_q0) ** 2 * np.sin(bist_ang - 0) ** 2 * K_i
-        #print(nrcs_ice_hh)
-        #print(nrcs_ice_vv)
-
-        # ice alternative
-        #nrcs_ice_hh_alt2 = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(L_H_q0_alt2 * L_H_q_alt2) ** 2 * np.cos(
-        #    bist_ang - 0) ** 2 * K_i
-        #nrcs_ice_vv_alt2 = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(eps_s / eps_i * np.sin(inc_m) * np.sin(
-        #    inc_b) * L_V_q0_alt2 * L_V_q_alt2 - M_V_q0_alt2 * M_V_q_alt2 * np.cos(bist_ang - 0)) ** 2 * K_i
-        #nrcs_ice_hv_alt2 = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(L_H_q0_alt2 * M_V_q_alt2) ** 2 * np.sin(
-        #    bist_ang - 0) ** 2 * K_i
-        #nrcs_ice_vh_alt2 = k_0 ** 4 * np.absolute(delta_Ei) ** 2 / (4 * np.pi) * np.absolute(L_H_q_alt2 * M_V_q0_alt2) ** 2 * np.sin(
-        #    bist_ang - 0) ** 2 * K_i
-        #print(nrcs_ice_hh_alt2)
-        #print(nrcs_ice_vv_alt2)
 
         # snow
         nrcs_snow_hh = k_0 ** 4 * np.absolute(delta_Es) ** 2 / (4 * np.pi) * np.absolute((1 + R_dH_1_0)*(1+R_dH_1)) ** 2 * np.cos(bist_ang-0) ** 2 * K_s
@@ -417,8 +338,6 @@ class FwdModel(object):
             (1 + R_dV_1_0) * (1 + R_dV_1) - (1 - R_dV_1_0) * (1 - R_dV_1) * np.cos(bist_ang-0) * np.cos(inc_m) * np.cos(inc_b)) ** 2 * K_s
         nrcs_snow_hv = k_0 ** 4 * np.absolute(delta_Es) ** 2 / (4 * np.pi) * np.absolute((1+R_dH_1_0)*(1 - R_dV_1) * np.sin(bist_ang-0) * np.cos(inc_b)) ** 2 * K_s
         nrcs_snow_vh = k_0 ** 4 * np.absolute(delta_Es) ** 2 / (4 * np.pi) * np.absolute((1 - R_dV_1_0) * (1 + R_dH_1) * np.sin(bist_ang - 0) * np.cos(inc_m)) ** 2 * K_s
-        #print(nrcs_snow_hh)
-        #print(nrcs_snow_vv)
 
         # total
         nrcs_hh = nrcs_ice_hh + nrcs_snow_hh
@@ -431,7 +350,7 @@ class FwdModel(object):
 if __name__ == '__main__':
     import drama.utils as drtls
     import matplotlib.pyplot as plt
-    fwdm = FwdModel(1,'bla',[1.5, 0.0019, 0.007, 0.16], [3.6, 0.005, 0.01])
+    fwdm = FwdModel(1,'bla',[1.5, 0.0025, 0.019, 0.1], [3.6, 0.0025, 0.017])
     ampl = fwdm.fwd_nrcs_bistatic(1, 35, 35, 45, f0=5.4e9)
     print(drtls.db(ampl))
     #ampl = fwdm.fwd_nrcs_bistatic(1, 45, 0, 0, f0=5.4e9)
@@ -446,10 +365,10 @@ if __name__ == '__main__':
     ampl_vh = np.zeros(max_x)
     inc_m=35 # incidence angle Sentinel-1
     h=700 # satellite altitude
-    y=np.sin(inc_m)*h # distance ground track to center scene
+    y=np.tan(inc_m/180*np.pi)*h # distance ground track to center scene
     for i in range(0,len(x)):
         # compute approximate geometry
-        bist_ang=np.arctan(x[i]/y)*180/np.pi # bistatic angle
+        bist_ang=np.arctan(x[i]/y)*180/np.pi # bistatic angle projected on the ground
         gr=np.sqrt(y**2+x[i]**2) # ground range to receiving satellite
         inc_s=np.arctan(gr/h)*180/np.pi # incidence angle receiver
 
@@ -472,9 +391,9 @@ if __name__ == '__main__':
     plt.show()
 
     # check backscatter over incidence angle
-    fwdm = FwdModel(1, 'bla', [1.5, 0.0019, 0.007, 0.16], [3.8, 0.01, 0.010])
+    fwdm = FwdModel(1, 'bla', [1.5, 0.0025, 0.019, 0.1], [3.6, 0.0025, 0.017])
     i=0
-    for inc_m in range(20,61):
+    for inc_m in range(20,47):
         ampl = fwdm.fwd_nrcs_monostatic(1, inc_m, f0=5.4e9)
         ampl_hh[i] = ampl[0]
         ampl_vv[i] = ampl[1]
@@ -484,12 +403,12 @@ if __name__ == '__main__':
 
     ampl_hh=ampl_hh[0:i]; ampl_vv=ampl_vv[0:i]; ampl_hv=ampl_hv[0:i]; ampl_vh=ampl_vh[0:i];
 
-    plt.plot(range(20,61), drtls.db(ampl_hh))
-    plt.plot(range(20,61), drtls.db(ampl_vv))
-    plt.plot(range(20,61), drtls.db(ampl_hv))
-    plt.plot(range(20,61), drtls.db(ampl_vh))
+    plt.plot(range(20,47), drtls.db(ampl_hh))
+    plt.plot(range(20,47), drtls.db(ampl_vv))
+    plt.plot(range(20,47), drtls.db(ampl_hv))
+    plt.plot(range(20,47), drtls.db(ampl_vh))
     plt.xlabel('incidence angle [deg]')
     plt.ylabel('NRCS [dB]')
-    plt.axis([19, 61, -50, 0])
+    plt.axis([19, 48, -50, 0])
     plt.legend(['HH', 'VV', 'HV', 'VH'])
     plt.show()

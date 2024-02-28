@@ -8,16 +8,18 @@ __email__ = "F.LopezDekker@tudeft.nl"
 
 def sarperf_files(main_dir, rxname, mode="IWS",
                   txname='sentinel', is_bistatic=True, runid='EUSAR',
-                  pardir=None):
-
+                  parpath=None):
+    ''' Construct path for SAR performance analyses
+    Input: 
+    - main_dir
+    '''
     #patterdir = os.path.join(datadir, 'PATTERNS')
     # Next two lines are for Sentinel-1 performance
     # rxname = 'sentinel'
     # For companions, is_bistatic should be True
-    if pardir is None:
-        pardir = os.path.join(main_dir, 'PAR')
-    parfile = os.path.join(pardir, ("Hrmny_%s.cfg" % runid))
-    conf = cfg.ConfigFile(parfile)
+    if parpath is None:
+        parpath = os.path.join(main_dir, 'PAR', f'Hrmny_{runid}.cfg')
+    conf = cfg.ConfigFile(parpath)
     # extract relevant info from conf
     rxcnf = getattr(conf, rxname)
     txcnf = getattr(conf, txname)
@@ -25,17 +27,16 @@ def sarperf_files(main_dir, rxname, mode="IWS",
         dau_km = int(conf.formation_primary.dau[0] / 1e3)
     else:
         dau_km = int(0)
-    dau_str = ("%ikm" % dau_km)
     indstr = rxname
     sysid = indstr  # ("%s_%3.2fm" % (indstr, b_at))
     if rxcnf.DBF:
-        sysid = sysid + "_DBF"
+        sysid = f'{sysid}_DBF'
 
     if rxcnf.SCORE:
-        sysid = sysid + "_SCORE"
+        sysid = f'{sysid}_SCORE'
 
-    savedirr = os.path.join(os.path.join(os.path.join(main_dir, 'RESULTS'), 'SARPERF'), sysid)
-    savedirr = os.path.join(savedirr, dau_str)
+    savedirr = os.path.join(main_dir, 'RESULTS', 'SARPERF', sysid)
+    savedirr = os.path.join(savedirr, f'{dau_km:03d}km')
       #
     # mode = "stripmap"
 
@@ -48,15 +49,16 @@ def sarperf_files(main_dir, rxname, mode="IWS",
     nesz_files = []
     mode_dirs = []
     for swth in range(n_swath):
-        modeandswth = ("%s_sw%i" % (short_name, swth + 1))
+        swth1 = swth + 1
+        modeandswth = (f'{short_name}_sw{swth1:03d}')
         modedir = os.path.join(savedirr, modeandswth)
         mode_dirs.append(modedir)
         aasr_files.append(os.path.join(modedir, 'aasr.p'))
         nesz_files.append(os.path.join(modedir, 'nesz.p'))
         rasr_files.append(os.path.join(modedir, 'rasr.p'))
-    nesz_file = os.path.join(savedirr, "%s_NESZ.p" % short_name)
-    aasr_file = os.path.join(savedirr, "%s_AASR.p" % short_name)
-    rasr_file = os.path.join(savedirr, "%s_RASR.p" % short_name)
+    nesz_file = os.path.join(savedirr, f'{short_name}_NESZ.p')
+    aasr_file = os.path.join(savedirr, f'{short_name}_AASR.p')
+    rasr_file = os.path.join(savedirr, f'{short_name}_RASR.p')
 
     filedict = {"root_dir": savedirr,
                 "nesz": nesz_file,

@@ -1,25 +1,24 @@
-__author__ = "Paco Lopez Dekker & Marcel Kleinherenbrink"
-__email__ = "F.LopezDekker@tudeft.nl & M.Kleinherenbrink@tudelft.nl"
+__author__ = "Paco Lopez Dekker"
+__email__ = "F.LopezDekker@tudeft.nl"
 
 import numpy as np
 import scipy.interpolate as interp
 from matplotlib import pyplot as plt
 import matplotlib
-import drama.performance.DopplerCentroid as DopplerCentroid
-import drama.oceans.cmod5n as cmod5
+import drama.performance.doppler_centroid as doppler_centroid
+import stereoid.oceans.cmod5n as cmod5
 import drama.constants as cnst
-import drama.geo.sar.geometry as sargeo
-from drama.geo import orbit_to_vel
+# import drama.geo.geometry as sargeo
+from drama.orbits import orbit_to_vel
 import os
 import drama.performance.insar as insar
-import drama.performance as perf
 from drama.performance import sar as sar
 
 
-
 class ATIPerf(object):
-    def __init__(self, nesz_data, b_ati, prod_res,
-                 f0=5.4e9, sys_coh=0.99, az_res=20, grg_res=5):
+    def __init__(self, nesz_data, b_ati, prod_res=2e3,
+                 f0=5.4e9, sys_coh=0.99, az_res=20, grg_res=5,
+                 tau_ati=None):
         """
 
         :param nesz_data: NESZData object
@@ -33,62 +32,46 @@ class ATIPerf(object):
         self.prod_res = prod_res
         self.f0 = f0
         self.sys_coh = sys_coh
+        # TODO: here go to radians, nesz_data is in degree!
         self.inc2nesz = interp.interp1d(nesz_data.inc_v, nesz_data.nesz)
         self.naz = nesz_data.nesz.shape[0]
         self.caz = int(self.naz/2)
         self.az_res = az_res
         self.grg_res = grg_res
+        if tau_ati is None:
+            self.tau = self.b_ati / 2 / orbit_to_vel(self.nesz_data.conf.orbit.Horb)
+        else:
+            self.tau = tau_ati
 
-    def sigma_phase(self, inc_0_in, sigma_0_in, p_res=None,az=None):
-
-        # input azimuth resolution
+    def sigma_phase(self, inc_0_in, sigma_0_in, az=None):
+        inc_0 = np.array(inc_0_in)
+        if inc_0.ndim == 0:
+            inc_0 = inc_0.reshape((1,))
+        sigma_0 = np.array(sigma_0_in)
+        if sigma_0.ndim == 0:
+            sigma_0 = sigma_0.reshape((1,))
         if az is None:
             az = self.caz
-
-        # input product resolution (for single look IW: np.sqrt(20*5))
-        if p_res is None:
-            p_res = self.prod_res
-
-        # interpolate noise equivalent sigma zero
-        nesz = self.inc2nesz(inc_0_in)[az]
-        print(nesz)
-
-        # signal to noise ratio and snr coherence
-        snr = sigma_0_in - nesz
-        coh_snr = insar.coh_m(snr, db=True)
-
-        # volume decorrelation (only if there are cross-track baselines)
-        ha=0
-        coh_vol=1
-        if ha != 0:
-            coh_vol=insar.IceDecorr_Greenland(ha,20,1.8,theta=np.degrees(inc_0_in))
-
-        # number of independent looks (not multilooked set prod_res to sqrt(grg_res*az_res)
-        nlk = p_res ** 2 / (self.grg_res * self.az_res)
+        nesz = self.inc2nesz(inc_0)[az]
+        snr = sigma_0 - nesz
+        coh_snr = insar.coh_m(snr, decibel=True)
+        nlk = self.prod_res ** 2 / (self.grg_res * self.az_res)
         # FIX-ME include RASR
-
-        # add system coherence
-        coh = coh_snr * coh_vol * self.sys_coh
-        print(coh_vol)
-
-        # output phase noise
+        coh = coh_snr * self.sys_coh
         stdv = np.sqrt((1. - coh ** 2.) / (2. * nlk * coh ** 2.))
         return stdv
 
-    def sigma_dop(self, inc_0, sigma_0, p_res=None,az=None):
-        # half the time between two along-track acquisitions
-        tau = self.b_ati / 2 / orbit_to_vel(self.nesz_data.conf.orbit.Horb)
-        # divides the standard deviation of the phase by 2*pi to get the standard deviation in cycles
-        # divides the standard deviation by half of the time between acquisitions (cycles per second)
-        sigma_fd = self.sigma_phase(inc_0, sigma_0, p_res=p_res,az=az) / np.pi / 2 / tau
+    def sigma_dop(self, inc_0, sigma_0, az=None, tau=None):
+        if tau is None:
+            tau = self.tau
+        sigma_fd = self.sigma_phase(inc_0, sigma_0, az=az) / np.pi / 2 / tau
         return sigma_fd
 
-    def sigma_vdop(self, inc_0, sigma_0, p_res=None, az=None):
-        # wavelength
+    def sigma_vdop(self, inc_0, sigma_0, az=None, tau=None):
+        if tau is None:
+            tau = self.tau
         wl = cnst.c / self.f0
-
-        # half of the wavelength multiplied by a standard deviation in cycles per second results in a velocity uncertainty
-        sigma_v = wl / 2 * self.sigma_dop(inc_0, sigma_0, p_res=None,az=az)
+        sigma_v = wl / 2 * self.sigma_dop(inc_0, sigma_0, az=az, tau=tau)
         return sigma_v
 
 
@@ -219,17 +202,29 @@ class DCAPerf(object):
         snr = sigma_0 - nesz
         # FIXME: treating ambiguity as white noise, ignoring spectrum
         # Need a better strategy for different values of PRF
-        swths = self.sar_modes.inc2swath(inc_0, degree=degree)
+        swths = self.sar_modes.inc2swath(inc_0 + np.zeros_like(snr), degree=degree)
         unique_swaths = np.unique(swths)
         sigma_fd = np.zeros_like(sigma_0_in)
         for swth in unique_swaths:
+            # print(swth)
             if swth > 0:
                 prf = self.sar_modes.prfs[swth - 1]
                 if swths.size > 1:
                     # We need to filter
                     selected = np.where(swths == swth)
                     snr_ = snr[selected]
-                    sigma_fd_ = DopplerCentroid.stripmap(12, self.grg_res, self.prod_res, numerical=True,
+                    sigma_fd_ = doppler_centroid.stripmap(12, self.grg_res, self.prod_res, numerical=True,
+                                                          snr_db=snr_, La2=None,
+                                                          v_ef=orbit_to_vel(698e3),
+                                                          az_res=self.az_res,
+                                                          rx_pat=self.rx_az_pat,
+                                                          tx_pat=self.tx_az_pat,
+                                                          f0=self.f0,
+                                                          prf=prf)
+                    sigma_fd[selected] = sigma_fd_
+                else:
+                    snr_ = snr
+                    sigma_fd = doppler_centroid.stripmap(12, self.grg_res, self.prod_res, numerical=True,
                                                          snr_db=snr_, La2=None,
                                                          v_ef=orbit_to_vel(698e3),
                                                          az_res=self.az_res,
@@ -237,17 +232,6 @@ class DCAPerf(object):
                                                          tx_pat=self.tx_az_pat,
                                                          f0=self.f0,
                                                          prf=prf)
-                    sigma_fd[selected] = sigma_fd_
-                else:
-                    snr_ = snr
-                    sigma_fd = DopplerCentroid.stripmap(12, self.grg_res, self.prod_res, numerical=True,
-                                                        snr_db=snr_, La2=None,
-                                                        v_ef=orbit_to_vel(698e3),
-                                                        az_res=self.az_res,
-                                                        rx_pat=self.rx_az_pat,
-                                                        tx_pat=self.tx_az_pat,
-                                                        f0=self.f0,
-                                                        prf=prf)
 
         return sigma_fd
 
@@ -268,11 +252,11 @@ def ATI_perf(Ltx=12, Lrx=2, rg_res=5, B_at=4.5, prod_res=1e3, v=4, phi=90, theta
     snr = 10**(snr_db/10)
     # Commenting out ambiguities, since they do not directly change the coherence
     if dtar is None:
-        coh_snr = insar.coh_m(snr_db, db=True)
+        coh_snr = insar.coh_m(snr_db, decibel=True)
     else:
         snra = 1/(1/snr+10**(-dtar/10))
         snra_db = 10 * np.log10(snra)
-        coh_snr = insar.coh_m(snra_db, db=True)
+        coh_snr = insar.coh_m(snra_db, decibel=True)
     # sigma_f = np.zeros_like(theta_i)
     coh = coh_snr * sys_coh
     print("Minimum and max coherences: (%f, %f)" % (coh.min(), coh.max()))
@@ -323,13 +307,13 @@ def DCA_perf(Ltx=12, Lrx=12, rg_res=5, prod_res=1e3, v=4, phi=90, theta_i_range=
     #print("SNR:")
     #print(SNRdB)
     #print(SNRAdB)
-    # sigma_f = DopplerCentroid.stripmap(Ltx, rg_res, prod_res, Numerical=False, SNRdB=SNRdB)
+    # sigma_f = doppler_centroid.stripmap(Ltx, rg_res, prod_res, Numerical=False, SNRdB=SNRdB)
     sigma_f = np.zeros_like(theta_i)
     # FIXME: treating ambiguity as white noise, ignoring spectrum
     for ind in range(sigma_f.size):
-        sigma_f[ind] = DopplerCentroid.stripmap(Ltx, rg_res, prod_res, numerical=True, SNRdB=SNRAdB[ind], La2=Lrx,
-                                                v_ef=orbit_to_vel(698e3), az_ovs=az_ovs,
-                                                az_res=az_res, rx_pat=rx_pat, f0=f0)
+        sigma_f[ind] = doppler_centroid.stripmap(Ltx, rg_res, prod_res, numerical=True, SNRdB=SNRAdB[ind], La2=Lrx,
+                                                 v_ef=orbit_to_vel(698e3), az_ovs=az_ovs,
+                                                 az_res=az_res, rx_pat=rx_pat, f0=f0)
     wl = cnst.c / f0
     # df = 2 * v / wl
     sigma_v = wl / 2 * sigma_f

@@ -16,8 +16,9 @@ from drama.performance import sar as sar
 
 
 class ATIPerf(object):
-    def __init__(self, nesz_data, b_ati, prod_res,
-                 f0=5.4e9, sys_coh=0.99, az_res=20, grg_res=5):
+    def __init__(self, nesz_data, b_ati, prod_res=2e3,
+                 f0=5.4e9, sys_coh=0.99, az_res=20, grg_res=5,
+                 tau_ati=None):
         """
 
         :param nesz_data: NESZData object
@@ -31,13 +32,18 @@ class ATIPerf(object):
         self.prod_res = prod_res
         self.f0 = f0
         self.sys_coh = sys_coh
+        # TODO: here go to radians, nesz_data is in degree!
         self.inc2nesz = interp.interp1d(nesz_data.inc_v, nesz_data.nesz)
         self.naz = nesz_data.nesz.shape[0]
         self.caz = int(self.naz/2)
         self.az_res = az_res
         self.grg_res = grg_res
+        if tau_ati is None:
+            self.tau = self.b_ati / 2 / orbit_to_vel(self.nesz_data.conf.orbit.Horb)
+        else:
+            self.tau = tau_ati
 
-    def sigma_phase(self, inc_0_in, sigma_0_in, az=None):
+    def sigma_phase(self, inc_0_in, sigma_0_in, coh_t=1, az=None):
         inc_0 = np.array(inc_0_in)
         if inc_0.ndim == 0:
             inc_0 = inc_0.reshape((1,))
@@ -51,18 +57,21 @@ class ATIPerf(object):
         coh_snr = insar.coh_m(snr, decibel=True)
         nlk = self.prod_res ** 2 / (self.grg_res * self.az_res)
         # FIX-ME include RASR
-        coh = coh_snr * self.sys_coh
+        coh = coh_snr * self.sys_coh * coh_t
         stdv = np.sqrt((1. - coh ** 2.) / (2. * nlk * coh ** 2.))
         return stdv
 
-    def sigma_dop(self, inc_0, sigma_0, az=None):
-        tau = self.b_ati / 2 / orbit_to_vel(self.nesz_data.conf.orbit.Horb)
-        sigma_fd = self.sigma_phase(inc_0, sigma_0, az=az) / np.pi / 2 / tau
+    def sigma_dop(self, inc_0, sigma_0, coh_t=1, az=None, tau=None):
+        if tau is None:
+            tau = self.tau
+        sigma_fd = self.sigma_phase(inc_0, sigma_0, coh_t=coh_t, az=az) / np.pi / 2 / tau
         return sigma_fd
 
-    def sigma_vdop(self, inc_0, sigma_0, az=None):
+    def sigma_vdop(self, inc_0, sigma_0, coh_t=1, az=None, tau=None):
+        if tau is None:
+            tau = self.tau
         wl = cnst.c / self.f0
-        sigma_v = wl / 2 * self.sigma_dop(inc_0, sigma_0, az=az)
+        sigma_v = wl / 2 * self.sigma_dop(inc_0, sigma_0, coh_t=coh_t, az=az, tau=tau)
         return sigma_v
 
 
@@ -181,19 +190,16 @@ class DCAPerf(object):
         :param degree:
         :return:
         """
-        inc_0 = np.array(inc_0_in)
-        if inc_0.ndim == 0:
-            inc_0 = inc_0.reshape((1,))
-        sigma_0 = np.array(sigma_0_in)
-        if sigma_0.ndim == 0:
-            sigma_0 = sigma_0.reshape((1,))
+        inc_0 = np.atleast_1d(inc_0_in)
+        sigma_0 = np.atleast_1d(sigma_0_in)
         if az is None:
             az = self.caz
         nesz = self.inc2nesz(inc_0)[az]
         snr = sigma_0 - nesz
         # FIXME: treating ambiguity as white noise, ignoring spectrum
         # Need a better strategy for different values of PRF
-        swths = self.sar_modes.inc2swath(inc_0 + np.zeros_like(snr), degree=degree)
+        swths = self.sar_modes.inc2swath(inc_0, degree=degree)
+        swths = np.broadcast_to(swths, snr.shape)
         unique_swaths = np.unique(swths)
         sigma_fd = np.zeros_like(sigma_0_in)
         for swth in unique_swaths:

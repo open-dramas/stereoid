@@ -34,6 +34,7 @@ def parse(
         configuration read from the file.
     """
     project_root = pathlib.Path(__file__).parent.parent.parent
+    print(project_root, config_file_path)
     if not (config_file_path.exists() and config_file_path.is_file()):
         config_file_path = project_root / "./PAR/user_defaults.cfg"
         if not (config_file_path.exists() and config_file_path.is_file()):

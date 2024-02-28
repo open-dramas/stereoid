@@ -9,7 +9,7 @@ from matplotlib import pyplot as plt
 from scipy import ndimage
 
 
-def read_les_surface(directory, filemsk="fielddum*.nc", uvw_scaling=1):
+def read_les_surface(directory, filemsk="fielddum*.nc"):
     fls = glob.glob(os.path.join(directory, filemsk))
     yind = []
     for fl in fls:
@@ -22,13 +22,11 @@ def read_les_surface(directory, filemsk="fielddum*.nc", uvw_scaling=1):
     fs1 = xr.open_dataset(sfls[0])
     u = fs1.u[:, 0, :, :]
     v = fs1.v[:, 0, :, :]
-    w = fs1.w[:, 1, :, :]
     for ind in range(1, len(sfls)):
         try:
             with xr.open_dataset(sfls[ind]) as fs:
                 u = xr.concat([u, fs.u[:, 0, :, :]], 'yt')
                 v = xr.concat([v, fs.v[:, 0, :, :]], 'ym')
-                w = xr.concat([w, fs.w[:, 1, :, :]], 'yt')
         except FileNotFoundError as err:
             print(f"File {sfls[ind]} was not found: {err}")
             raise
@@ -36,56 +34,10 @@ def read_les_surface(directory, filemsk="fielddum*.nc", uvw_scaling=1):
         # programming error
         except:
             print("%s cannot be read" % sfls[ind])
-    return xr.merge([u/uvw_scaling, v/uvw_scaling, w/uvw_scaling])
-
-def read_les_checkerboard_surface(directory, filemsk="fielddum*.nc", uvw_scaling=1):
-    "Extract surface layer from DALES dumpfiles organized as a checkerboard."
-    fls = glob.glob(os.path.join(directory, filemsk))
-    yind = []
-    xind = []
-    for fl in fls:
-        bsnm = os.path.basename(fl)
-        found = re.findall('\d\d\d', bsnm)
-        yind.append(found[1])
-        xind.append(found[0])
-    #inds = np.argsort(yind)
-    yind = np.asarray(yind, dtype='int')
-    xind = np.asarray(xind, dtype='int')
-    sfls = np.array(fls)
-    for yin in range(int(yind.max()) + 1):
-        for xin in range(int(xind.max()) + 1):
-            ind = np.where(np.logical_and(xind == xin, yind == yin))[0][0]
-            # print(ind)
-            # print(sfls[ind])
-            try:
-                with xr.open_dataset(sfls[ind]) as fs:
-                    u__ = fs.u[:, 0, :, :]
-                    v__ = fs.v[:, 0, :, :]
-                    w__ = fs.w[:, 1, :, :]
-            except FileNotFoundError as err:
-                print(f"File {sfls[ind]} was not found: {err}")
-                raise
-            if xin == 0:
-                u_ = u__
-                v_ = v__
-                w_ = w__
-            else:
-                u_ = xr.concat([u_, u__], 'xm')
-                v_ = xr.concat([v_, v__], 'xt')
-                w_ = xr.concat([w_, w__], 'xt')
-        if yin == 0:
-            u = u_
-            v = v_
-            w = w_
-        else:
-            u = xr.concat([u, u_], 'yt')
-            v = xr.concat([v, v_], 'ym')
-            w = xr.concat([w, w_], 'yt')
-
-    return xr.merge([u/uvw_scaling, v/uvw_scaling, w/uvw_scaling])
+    return xr.merge([u/1000, v/1000])
 
 
-def les_rotate(uv, angle, tind, du=0, dv=0):
+def les_rotate(uv, angle, tind):
     """Project uv data to radar coordiantes.
 
     Parameters
@@ -97,28 +49,21 @@ def les_rotate(uv, angle, tind, du=0, dv=0):
         Heading of satellite
     rind: integer
         Time step to use.
-    du: float
-        offset to add to u
-    dv: float
-        offset to add to v
 
     Returns
     -------
     tuple
         the rotated u and v components.
     """
-    uu = uv.u.values[tind] + du
-    vv = uv.v.values[tind] + dv
-    ww = uv.w.values[tind]
+    uu = uv.u.values[tind]
+    vv = uv.v.values[tind]
     uu[np.isnan(uu)] = np.nanmean(uu)
     vv[np.isnan(vv)] = np.nanmean(vv)
-    ww[np.isnan(vv)] = np.nanmean(ww)
     u = ndimage.rotate(uu, angle)
     v = ndimage.rotate(vv, angle)
-    ww = ndimage.rotate(ww, angle)
     ur = u * np.cos(np.radians(angle)) + v * np.sin(np.radians(angle))
     vr = - u * np.sin(np.radians(angle)) + v * np.cos(np.radians(angle))
-    return ur, vr, ww
+    return ur, vr
 
 
 #%%
@@ -134,9 +79,7 @@ if __name__ == '__main__':
     pardir = paths["par"]
     parfile = os.path.join(pardir, 'Hrmny_2020_1.cfg')
     main_dir = "/Users/plopezdekker/Documents/WORK/STEREOID"
-    lescase = 'eurec4a'
     lesdata = '/Users/plopezdekker/LocalDATA/LES/CONSTRAIN_ForwardShear'
-    lesdata2 = '/Users/plopezdekker/LocalDATA/LES/EUREC4A'
     datadir = "/Users/plopezdekker/Documents/WORK/STEREOID/DATA/ScatteringModels/Oceans"
     pardir = "/Users/plopezdekker/Documents/CODE/STEREOID/PAR"
     fname = "C_band_nrcs_dop_ocean_simulation.nc"
@@ -154,49 +97,34 @@ if __name__ == '__main__':
     az_res = az_res_dct["IWS"]
     rx_ati_name = 'tud_2020_half'  # name of system in parameter file
     rx_dual_name = 'tud_2020_dual6m' # full system, will have 3 dB better NESZ, etc.
-    fstr_dual = strsarperf.sarperf_files(main_dir, rx_dual_name, mode=mode, runid=run_id, pardir=pardir)
-    fstr_ati = strsarperf.sarperf_files(main_dir, rx_ati_name, mode=mode, runid=run_id, pardir=pardir)
-    fstr_s1 = strsarperf.sarperf_files(main_dir, 'sentinel', is_bistatic=False, mode=mode, runid=run_id, pardir=pardir)
+    fstr_dual = strsarperf.sarperf_files(main_dir, rx_dual_name, mode=mode, runid=run_id, parpath=parfile)
+    fstr_ati = strsarperf.sarperf_files(main_dir, rx_ati_name, mode=mode, runid=run_id, parpath=parfile)
+    fstr_s1 = strsarperf.sarperf_files(main_dir, 'sentinel', is_bistatic=False, mode=mode, runid=run_id, parpath=parfile)
     radarm = RadarModel(obsgeo, fstr_s1, fstr_dual, fstr_ati, az_res=az_res, prod_res=prod_res, b_ati=9)
     # %%
     fwdm = FwdModel(datadir, os.path.join(datadir, fnameisv), dspd=2, duvec=0.5, model="SSAlin")
     # fwdm.nrcs_crt.shape
     fwdm.at_distance = 350e3
     #%%
-    if lescase == 'constrain':
-        uv = read_les_surface(lesdata, uvw_scaling=1e3)
-        # fs1 = xr.open_dataset(sfls[0])
-        uv.to_netcdf(os.path.join(lesdata, "surface_wind.nc"))
-    else:
-        uv = read_les_checkerboard_surface(lesdata2, uvw_scaling=1)
-        uv.to_netcdf(os.path.join(lesdata2, "surface_wind.nc"))
-    #%%
-
+    uv = read_les_surface(lesdata)
+    # fs1 = xr.open_dataset(sfls[0])
+    uv.to_netcdf(os.path.join(lesdata, "surface_wind.nc"))
     #%%
     # Read surface winds file geneerated from LES
-    if lescase == 'constrain':
-        lesdir = lesdata
-    else:
-        lesdir = lesdata2  # Not very elegant, but this is test code
-    uv = xr.open_dataset(os.path.join(lesdir, "surface_wind.nc"))
-    #np.where(np.logical_and(np.array([0,0,0,1,1,1]) == 1, np.array([0,1,2,0,1,2]) == 0))
+    uv = xr.open_dataset(os.path.join(lesdata, "surface_wind.nc"))
     #%%
     grid_spacing = uv.ym.values[1] - uv.ym.values[0]
-    u, v, w = les_rotate(uv, 10, 15, du=-8)
+    u, v = les_rotate(uv, 10, 10)
     scene_size = u.shape[0] * grid_spacing
     obsgeo.set_swath(35, np.arange(u.shape[1]).reshape((1, u.shape[1])) * grid_spacing)
     #%%
     extent = [0, scene_size/1e3, 0, scene_size/1e3]
     plt.figure()
-    plt.imshow(u, origin='lower', extent=extent, vmin=-10, vmax=-6)
+    plt.imshow(u, origin='lower', vmin=-5, vmax=5, extent=extent)
     plt.colorbar()
     plt.figure()
-    plt.imshow(v, origin='lower', vmin=-2, vmax=4, extent=extent)
+    plt.imshow(v+4, origin='lower', vmin=0, vmax=12, extent=extent)
     plt.colorbar()
-    plt.figure()
-    plt.imshow(w, origin='lower', extent=extent)
-    plt.colorbar()
-    w.max()
     # %% Scene
     vp = v + 4
     v.mean()
