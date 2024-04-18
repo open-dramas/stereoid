@@ -242,14 +242,14 @@ def run_stereoid_fwd(par):
             dic_final["nrcs"] = nrcsd_o
             dic_final["dop"] = dopd_o
 
-        nfile = f"{par.obs_file}.pyo"
-        with open(nfile, "wb") as pf:
-            pickle.dump(dic_final, pf)
-        nfile = f"{par.obs_file}.nc"
-        write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
-                               global_attr=par)
-        _str = "\nSaved the NRCS and Doppler with noise"
-        logger.info(f"{_str} in:\n{os.path.dirname(nfile)}.\n")
+            nfile = f"{par.obs_file}.pyo"
+            with open(nfile, "wb") as pf:
+                pickle.dump(dic_final, pf)
+            nfile = f"{par.obs_file}.nc"
+            write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
+                                   global_attr=par)
+            _str = "\nSaved the NRCS and Doppler with noise"
+            logger.info(f"{_str} in:\n{os.path.dirname(nfile)}.\n")
         # Save model data in netcdf
         nfile = f'{par.obs_file}_model.nc'
         par.description = "Model interpolated on swath"
