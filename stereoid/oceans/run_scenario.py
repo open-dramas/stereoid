@@ -152,10 +152,10 @@ def run_stereoid_fwd(par):
         swan_nc_file = scene_tools.construct_swan_filepath(
             par.swan_file, par.swan_dir, sizeaz, sizer
         )
-        logger.info(f"Read SWAN spectra from netCDF file at {par.swan_as_nc}")
+        logger.info(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
         ws = xr.open_dataset(swan_nc_file)
     else:
-        logger.info("Read SWAN spectra from SWAN model.")
+        logger.info(f"Read SWAN spectra from SWAN model at {par.swan_file}.")
         ws = scene_tools.read_swan_spectra(par.swan_file, sizeaz, sizer,
                                            par.swan_as_nc, rot_angle)
         ind = numpy.isnan(ws['efth'][0, :, 0, 0].values)
