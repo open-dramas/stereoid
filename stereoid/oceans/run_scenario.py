@@ -466,7 +466,7 @@ def worker_lut(*args):
         nfile = f"{_pat}.nc"
         write_tools.save_lut(nfile, dic_final, dic_dim, ["nrcs", "dop"])
     if any(item in par["list_variable"] for item in ("imacs", "cut_off")):
-        logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
+        logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
         _msar = spectrum_tools.make_SAR_spectra
         _specres = _msar(ws, model, obs_geo, mod_transfer, wn,
                          par["spec_samp"], par["SAR_spectra_lambda_max"],
