@@ -69,6 +69,7 @@ def make_default(p):
     if len(p.spec_samp) < 2:
         p.spec_samp = [p.spec_samp[0], p.spec_samp[0]]
     p.SAR_spectra_looks = getattr(p, "SAR_spectra_looks", 25)
+    p.SAR_spectra_noise = getattr(p, "SAR_spectra_noise", True)
 
     # Output parameters
     p.main_out = getattr(p, 'main_out', './')
@@ -265,11 +266,24 @@ def run_stereoid_fwd(par):
     if any(item in par.list_variable for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
         _msar = spectrum_tools.make_SAR_spectra
-        _specres = _msar(ws, model, obs_geo, mod_transfer, wn, par.spec_samp,
-                         par.SAR_spectra_lambda_max, par.SAR_spectra_looks,
-                         pol=par.txpol, rxpol=par.rxpolbase, swell=False,
-                         spec_type=par.spec_type_imacs_cutoff,
-                         fetch=par.fetch, k_l=par.k_l, progress_bar=True)
+        _specres = _msar(
+            ws,
+            model,
+            obs_geo,
+            mod_transfer,
+            wn,
+            par.spec_samp,
+            par.SAR_spectra_lambda_max,
+            par.SAR_spectra_looks,
+            pol=par.txpol,
+            rxpol=par.rxpolbase,
+            swell=False,
+            spec_type=par.spec_type_imacs_cutoff,
+            fetch=par.fetch,
+            k_l=par.k_l,
+            noise=par.SAR_spectra_noise,
+            progress_bar=True,
+        )
         for key in ("longitude", "latitude"):
             model[key] = _specres[5][key]
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
