@@ -365,7 +365,7 @@ def compute_lut(par):
     pool.close()
     _path,  _file = os.path.split(par.obs_file)
     if par.save_iwa is False:
-        pattern = "wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
+        pattern = r"wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
         if "Doppler" in par.list_variable:
             _pat = f"dop_{_file}"
             write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
@@ -380,7 +380,7 @@ def compute_lut(par):
             write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
 
     else:
-        pattern = "wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
+        pattern = r"wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
         if "Doppler" in par.list_variable:
             _pat = f"dop_{_file}"
             write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
