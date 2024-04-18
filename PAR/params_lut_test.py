@@ -40,7 +40,7 @@ lut_wind_range = [9, 12, 2]
 lut_iwa_range = [0.5, 2, 0.2]
 # Incidence range (size of the observed scene): [range_max, nb of points] in km
 lut_incidence_range = [200e3, 5]
-# list_variable = ["Doppler", "Backscatter", "emacs", "cut_off"]
+# list_variable = ["Doppler", "Backscatter", "imacs", "cut_off"]
 list_variable = ["imacs", "cut_off"]
 
 # -- Dynamical model parameters
