@@ -2,16 +2,166 @@ __author__ = "Paco Lopez Dekker"
 __email__ = "F.LopezDekker@tudeft.nl"
 
 import os
-from typing import Optional
+import math
+from pathlib import Path
+from typing import Dict, Optional, Tuple
 
 import numpy as np
+import numpy.ma as ma
+import numpy.typing as npt
 import scipy.io as spio
 import xarray as xr
-from matplotlib import pyplot as plt
-from scipy import ndimage
-
 from drama import constants as cnst
 from drama import utils as drtls
+from matplotlib import pyplot as plt
+from scipy import ndimage
+from scipy.interpolate import griddata
+
+
+def haversine(
+    lon1: npt.ArrayLike, lat1: npt.ArrayLike, lon2: npt.ArrayLike, lat2: npt.ArrayLike
+) -> npt.ArrayLike:
+    """
+    Calculate the great circle distance between two points
+    on the earth (specified in decimal degrees)
+
+    Parameters
+    ----------
+    lon1 : npt.ArrayLike
+        Longitude(s) of the first point(s).
+    lat1 : npt.ArrayLike
+        Latitude(s) of the first point(s).
+    lon2 : npt.ArrayLike
+        Longitude(s) of the second point(s).
+    lat2 : npt.ArrayLike
+        Latitude(s) of the second point(s).
+
+    Returns
+    -------
+    npt.ArrayLike
+        The great circle distance(s) between each pair of points in
+        the input. The distance(s) are measured in the same units as
+        the radius of the Earth.
+    """
+    lon1, lat1, lon2, lat2 = map(np.deg2rad, [lon1, lat1, lon2, lat2])
+
+    dlon = lon2 - lon1
+    dlat = lat2 - lat1
+
+    a = np.sin(dlat / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin(dlon / 2) ** 2
+
+    c = 2 * np.arcsin(np.sqrt(a))
+    distance = cnst.r_earth * c
+    return distance
+
+
+def read_scenario_ifremer(
+    ncfiles: Tuple[Path, Path, Path], smp_out: int, rot_angle: float
+) -> Dict[str, npt.NDArray]:
+    """Read the inputs from the Ifremer scene on the west coast of
+    France, clean them and return a dictionary variables in the form
+    that the workbench expects.
+
+    Parameters
+    ----------
+    ncfiles : tuple of Path
+        File path(s) to the Ifremer scene NetCDF file(s). The first
+        entry of the tuple should be the path to the file with the
+        outpus of the MARC forecasting system, which contains the
+        sea-surface height anomaly. The second entry should be the
+        outputs from the AROME model, containing the sea-surface
+        temperature. The final entry should be the file containing the
+        outputs of WaveWatch III.
+
+    smp_out : int
+        The desired spatial sampling period of the output.
+
+    rot_angle : float
+        Rotation angle in degrees.
+
+    Returns
+    -------
+    dict
+        A dictionary containing cleaned input variables in the format expected
+        by the workbench.
+    """
+    marc_ds, arome_ds, ww3_ds = map(xr.open_dataset, ncfiles)
+    # Use the SSHA grid as the reference
+    lon, lat = marc_ds.longitude, marc_ds.latitude
+    time = np.datetime64("2022-05-22T05:00:00.00")
+    ssha_da = marc_ds.DELTA_XE.sel(time=time)
+    ssha = ssha_da.to_numpy()
+    # The MARC dataset has the NaN values over cells that correspond
+    # to land. Use that as a mask for the WW3 dataset.
+    ocean_mask = ~np.isnan(ssha)
+    hs = ww3_ds.hs.sel(time=time)
+    hs_mask = hs > 0
+    tsc_v_component = ww3_ds.vcur.sel(time=time).where(hs_mask).to_numpy()
+    tsc_u_component = ww3_ds.ucur.sel(time=time).where(hs_mask).to_numpy()
+    lon_ww3 = ww3_ds.longitude.to_numpy()
+    lat_ww3 = ww3_ds.latitude.to_numpy()
+    tsc_v_component = griddata(
+        (lon_ww3, lat_ww3), tsc_v_component, (lon, lat), method="linear"
+    )
+    tsc_u_component = griddata(
+        (lon_ww3, lat_ww3), tsc_u_component, (lon, lat), method="linear"
+    )
+    tsc_v = np.zeros(tsc_v_component.shape + (2,))
+    tsc_v[..., 0] = np.where(ocean_mask, tsc_u_component, np.nan)
+    tsc_v[..., 1] = np.where(ocean_mask, tsc_v_component, np.nan)
+    wind_v = np.zeros_like(tsc_v)
+    wind_u_component = ww3_ds.uwnd.sel(time=time).where(hs_mask).to_numpy()
+    wind_v_component = ww3_ds.vwnd.sel(time=time).where(hs_mask).to_numpy()
+    wind_u_component = griddata(
+        (lon_ww3, lat_ww3), wind_u_component, (lon, lat), method="linear"
+    )
+    wind_v_component = griddata(
+        (lon_ww3, lat_ww3), wind_v_component, (lon, lat), method="linear"
+    )
+    wind_v[..., 0] = np.where(ocean_mask, wind_u_component, np.nan)
+    wind_v[..., 1] = np.where(ocean_mask, wind_v_component, np.nan)
+    sst = (
+        arome_ds.t2m.sel(time=time, height=0)
+        .interp(longitude=lon, latitude=lat)
+        .to_numpy()
+    )
+    if not math.isclose(rot_angle, 0):
+        tsc_v = np.nan_to_num(tsc_v)
+        wind_v = np.nan_to_num(wind_v)
+        sst = np.nan_to_num(sst)
+        ssha = np.nan_to_num(ssha)
+        wind_v = np.stack(
+            [
+                ndimage.rotate(wind_v[:, :, 0], rot_angle, cval=np.nan),
+                ndimage.rotate(wind_v[:, :, 1], rot_angle, cval=np.nan),
+            ],
+            axis=-1,
+        )
+        wind_v = ma.masked_invalid(wind_v)
+        tsc_v = np.stack(
+            [
+                ndimage.rotate(tsc_v[:, :, 0], rot_angle, cval=np.nan),
+                ndimage.rotate(tsc_v[:, :, 1], rot_angle, cval=np.nan),
+            ],
+            axis=-1,
+        )
+        tsc_v = ma.masked_invalid(tsc_v)
+        sst = ndimage.rotate(sst, rot_angle, cval=np.nan)
+        sst = ma.masked_invalid(sst)
+        ssha = ndimage.rotate(ssha, rot_angle, cval=np.nan)
+        ssha = ma.masked_invalid(ssha)
+        lat = ndimage.rotate(lat, rot_angle, mode="nearest")
+        lon = ndimage.rotate(lon, rot_angle, mode="nearest")
+    dic_out = {
+        "tsc": tsc_v,
+        "wnd": wind_v,
+        "sst": sst,
+        "ssha": ssha,
+        "lon": lon,
+        "lat": lat,
+    }
+    return dic_out
+
 
 def dummy_wind_adjustment(u_in, v_in):
     return 0.95 * u_in, 0.95 * v_in
