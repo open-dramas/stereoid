@@ -56,8 +56,10 @@ def haversine(
 
 
 def read_scenario_ifremer(
-    ncfiles: Tuple[Path, Path, Path], smp_out: int, rot_angle: float
-) -> Dict[str, npt.NDArray]:
+    ncfiles: Tuple[Path, Path, Path],
+    smp_out: Optional[float] = None,
+    rot_angle: Optional[float] = 0,
+) -> tuple[Dict[str, npt.NDArray], float]:
     """Read the inputs from the Ifremer scene on the west coast of
     France, clean them and return a dictionary variables in the form
     that the workbench expects.
@@ -73,7 +75,7 @@ def read_scenario_ifremer(
         temperature. The final entry should be the file containing the
         outputs of WaveWatch III.
 
-    smp_out : int
+    smp_out : float
         The desired spatial sampling period of the output.
 
     rot_angle : float
@@ -81,9 +83,10 @@ def read_scenario_ifremer(
 
     Returns
     -------
-    dict
-        A dictionary containing cleaned input variables in the format expected
-        by the workbench.
+    tuple[Dict[str, npt.NDArray], float]
+        A dictionary containing cleaned input variables in the format
+        expected by the workbench and the spatial sampling period of
+        the output.
     """
     marc_ds, arome_ds, ww3_ds = map(xr.open_dataset, ncfiles)
     # Use the SSHA grid as the reference
@@ -125,6 +128,55 @@ def read_scenario_ifremer(
         .interp(longitude=lon, latitude=lat)
         .to_numpy()
     )
+    lon = lon.to_numpy()
+    lat = lat.to_numpy()
+    # Calculate the azimuth sampling from the lat-lon grid.
+    dx = haversine(lon[0, 0], lat[0, 0], lon[1, 0], lat[1, 0])
+    dy = haversine(lon[0, 0], lat[0, 0], lon[1, 0], lat[1, 0])
+    if smp_out is None:
+        smp_out = dx
+    else:
+        # Resample.
+        nxo = int(np.floor(tsc_v.shape[1] * dx / smp_out))
+        nyo = int(np.floor(tsc_v.shape[0] * dy / smp_out))
+        xo = np.arange(nxo) * smp_out / dx
+        yo = np.arange(nyo) * smp_out / dy
+        wind_v = drtls.linresample(
+            drtls.linresample(wind_v, xo, axis=1, extrapolate=True),
+            yo,
+            axis=0,
+            extrapolate=True,
+        )
+        tsc_v = drtls.linresample(
+            drtls.linresample(tsc_v, xo, axis=1, extrapolate=True),
+            yo,
+            axis=0,
+            extrapolate=True,
+        )
+        sst = drtls.linresample(
+            drtls.linresample(sst, xo, axis=1, extrapolate=True),
+            yo,
+            axis=0,
+            extrapolate=True,
+        )
+        ssha = drtls.linresample(
+            drtls.linresample(ssha, xo, axis=1, extrapolate=True),
+            yo,
+            axis=0,
+            extrapolate=True,
+        )
+        lon = drtls.linresample(
+            drtls.linresample(lon, xo, axis=1, extrapolate=True),
+            yo,
+            axis=0,
+            extrapolate=True,
+        )
+        lat = drtls.linresample(
+            drtls.linresample(lat, xo, axis=1, extrapolate=True),
+            yo,
+            axis=0,
+            extrapolate=True,
+        )
     if not math.isclose(rot_angle, 0):
         tsc_v = np.nan_to_num(tsc_v)
         wind_v = np.nan_to_num(wind_v)
@@ -159,8 +211,9 @@ def read_scenario_ifremer(
         "ssha": ssha,
         "lon": lon,
         "lat": lat,
+        "grid_spacing": smp_out,
     }
-    return dic_out
+    return dic_out, smp_out
 
 
 def dummy_wind_adjustment(u_in, v_in):
