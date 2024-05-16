@@ -55,6 +55,72 @@ def haversine(
     return distance
 
 
+def calculate_resampled_locations(
+    data_shape: Tuple, smp_in_x: float, smp_in_y: float, smp_out: float
+) -> Tuple[npt.NDArray, npt.NDArray]:
+    """
+    Calculate resampled locations for a given input shape and desired sampling period.
+
+    Parameters
+    ----------
+    data_shape : Tuple[int, int]
+        Shape of the input data as (height, width).
+    smp_in_x : float
+        Sampling period along the x-axis.
+    smp_in_y : float
+        Sampling period along the y-axis.
+    smp_out : float
+        Sampling period of the output.
+
+    Returns
+    -------
+    Tuple[npt.NDArray, npt.NDArray]
+        Arrays containing the resampled x and y locations.
+
+    Notes
+    -----
+    This function calculates resampled locations based on the input shape and
+    sampling periods along the x and y axes. The resampled locations are evenly
+    spaced according to the specified output sampling period.
+    """
+    nxo = int(np.floor(data_shape[1] * smp_in_x / smp_out))
+    nyo = int(np.floor(data_shape[0] * smp_in_y / smp_out))
+    xo = np.arange(nxo) * smp_out / smp_in_x
+    yo = np.arange(nyo) * smp_out / smp_in_y
+    return xo, yo
+
+
+def _resample_model_data(
+    observable: npt.NDArray, x_out: npt.NDArray, y_out: npt.NDArray
+) -> npt.NDArray:
+    """
+    Linearly resample the observable using dramas resampling function.
+    This is an internal function meant to be used when reading model
+    inputs.
+
+    Parameters
+    ----------
+
+    observable: npt.NDArray
+        The data to resample.
+    x_out: npt.NDArray
+        The locations along the x-axis on which to resample to.
+    y_out: npt.NDArray
+        The locations along the y-axis on which to resample to.
+
+    Returns
+    -------
+    npt.NDArray
+        The resampled data.
+    """
+    return drtls.linresample(
+        drtls.linresample(observable, x_out, axis=1, extrapolate=True),
+        y_out,
+        axis=0,
+        extrapolate=True,
+    )
+
+
 def read_scenario_ifremer(
     ncfiles: Tuple[Path, Path, Path],
     smp_out: Optional[float] = None,
@@ -137,46 +203,12 @@ def read_scenario_ifremer(
         smp_out = dx
     else:
         # Resample.
-        nxo = int(np.floor(tsc_v.shape[1] * dx / smp_out))
-        nyo = int(np.floor(tsc_v.shape[0] * dy / smp_out))
-        xo = np.arange(nxo) * smp_out / dx
-        yo = np.arange(nyo) * smp_out / dy
-        wind_v = drtls.linresample(
-            drtls.linresample(wind_v, xo, axis=1, extrapolate=True),
-            yo,
-            axis=0,
-            extrapolate=True,
+        xo, yo = calculate_resampled_locations(tsc_v.shape, dx, dy, smp_out)
+        wind_v, tsc_v, sst, ssha, lon, lat = map(
+            lambda data: _resample_model_data(data, xo, yo),
+            (wind_v, tsc_v, sst, ssha, lon, lat),
         )
-        tsc_v = drtls.linresample(
-            drtls.linresample(tsc_v, xo, axis=1, extrapolate=True),
-            yo,
-            axis=0,
-            extrapolate=True,
-        )
-        sst = drtls.linresample(
-            drtls.linresample(sst, xo, axis=1, extrapolate=True),
-            yo,
-            axis=0,
-            extrapolate=True,
-        )
-        ssha = drtls.linresample(
-            drtls.linresample(ssha, xo, axis=1, extrapolate=True),
-            yo,
-            axis=0,
-            extrapolate=True,
-        )
-        lon = drtls.linresample(
-            drtls.linresample(lon, xo, axis=1, extrapolate=True),
-            yo,
-            axis=0,
-            extrapolate=True,
-        )
-        lat = drtls.linresample(
-            drtls.linresample(lat, xo, axis=1, extrapolate=True),
-            yo,
-            axis=0,
-            extrapolate=True,
-        )
+
     if not math.isclose(rot_angle, 0):
         tsc_v = np.nan_to_num(tsc_v)
         wind_v = np.nan_to_num(wind_v)
@@ -332,22 +364,9 @@ def read_tsc_wind_from_mat(matfile, smp_out=None):
         smp_out = dx
     else:
         # Resample
-        nxo = int(np.floor(tsc_v.shape[1] * dx / smp_out))
-        nyo = int(np.floor(tsc_v.shape[0] * dy / smp_out))
-        xo = np.arange(nxo) * smp_out / dx
-        yo = np.arange(nyo) * smp_out / dy
-        wind_v = drtls.linresample(
-            drtls.linresample(wind_v, xo, axis=1, extrapolate=True),
-            yo,
-            axis=0,
-            extrapolate=True,
-        )
-        tsc_v = drtls.linresample(
-            drtls.linresample(tsc_v, xo, axis=1, extrapolate=True),
-            yo,
-            axis=0,
-            extrapolate=True,
-        )
+        xo, yo = calculate_resampled_locations(tsc_v.shape, dx, dy, smp_out)
+        wind_v = _resample_model_data(wind_v, xo, yo)
+        tsc_v = _resample_model_data(tsc_v, xo, yo)
 
     return tsc_v, wind_v, smp_out
 
