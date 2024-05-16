@@ -2,11 +2,10 @@ import os
 import logging
 import pickle
 
-import numpy
+import numpy as np
 import xarray as xr
 from scipy.signal import convolve2d
 from scipy.ndimage import median_filter
-#from scipy.interpolate import RBFInterpolator
 import drama.utils.resample as dr_resample
 
 import stereoid.oceans.read_scenario_California as read_scenario_California
@@ -69,6 +68,7 @@ def make_default(p):
     if len(p.spec_samp) < 2:
         p.spec_samp = [p.spec_samp[0], p.spec_samp[0]]
     p.SAR_spectra_looks = getattr(p, "SAR_spectra_looks", 25)
+    p.SAR_spectra_noise = getattr(p, "SAR_spectra_noise", True)
 
     # Output parameters
     p.main_out = getattr(p, 'main_out', './')
@@ -130,7 +130,7 @@ def run_stereoid_fwd(par):
     make_default(par)
     make_default_fwd(par)
     # Observation geometry
-    incident = numpy.deg2rad(par.incident_angle)
+    incident = np.deg2rad(par.incident_angle)
     obs_geo = obs_tools.build_geometry(par.parfile, incident, dau=par.dau)
 
     # Observation Performance
@@ -151,13 +151,13 @@ def run_stereoid_fwd(par):
         swan_nc_file = scene_tools.construct_swan_filepath(
             par.swan_file, par.swan_dir, sizeaz, sizer
         )
-        logger.info(f"Read SWAN spectra from netCDF file at {par.swan_as_nc}")
+        logger.info(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
         ws = xr.open_dataset(swan_nc_file)
     else:
-        logger.info("Read SWAN spectra from SWAN model.")
+        logger.info(f"Read SWAN spectra from SWAN model at {par.swan_file}.")
         ws = scene_tools.read_swan_spectra(par.swan_file, sizeaz, sizer,
                                            par.swan_as_nc, rot_angle)
-        ind = numpy.isnan(ws['efth'][0, :, 0, 0].values)
+        ind = np.isnan(ws['efth'][0, :, 0, 0].values)
         ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
         # find the index of the first element that is not nan
         not_nan_index = (~ind).nonzero()[0][0]
@@ -165,7 +165,7 @@ def run_stereoid_fwd(par):
         ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
-    _spac = numpy.arange(shp1).reshape((1, shp1)) * model["dx"]
+    _spac = np.arange(shp1).reshape((1, shp1)) * model["dx"]
     # set_swath modifies the properties of obs_geo!
     obs_geo.concordia.set_swath(incident, _spac)
     obs_geo.discordia.set_swath(incident, _spac)
@@ -177,15 +177,15 @@ def run_stereoid_fwd(par):
     )
 
     # Polarimetric bistatics backscatter and Doppler
-    dic_geometry = {"inc": numpy.stack((obs_geo.concordia.inc_m[0],
+    dic_geometry = {"inc": np.stack((obs_geo.concordia.inc_m[0],
                                         obs_geo.concordia.inc_b[0],
                                         obs_geo.discordia.inc_b[0]), axis=-1),
-                    "bist_ang": numpy.stack((numpy.zeros_like(obs_geo.concordia.bist_ang[0]),
+                    "bist_ang": np.stack((np.zeros_like(obs_geo.concordia.bist_ang[0]),
                                              obs_geo.concordia.bist_ang[0],
                                              obs_geo.discordia.bist_ang[0]),
                                             axis=-1),
                     "grg": obs_geo.concordia.gr[0],
-                    "az": numpy.arange(0, model_shape[0], 1) * model["dy"],
+                    "az": np.arange(0, model_shape[0], 1) * model["dy"],
                     }
     if any(item in par.list_variable for item in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
@@ -241,14 +241,14 @@ def run_stereoid_fwd(par):
             dic_final["nrcs"] = nrcsd_o
             dic_final["dop"] = dopd_o
 
-        nfile = f"{par.obs_file}.pyo"
-        with open(nfile, "wb") as pf:
-            pickle.dump(dic_final, pf)
-        nfile = f"{par.obs_file}.nc"
-        write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
-                               global_attr=par)
-        _str = "\nSaved the NRCS and Doppler with noise"
-        logger.info(f"{_str} in:\n{os.path.dirname(nfile)}.\n")
+            nfile = f"{par.obs_file}.pyo"
+            with open(nfile, "wb") as pf:
+                pickle.dump(dic_final, pf)
+            nfile = f"{par.obs_file}.nc"
+            write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
+                                   global_attr=par)
+            _str = "\nSaved the NRCS and Doppler with noise"
+            logger.info(f"{_str} in:\n{os.path.dirname(nfile)}.\n")
         # Save model data in netcdf
         nfile = f'{par.obs_file}_model.nc'
         par.description = "Model interpolated on swath"
@@ -263,13 +263,26 @@ def run_stereoid_fwd(par):
         dic_geometry_s[key] = dic_geometry[key][::par.spec_samp[1]]
     # Polarimetric SAR co-spectra, cross-spectra imacs and cut_off
     if any(item in par.list_variable for item in ("imacs", "cut_off")):
-        logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
+        logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
         _msar = spectrum_tools.make_SAR_spectra
-        _specres = _msar(ws, model, obs_geo, mod_transfer, wn, par.spec_samp,
-                         par.SAR_spectra_lambda_max, par.SAR_spectra_looks,
-                         pol=par.txpol, rxpol=par.rxpolbase, swell=False,
-                         spec_type=par.spec_type_imacs_cutoff,
-                         fetch=par.fetch, k_l=par.k_l, progress_bar=True)
+        _specres = _msar(
+            ws,
+            model,
+            obs_geo,
+            mod_transfer,
+            wn,
+            par.spec_samp,
+            par.SAR_spectra_lambda_max,
+            par.SAR_spectra_looks,
+            pol=par.txpol,
+            rxpol=par.rxpolbase,
+            swell=False,
+            spec_type=par.spec_type_imacs_cutoff,
+            fetch=par.fetch,
+            k_l=par.k_l,
+            noise=par.SAR_spectra_noise,
+            progress_bar=True,
+        )
         for key in ("longitude", "latitude"):
             model[key] = _specres[5][key]
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
@@ -316,7 +329,7 @@ def compute_lut(par):
 
     logger.info("Build observation and geometry")
     # Observation geometry
-    incident = numpy.deg2rad(par.incident_angle)
+    incident = np.deg2rad(par.incident_angle)
     obs_geo = obs_tools.build_geometry(par.parfile, incident,
                                        dau=par.dau)
 
@@ -332,10 +345,10 @@ def compute_lut(par):
     for key in list_key_param:
         from_param[key] = getattr(par, key)
     # inverses wave age
-    iwa = numpy.arange(par.lut_iwa_range[0], par.lut_iwa_range[1],
+    iwa = np.arange(par.lut_iwa_range[0], par.lut_iwa_range[1],
                        par.lut_iwa_range[2])
 
-    _spac = numpy.linspace(0, range_length,
+    _spac = np.linspace(0, range_length,
                            num=nb_points).reshape((1, nb_points))
     # set_swath modifies the properties of obs_geo!
     obs_geo.concordia.set_swath(incident, _spac)
@@ -351,7 +364,7 @@ def compute_lut(par):
     pool.close()
     _path,  _file = os.path.split(par.obs_file)
     if par.save_iwa is False:
-        pattern = "wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
+        pattern = r"wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
         if "Doppler" in par.list_variable:
             _pat = f"dop_{_file}"
             write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
@@ -366,7 +379,7 @@ def compute_lut(par):
             write_tools.aggregate_luts_fetch(_pat, pattern, par.main_out)
 
     else:
-        pattern = "wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
+        pattern = r"wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
         if "Doppler" in par.list_variable:
             _pat = f"dop_{_file}"
             write_tools.aggregate_luts_iwa(_pat, pattern, par.main_out)
@@ -387,11 +400,11 @@ def worker_lut(*args):
     X_0 = 22E3
     g = 9.81
     # compute fetch from iwa
-    X = numpy.arctanh((_iwa / 0.84) ** (-1/0.75)) ** (1 / 0.4) * X_0
+    X = np.arctanh((_iwa / 0.84) ** (-1/0.75)) ** (1 / 0.4) * X_0
     k_0 = g / _wnd_norm ** 2
     fetch = X / k_0
     ws = None
-    if ~numpy.isfinite(fetch):
+    if ~np.isfinite(fetch):
         return None
 
     # model dict should contain wnd_u, wnd_v, wnd_norm, wnd_anomaly
@@ -403,10 +416,10 @@ def worker_lut(*args):
     )
     # override model transfer functions
     # FIXME: I do not think this is really necessary, but it is a precaution
-    mod_transfer['ux'] = numpy.zeros(mod_transfer['ux'].shape)
-    mod_transfer['uy'] = numpy.zeros(mod_transfer['ux'].shape)
-    mod_transfer['vx'] = numpy.zeros(mod_transfer['ux'].shape)
-    mod_transfer['vy'] = numpy.zeros(mod_transfer['ux'].shape)
+    mod_transfer['ux'] = np.zeros(mod_transfer['ux'].shape)
+    mod_transfer['uy'] = np.zeros(mod_transfer['ux'].shape)
+    mod_transfer['vx'] = np.zeros(mod_transfer['ux'].shape)
+    mod_transfer['vy'] = np.zeros(mod_transfer['ux'].shape)
 
 
 
@@ -444,12 +457,12 @@ def worker_lut(*args):
         # the cross terms, where the expected value is zero but the variance
         # isn't.
         # A bit of thinking and validation required.
-        incidence = numpy.rad2deg(nrcsd["incidence"])
+        incidence = np.rad2deg(nrcsd["incidence"])
         nrcsd.pop("incidence", None)
 
         dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd,
                      "cov": covd}
-        wnd_dir = numpy.rad2deg(dic_final['model']['wnd_dir'][:, 0])
+        wnd_dir = np.rad2deg(dic_final['model']['wnd_dir'][:, 0])
         dic_dim = {'wind_direction': wnd_dir,
                    'incidence': incidence,
                    'wind_norm': dic_final['model']['wnd_norm'][0, 0],
@@ -466,7 +479,7 @@ def worker_lut(*args):
         nfile = f"{_pat}.nc"
         write_tools.save_lut(nfile, dic_final, dic_dim, ["nrcs", "dop"])
     if any(item in par["list_variable"] for item in ("imacs", "cut_off")):
-        logger.info("SAR co-spectra, cross-spectra, Emacs and Cut Off")
+        logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
         _msar = spectrum_tools.make_SAR_spectra
         _specres = _msar(ws, model, obs_geo, mod_transfer, wn,
                          par["spec_samp"], par["SAR_spectra_lambda_max"],
@@ -477,9 +490,9 @@ def worker_lut(*args):
         dic_final = {"wn": wn, "model": model, "cospectrum": _specres[0],
                      "cross-spectrum": _specres[1],
                      "imacs": _specres[2], "cut_off": _specres[3]}
-        wnd_dir = numpy.rad2deg(dic_final['model']['wnd_dir'][:, 0])
+        wnd_dir = np.rad2deg(dic_final['model']['wnd_dir'][:, 0])
         dic_dim = {'wind_direction': wnd_dir,
-                   'incidence': numpy.rad2deg(_specres[4]),
+                   'incidence': np.rad2deg(_specres[4]),
                    'wind_norm': dic_final['model']['wnd_norm'][0, 0],
                    'fetch': fetch,
                    'wave_age': _iwa,
@@ -492,7 +505,7 @@ def worker_lut(*args):
         write_tools.save_lut(nfile, dic_final, dic_dim, ["imacs", "cut_off"])
 
 def conv2(x, y, mode='same'):
-    return numpy.rot90(convolve2d(numpy.rot90(x, 2), numpy.rot90(y, 2), mode=mode), 2)
+    return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
 
 def run_inversion(par):
     ''' reconstruct wind and current using inversion algorithm '''
@@ -516,11 +529,11 @@ def run_inversion(par):
         if key == 'nrcs':
             longitude = + lon
             latitude = + lat
-            incident = + numpy.array(inc)
+            incident = + np.array(inc)
     for key, value in dic_l1.items():
         # the imacs and cutoff have to be resampled as they are generated on a lower resolution than the NRCS
         if key == 'cut_off' or key == 'imacs':
-            resampled_array = numpy.zeros_like(dic_l1["nrcs"])
+            resampled_array = np.zeros_like(dic_l1["nrcs"])
 
             for i_sat in range(value.shape[2]):
                 for i_pol in range(value.shape[3]):
@@ -533,9 +546,9 @@ def run_inversion(par):
                                                                            (par.filt_imacs, par.filt_imacs))
                         else:
                             sig = par.filt_imacs*1.
-                            n = numpy.arange(-3 * sig, 3 * sig + 1)
-                            filt = numpy.outer(numpy.exp(-0.5 * n ** 2 / sig ** 2), numpy.exp(-0.5 * n ** 2 / sig ** 2))
-                            filt = filt / numpy.sum(filt)
+                            n = np.arange(-3 * sig, 3 * sig + 1)
+                            filt = np.outer(np.exp(-0.5 * n ** 2 / sig ** 2), np.exp(-0.5 * n ** 2 / sig ** 2))
+                            filt = filt / np.sum(filt)
                             dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
 
                     if par.filt_cutoff != None and key == 'cut_off':
@@ -544,9 +557,9 @@ def run_inversion(par):
                                                                        (par.filt_cutoff, par.filt_cutoff))
                         else:
                             sig = par.filt_cutoff*1.
-                            n = numpy.arange(-3 * sig, 3 * sig + 1)
-                            filt = numpy.outer(numpy.exp(-0.5 * n ** 2 / sig ** 2), numpy.exp(-0.5 * n ** 2 / sig ** 2))
-                            filt = filt / numpy.sum(filt)
+                            n = np.arange(-3 * sig, 3 * sig + 1)
+                            filt = np.outer(np.exp(-0.5 * n ** 2 / sig ** 2), np.exp(-0.5 * n ** 2 / sig ** 2))
+                            filt = filt / np.sum(filt)
                             dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
 
                     # this removes the iwa dependence, so that cut_off is not used in the minimization

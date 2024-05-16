@@ -32,6 +32,7 @@ class TOPSParameters:
     nr_of_bursts: int
     inc_near: npt.NDArray
     inc_far: npt.NDArray
+    r_s: npt.NDArray
     burst_sensing_duration: npt.NDArray
 
     def acq_az_length(self) -> float:
@@ -60,7 +61,13 @@ class TOPSAcquisitions:
         self.az_sampling = az_sampling
         self.nr_demarc_lines = nr_demarc_lines
 
-    def get_burst(self, subswath: xr.Dataset, burst_nr: int) -> xr.Dataset:
+    def get_burst(
+        self,
+        subswath: xr.Dataset,
+        burst_nr: int,
+        demarc: bool = True,
+        data_var_name: str = "nrcs",
+    ) -> xr.Dataset:
         """
         Retrieve a specific burst from the given subswath dataset.
 
@@ -163,12 +170,18 @@ class TOPSAcquisitions:
             first_line_sensing_time=first_line_sensing_time,
             last_line_sensing_time=last_line_sensing_time,
         )
-        burst["nrcs"] = burst.nrcs.where(~mask_demarc, np.nan)
+        if demarc:
+            burst["nrcs"] = burst.nrcs.where(~mask_demarc, np.nan)
         burst = burst.assign(mask_demarc=mask_demarc)
         return burst
 
     def mosaic(
-        self, subswath: xr.Dataset, nr_of_bursts: int, remove_overlap: bool
+        self,
+        subswath: xr.Dataset,
+        nr_of_bursts: int,
+        remove_overlap: bool,
+        demarc: bool = True,
+        data_var_name: str = "nrcs",
     ) -> xr.Dataset:
         """
         Mosaic multiple bursts along the azimuth direction.
@@ -202,7 +215,7 @@ class TOPSAcquisitions:
         >>> mosaic_dataset = tops_acqs.mosaic(subswath_data, 3)
         """
         az_sampling = subswath.az[1] - subswath.az[0]
-        b1 = self.get_burst(subswath, 1)
+        b1 = self.get_burst(subswath, 1, demarc, data_var_name)
         if remove_overlap:
             overlap_length = b1.attrs["azimuth_overlap_length"]
             samples_overlap = int(np.floor(overlap_length / az_sampling) / 2)
@@ -218,7 +231,7 @@ class TOPSAcquisitions:
         b1 = b1.swap_dims({"az": "line"})
         bursts = [b1]
         for i in range(2, nr_of_bursts + 1):
-            burst = self.get_burst(subswath, i)
+            burst = self.get_burst(subswath, i, demarc, data_var_name)
             if remove_overlap:
                 burst = burst.isel(az=slice(samples_overlap, -samples_overlap))
             lines = np.linspace(
@@ -263,9 +276,12 @@ class TOPSAcquisitions:
         subswath_nr -= 1
         inc_near = self.parameters.inc_near[subswath_nr]
         inc_far = self.parameters.inc_far[subswath_nr]
-        subswath_mask = np.logical_and(
-            data.inc.isel(sat=0) >= inc_near, data.inc.isel(sat=0) <= inc_far
-        ).to_numpy()
+        if "sat" in data.dims:
+            subswath_mask = (
+                (data.isel(sat=0).inc >= inc_near) & (data.isel(sat=0).inc <= inc_far)
+            ).to_numpy()
+        else:
+            subswath_mask = ((data.inc >= inc_near) & (data.inc <= inc_far)).to_numpy()
         subswath_range_cut = data.isel(grg=subswath_mask)
         subswath_switching_time = 0.9
         mean_ground_rectilinear_v = self.parameters.mean_ground_rectilinear_v()
@@ -323,6 +339,12 @@ def tops_parameters(
     overlap_length = mean_ground_rectilinear_v * burst_overlap
     nr_of_bursts = 8
     inc_far = np.deg2rad(par_data.IWS.inc_far)
+    # Calculate slant range
+    cs = CubicSpline(
+        swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0],
+        swath.R[swath.asc_idx[0] : swath.asc_idx[-1], 0],
+    )
+    r_s = cs(latitude)
     return TOPSParameters(
         burst_length,
         overlap_length,
@@ -331,6 +353,7 @@ def tops_parameters(
         nr_of_bursts,
         inc_near,
         inc_far,
+        r_s,
         par_data.IWS.burst_length,
     )
 
