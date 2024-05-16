@@ -131,7 +131,7 @@ def read_scenario_ifremer(
     lon = lon.to_numpy()
     lat = lat.to_numpy()
     # Calculate the azimuth sampling from the lat-lon grid.
-    dx = haversine(lon[0, 0], lat[0, 0], lon[1, 0], lat[1, 0])
+    dx = haversine(lon[0, 0], lat[0, 0], lon[0, 1], lat[0, 1])
     dy = haversine(lon[0, 0], lat[0, 0], lon[1, 0], lat[1, 0])
     if smp_out is None:
         smp_out = dx
