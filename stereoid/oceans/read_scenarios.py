@@ -230,6 +230,14 @@ def read_scenario_ifremer(
             axis=-1,
         )
         tsc_v = ma.masked_invalid(tsc_v)
+        rot_m = np.array(
+            [
+                [np.cos(np.radians(rot_angle)), np.sin(np.radians(rot_angle))],
+                [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))],
+            ]
+        )
+        wind_v = np.einsum("lk,ijk->ijl", rot_m, wind_v)
+        tsc_v = np.einsum("lk,ijk->ijl", rot_m, tsc_v)
         sst = ndimage.rotate(sst, rot_angle, cval=np.nan)
         sst = ma.masked_invalid(sst)
         ssha = ndimage.rotate(ssha, rot_angle, cval=np.nan)
