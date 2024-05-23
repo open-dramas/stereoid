@@ -1,7 +1,7 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
-import stereoid.oceans.cmod5n as cmod5n
+import stereoid.oceans.GMF.cmod5n as cmod5n
 
 
 # Implementation of Engen and Johnsen (1995)
