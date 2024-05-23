@@ -509,7 +509,7 @@ def conv2(x, y, mode='same'):
 
 def run_inversion(par):
     ''' reconstruct wind and current using inversion algorithm '''
-    import stereoid.oceans.tools.retrieval_tools as retrieval_tools
+    import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
     make_default_inv(par)
 
     # # -- Read Lut
