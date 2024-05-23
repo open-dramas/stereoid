@@ -8,9 +8,9 @@ from scipy.signal import convolve2d
 from scipy.ndimage import median_filter
 import drama.utils.resample as dr_resample
 
-import stereoid.oceans.read_scenario_California as read_scenario_California
-import stereoid.oceans.read_scenarios as read_scenarios
-import stereoid.oceans.tools.scene_tools as scene_tools
+import stereoid.oceans.scene_preparation.read_scenario_California as read_scenario_California
+import stereoid.oceans.scene_preparation.read_scenarios as read_scenarios
+import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 import stereoid.oceans.tools.spectrum_tools as spectrum_tools
 import stereoid.oceans.tools.backscatter_doppler_tools as bkscatter_doppler
 import stereoid.oceans.tools.observation_tools as obs_tools

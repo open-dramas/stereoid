@@ -6,4 +6,4 @@ from .radar_model import ObsGeoAngles, ObsGeo, RadarModel
 from .forward_model import FwdModel, FwdModelMonostaticProxy, FwdModelRIM
 from .retrieval_model import RetrievalModel
 from .scene_generator import SceneGenerator
-from .read_scenarios import read_tsc_wind_from_mat
+from stereoid.oceans.scene_preparation.read_scenarios import read_tsc_wind_from_mat
