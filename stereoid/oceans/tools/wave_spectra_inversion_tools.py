@@ -8,7 +8,7 @@ from stereoid.oceans.forward_models import SAR_spectra as SAR_model
 from stereoid.oceans import ObsGeoAngles
 from stereoid.oceans.forward_models.wrappers import interp_weights as griddata_step1
 import stereoid.oceans.inversion.wave_spectra_inversion as wav_inv
-import stereoid.oceans.tools.spectrum_tools as spectrum_tools
+import stereoid.oceans.forward_models.spectrum_tools as spectrum_tools
 
 # this method converts the inverted parameters (for example k_s*np.cos(phi) and k_s*np.sin(phi)) to swell-wave parameters
 def inversion2swellparameters(yhat,var,incs,ref_inc,Hs=0,sigma_Hs=0):

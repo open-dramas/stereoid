@@ -3,14 +3,12 @@ from collections import namedtuple
 from typing import Tuple, Optional
 
 import numpy
-import stereoid.oceans.waves.wave_spectra as swave_spectra
-import stereoid.oceans.waves.spectral_conversions as spectral_conv
 import stereoid.utils.tools as tools
 import stereoid.oceans.forward_models.wrappers as wrappers
 from stereoid.oceans import ObsGeoAngles, RadarModel
 from stereoid.polarimetry import pol_rotations as polrot
 import stereoid.oceans.tools.observation_tools as obs_tools
-import stereoid.oceans.tools.spectrum_tools as spec_tools
+import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
