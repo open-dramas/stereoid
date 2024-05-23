@@ -14,8 +14,8 @@ import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 import stereoid.oceans.forward_models.spectrum_tools as spectrum_tools
 import stereoid.oceans.forward_models.backscatter_doppler_tools as bkscatter_doppler
 import stereoid.oceans.tools.observation_tools as obs_tools
-import stereoid.oceans.tools.write_tools as write_tools
-import stereoid.oceans.tools.read_tools as read_tools
+import stereoid.oceans.io.write_tools as write_tools
+import stereoid.oceans.io.read_tools as read_tools
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)

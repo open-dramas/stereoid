@@ -5,7 +5,7 @@ import logging
 from typing import Optional, Tuple
 from scipy.ndimage import gaussian_filter
 from stereoid.oceans import RetrievalModel, FwdModelRIM
-import stereoid.oceans.tools.read_tools as read_tools
+import stereoid.oceans.io.read_tools as read_tools
 from drama.utils.filtering import smooth1d
 import drama.utils as drtls
 from scipy.signal import medfilt

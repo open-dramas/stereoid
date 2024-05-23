@@ -14,7 +14,7 @@ from drama.geo import QuickRadarGeometry
 
 import stereoid.utils.tools as tools
 import stereoid.oceans.run_scenario as run_scenario
-import stereoid.oceans.tools.write_tools as write_tools
+import stereoid.oceans.io.write_tools as write_tools
 
 
 def setup_arg_parser():
