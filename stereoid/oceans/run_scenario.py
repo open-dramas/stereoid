@@ -8,14 +8,14 @@ from scipy.signal import convolve2d
 from scipy.ndimage import median_filter
 import drama.utils.resample as dr_resample
 
-import stereoid.oceans.read_scenario_California as read_scenario_California
-import stereoid.oceans.read_scenarios as read_scenarios
-import stereoid.oceans.tools.scene_tools as scene_tools
-import stereoid.oceans.tools.spectrum_tools as spectrum_tools
-import stereoid.oceans.tools.backscatter_doppler_tools as bkscatter_doppler
+import stereoid.oceans.scene_preparation.read_scenario_California as read_scenario_California
+import stereoid.oceans.scene_preparation.read_scenarios as read_scenarios
+import stereoid.oceans.scene_preparation.scene_tools as scene_tools
+import stereoid.oceans.forward_models.spectrum_tools as spectrum_tools
+import stereoid.oceans.forward_models.backscatter_doppler_tools as bkscatter_doppler
 import stereoid.oceans.tools.observation_tools as obs_tools
-import stereoid.oceans.tools.write_tools as write_tools
-import stereoid.oceans.tools.read_tools as read_tools
+import stereoid.oceans.io.write_tools as write_tools
+import stereoid.oceans.io.read_tools as read_tools
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -509,7 +509,7 @@ def conv2(x, y, mode='same'):
 
 def run_inversion(par):
     ''' reconstruct wind and current using inversion algorithm '''
-    import stereoid.oceans.tools.retrieval_tools as retrieval_tools
+    import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
     make_default_inv(par)
 
     # # -- Read Lut

@@ -1,17 +1,12 @@
 import os
 import matplotlib.pyplot as plt
 import matplotlib
-from cartopy import config
 import cartopy
 import cartopy.crs as ccrs
 import drama.utils as drutl
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
-import numpy.ma as ma
 import numpy as np
-from cartopy.io.shapereader import Reader
-from cartopy.feature import ShapelyFeature
 from cartopy.mpl.gridliner import LONGITUDE_FORMATTER, LATITUDE_FORMATTER
-import matplotlib.ticker as mticker
 from scipy.signal import convolve2d
 
 def guess_cmap(vmin, vmax):
@@ -302,9 +297,8 @@ if __name__ == '__main__':
 
     import xarray as xr
 
-    import stereoid.sar_performance as strsarperf
     import stereoid.utils.config as st_config
-    from stereoid.oceans.read_scenario_California import read_scenario_California
+    from stereoid.oceans.scene_preparation.read_scenario_California import read_scenario_California
 
     paths = st_config.parse(section="Paths")
     # Unpack the paths read from user.cfg. If user.cfg is not found user_defaults.cfg is used.
