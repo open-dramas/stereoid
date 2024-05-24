@@ -1,4 +1,4 @@
 recursive-exclude assets *
 recursive-exclude PAR *
 recursive-exclude Notebooks *
-prune tests/Test\ Data
+prune tests
