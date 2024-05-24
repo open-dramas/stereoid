@@ -5,7 +5,7 @@ import numpy as np
 import glob
 import pickle
 from stereoid.oceans.forward_models import SAR_spectra as SAR_model
-from stereoid.oceans import ObsGeoAngles
+from stereoid.instrument import ObsGeoAngles
 from stereoid.oceans.forward_models.wrappers import interp_weights as griddata_step1
 import stereoid.oceans.inversion.wave_spectra_inversion as wav_inv
 import stereoid.oceans.forward_models.spectrum_tools as spectrum_tools

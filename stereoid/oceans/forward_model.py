@@ -10,7 +10,7 @@ from netCDF4 import Dataset
 from scipy.ndimage import map_coordinates as spmp
 
 import drama.utils as drtls
-from stereoid.oceans import ObsGeo
+from stereoid.instrument import ObsGeo
 
 
 def ind_clip(ind, n):
