@@ -16,13 +16,14 @@ import os
 import string
 from xml.etree import ElementTree as ET
 
-from scipy import misc
+
 import numpy as np
 import warnings
 import mmap
-import h5py
+# import h5py
 from operator import mul
 from functools import reduce
+from scipy import misc
 
 red = "\033[91m"
 endc = "\033[0m"
@@ -98,6 +99,7 @@ class HDFarray(object):
         if not filename.endswith(".hd5"):
             filename += ".hd5"
         self.filename = filename
+        import h5py
         self.file = h5py.File(self.filename, 'a')
         if "annotation" in self.file.attrs:
             self.info = self.file.attrs["annotation"]
@@ -179,6 +181,7 @@ def hdflist(filename):
     Lists the logical structure of a HDF5 file (h5py)
     """
     print("Structure of HDF5 file "+filename+":")
+    import h5py
     file = h5py.File(filename, "r")
 
     def listme(hdobj):
