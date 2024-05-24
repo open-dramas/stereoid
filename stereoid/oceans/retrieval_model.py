@@ -65,7 +65,7 @@ class RetrievalModel(object):
             self.__inc_m_d = np.degrees(self.__inc_m)
         # self.incm_ind = np.abs(self.fwdm.incv - self.__inc_m).argmin()
         self.incm_ind = ind_clip(np.round((self.__inc_m_d - self.fwdm.inc_min)
-                                          / self.fwdm.inc_step).astype(np.int),
+                                          / self.fwdm.inc_step).astype(int),
                                  self.fwdm.incv.size)
         self.__inc_b = self.obs_geo_a.inc_b
         self.__inc_b_a = self.obs_geo_a.inc_b
@@ -75,14 +75,14 @@ class RetrievalModel(object):
         self.__incb_eq = (self.__inc_b + self.__inc_m) / 2
         # self.incb_ind = np.abs(self.fwdm.incv - self.__incb_eq).argmin()
         self.incb_ind = ind_clip(np.round((self.__incb_eq - self.fwdm.inc_min)
-                                          / self.fwdm.inc_step).astype(np.int),
+                                          / self.fwdm.inc_step).astype(int),
                                  self.fwdm.incv.size)
         self.__bist_ang_az = self.obs_geo_a.bist_ang
         self.__inc_b_a = self.obs_geo_a.inc_b
         self.__inc_b_b = self.obs_geo_b.inc_b
         if type(self.__bist_ang_az) == np.ndarray:
             self.bist_wdir_indoff = (np.round(self.__bist_ang_az / 2
-                                     / self.fwdm.wdir_step)).astype(np.int)
+                                     / self.fwdm.wdir_step)).astype(int)
         else:
             self.bist_wdir_indoff = int(np.round(self.__bist_ang_az / 2
                                                  / self.fwdm.wdir_step))
