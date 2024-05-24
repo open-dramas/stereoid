@@ -1,13 +1,12 @@
 """
 Author: Marcel Kleinherenbrink
 """
-from typing import Optional, Tuple
+from typing import Optional
 import numpy as np
-import scipy as sp
 import stereoid.oceans.forward_models.backscatter as backscatter
 from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023, backscatter_Kudry2023_polar
 from stereoid.oceans.forward_models.Doppler import DopRIM, DopRIM_DP, DopRIM2023_DP, DopRIM2023_DP_polar
-from stereoid.oceans.bistatic_pol import elfouhaily as Elf_pol
+from stereoid.polarimetry.bistatic_pol import elfouhaily as Elf_pol
 from scipy.spatial import Delaunay
 from matplotlib import pyplot as plt
 

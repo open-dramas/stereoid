@@ -12,7 +12,7 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 from stereoid.oceans.forward_models.Doppler import tilt_transfer_func
 from stereoid.oceans.waves.wave_spectra import elfouhaily
 from stereoid.oceans.waves.wave_spectra import elfouhaily_spread
-from stereoid.oceans.bistatic_pol import elfouhaily_coefficient
+from stereoid.polarimetry.bistatic_pol import elfouhaily_coefficient
 from stereoid.oceans.forward_models.wrappers import (
     interp_weights as griddata_step1,
     interpolate as griddata_step2,
