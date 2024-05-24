@@ -598,16 +598,16 @@ class FwdModelRIM(object):
         :return:
         """
         wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(np.int),
+            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
             self.wspeedv.size,
         )
         inc_ind = ind_clip(
-            np.round((inc - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((inc - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
 
         wdir_ind = np.mod(
-            np.round((wdir - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdir - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         if sat == "cs1":
@@ -641,16 +641,16 @@ class FwdModelRIM(object):
         # We assume that things are as if we where looking monostatically from a slightly different direction
         wdir = wdir0 - bist_ang_az / 2
         wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(np.int),
+            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
             self.wspeedv.size,
         )
         inc_ind = ind_clip(
-            np.round((inc - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((inc - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
 
         wdir_ind = np.mod(
-            np.round((wdir - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdir - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
 
@@ -668,27 +668,27 @@ class FwdModelRIM(object):
         wdirb2 = wdir0
 
         wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(np.int),
+            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
             self.wspeedv.size,
         )
         incm_ind = ind_clip(
-            np.round((incm - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((incm - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
         incb_ind = ind_clip(
-            np.round((incbeq - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((incbeq - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
         wdir0_ind = np.mod(
-            np.round((wdir0 - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdir0 - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         wdirb1_ind = np.mod(
-            np.round((wdirb1 - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdirb1 - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         wdirb2_ind = np.mod(
-            np.round((wdirb2 - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdirb2 - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         nrcs_o = [
@@ -784,7 +784,7 @@ class FwdModelRIM(object):
 
         """
         incm_ind = ind_clip(
-            np.round((incm - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((incm - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
         nrcs = self.nrcs_crt[:, self.waveage_ind, :, incm_ind, :, :]
@@ -839,10 +839,10 @@ class FwdModelRIM(object):
         dv = self.w_v[1] - self.w_v[0]
         um = self.w_u[0]
         vm = self.w_v[0]
-        u_ind = (np.round((u - um) / du)).astype(np.int)
-        v_ind = (np.round((v - vm) / dv)).astype(np.int)
+        u_ind = (np.round((u - um) / du)).astype(int)
+        v_ind = (np.round((v - vm) / dv)).astype(int)
         incm_ind = ind_clip(
-            np.round((incm - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((incm - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
         if what.lower() == "dca":
@@ -1333,16 +1333,16 @@ class FwdModel(object):
         :return:
         """
         wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(np.int),
+            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
             self.wspeedv.size,
         )
         inc_ind = ind_clip(
-            np.round((inc - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((inc - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
 
         wdir_ind = np.mod(
-            np.round((wdir - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdir - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         if sat == "cs1":
@@ -1376,16 +1376,16 @@ class FwdModel(object):
         # We assume that things are as if we where looking monostatically from a slightly different direction
         wdir = wdir0 - bist_ang_az / 2
         wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(np.int),
+            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
             self.wspeedv.size,
         )
         inc_ind = ind_clip(
-            np.round((inc - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((inc - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
 
         wdir_ind = np.mod(
-            np.round((wdir - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdir - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
 
@@ -1403,27 +1403,27 @@ class FwdModel(object):
         wdirb2 = wdir0
 
         wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(np.int),
+            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
             self.wspeedv.size,
         )
         incm_ind = ind_clip(
-            np.round((incm - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((incm - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
         incb_ind = ind_clip(
-            np.round((incbeq - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((incbeq - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
         wdir0_ind = np.mod(
-            np.round((wdir0 - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdir0 - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         wdirb1_ind = np.mod(
-            np.round((wdirb1 - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdirb1 - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         wdirb2_ind = np.mod(
-            np.round((wdirb2 - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdirb2 - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         nrcs_o = [
@@ -1519,7 +1519,7 @@ class FwdModel(object):
 
         """
         incm_ind = ind_clip(
-            np.round((incm - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((incm - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
         nrcs = self.nrcs_crt[:, self.waveage_ind, :, incm_ind, :, :]
@@ -1578,10 +1578,10 @@ class FwdModel(object):
         dv = self.w_v[1] - self.w_v[0]
         um = self.w_u[0]
         vm = self.w_v[0]
-        u_ind = (np.round((u - um) / du)).astype(np.int)
-        v_ind = (np.round((v - vm) / dv)).astype(np.int)
+        u_ind = (np.round((u - um) / du)).astype(int)
+        v_ind = (np.round((v - vm) / dv)).astype(int)
         incm_ind = ind_clip(
-            np.round((incm - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((incm - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
         if what.lower() == "dca":
@@ -1826,16 +1826,16 @@ class FwdModelMonostaticProxy(FwdModel):
         :return:
         """
         wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(np.int),
+            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
             self.wspeedv.size,
         )
         inc_ind = ind_clip(
-            np.round((inc - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((inc - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
 
         wdir_ind = np.mod(
-            np.round((wdir - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdir - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
 
@@ -1863,16 +1863,16 @@ class FwdModelMonostaticProxy(FwdModel):
         # We assume that things are as if we where looking monostatically from a slightly different direction
         wdir = wdir0 - bist_ang_az / 2
         wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(np.int),
+            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
             self.wspeedv.size,
         )
         inc_ind = ind_clip(
-            np.round((inc - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((inc - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
 
         wdir_ind = np.mod(
-            np.round((wdir - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdir - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
 
@@ -1898,16 +1898,16 @@ class FwdModelMonostaticProxy(FwdModel):
         # We assume that things are as if we where looking monostatically from a slightly different direction
         wdir = wdir0 - bist_ang_az / 2
         wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(np.int),
+            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
             self.wspeedv.size,
         )
         inc_ind = ind_clip(
-            np.round((inc - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((inc - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
 
         wdir_ind = np.mod(
-            np.round((wdir - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdir - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
 
@@ -1922,27 +1922,27 @@ class FwdModelMonostaticProxy(FwdModel):
         wdir0 = np.mod(wdir0, 360)
 
         wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(np.int),
+            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
             self.wspeedv.size,
         )
         incm_ind = ind_clip(
-            np.round((incm - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((incm - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
         incb_ind = ind_clip(
-            np.round((incbeq - self.inc_min) / self.inc_step).astype(np.int),
+            np.round((incbeq - self.inc_min) / self.inc_step).astype(int),
             self.incv.size,
         )
         wdir0_ind = np.mod(
-            np.round((wdir0 - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdir0 - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         wdirb1_ind = np.mod(
-            np.round((wdirb1 - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdirb1 - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         wdirb2_ind = np.mod(
-            np.round((wdirb2 - self.wdir_min) / self.wdir_step).astype(np.int),
+            np.round((wdirb2 - self.wdir_min) / self.wdir_step).astype(int),
             self.wdirv.size,
         )
         nrcs_o = [self.nrcsm[self.waveage_ind, pol_ind, wdir0_ind, wspd_ind, incm_ind]]
