@@ -556,6 +556,7 @@ def sum_items(dic: dict, cross=False) -> numpy.ndarray:
     return _res
 
 
+# FIXME move thist to instrument/something
 def add_noise(
     nrcs: dict, dop: dict, dx: float, par, dic_geom: Optional[dict] = {}
 ) -> None:
@@ -577,6 +578,7 @@ def add_noise(
         dic_geom["fstr_dual"] = fstr_dual
         dic_geom["fstr_ati"] = fstr_ati
         dic_geom["fstr_s1"] = fstr_s1
+    # FIXME this could also be the TOPS model, so this needs to be handled
     radarm = RadarModel(
         obs_geo,
         fstr_s1,

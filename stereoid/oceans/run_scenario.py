@@ -130,6 +130,7 @@ def run_stereoid_fwd(par):
     make_default(par)
     make_default_fwd(par)
     # Observation geometry
+    # FIXME this should be called the near range incidence angle, or something like that.
     incident = np.deg2rad(par.incident_angle)
     obs_geo = obs_tools.build_geometry(par.parfile, incident, dau=par.dau)
 
@@ -142,11 +143,13 @@ def run_stereoid_fwd(par):
     sizer = par.sizer
     rot_angle = par.rot_angle
     model_readers = {"California" : read_scenario_California.read_scenario_California,
-                     "DALES": read_scenarios.read_scenario_DALES_KNMI}
+                     "DALES": read_scenarios.read_scenario_DALES_KNMI,
+                     "Ifremer": read_scenarios.read_scenario_ifremer} 
     model, _ = scene_tools.read_scene(par.scn_file, (sizeaz, sizer),
                                       model_readers[par.model_reader], rot_angle,
                                       l1_resolution=par.l1_resolution)
     model_shape = model["sst"].shape
+    # FIXME We need to read WWIII spectra where available
     if par.read_from_netcdf:
         swan_nc_file = scene_tools.construct_swan_filepath(
             par.swan_file, par.swan_dir, sizeaz, sizer
@@ -172,6 +175,9 @@ def run_stereoid_fwd(par):
 
     # Spectrum for short waves
     logger.info("Spectrum for short waves")
+    # The next line computes the transfer functions that will be used later to  model
+    # the effect of surface currrent gradients and wind variations on the small waves
+    # with some assumptions (transfer functions computed on mean wind)
     mod_transfer, wn = spectrum_tools.spectrum_short_waves_swan(
         model, par.lambda_min, par.lambda_max, par.n_k, fetch=par.fetch
     )
@@ -234,6 +240,8 @@ def run_stereoid_fwd(par):
                 "fstr_ati": fstr_ati,
                 "fstr_s1": fstr_s1,
             }
+            # FIXME: this is initialiting the radar model and running it;
+            # that should not be in forward_models. 
             nrcsd_o, dopd_o, isv_o, dgeom = bkscatter_doppler.add_noise(
                 nrcsd, dopd, model["dx"], par, dic_geom=dgeom
             )
