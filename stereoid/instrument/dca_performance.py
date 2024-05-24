@@ -6,7 +6,7 @@ import scipy.interpolate as interp
 from matplotlib import pyplot as plt
 import matplotlib
 import drama.performance.doppler_centroid as doppler_centroid
-import stereoid.oceans.cmod5n as cmod5
+import stereoid.oceans.forward_models.cmod5n as cmod5
 import drama.constants as cnst
 # import drama.geo.geometry as sargeo
 from drama.orbits import orbit_to_vel

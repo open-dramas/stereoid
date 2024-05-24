@@ -12,7 +12,7 @@ from drama.performance.sar import NESZdata
 import drama.geo as geo
 from drama.geo import QuickRadarGeometry
 from drama.geo.derived_geo import BistaticRadarGeometry
-from stereoid.oceans import ATIPerf, DCAPerf
+from stereoid.instrument import ATIPerf, DCAPerf
 
 
 __author__ = "Paco Lopez Dekker"

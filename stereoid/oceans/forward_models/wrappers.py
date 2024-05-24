@@ -1,14 +1,13 @@
 """
 Author: Marcel Kleinherenbrink
 """
-from typing import Optional, Tuple
+from typing import Optional
 import numpy as np
-import scipy as sp
 import stereoid.oceans.forward_models.backscatter as backscatter
 from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023, backscatter_Kudry2023_polar
 from stereoid.oceans.forward_models.Doppler import DopRIM, DopRIM_DP, DopRIM2023_DP, DopRIM2023_DP_polar
-from stereoid.oceans.bistatic_pol import elfouhaily as Elf_pol
-import scipy.spatial.qhull as qhull
+from stereoid.polarimetry.bistatic_pol import elfouhaily as Elf_pol
+from scipy.spatial import Delaunay
 from matplotlib import pyplot as plt
 
 LIST_MONO = ['Bragg', 'specular', 'wave_breaking', 'wave_breaking_cross']
@@ -433,7 +432,7 @@ def backscatter_Doppler_monoeq(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_g
 # this breaks up the griddata interpolator to get indices
 # got this from: https://stackoverflow.com/questions/20915502/speedup-scipy-griddata-for-multiple-interpolations-between-two-irregular-grids
 def interp_weights(xy, uv,d=2):
-    tri = qhull.Delaunay(xy)
+    tri = Delaunay(xy)
     simplex = tri.find_simplex(uv)
     vertices = np.take(tri.simplices, simplex, axis=0)
     temp = np.take(tri.transform, simplex, axis=0)

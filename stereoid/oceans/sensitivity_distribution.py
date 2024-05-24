@@ -6,7 +6,8 @@ import drama.geo as sargeo
 from drama.io import cfg
 from drama.performance.sar import NESZdata
 import stereoid.sar_performance as strsarperf
-from stereoid.oceans import ObsGeo, FwdModel, RadarModel, RetrievalModel
+from stereoid.oceans import FwdModel, RetrievalModel
+from stereoid.instrument import ObsGeo, RadarModel
 
 
 class SensitivityDistribution:

@@ -1,14 +1,13 @@
 import logging
-import numpy
-from scipy import interpolate
 from collections import namedtuple
 from typing import Tuple, Optional
 
+import numpy
 from drama.geo.bistatic_pol import CompanionPolarizations
-import stereoid.sar_performance as sar_perf
-from stereoid.oceans import ObsGeo
-from stereoid.oceans.waves.wave_spectra import Kudry_spec_polar
+from scipy import interpolate
 
+import stereoid.sar_performance as sar_perf
+from stereoid.instrument import ObsGeo
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -118,10 +117,8 @@ def compute_rotation_polar(alpha_rot: float, ws: dict):
     return S_int
 
 if __name__ == '__main__':
-    import numpy as np
-    from matplotlib import pyplot as plt
     from pylab import *
-    #import stereoid.oceans.forward_models.backscatter as backscatter
+    from stereoid.oceans.waves.wave_spectra import Kudry_spec_polar
 
     g = 9.81
     n_k=100

@@ -1,25 +1,25 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
-import stereoid.oceans.GMF.cmod5n as cmod5n
+import stereoid.oceans.forward_models.cmod5n as cmod5n
 import numpy as np
 import math
 import copy
-from typing import Optional, Tuple
+from typing import Optional
 from scipy.optimize import curve_fit
 from stereoid.oceans.waves.wave_spectra import tuning_param_wb
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 from stereoid.oceans.forward_models.Doppler import tilt_transfer_func
 from stereoid.oceans.waves.wave_spectra import elfouhaily
 from stereoid.oceans.waves.wave_spectra import elfouhaily_spread
-from stereoid.oceans.bistatic_pol import elfouhaily_coefficient
+from stereoid.polarimetry.bistatic_pol import elfouhaily_coefficient
 from stereoid.oceans.forward_models.wrappers import (
     interp_weights as griddata_step1,
     interpolate as griddata_step2,
 )
-from stereoid.oceans.radar_model import SpectralNoiseModel
+from stereoid.instrument.radar_model import SpectralNoiseModel
 import stereoid.oceans.forward_models.wrappers as wrappers
-from stereoid.oceans import ObsGeoAngles
+from stereoid.instrument import ObsGeoAngles
 from stereoid.polarimetry import pol_rotations as polrot
 import stereoid.oceans.tools.observation_tools as obs_tools
 from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023

@@ -10,7 +10,7 @@ import stereoid.oceans.waves.spectral_conversions as spectral_conv
 import stereoid.oceans.waves.high_resolution_var as hr_var
 import stereoid.utils.tools as tools
 from stereoid.oceans.forward_models import SAR_spectra as SAR_model
-from stereoid.oceans import ObsGeoAngles
+from stereoid.instrument import ObsGeoAngles
 import stereoid.oceans.tools.observation_tools as obs_tools
 from stereoid.oceans.forward_models.wrappers import (
     interp_weights as griddata_step1,
@@ -732,7 +732,7 @@ def spectrum_short_waves_swan(
         wave_number = wave_number_grids_polar(lambda_min, lambda_max, n_k)
     else:
         wave_number = wave_number_grids(lambda_min, lambda_max, n_k)
-    phi_w = (numpy.mean(numpy.arctan2(model["wnd_v"], model["wnd_u"])))
+    phi_w = numpy.arctan2(numpy.mean(model["wnd_v"]), numpy.mean(model["wnd_u"]))
 
     wave_number["phi_w"] = phi_w
     # (short-wave) spectrum from Kudry1999, Kudry2003, Kudry2005 based on

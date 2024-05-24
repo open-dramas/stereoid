@@ -7,7 +7,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 import drama.utils as drtls
 from drama import constants as cnst
-from stereoid.oceans import ObsGeo
+from stereoid.instrument import ObsGeo
 
 
 class SceneGenerator(object):

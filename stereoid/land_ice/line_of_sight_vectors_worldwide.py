@@ -14,12 +14,12 @@ from drama.mission.timeline import LatLonTimeline
 
 class LOSVectors():
 
-    def __init__(self):
+    def __init__(self, run_id = "2021_1"):
         # Set up radar parameters
         # Change the second parameter of `SARModeFromCfg` to the acquisition mode of interest: `"EW"`, `"WM"`, `"stripmap"`.
 
         config = st_config.parse()
-        run_id = "2020_1"
+        
         self.par_file = config["par"] / f"Hrmny_{run_id}.cfg"
         self.mode = SARModeFromCfg(cfg.ConfigFile(self.par_file), "IWS")
 

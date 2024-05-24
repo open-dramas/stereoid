@@ -67,3 +67,7 @@ ipython_config.py
 RESULTS/
 DATA/
 .DS_Store
+
+
+# PyCharm config files
+.idea

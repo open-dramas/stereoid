@@ -7,10 +7,10 @@ import numpy as np
 import xarray as xr
 from matplotlib import pyplot as plt
 from netCDF4 import Dataset
-from scipy.ndimage.interpolation import map_coordinates as spmp
+from scipy.ndimage import map_coordinates as spmp
 
 import drama.utils as drtls
-from stereoid.oceans import ObsGeo
+from stereoid.instrument import ObsGeo
 
 
 def ind_clip(ind, n):
