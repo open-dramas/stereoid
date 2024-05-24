@@ -1,7 +1,7 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
-import stereoid.oceans.GMF.cmod5n as cmod5n
+import stereoid.oceans.forward_models.cmod5n as cmod5n
 
 
 # Implementation of Engen and Johnsen (1995)
@@ -30,8 +30,8 @@ def corr_func( S, kx, ky, mu = 0.5, theta = 35, R = 850E3, V = 7000, mtf = 'Schu
             theta ) + 4.5 * omega * kx ** 2 * (omega - 1j * mu) / (k * (omega ** 2 + mu ** 2))
     if mtf == 'S1':
         dth = 0.001
-        sigma = cmod5n.cmod5n_forward( np.array( [ ws, ws ] ), np.array( [ phi_w, phi_w ] ),
-                                       np.rad2deg( np.array( [ theta, theta + dth ] ) ) )  # use CMOD5n here
+        sigma = cmod5n.cmod5n_forward(np.array([ws, ws]), np.array([phi_w, phi_w]),
+                                      np.rad2deg( np.array( [ theta, theta + dth ] ) ))  # use CMOD5n here
         dsigma = (sigma[ 1 ] - sigma[ 0 ]) / dth
         T_I = kx * dsigma / sigma[ 0 ] / np.cos( theta ) * (
                 kx / k * np.sin( theta ) + 1j * np.cos( theta ))  # combination of both equations (37)
@@ -175,8 +175,8 @@ def corr_func_bist( S, kx, ky, mu = 0.5, theta_t = 35, theta_r = 35, alpha = 0, 
     if mtf == 'S1':
         # FIXME I guess this k_l should be like below, but this should be rigorously checked
         dth = 0.001
-        sigma = cmod5n.cmod5n_forward( np.array( [ ws, ws ] ), np.array( [ phi_w, phi_w ] ),
-                                       np.rad2deg( np.array( [ theta_m, theta_m + dth ] ) ) )  # use CMOD5n here
+        sigma = cmod5n.cmod5n_forward(np.array([ws, ws]), np.array([phi_w, phi_w]),
+                                      np.rad2deg( np.array( [ theta_m, theta_m + dth ] ) ))  # use CMOD5n here
         dsigma = (sigma[ 1 ] - sigma[ 0 ]) / dth
         T_I = k_l * dsigma / sigma[ 0 ] / np.cos( theta_m ) * (
                 k_l / k * np.sin( theta_m ) + 1j * np.cos( theta_m ))  # combination of both equations (37)
