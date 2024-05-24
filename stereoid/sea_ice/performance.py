@@ -286,7 +286,7 @@ def ATI_perf(Ltx=12, Lrx=2, rg_res=5, B_at=4.5, prod_res=1e3, v=4, phi=90, theta
         ax = plt.gca()
         ax.grid(True)
         plt.xlabel("Incident angle [deg]")
-        plt.ylabel("$\sigma_{v,r}$ [m/s]")
+        plt.ylabel(r"$\sigma_{v,r}$ [m/s]")
         plt.tight_layout()
         plt.xlim(theta_i_range)
     return sigma_fd, sigma_v
@@ -333,7 +333,7 @@ def DCA_perf(Ltx=12, Lrx=12, rg_res=5, prod_res=1e3, v=4, phi=90, theta_i_range=
         ax = plt.gca()
         ax.grid(True)
         plt.xlabel("Incident angle [deg]")
-        plt.ylabel("$\sigma_{v,r}$ [m/s]")
+        plt.ylabel(r"$\sigma_{v,r}$ [m/s]")
         plt.tight_layout()
         plt.xlim(theta_i_range)
 
