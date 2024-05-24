@@ -25,7 +25,8 @@ import matplotlib.pyplot as plt
 import drama.utils as drtls
 import drama.geo as sargeo
 import stereoid.sar_performance as strsarperf
-from stereoid.oceans import FwdModel, ObsGeo, RadarModel
+from stereoid.oceans import FwdModel
+from stereoid.instrument import ObsGeo, RadarModel
 import stereoid.utils.config as st_config
 # -
 
