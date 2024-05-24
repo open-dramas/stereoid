@@ -732,7 +732,7 @@ def spectrum_short_waves_swan(
         wave_number = wave_number_grids_polar(lambda_min, lambda_max, n_k)
     else:
         wave_number = wave_number_grids(lambda_min, lambda_max, n_k)
-    phi_w = (numpy.mean(numpy.arctan2(model["wnd_v"], model["wnd_u"])))
+    phi_w = numpy.arctan2(numpy.mean(model["wnd_v"]), numpy.mean(model["wnd_u"]))
 
     wave_number["phi_w"] = phi_w
     # (short-wave) spectrum from Kudry1999, Kudry2003, Kudry2005 based on
