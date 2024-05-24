@@ -1,11 +1,11 @@
 __author__ = "Marcel Kleinherenbrink"
 __email__ = "M.Kleinherenbrink@tudelft.nl"
 
-import stereoid.oceans.GMF.cmod5n as cmod5n
+import stereoid.oceans.forward_models.cmod5n as cmod5n
 import numpy as np
 import math
 import copy
-from typing import Optional, Tuple
+from typing import Optional
 from scipy.optimize import curve_fit
 from stereoid.oceans.waves.wave_spectra import tuning_param_wb
 from stereoid.oceans.forward_models.RIM_constants import constants as co
