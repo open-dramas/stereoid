@@ -68,7 +68,8 @@ def les_rotate(uv, angle, tind):
 
 #%%
 if __name__ == '__main__':
-    from stereoid.oceans import FwdModel, SceneGenerator, RetrievalModel
+    from stereoid.oceans import FwdModel, RetrievalModel
+    from stereoid.oceans.scene_preparation import SceneGenerator
     from stereoid.instrument import ObsGeo, RadarModel
     import stereoid.sar_performance as strsarperf
     import stereoid.utils.config as st_config
