@@ -17,9 +17,9 @@ from stereoid.oceans.forward_models.wrappers import (
     interp_weights as griddata_step1,
     interpolate as griddata_step2,
 )
-from stereoid.oceans.radar_model import SpectralNoiseModel
+from stereoid.instrument.radar_model import SpectralNoiseModel
 import stereoid.oceans.forward_models.wrappers as wrappers
-from stereoid.oceans import ObsGeoAngles
+from stereoid.instrument import ObsGeoAngles
 from stereoid.polarimetry import pol_rotations as polrot
 import stereoid.oceans.tools.observation_tools as obs_tools
 from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023

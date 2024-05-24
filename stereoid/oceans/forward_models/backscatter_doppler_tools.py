@@ -5,7 +5,7 @@ from typing import Tuple, Optional
 import numpy
 import stereoid.utils.tools as tools
 import stereoid.oceans.forward_models.wrappers as wrappers
-from stereoid.oceans import ObsGeoAngles, RadarModel
+from stereoid.instrument import ObsGeoAngles, RadarModel
 from stereoid.polarimetry import pol_rotations as polrot
 import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.oceans.forward_models.spectrum_tools as spec_tools

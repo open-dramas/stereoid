@@ -10,7 +10,7 @@ import stereoid.oceans.waves.spectral_conversions as spectral_conv
 import stereoid.oceans.waves.high_resolution_var as hr_var
 import stereoid.utils.tools as tools
 from stereoid.oceans.forward_models import SAR_spectra as SAR_model
-from stereoid.oceans import ObsGeoAngles
+from stereoid.instrument import ObsGeoAngles
 import stereoid.oceans.tools.observation_tools as obs_tools
 from stereoid.oceans.forward_models.wrappers import (
     interp_weights as griddata_step1,

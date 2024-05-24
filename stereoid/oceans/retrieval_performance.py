@@ -9,7 +9,8 @@ import drama.geo as sargeo
 from drama.io import cfg
 from drama.performance.sar import NESZdata
 import stereoid.sar_performance as strsarperf
-from stereoid.oceans import ObsGeo, FwdModel, RadarModel, RetrievalModel,FwdModelRIM
+from stereoid.oceans import FwdModel, RetrievalModel,FwdModelRIM
+from stereoid.instrument import ObsGeo, RadarModel
 from drama.geo.derived_geo import BistaticRadarGeometry
 
 # %%

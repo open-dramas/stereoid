@@ -40,7 +40,7 @@ class L2Cov:
 
         Parameters
         ----------
-        radar_model : stereoid.oceans.radar_model.RadarModel
+        radar_model : stereoid.instrument.radar_model.RadarModel
             The radar model for which to compute the covariance matrices. Holds information regarding the geometry and NESZ.
 
         inc_master_d : float

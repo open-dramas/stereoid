@@ -7,7 +7,7 @@ from drama import constants as cnst
 import drama.utils as drtls
 
 # import stereoid.utils.tools as tools
-from stereoid.oceans import ObsGeo
+from stereoid.instrument import ObsGeo
 from stereoid.oceans.forward_model import ind_clip
 
 __author__ = "Paco Lopez Dekker"

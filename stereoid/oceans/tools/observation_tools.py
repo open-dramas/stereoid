@@ -7,7 +7,7 @@ from drama.geo.bistatic_pol import CompanionPolarizations
 from scipy import interpolate
 
 import stereoid.sar_performance as sar_perf
-from stereoid.oceans import ObsGeo
+from stereoid.instrument import ObsGeo
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)

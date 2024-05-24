@@ -12,7 +12,7 @@ import scipy.linalg as linalg
 from scipy.interpolate import CubicSpline, RegularGridInterpolator
 import xarray as xr
 
-import stereoid.oceans.radar_model
+import stereoid.instrument.radar_model
 import stereoid.utils.config as st_config
 
 BURST_DURATION = 3  # focus burst length in seconds
@@ -358,7 +358,7 @@ def tops_parameters(
     )
 
 
-class TopsModel(stereoid.oceans.radar_model.RadarModel):
+class TopsModel(stereoid.instrument.radar_model.RadarModel):
     def __init__(
         self,
         t_in_bs: Union[float, npt.ArrayLike],
