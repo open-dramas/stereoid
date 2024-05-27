@@ -2,7 +2,7 @@ import pickle
 import argparse
 import os
 import sys
-import numpy
+import numpy as np
 import netCDF4
 from typing import Optional
 
@@ -52,7 +52,7 @@ def load_data(sfile: str, listdim: Optional[list] = LISTDIM,
     return dic
 
 
-def plot_subplot(key: str, dic: dict, lon: numpy.ndarray, lat: numpy.ndarray,
+def plot_subplot(key: str, dic: dict, lon: np.ndarray, lat: np.ndarray,
                  indi: Optional[int] = 0, indj: Optional[int] = 0,
                  dmin: Optional[dict] = None, dmax: Optional[dict] = None):
     fig, ax = pyplot.subplots(2, 3, figsize=(20, 10))

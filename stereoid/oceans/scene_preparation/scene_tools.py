@@ -2,7 +2,7 @@ import os
 import logging
 from typing import Sequence
 
-import numpy
+import numpy as np
 import scipy
 from scipy.ndimage import rotate
 import xarray as xr
@@ -53,17 +53,17 @@ def read_scene(scn_file: str, size_cut: list, read_function, rot_angle: float, l
     # ToDo: Handle irregular grid
     model = cut_scene(model_all, dx, size_cut[0], size_cut[1])
     for key in list(model.keys()):
-        _shp = len(numpy.shape(model[key]))
+        _shp = len(np.shape(model[key]))
         if _shp == 3:
             model[f'{key}_u'] = model[key][:, :, 0]
             model[f'{key}_v'] = model[key][:, :, 1]
             del model[key]
 
-    wnd_norm = numpy.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
+    wnd_norm = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
     I = wnd_norm < 1
     model["wnd_u"][I] = 4
-    model["wnd_norm"] = numpy.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    model["wnd_dir"] = numpy.arctan2(model["wnd_v"], model["wnd_u"])
+    model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
+    model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
 
     # Project current to estimate roughly interior currents:
     model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
@@ -72,16 +72,16 @@ def read_scene(scn_file: str, size_cut: list, read_function, rot_angle: float, l
     # mean values
     mean_model = {}
     for key in model.keys():
-        mean_model[key] = numpy.mean(model[key])
+        mean_model[key] = np.mean(model[key])
 
     # compute divergence of currents
     # TODO: recompute accurate divergence and gradient
     # Here dx = dy
-    model["dudy"], model["dudx"] = numpy.gradient(model["tsc_u"], dx, dx)
-    model["dvdy"], model["dvdx"] = numpy.gradient(model["tsc_v"], dx, dx)
+    model["dudy"], model["dudx"] = np.gradient(model["tsc_u"], dx, dx)
+    model["dvdy"], model["dvdx"] = np.gradient(model["tsc_v"], dx, dx)
 
-    model["dicudy"], model["dicudx"] = numpy.gradient(model["ic_u"], dx, dx)
-    model["dicvdy"], model["dicvdx"] = numpy.gradient(model["ic_v"], dx, dx)
+    model["dicudy"], model["dicudx"] = np.gradient(model["ic_u"], dx, dx)
+    model["dicvdy"], model["dicvdx"] = np.gradient(model["ic_v"], dx, dx)
     model["longitude"] = model["lon"]
     model["latitude"] = model["lat"]
 
@@ -115,15 +115,15 @@ def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
     slicey = slice(int(sizer[0] / dx), int(sizer[1] / dx))
     dic_out = {}
     for key, var in dic_model.items():
-        _shp = len(numpy.shape(var))
+        _shp = len(np.shape(var))
         if _shp == 2:
             dic_out[key] = dic_model[key][slicex, slicey]
         elif _shp == 3:
             dic_out[key] = dic_model[key][slicex, slicey, :]
         else:
             logger.debug(f'{key} shape not handled by cut_scene function')
-    # xs = dx * numpy.arange(tsc.shape[1])
-    # ys = dy * numpy.arange(tsc.shape[0])
+    # xs = dx * np.arange(tsc.shape[1])
+    # ys = dy * np.arange(tsc.shape[0])
     return dic_out
 
 
@@ -248,32 +248,32 @@ def read_swan_spectra(
         logger.debug(f"Reading SWAN model in ASCII format at {swan_path}.")
         ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
         logger.debug("Finished reading SWAN model.")
-    if numpy.isclose(rot_angle, 0):
+    if np.isclose(rot_angle, 0):
         Iy = (ws.lat >= sizeaz[0]) & (ws.lat < sizeaz[1])
         Ix = (ws.lon >= sizer[0]) & (ws.lon < sizer[1])
         ws = ws.where(Ix & Iy, drop=True)
     else:
 # indices for interpolation/rotation of wave spectra
-        x_loc = numpy.array(ws.lon.values)
-        y_loc = numpy.array(ws.lat.values)
-        shp = (numpy.unique(y_loc).shape[0], numpy.unique(x_loc).shape[0])
-        ix_loc = numpy.arange(0, shp[1])
-        iy_loc = numpy.arange(0, shp[0])
-        ix_temp = numpy.outer(ix_loc, numpy.ones(shp[0])).T
-        iy_temp = numpy.outer(iy_loc, numpy.ones(shp[1]))
+        x_loc = np.array(ws.lon.values)
+        y_loc = np.array(ws.lat.values)
+        shp = (np.unique(y_loc).shape[0], np.unique(x_loc).shape[0])
+        ix_loc = np.arange(0, shp[1])
+        iy_loc = np.arange(0, shp[0])
+        ix_temp = np.outer(ix_loc, np.ones(shp[0])).T
+        iy_temp = np.outer(iy_loc, np.ones(shp[1]))
         ix_rot = rotate(ix_temp, rot_angle)
         iy_rot = rotate(iy_temp, rot_angle)
-        i_rot = numpy.round(iy_rot) * shp[1] + numpy.round(ix_rot)
+        i_rot = np.round(iy_rot) * shp[1] + np.round(ix_rot)
         i_rot = i_rot.astype(dtype='int')
         dx = x_loc[1]-x_loc[0]
         # new x and y radar coordinates
         SHP=i_rot.shape
-        x_rad = numpy.arange(SHP[1]) * dx
-        y_rad = numpy.arange(SHP[0]) * dx
+        x_rad = np.arange(SHP[1]) * dx
+        y_rad = np.arange(SHP[0]) * dx
         Ix = (x_rad >= sizer[0]) & (x_rad < sizer[1])
         Iy = (y_rad >= sizeaz[0]) & (y_rad < sizeaz[1])
-        x_rad = numpy.outer(x_rad, numpy.ones(SHP[0])).T
-        y_rad = numpy.outer(y_rad, numpy.ones(SHP[1]))
+        x_rad = np.outer(x_rad, np.ones(SHP[0])).T
+        y_rad = np.outer(y_rad, np.ones(SHP[1]))
         x_rad = x_rad[Iy, :]
         y_rad = y_rad[Iy, :]
         i_rad = i_rot[Iy, :]
@@ -288,14 +288,14 @@ def read_swan_spectra(
         ws = xr.Dataset({"efth": (("time", "site", "freq", "dir"), ws["efth"].values[:, I_vec, :, :]),
                         "lon": (("site"), X_vec),
                         "lat": (("site"), Y_vec)},
-                        coords={"time": numpy.ones(1),
+                        coords={"time": np.ones(1),
                                 "site": range(1, len(X_vec) + 1),
                                 "freq": ws["freq"].values,
-                                "dir": numpy.mod(ws["dir"].copy() + rot_angle, 360)})
+                                "dir": np.mod(ws["dir"].copy() + rot_angle, 360)})
     return ws
 
 
-def project_deep_currents(tsc_u: numpy.ndarray, tsc_v: numpy.ndarray):
+def project_deep_currents(tsc_u: np.ndarray, tsc_v: np.ndarray):
     """
     currents at a bit of depth (a ratio of 1/100 depth vs horizontal scales
     is assumed)
@@ -314,11 +314,11 @@ def project_deep_currents(tsc_u: numpy.ndarray, tsc_v: numpy.ndarray):
     array
         northward internal current
     """
-    ic_u = numpy.zeros(tsc_u.shape)
-    ic_v = numpy.zeros(tsc_v.shape)
+    ic_u = np.zeros(tsc_u.shape)
+    ic_v = np.zeros(tsc_v.shape)
     # interior currents
-    ic_u = scipy.signal.convolve2d(tsc_u, numpy.ones((3, 3)) / 3 / 3, "same")
-    ic_v = scipy.signal.convolve2d(tsc_v, numpy.ones((3, 3)) / 3 / 3, "same")
+    ic_u = scipy.signal.convolve2d(tsc_u, np.ones((3, 3)) / 3 / 3, "same")
+    ic_v = scipy.signal.convolve2d(tsc_v, np.ones((3, 3)) / 3 / 3, "same")
     return ic_u, ic_v
 
 
@@ -336,11 +336,11 @@ def generate_wind(nb_points: int, wnd_norm: float) -> dict:
         model dictionnary (wnd_dir, wnd_norm, wnd_u, wnd_v, wnd_anomaly)
     """
     model = {}
-    # model["wnd_norm"] = numpy.array([numpy.arange(0, 30, 2),] * nb_points).T
-    model["wnd_dir"] = numpy.array([numpy.arange(0, 361, 10), ] * nb_points).T
-    model["wnd_dir"] = numpy.deg2rad(model["wnd_dir"])
-    model["wnd_norm"] = numpy.full(model["wnd_dir"].shape, wnd_norm)
-    model["wnd_u"] = wnd_norm * numpy.cos(model["wnd_dir"])
-    model["wnd_v"] = wnd_norm * numpy.sin(model["wnd_dir"])
-    model["wnd_anomaly"] = model["wnd_norm"] - numpy.mean(model["wnd_norm"])
+    # model["wnd_norm"] = np.array([np.arange(0, 30, 2),] * nb_points).T
+    model["wnd_dir"] = np.array([np.arange(0, 361, 10), ] * nb_points).T
+    model["wnd_dir"] = np.deg2rad(model["wnd_dir"])
+    model["wnd_norm"] = np.full(model["wnd_dir"].shape, wnd_norm)
+    model["wnd_u"] = wnd_norm * np.cos(model["wnd_dir"])
+    model["wnd_v"] = wnd_norm * np.sin(model["wnd_dir"])
+    model["wnd_anomaly"] = model["wnd_norm"] - np.mean(model["wnd_norm"])
     return model

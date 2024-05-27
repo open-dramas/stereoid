@@ -2,7 +2,7 @@ import logging
 from collections import namedtuple
 from typing import Tuple, Optional
 
-import numpy
+import numpy as np
 from drama.geo.bistatic_pol import CompanionPolarizations
 from scipy import interpolate
 
@@ -88,12 +88,12 @@ def set_polarization(rxpol: str) -> Tuple[str, list]:
 # the interpolation algorithm for rotations is split up, because all spectra at the same incident angle require
 # (more-or-less) the same rotation and it is rather slow
 def compute_rotation(alpha_rot: float, ws: dict
-                     ) -> Tuple[numpy.ndarray, numpy.ndarray]:
+                     ) -> Tuple[np.ndarray, np.ndarray]:
     # rotations with alpha_rot in radians
-    kx_h = ws["k_x"] * numpy.cos(alpha_rot) + ws["k_y"] * numpy.sin(alpha_rot)
-    ky_h = ws["k_y"] * numpy.cos(alpha_rot) - ws["k_x"] * numpy.sin(alpha_rot)
-    xy = numpy.column_stack((ws["k_x"].flatten(), ws["k_y"].flatten()))
-    uv = numpy.column_stack((kx_h.flatten(), ky_h.flatten()))
+    kx_h = ws["k_x"] * np.cos(alpha_rot) + ws["k_y"] * np.sin(alpha_rot)
+    ky_h = ws["k_y"] * np.cos(alpha_rot) - ws["k_x"] * np.sin(alpha_rot)
+    xy = np.column_stack((ws["k_x"].flatten(), ws["k_y"].flatten()))
+    uv = np.column_stack((kx_h.flatten(), ky_h.flatten()))
     return xy, uv
 
 # this function does an actual rotation
@@ -102,12 +102,12 @@ def compute_rotation_polar(alpha_rot: float, ws: dict):
     S=ws['S']
     phi=ws['phi']
     phi_int=phi-alpha_rot
-    S_int = numpy.zeros(S.shape)
+    S_int = np.zeros(S.shape)
 
     # interpolation in polar coordinates is tricky due to wrapping, we will do this copying the spectrum a few times
     # it is a bit excessive, so we can speed it up
-    phi=numpy.append(numpy.append(phi-2*numpy.pi,phi),phi+2*numpy.pi)
-    S=numpy.vstack((S,S,S))
+    phi=np.append(np.append(phi-2*np.pi,phi),phi+2*np.pi)
+    S=np.vstack((S,S,S))
 
     # interpolate line-by-line
     for i in range(0,S.shape[1]):
