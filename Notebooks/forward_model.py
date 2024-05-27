@@ -63,12 +63,12 @@ fig, ax = plt.subplots(nrows=1, ncols=2, figsize=(15, 5))
 im1 = ax[0].imshow(drtls.db(fwdm.nrcs_lut(1, cart=True)[0]), vmin=-20, vmax=-7,
                    origin='lower', extent=(u_min, u_max, u_min, u_max))
 #fig.colorbar(im1, ax=ax[0],fraction=0.046, pad=0.04)
-ax[0].set_title("$\sigma_{0,VV}$ Sentinel-1")
+ax[0].set_title(r"$\sigma_{0,VV}$ Sentinel-1")
 im2 = ax[1].imshow(drtls.db(fwdm.nrcs_lut(1, cart=True)[1]), vmin=-20, vmax=-7,
                    origin='lower', extent=(u_min, u_max, u_min, u_max))
 #fig.colorbar(im2, ax=ax[1], fraction=0.046, pad=0.01, label="[dB]")
 fig.colorbar(im2, ax=ax.ravel().tolist(), label="[dB]")
-ax[1].set_title("$\sigma_{0,VP_s}$ Hrmny-A")
+ax[1].set_title(r"$\sigma_{0,VP_s}$ Hrmny-A")
 for ind in range(2):
     ax[ind].set_xlabel("$U_u [m/s]$")
     if ind == 0:

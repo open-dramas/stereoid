@@ -673,11 +673,11 @@ if __name__ == '__main__':
             print(s_bragg_vv, s_break)
 
             if i == 0:
-                plt.plot(theta_i[i], 10 * np.log10(s_spec * (1 - q)), 'b*', label='$\sigma_{sp}$')
-                plt.plot(theta_i[i], 10 * np.log10(s_bragg_vv * (1 - q)), 'g*', label='$\sigma_{br,vv}$')
-                plt.plot(theta_i[i], 10 * np.log10(s_bragg_hh * (1 - q)), 'y*', label='$\sigma_{br,hh}$')
-                # plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'y*', label='$\sigma_{br,vv}$' )
-                plt.plot(theta_i[i], 10 * np.log10(s_break * q), 'r*', label='$\sigma_{wb}$')
+                plt.plot(theta_i[i], 10 * np.log10(s_spec * (1 - q)), 'b*', label=r'$\sigma_{sp}$')
+                plt.plot(theta_i[i], 10 * np.log10(s_bragg_vv * (1 - q)), 'g*', label=r'$\sigma_{br,vv}$')
+                plt.plot(theta_i[i], 10 * np.log10(s_bragg_hh * (1 - q)), 'y*', label=r'$\sigma_{br,hh}$')
+                # plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'y*', label=r'$\sigma_{br,vv}$' )
+                plt.plot(theta_i[i], 10 * np.log10(s_break * q), 'r*', label=r'$\sigma_{wb}$')
 
             if i != 0:
                 plt.plot(theta_i[i], 10 * np.log10(s_spec * (1 - q)), 'b*')

@@ -300,7 +300,7 @@ if __name__ == "__main__":
     plt.plot(wdir_rel, 10 * np.log10(sigma_0))
     plt.grid()
     plt.xlabel("wind direction [deg]")
-    plt.ylabel("$\sigma_0$ [dB]")
+    plt.ylabel(r"$\sigma_0$ [dB]")
     plt.show()
     '''
     # inversion
@@ -319,7 +319,7 @@ if __name__ == "__main__":
     plt.plot(wdir_rel, 10 * np.log10(sigma_0o))
     plt.grid()
     plt.xlabel("wind direction [deg]")
-    plt.ylabel("$\sigma_0$ [dB]")
+    plt.ylabel(r"$\sigma_0$ [dB]")
     plt.show()
     '''
     '''

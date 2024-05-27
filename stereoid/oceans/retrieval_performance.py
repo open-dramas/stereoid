@@ -385,8 +385,8 @@ if __name__ == '__main__':
     plt.contourf(incv, np.linspace(0, ret_perf.umag_err_max, 100), np.transpose(umag_hists),
                  levels=10, cmap='viridis', vmin=0, vmax=1, extend='max')
     plt.xlabel('Incident angle [deg]')
-    plt.ylabel("$\sigma_{|U|} [m/s]$")
-    plt.title("CDF($\sigma_{|U|}$)")
+    plt.ylabel(r"$\sigma_{|U|} [m/s]$")
+    plt.title(r"CDF($\sigma_{|U|}$)")
     plt.colorbar()
     plt.figure()
     # plt.imshow(np.transpose(umag_hists), extent=[incv[0], incv[-1], 0, ret_perf.umag_err_max],
@@ -405,8 +405,8 @@ if __name__ == '__main__':
     plt.contourf(incv, np.linspace(0, ret_perf.tscmag_err_max, 100), np.transpose(tsc_u_hists),
                  levels=10, cmap='viridis', vmin=0, vmax=1, extend='max')
     plt.xlabel('Incident angle [deg]')
-    plt.ylabel("$\sigma_{TSC_u} [m/s]$")
-    plt.title("CDF($\sigma_{TSC_u}$)")
+    plt.ylabel(r"$\sigma_{TSC_u} [m/s]$")
+    plt.title(r"CDF($\sigma_{TSC_u}$)")
     plt.colorbar()
     plt.figure()
     # plt.imshow(np.transpose(umag_hists), extent=[incv[0], incv[-1], 0, ret_perf.umag_err_max],
@@ -414,7 +414,7 @@ if __name__ == '__main__':
     plt.contourf(incv, np.linspace(0, ret_perf.tscmag_err_max, 100), np.transpose(tsc_v_hists),
                  levels=10, vmin=0, vmax=1, extend='max')
     plt.xlabel('Incident angle [deg]')
-    plt.ylabel("$\sigma_{TSC_v} [m/s]$")
-    plt.title("CDF($\sigma_{TSC_v}$)")
+    plt.ylabel(r"$\sigma_{TSC_v} [m/s]$")
+    plt.title(r"CDF($\sigma_{TSC_v}$)")
     plt.colorbar()
     # tsc_v_hists[:,-5]
