@@ -3,12 +3,14 @@ from collections import namedtuple
 from typing import Tuple, Optional
 
 import numpy as np
-import stereoid.utils.tools as tools
+
+import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.forward_models.wrappers as wrappers
+import stereoid.oceans.tools.observation_tools as obs_tools
+import stereoid.utils.tools as tools
 from stereoid.instrument import ObsGeoAngles, RadarModel
 from stereoid.polarimetry import pol_rotations as polrot
-import stereoid.oceans.tools.observation_tools as obs_tools
-import stereoid.oceans.forward_models.spectrum_tools as spec_tools
+
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -544,16 +546,6 @@ def backscatter_doppler(
         dopd["HB"]["m"] = dopd["HB"]["m"] + tsc_dop[:, :, 2]
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     return nrcsd, covd, dopd, q
-
-
-
-# This one is no longer used, so we will go.
-def sum_items(dic: dict, cross=False) -> np.ndarray:
-    if cross is True:
-        _res = sum(dic[item] for item in dic if "cross" in item)
-    else:
-        _res = sum(dic[item] for item in dic if "cross" not in item)
-    return _res
 
 
 # FIXME move thist to instrument/something
