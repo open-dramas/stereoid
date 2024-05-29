@@ -15,7 +15,7 @@ from drama import constants as cnst
 from drama import utils as drtls
 from matplotlib import pyplot as plt
 from scipy import ndimage
-from scipy.interpolate import griddata
+from scipy.interpolate import RegularGridInterpolator, griddata
 
 
 def haversine(
@@ -154,59 +154,66 @@ def read_scenario_ifremer(
         expected by the workbench and the spatial sampling period of
         the output.
     """
-    marc_ds, arome_ds, ww3_ds = map(xr.open_dataset, ncfiles)
+    mars_ds, mars_3d_ds, ww3_ds = map(xr.open_dataset, ncfiles)
     # Use the SSHA grid as the reference
-    lon, lat = marc_ds.longitude, marc_ds.latitude
-    time = np.datetime64("2022-05-22T05:00:00.00")
-    ssha_da = marc_ds.DELTA_XE.sel(time=time)
+    lon, lat = mars_ds.longitude.to_numpy(), mars_ds.latitude.to_numpy()
+    time = np.datetime64("2024-01-01T00:00:00")
+    ssha_da = mars_ds.DELTA_XE.sel(time=time)
     ssha = ssha_da.to_numpy()
-    # The MARC dataset has the NaN values over cells that correspond
+    tsc_u_component = mars_ds.U.sel(time=time).to_numpy()
+    tsc_v_component = mars_ds.V.sel(time=time).to_numpy()
+    # The MARS dataset has the NaN values over cells that correspond
     # to land. Use that as a mask for the WW3 dataset.
     ocean_mask = ~np.isnan(ssha)
     hs = ww3_ds.hs.sel(time=time)
     hs_mask = hs > 0
-    tsc_v_component = ww3_ds.vcur.sel(time=time).where(hs_mask).to_numpy()
-    tsc_u_component = ww3_ds.ucur.sel(time=time).where(hs_mask).to_numpy()
     lon_ww3 = ww3_ds.longitude.to_numpy()
     lat_ww3 = ww3_ds.latitude.to_numpy()
-    tsc_v_component = griddata(
-        (lon_ww3, lat_ww3), tsc_v_component, (lon, lat), method="linear"
-    )
-    tsc_u_component = griddata(
-        (lon_ww3, lat_ww3), tsc_u_component, (lon, lat), method="linear"
-    )
+    # Construct the current vector
     tsc_v = np.zeros(tsc_v_component.shape + (2,))
-    tsc_v[..., 0] = np.where(ocean_mask, tsc_u_component, np.nan)
-    tsc_v[..., 1] = np.where(ocean_mask, tsc_v_component, np.nan)
-    wind_v = np.zeros_like(tsc_v)
+    tsc_v[..., 0] = tsc_u_component
+    tsc_v[..., 1] = tsc_v_component
+    # Get the winds from WW3
     wind_u_component = ww3_ds.uwnd.sel(time=time).where(hs_mask).to_numpy()
     wind_v_component = ww3_ds.vwnd.sel(time=time).where(hs_mask).to_numpy()
+    # WW3 uses a triangular mesh. Put the winds on the same regular
+    # grid as the data from MARS.
     wind_u_component = griddata(
         (lon_ww3, lat_ww3), wind_u_component, (lon, lat), method="linear"
     )
     wind_v_component = griddata(
         (lon_ww3, lat_ww3), wind_v_component, (lon, lat), method="linear"
     )
+    # Construct the wind vector
+    wind_v = np.zeros_like(tsc_v)
     wind_v[..., 0] = np.where(ocean_mask, wind_u_component, np.nan)
     wind_v[..., 1] = np.where(ocean_mask, wind_v_component, np.nan)
-    sst = (
-        arome_ds.t2m.sel(time=time, height=0)
-        .interp(longitude=lon, latitude=lat)
-        .to_numpy()
+    # Get the SST from MARS-3D.
+    sst = mars_3d_ds.TEMP.sel(time=time, level=0, method="nearest").to_numpy()
+    # MARS-3D is on 2.5 km grid. Interploate the SST to the MARS-2D grid.
+    # Dims of SST are (lat, lon). Transpose to have the same order as
+    # the other variables.
+    sst_interpolator = RegularGridInterpolator(
+        (
+            mars_3d_ds.longitude.isel(nj=0).to_numpy(),
+            mars_3d_ds.latitude.isel(ni=0).to_numpy(),
+        ),
+        sst.T,
     )
-    lon = lon.to_numpy()
-    lat = lat.to_numpy()
-    # Calculate the azimuth sampling from the lat-lon grid.
+    sst = sst_interpolator((lon, lat))
+    # From this point on, all inputs are on the MARS_2D grid.
+    # Calculate the azimuth sampling from the lat-lon grid of MARS.
     dx = haversine(lon[0, 0], lat[0, 0], lon[0, 1], lat[0, 1])
     dy = haversine(lon[0, 0], lat[0, 0], lon[1, 0], lat[1, 0])
     if smp_out is None:
         smp_out = dx
     else:
-        # Resample.
+        data_to_resample = (wind_v, tsc_v, sst, ssha, lon, lat)
         xo, yo = calculate_resampled_locations(tsc_v.shape, dx, dy, smp_out)
+        # Resample.
         wind_v, tsc_v, sst, ssha, lon, lat = map(
             lambda data: _resample_model_data(data, xo, yo),
-            (wind_v, tsc_v, sst, ssha, lon, lat),
+            data_to_resample,
         )
 
     if not math.isclose(rot_angle, 0):
