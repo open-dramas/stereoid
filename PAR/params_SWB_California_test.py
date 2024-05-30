@@ -51,6 +51,7 @@ sizer = [240e3, 250e3]
 run = "R13"
 swan_dir = scn_dir / "SWAN"
 swan_file = swan_dir / f"specCal_{run}.nc"
+swan_spectra = True
 read_from_netcdf = True
 swan_as_nc = True
 # Minimum Wave length

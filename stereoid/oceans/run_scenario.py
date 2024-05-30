@@ -17,6 +17,18 @@ import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.oceans.io.write_tools as write_tools
 import stereoid.oceans.io.read_tools as read_tools
 
+WW3_VARIABLE_NAMES_MAP = {
+    "time": "time",
+    "frequency": "freq",
+    "direction": "dir",
+    "station": "site",
+    "efth": "efth",
+    "longitude": "lon",
+    "latitude": "lat",
+    "wnddir": "wdir",
+    "wnd": "wspd",
+}
+WW3_VARIABLES_TO_KEEP = set(WW3_VARIABLE_NAMES_MAP.values())
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 logging.getLogger('numba').setLevel(logging.WARNING)
@@ -100,6 +112,7 @@ def make_default_fwd(p):
     _dirf = os.path.join('stereoid', 'assets', 'test',
                          f'specCal_{p.run}.xarray')
     p.swan_file = getattr(p, 'swan_file', _dirf)
+    p.swan_spectra = getattr(p, "swan_spectra", True)
     p.read_from_netcdf = getattr(p, 'read_from_netcdf', False)
     p.fetch = getattr(p, 'fetch', 100e3)
     p.k_l = getattr(p, 'k_l', None)
@@ -138,34 +151,58 @@ def run_stereoid_fwd(par):
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
 
     # Read model Data and SWAN spectra
-    logger.info("Read model Data")
+    logger.info("Read in model data.")
     sizeaz = par.sizeaz
     sizer = par.sizer
     rot_angle = par.rot_angle
     model_readers = {"California" : read_scenario_California.read_scenario_California,
                      "DALES": read_scenarios.read_scenario_DALES_KNMI,
-                     "Ifremer": read_scenarios.read_scenario_ifremer} 
+                     "Ifremer": read_scenarios.read_scenario_ifremer}
     model, _ = scene_tools.read_scene(par.scn_file, (sizeaz, sizer),
                                       model_readers[par.model_reader], rot_angle,
                                       l1_resolution=par.l1_resolution)
+    logger.info(f"Model data loaded using the {par.model_reader} reader.")
     model_shape = model["sst"].shape
     # FIXME We need to read WWIII spectra where available
-    if par.read_from_netcdf:
-        swan_nc_file = scene_tools.construct_swan_filepath(
-            par.swan_file, par.swan_dir, sizeaz, sizer
-        )
-        logger.info(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
-        ws = xr.open_dataset(swan_nc_file)
+    if par.swan_spectra:
+        if par.read_from_netcdf:
+            swan_nc_file = scene_tools.construct_swan_filepath(
+                par.swan_file, par.swan_dir, sizeaz, sizer
+            )
+            logger.info(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
+            ws = xr.open_dataset(swan_nc_file)
+        else:
+            logger.info(f"Read SWAN spectra from SWAN model at {par.swan_file}.")
+            ws = scene_tools.read_swan_spectra(par.swan_file, sizeaz, sizer,
+                                               par.swan_as_nc, rot_angle)
+            ind = np.isnan(ws['efth'][0, :, 0, 0].values)
+            ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
+            # find the index of the first element that is not nan
+            not_nan_index = (~ind).nonzero()[0][0]
+            # nonzero returns a tuple of an array so index twice
+            ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
+    # At the moment the only two choices for spectra are SWAN and WW3.
+    # If we don't have SWAN spectra then we assume WW3 data.
     else:
-        logger.info(f"Read SWAN spectra from SWAN model at {par.swan_file}.")
-        ws = scene_tools.read_swan_spectra(par.swan_file, sizeaz, sizer,
-                                           par.swan_as_nc, rot_angle)
-        ind = np.isnan(ws['efth'][0, :, 0, 0].values)
-        ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
-        # find the index of the first element that is not nan
-        not_nan_index = (~ind).nonzero()[0][0]
-        # nonzero returns a tuple of an array so index twice
-        ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
+        logger.info(f"Reading WWIII long-wave spectra from netCDF file at {par.swan_file}")
+        ws = xr.open_dataset(par.swan_file)
+        # if "latitude" not in ws.coords:
+        #     ws = ws.rename_vars({"latitude": "latitude_buoy", "longitude": "longitude_buoy"})
+        #     ws = ws.expand_dims({"longitude": model["lon"][0], "latitude": model["lat"][:, 0]})
+        # Rename the WWIII variable names to match those expected by the SWB
+        ws = ws.rename(WW3_VARIABLE_NAMES_MAP)
+        # Drop unused dimension
+        to_drop = list(set(ws.data_vars.keys()) - WW3_VARIABLES_TO_KEEP)
+        ws = ws.drop_vars(to_drop)
+        ws = ws.drop_dims("string40")
+        ws = ws.squeeze("site", drop=True).expand_dims(
+            {"site": np.arange(model["sst"].size)}
+        )
+        # Change order of dimensions to match those of SWAN.
+        ws = ws.transpose("time", "site", "freq", "dir")
+        ws = ws.sortby("dir")
+        # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
+        ws["efth"] = ws.efth * np.pi / 180
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
     _spac = np.arange(shp1).reshape((1, shp1)) * model["dx"]
