@@ -6,8 +6,6 @@ from numba import njit
 from drama import constants as cnst
 import drama.utils as drtls
 
-# import stereoid.utils.tools as tools
-from stereoid.instrument import ObsGeo
 from stereoid.oceans.forward_model import ind_clip
 
 __author__ = "Paco Lopez Dekker"
@@ -871,6 +869,7 @@ class RetrievalModel(object):
 if __name__ == '__main__':
     # %% Prepare....
     from stereoid.oceans import FwdModel
+    from stereoid.instrument import ObsGeo
     from stereoid.oceans.scene_preparation import SceneGenerator
     datadir = "/Users/plopezdekker/Documents/WORK/STEREOID/DATA/ScatteringModels/Oceans"
     fname = "C_band_nrcs_dop_ocean_simulation.nc"
