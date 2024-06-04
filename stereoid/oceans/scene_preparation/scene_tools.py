@@ -1,15 +1,16 @@
-import os
 import logging
+import os
 from typing import Sequence
 
 import numpy as np
 import scipy
-from scipy.ndimage import rotate
 import xarray as xr
+from scipy.ndimage import rotate
 
 # wavespectra is an optional package
 try:
     import wavespectra
+
     has_wavespectra = True
 except ModuleNotFoundError:
     has_pydap = False
@@ -19,7 +20,13 @@ except ModuleNotFoundError:
 logger = logging.getLogger(__name__)
 
 
-def read_scene(scn_file: str, size_cut: list, read_function, rot_angle: float, l1_resolution: float = 1E3):
+def read_scene(
+    scn_file: str,
+    size_cut: list,
+    read_function,
+    rot_angle: float,
+    l1_resolution: float = 1e3,
+):
     """Read california data and SWAN data
     Image size, let us arbitrarily do (20,20)
     For now set the rotation angle to zero, so that the input grids can be
@@ -55,8 +62,8 @@ def read_scene(scn_file: str, size_cut: list, read_function, rot_angle: float, l
     for key in list(model.keys()):
         _shp = len(np.shape(model[key]))
         if _shp == 3:
-            model[f'{key}_u'] = model[key][:, :, 0]
-            model[f'{key}_v'] = model[key][:, :, 1]
+            model[f"{key}_u"] = model[key][:, :, 0]
+            model[f"{key}_v"] = model[key][:, :, 1]
             del model[key]
 
     wnd_norm = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
@@ -125,7 +132,7 @@ def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
         elif _shp == 3:
             dic_out[key] = dic_model[key][slicex, slicey, :]
         else:
-            logger.debug(f'{key} shape not handled by cut_scene function')
+            logger.debug(f"{key} shape not handled by cut_scene function")
     # xs = dx * np.arange(tsc.shape[1])
     # ys = dy * np.arange(tsc.shape[0])
     return dic_out
@@ -221,7 +228,7 @@ def partition_swan_spectra(
 
 
 def read_swan_spectra(
-        swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True, rot_angle: float = 0
+    swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True, rot_angle: float = 0
 ):  # -> wavespectra.specdataset.SpecDataset:
     """Read the SWAN data and crop we read it in a one-dimensional way, because
     alpha=-obsgeo.bist_ang[0][j] wavespectra does weird things.
@@ -231,7 +238,7 @@ def read_swan_spectra(
         swan data path
     size_az: list(min, max)
         Azimutal size of the scene (lat_min, lat_max)
-    sizer: list(min, max) 
+    sizer: list(min, max)
         Range size of the scene (lon_min, lon_max)
     rot_angle: float
         Angle to rotate the scene (degrees) (Default value = 0)
@@ -257,7 +264,7 @@ def read_swan_spectra(
         Ix = (ws.lon >= sizer[0]) & (ws.lon < sizer[1])
         ws = ws.where(Ix & Iy, drop=True)
     else:
-# indices for interpolation/rotation of wave spectra
+        # indices for interpolation/rotation of wave spectra
         x_loc = np.array(ws.lon.values)
         y_loc = np.array(ws.lat.values)
         shp = (np.unique(y_loc).shape[0], np.unique(x_loc).shape[0])
@@ -268,10 +275,10 @@ def read_swan_spectra(
         ix_rot = rotate(ix_temp, rot_angle)
         iy_rot = rotate(iy_temp, rot_angle)
         i_rot = np.round(iy_rot) * shp[1] + np.round(ix_rot)
-        i_rot = i_rot.astype(dtype='int')
-        dx = x_loc[1]-x_loc[0]
+        i_rot = i_rot.astype(dtype="int")
+        dx = x_loc[1] - x_loc[0]
         # new x and y radar coordinates
-        SHP=i_rot.shape
+        SHP = i_rot.shape
         x_rad = np.arange(SHP[1]) * dx
         y_rad = np.arange(SHP[0]) * dx
         Ix = (x_rad >= sizer[0]) & (x_rad < sizer[1])
@@ -284,18 +291,27 @@ def read_swan_spectra(
         x_rad = x_rad[:, Ix]
         y_rad = y_rad[:, Ix]
         i_rad = i_rad[:, Ix]
-        X_vec=x_rad.ravel()
-        Y_vec=y_rad.ravel()
-        I_vec=i_rad.ravel()
+        X_vec = x_rad.ravel()
+        Y_vec = y_rad.ravel()
+        I_vec = i_rad.ravel()
         # create a new dataset
         # FIXME: whether to add or subtract the rotation angle from the directions is very tricky, check this
-        ws = xr.Dataset({"efth": (("time", "site", "freq", "dir"), ws["efth"].values[:, I_vec, :, :]),
-                        "lon": (("site"), X_vec),
-                        "lat": (("site"), Y_vec)},
-                        coords={"time": np.ones(1),
-                                "site": range(1, len(X_vec) + 1),
-                                "freq": ws["freq"].values,
-                                "dir": np.mod(ws["dir"].copy() + rot_angle, 360)})
+        ws = xr.Dataset(
+            {
+                "efth": (
+                    ("time", "site", "freq", "dir"),
+                    ws["efth"].values[:, I_vec, :, :],
+                ),
+                "lon": (("site"), X_vec),
+                "lat": (("site"), Y_vec),
+            },
+            coords={
+                "time": np.ones(1),
+                "site": range(1, len(X_vec) + 1),
+                "freq": ws["freq"].values,
+                "dir": np.mod(ws["dir"].copy() + rot_angle, 360),
+            },
+        )
     return ws
 
 
@@ -327,7 +343,7 @@ def project_deep_currents(tsc_u: np.ndarray, tsc_v: np.ndarray):
 
 
 def generate_wind(nb_points: int, wnd_norm: float) -> dict:
-    """ Fake wind scene to compute LUT 
+    """Fake wind scene to compute LUT
     Parameters:
     -----------
     nb_points: int
@@ -341,7 +357,12 @@ def generate_wind(nb_points: int, wnd_norm: float) -> dict:
     """
     model = {}
     # model["wnd_norm"] = np.array([np.arange(0, 30, 2),] * nb_points).T
-    model["wnd_dir"] = np.array([np.arange(0, 361, 10), ] * nb_points).T
+    model["wnd_dir"] = np.array(
+        [
+            np.arange(0, 361, 10),
+        ]
+        * nb_points
+    ).T
     model["wnd_dir"] = np.deg2rad(model["wnd_dir"])
     model["wnd_norm"] = np.full(model["wnd_dir"].shape, wnd_norm)
     model["wnd_u"] = wnd_norm * np.cos(model["wnd_dir"])
