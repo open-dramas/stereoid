@@ -60,8 +60,12 @@ def read_scene(scn_file: str, size_cut: list, read_function, rot_angle: float, l
             del model[key]
 
     wnd_norm = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    I = wnd_norm < 1
-    model["wnd_u"][I] = 4
+    # Replace values that give norm less than 1 with values that will
+    # give a norm of at least 4.
+    wnd_norm_less_than_one_index = wnd_norm < 1
+    # Preserve the ratio of the two components so that the direction
+    # of the wind is not changed.
+    model["wnd_u"][wnd_norm_less_than_one_index] = 4
     model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
     model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
 
