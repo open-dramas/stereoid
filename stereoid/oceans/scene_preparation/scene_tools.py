@@ -13,7 +13,6 @@ try:
 
     has_wavespectra = True
 except ModuleNotFoundError:
-    has_pydap = False
     has_wavespectra = False
 
 # Define logger level for debug purposes
