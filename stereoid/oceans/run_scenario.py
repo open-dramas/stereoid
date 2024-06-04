@@ -200,9 +200,12 @@ def run_stereoid_fwd(par):
         )
         # Change order of dimensions to match those of SWAN.
         ws = ws.transpose("time", "site", "freq", "dir")
-        ws = ws.sortby("dir")
         # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
         ws["efth"] = ws.efth * np.pi / 180
+        # Convert from the oceanographic convention to the nautical to
+        # match our saved SWAN data.
+        ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
+        ws = ws.sortby("dir")
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
     _spac = np.arange(shp1).reshape((1, shp1)) * model["dx"]
