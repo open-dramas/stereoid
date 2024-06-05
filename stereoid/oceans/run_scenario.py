@@ -308,7 +308,7 @@ def run_stereoid_fwd(par):
         dicm = {}
         for key in list_model_key:
             dicm[key] = dic_final["model"][key]
-            write_tools.save_L2(nfile, dicm, global_attr=par)
+        write_tools.save_L2(nfile, dicm, global_attr=par)
     dic_geometry_s = {}
     for key in dic_geometry.keys():
         dic_geometry_s[key] = dic_geometry[key][::par.spec_samp[1]]
