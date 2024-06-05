@@ -118,6 +118,11 @@ def set_attributes():
                          'type': 'f4',
                          'dimension': (DIM_AZ, DIM_GRG),
                          'fill_value': FILL_VALUE}
+    dic_attr['ssha'] = {'long_name': 'Sea Surface Height Anomaly',
+                         'unit': 'm',
+                         'type': 'f4',
+                         'dimension': (DIM_AZ, DIM_GRG),
+                         'fill_value': FILL_VALUE}
     dic_attr['dca'] = {'long_name': 'Doppler Centroid Anomaly',
                          'unit': 'Hz',
                          'type': 'f4',
@@ -490,7 +495,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         handler.close()
 
 
-def save_L2(filename: str, dic:dict, global_attr = None):
+def save_L2(filename: str, dic: dict, global_attr = None):
     try:
         os.remove(filename)
     except OSError:

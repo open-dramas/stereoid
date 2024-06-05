@@ -281,7 +281,7 @@ def run_stereoid_fwd(par):
                 "fstr_s1": fstr_s1,
             }
             # FIXME: this is initialiting the radar model and running it;
-            # that should not be in forward_models. 
+            # that should not be in forward_models.
             nrcsd_o, dopd_o, isv_o, dgeom = bkscatter_doppler.add_noise(
                 nrcsd, dopd, model["dx"], par, dic_geom=dgeom
             )
@@ -300,9 +300,12 @@ def run_stereoid_fwd(par):
         # Save model data in netcdf
         nfile = f'{par.obs_file}_model.nc'
         par.description = "Model interpolated on swath"
-        dicm = {}
         list_model_key = ("longitude", "latitude", "sst", "tsc_v", "tsc_u", "wnd_u",
                           "wnd_v")
+        # In case our model also has SSHA, add it to the variables to save.
+        if "ssha" in dic_final["model"]:
+            list_model_key = ("ssha", *list_model_key)
+        dicm = {}
         for key in list_model_key:
             dicm[key] = dic_final["model"][key]
             write_tools.save_L2(nfile, dicm, global_attr=par)
