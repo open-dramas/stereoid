@@ -302,9 +302,9 @@ def run_stereoid_fwd(par):
         par.description = "Model interpolated on swath"
         list_model_key = ("longitude", "latitude", "sst", "tsc_v", "tsc_u", "wnd_u",
                           "wnd_v")
-        # In case our model also has SSHA, add it to the variables to save.
-        if "ssha" in dic_final["model"]:
-            list_model_key = ("ssha", *list_model_key)
+        # In case our model outputs come from MARS and WW III, then add SSHA and Hs to the model variables to save
+        if par.model_reader == "Ifremer":
+            list_model_key = ("ssha", "hs", *list_model_key)
         dicm = {}
         for key in list_model_key:
             dicm[key] = dic_final["model"][key]

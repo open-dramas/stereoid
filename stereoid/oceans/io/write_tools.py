@@ -66,7 +66,11 @@ def set_attributes():
                          'type': 'f4',
                          'dimension': (DIM_1,),
                          'fill_value': FILL_VALUE}
-
+    dic_attr['hs'] = {'long_name': 'Significant wave height',
+                         'unit': 'm',
+                         'type': 'f4',
+                         'dimension': (DIM_AZ, DIM_GRG),
+                         'fill_value': FILL_VALUE}
     dic_attr['wave_age'] = {'long_name': 'Inverse Wave age',
                             'unit': '',
                             'type': 'f4',

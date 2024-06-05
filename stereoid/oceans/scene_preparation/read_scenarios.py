@@ -188,6 +188,8 @@ def read_scenario_ifremer(
     wind_v = np.zeros_like(tsc_v)
     wind_v[..., 0] = np.where(ocean_mask, wind_u_component, np.nan)
     wind_v[..., 1] = np.where(ocean_mask, wind_v_component, np.nan)
+    hs = ww3_ds.hs.sel(time=time).where(hs_mask).to_numpy()
+    hs = griddata((lon_ww3, lat_ww3), hs, (lon, lat), method="linear")
     # Get the SST from MARS-3D.
     sst = mars_3d_ds.TEMP.sel(time=time, level=0, method="nearest").to_numpy()
     # MARS-3D is on 2.5 km grid. Interploate the SST to the MARS-2D grid.
@@ -208,16 +210,17 @@ def read_scenario_ifremer(
     if smp_out is None:
         smp_out = dx
     else:
-        data_to_resample = (wind_v, tsc_v, sst, ssha, lon, lat)
+        data_to_resample = (wind_v, hs, tsc_v, sst, ssha, lon, lat)
         xo, yo = calculate_resampled_locations(tsc_v.shape, dx, dy, smp_out)
         # Resample.
-        wind_v, tsc_v, sst, ssha, lon, lat = map(
+        wind_v, hs, tsc_v, sst, ssha, lon, lat = map(
             lambda data: _resample_model_data(data, xo, yo),
             data_to_resample,
         )
 
     if not math.isclose(rot_angle, 0):
         tsc_v = np.nan_to_num(tsc_v)
+        hs = np.nan_to_num(hs)
         wind_v = np.nan_to_num(wind_v)
         sst = np.nan_to_num(sst)
         ssha = np.nan_to_num(ssha)
@@ -249,6 +252,8 @@ def read_scenario_ifremer(
         sst = ma.masked_invalid(sst)
         ssha = ndimage.rotate(ssha, rot_angle, cval=np.nan)
         ssha = ma.masked_invalid(ssha)
+        hs = ndimage.rotate(hs, rot_angle, cval=np.nan)
+        hs = ma.masked_invalid(hs)
         lat = ndimage.rotate(lat, rot_angle, mode="nearest")
         lon = ndimage.rotate(lon, rot_angle, mode="nearest")
     dic_out = {
@@ -256,6 +261,7 @@ def read_scenario_ifremer(
         "wnd": wind_v,
         "sst": sst,
         "ssha": ssha,
+        "hs": hs,
         "lon": lon,
         "lat": lat,
         "grid_spacing": smp_out,
