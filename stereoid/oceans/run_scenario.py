@@ -86,7 +86,8 @@ def make_default(p):
     p.main_out = getattr(p, 'main_out', './')
     p.obs_nonoise_file = getattr(p, 'obs_nonoise_file', 'default_harmony')
     p.obs_file = getattr(p, 'obs_file', 'default_harmony')
-    lvariable = ["Doppler", "Backscatter", "imacs", "cut_off"]
+    # lvariable = ["Doppler", "Backscatter", "imacs", "cut_off"]
+    lvariable = ["Doppler", "Backscatter"] # NOTE Changed Owen
     p.list_variable = getattr(p, 'list_variable', lvariable)
     p.model_reader = getattr(p, "model_reader", "California")
     p.l1_resolution = getattr(p, "l1_resolution", 1E3)
@@ -249,7 +250,8 @@ def run_stereoid_fwd(par):
             k_l=par.k_l,
             add_current_Doppler=par.add_current_Doppler
         )
-        nrcsd, covd, dopd, q = _res
+        # nrcsd, covd, dopd, q = _res
+        nrcsd, covd, dopd, q, dop_mono, tsc_dop = _res # NOTE changed Owen
         os.makedirs(par.main_out, exist_ok=True)
         # Co and cross backscatter and Doppler
         # TODO we ll use the monoeq2bistatic function to create the covariance
@@ -259,15 +261,41 @@ def run_stereoid_fwd(par):
         # the cross terms, where the expected value is zero but the variance
         # isn't.
         # A bit of thinking and validation required.
+        
+        # -------- # NOTE added Owen ----------
+        f0 = 5.4e9
+        k0 = np.pi * 2 * f0 / 3e8
+        fact = k0 / np.pi * np.sin(obs_geo.concordia._inc_m)
+        
+        polarization = par.txpol 
+        cross_pol = "H" if polarization is "V" else "V" 
+        # -------- # NOTE added Owen ----------
 
         dic_final = {"wn": wn, "model": model, "nrcs": nrcsd,
-                     "dop": dopd, "cov": covd}
+                     "dop": dopd, "cov": covd, 
+                     # -------- # NOTE added Owen ----------
+                     "dop_wb": dict(S1 = {polarization : fact * dop_mono['wave_breaking'], cross_pol : fact * dop_mono['wave_breaking_cross']},
+                                    HA = {polarization : np.nan*np.zeros_like(dop_mono['wave_breaking']), cross_pol : np.nan*np.zeros_like(dop_mono['wave_breaking_cross'])},
+                                    HB = {polarization : np.nan*np.zeros_like(dop_mono['wave_breaking']), cross_pol : np.nan*np.zeros_like(dop_mono['wave_breaking_cross'])}), 
+                     "dop_specular": dict(S1 = {polarization : fact * dop_mono['specular'], cross_pol : np.zeros_like(dop_mono['specular'])},
+                                          HA = {polarization : np.nan*np.zeros_like(dop_mono['specular']), cross_pol : np.nan*np.zeros_like(dop_mono['specular'])},
+                                          HB = {polarization : np.nan*np.zeros_like(dop_mono['specular']), cross_pol : np.nan*np.zeros_like(dop_mono['specular'])}), 
+                     "dop_Bragg": dict(S1 = {polarization : fact * dop_mono['Bragg'], cross_pol : np.nan*np.zeros_like(dop_mono['Bragg'])},
+                                       HA = {polarization : np.nan*np.zeros_like(dop_mono['Bragg']), cross_pol : np.nan*np.zeros_like(dop_mono['Bragg'])},
+                                       HB = {polarization : np.nan*np.zeros_like(dop_mono['Bragg']), cross_pol : np.nan*np.zeros_like(dop_mono['Bragg'])}), 
+                     "dop_tsc": dict(S1 = {polarization : tsc_dop[:, :, 0], cross_pol : tsc_dop[:, :, 0]}, # NOTE does not need multiplication with factor, already done
+                                     HA = {polarization : np.nan*np.zeros_like(tsc_dop[:, :, 0]), cross_pol : np.nan*np.zeros_like(tsc_dop[:, :, 0])},
+                                     HB = {polarization : np.nan*np.zeros_like(tsc_dop[:, :, 0]), cross_pol : np.nan*np.zeros_like(tsc_dop[:, :, 0])}) 
+                    # -------- # NOTE added Owen ----------
+        }
+    
         dic_final |= dic_geometry
         nfile = f"{par.obs_nonoise_file}.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
         nfile = f"{par.obs_nonoise_file}.nc"
-        write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
+        # write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
+        write_tools.save_scene(nfile, ("nrcs", "dop", "dop_wb", "dop_specular", "dop_Bragg", "dop_tsc"), dic_final, # NOTE changed Owen
                                global_attr=par)
         _str = "\nSaved the NRCS and Doppler"
         logger.info(f"{_str} in:\n{os.path.dirname(nfile)}.\n")

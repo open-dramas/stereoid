@@ -545,7 +545,8 @@ def backscatter_doppler(
         dopd["HB"]["M"] = dopd["HB"]["M"] + tsc_dop[:, :, 2]
         dopd["HB"]["m"] = dopd["HB"]["m"] + tsc_dop[:, :, 2]
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
-    return nrcsd, covd, dopd, q
+    # return nrcsd, covd, dopd, q
+    return nrcsd, covd, dopd, q, dop_mono, tsc_dop # NOTE changed Owen
 
 
 # FIXME move thist to instrument/something

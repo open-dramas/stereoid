@@ -441,6 +441,24 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
             _shp = dic['cut_off']['HB']['M'].shape
             unit = ''
             long_name = 'Cut-Off'
+        # -------- # NOTE changed Owen ----------
+        elif phyvar == 'dop_wb': 
+            _shp = dic['dop_wb']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from wave-breaking'
+        elif phyvar == 'dop_specular':
+            _shp = dic['dop_specular']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from specular reflection'
+        elif phyvar == 'dop_Bragg':
+            _shp = dic['dop_Bragg']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from Bragg resonant scattering'
+        elif phyvar == 'dop_tsc':
+            _shp = dic['dop_tsc']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from total surface current'
+        # -------- # NOTE changed Owen ----------
         else:
             unit = ''
             long_name = phyvar
