@@ -251,7 +251,8 @@ def run_stereoid_fwd(par):
             add_current_Doppler=par.add_current_Doppler
         )
         # nrcsd, covd, dopd, q = _res
-        nrcsd, covd, dopd, q, dop_mono, tsc_dop = _res # NOTE changed Owen
+        nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res # NOTE changed Owen
+        # breakpoint()
         os.makedirs(par.main_out, exist_ok=True)
         # Co and cross backscatter and Doppler
         # TODO we ll use the monoeq2bistatic function to create the covariance
@@ -268,34 +269,58 @@ def run_stereoid_fwd(par):
         fact = k0 / np.pi * np.sin(obs_geo.concordia._inc_m)
         
         polarization = par.txpol 
-        cross_pol = "H" if polarization is "V" else "V" 
+        cross_pol = "H" if polarization.upper() == "V" else "V" 
         # -------- # NOTE added Owen ----------
 
         dic_final = {"wn": wn, "model": model, "nrcs": nrcsd,
                      "dop": dopd, "cov": covd, 
+                     
                      # -------- # NOTE added Owen ----------
+                     "q": dict(S1 = {polarization : q, cross_pol : q},
+                                    HA = {'M' : np.nan*np.zeros_like(q), 'm' : np.nan*np.zeros_like(q)},
+                                    HB = {'M' : np.nan*np.zeros_like(q), 'm' : np.nan*np.zeros_like(q)}), 
+                     "nrcs_wb": dict(S1 = {polarization : nrcs_mono['wave_breaking'], cross_pol : nrcs_mono['wave_breaking_cross']},
+                                    HA = {'M' : np.nan*np.zeros_like(nrcs_mono['wave_breaking']), 'm' : np.nan*np.zeros_like(nrcs_mono['wave_breaking_cross'])},
+                                    HB = {'M' : np.nan*np.zeros_like(nrcs_mono['wave_breaking']), 'm' : np.nan*np.zeros_like(nrcs_mono['wave_breaking_cross'])}), 
+                     "nrcs_specular": dict(S1 = {polarization : nrcs_mono['specular'], cross_pol : np.nan*np.zeros_like(nrcs_mono['specular'])},
+                                          HA = {'M' : np.nan*np.zeros_like(nrcs_mono['specular']), 'm' : np.nan*np.zeros_like(nrcs_mono['specular'])},
+                                          HB = {'M' : np.nan*np.zeros_like(nrcs_mono['specular']), 'm' : np.nan*np.zeros_like(nrcs_mono['specular'])}), 
+                     "nrcs_Bragg": dict(S1 = {polarization : nrcs_mono['Bragg'], cross_pol : np.nan*np.zeros_like(nrcs_mono['Bragg'])},
+                                       HA = {'M' : np.nan*np.zeros_like(nrcs_mono['Bragg']), 'm' : np.nan*np.zeros_like(nrcs_mono['Bragg'])},
+                                       HB = {'M' : np.nan*np.zeros_like(nrcs_mono['Bragg']), 'm' : np.nan*np.zeros_like(nrcs_mono['Bragg'])}), 
                      "dop_wb": dict(S1 = {polarization : fact * dop_mono['wave_breaking'], cross_pol : fact * dop_mono['wave_breaking_cross']},
-                                    HA = {polarization : np.nan*np.zeros_like(dop_mono['wave_breaking']), cross_pol : np.nan*np.zeros_like(dop_mono['wave_breaking_cross'])},
-                                    HB = {polarization : np.nan*np.zeros_like(dop_mono['wave_breaking']), cross_pol : np.nan*np.zeros_like(dop_mono['wave_breaking_cross'])}), 
-                     "dop_specular": dict(S1 = {polarization : fact * dop_mono['specular'], cross_pol : np.zeros_like(dop_mono['specular'])},
-                                          HA = {polarization : np.nan*np.zeros_like(dop_mono['specular']), cross_pol : np.nan*np.zeros_like(dop_mono['specular'])},
-                                          HB = {polarization : np.nan*np.zeros_like(dop_mono['specular']), cross_pol : np.nan*np.zeros_like(dop_mono['specular'])}), 
+                                    HA = {'M' : np.nan*np.zeros_like(dop_mono['wave_breaking']), 'm' : np.nan*np.zeros_like(dop_mono['wave_breaking_cross'])},
+                                    HB = {'M' : np.nan*np.zeros_like(dop_mono['wave_breaking']), 'm' : np.nan*np.zeros_like(dop_mono['wave_breaking_cross'])}), 
+                     "dop_specular": dict(S1 = {polarization : fact * dop_mono['specular'], cross_pol : np.nan*np.zeros_like(dop_mono['specular'])},
+                                          HA = {'M' : np.nan*np.zeros_like(dop_mono['specular']), 'm' : np.nan*np.zeros_like(dop_mono['specular'])},
+                                          HB = {'M' : np.nan*np.zeros_like(dop_mono['specular']), 'm' : np.nan*np.zeros_like(dop_mono['specular'])}), 
                      "dop_Bragg": dict(S1 = {polarization : fact * dop_mono['Bragg'], cross_pol : np.nan*np.zeros_like(dop_mono['Bragg'])},
-                                       HA = {polarization : np.nan*np.zeros_like(dop_mono['Bragg']), cross_pol : np.nan*np.zeros_like(dop_mono['Bragg'])},
-                                       HB = {polarization : np.nan*np.zeros_like(dop_mono['Bragg']), cross_pol : np.nan*np.zeros_like(dop_mono['Bragg'])}), 
+                                       HA = {'M' : np.nan*np.zeros_like(dop_mono['Bragg']), 'm' : np.nan*np.zeros_like(dop_mono['Bragg'])},
+                                       HB = {'M' : np.nan*np.zeros_like(dop_mono['Bragg']), 'm' : np.nan*np.zeros_like(dop_mono['Bragg'])}), 
                      "dop_tsc": dict(S1 = {polarization : tsc_dop[:, :, 0], cross_pol : tsc_dop[:, :, 0]}, # NOTE does not need multiplication with factor, already done
-                                     HA = {polarization : np.nan*np.zeros_like(tsc_dop[:, :, 0]), cross_pol : np.nan*np.zeros_like(tsc_dop[:, :, 0])},
-                                     HB = {polarization : np.nan*np.zeros_like(tsc_dop[:, :, 0]), cross_pol : np.nan*np.zeros_like(tsc_dop[:, :, 0])}) 
+                                     HA = {'M' : np.nan*np.zeros_like(tsc_dop[:, :, 0]), 'm' : np.nan*np.zeros_like(tsc_dop[:, :, 0])},
+                                     HB = {'M' : np.nan*np.zeros_like(tsc_dop[:, :, 0]), 'm' : np.nan*np.zeros_like(tsc_dop[:, :, 0])}) 
                     # -------- # NOTE added Owen ----------
         }
-    
+        # breakpoint()
         dic_final |= dic_geometry
         nfile = f"{par.obs_nonoise_file}.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
         nfile = f"{par.obs_nonoise_file}.nc"
         # write_tools.save_scene(nfile, ("nrcs", "dop"), dic_final,
-        write_tools.save_scene(nfile, ("nrcs", "dop", "dop_wb", "dop_specular", "dop_Bragg", "dop_tsc"), dic_final, # NOTE changed Owen
+        write_tools.save_scene(nfile, (
+            "nrcs", 
+            "dop", 
+            "q",
+            "nrcs_wb",
+            "nrcs_specular",
+            "nrcs_Bragg",
+            "dop_wb",
+            "dop_specular",
+            "dop_Bragg",
+            "dop_tsc"
+            ), dic_final, # NOTE changed Owen
                                global_attr=par)
         _str = "\nSaved the NRCS and Doppler"
         logger.info(f"{_str} in:\n{os.path.dirname(nfile)}.\n")

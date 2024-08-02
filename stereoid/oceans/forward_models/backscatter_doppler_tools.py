@@ -200,7 +200,6 @@ def backscatter_doppler(
             # we input two times the local wind, which is a bit of a legacy issue, but leave it in for now, it will give use some flexibility
             wnd_dir = model["wnd_dir"][i, j]
             nwnd_local = model["wnd_norm"][i, j]
-
             # call the monostatic wrapper
             if short_wave_spec_type == 'polar':
                 bkscatt = wrappers.backscatter_Doppler_mono_polar
@@ -214,6 +213,7 @@ def backscatter_doppler(
                     fetch,
                     degrees=False,
                     u10_local=nwnd_local,
+                    pol=pol,
                 )
             else:
                 print("Warning! Using Cartesian spectrum might give numerical issues!")
@@ -229,6 +229,7 @@ def backscatter_doppler(
                     fetch,
                     degrees=False,
                     u10_local=nwnd_local,
+                    pol=pol,
                 )
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
@@ -546,7 +547,7 @@ def backscatter_doppler(
         dopd["HB"]["m"] = dopd["HB"]["m"] + tsc_dop[:, :, 2]
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
     # return nrcsd, covd, dopd, q
-    return nrcsd, covd, dopd, q, dop_mono, tsc_dop # NOTE changed Owen
+    return nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop # NOTE changed Owen
 
 
 # FIXME move thist to instrument/something
