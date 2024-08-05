@@ -157,7 +157,7 @@ def read_scenario_ifremer(
     mars_ds, mars_3d_ds, ww3_ds = map(xr.open_dataset, ncfiles)
     # Use the SSHA grid as the reference
     lon, lat = mars_ds.longitude.to_numpy(), mars_ds.latitude.to_numpy()
-    time = np.datetime64("2024-01-01T00:00:00")
+    time = mars_ds.time.isel(time=0).values
     ssha_da = mars_ds.DELTA_XE.sel(time=time)
     ssha = ssha_da.to_numpy()
     tsc_u_component = mars_ds.U.sel(time=time).to_numpy()
