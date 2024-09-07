@@ -91,6 +91,7 @@ def make_default(p):
     p.list_variable = getattr(p, 'list_variable', lvariable)
     p.model_reader = getattr(p, "model_reader", "California")
     p.l1_resolution = getattr(p, "l1_resolution", 1E3)
+    p.f0 = getattr(p, "f0", 5.4e9)
 
 
 def make_default_lut(p):
@@ -248,7 +249,8 @@ def run_stereoid_fwd(par):
             progress_bar=par.progress_bar,
             fetch=par.fetch,
             k_l=par.k_l,
-            add_current_Doppler=par.add_current_Doppler
+            add_current_Doppler=par.add_current_Doppler,
+            f0=par.f0
         )
         # nrcsd, covd, dopd, q = _res
         nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res # NOTE changed Owen
@@ -264,8 +266,7 @@ def run_stereoid_fwd(par):
         # A bit of thinking and validation required.
         
         # -------- # NOTE added Owen ----------
-        f0 = 5.4e9
-        k0 = np.pi * 2 * f0 / 3e8
+        k0 = np.pi * 2 * par.f0 / 3e8
         fact = k0 / np.pi * np.sin(obs_geo.concordia._inc_m)
         
         polarization = par.txpol 
