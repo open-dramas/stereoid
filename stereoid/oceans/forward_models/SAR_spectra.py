@@ -40,6 +40,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                     u10: float, phi_w: float, num_looks: int,
                     cross: Optional[bool] = True,
                     noise: Optional[bool] = True,
+                    pol: str = "V",
                     polbase: Optional[list] = ['m', 'M'],
                     nord: Optional[int] = 5,
                     fetch: Optional[float] = 100E3,
@@ -134,12 +135,16 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
         # scattering coefficients (and Doppler, not required)
         s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(S_ku, k_ku, phi_ku,
                                                               phi_w,
-                                                              obsgeo_angles, u10,
-                                                              fetch, degrees=False)
+                                                              obsgeo_angles, 
+                                                              u10,
+                                                              fetch,
+                                                              pol=pol,
+                                                              degrees=False)
 
         # compute RAR transfer functions
         T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_m,
-                                                              0., mtf='RIM2023',
+                                                              0., 
+                                                              mtf='RIM2023',
                                                               S_ku=S_ku,
                                                               k_ku=k_ku,
                                                               phi_ku=phi_ku,
@@ -147,17 +152,23 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     else:
         # scattering coefficients (and Doppler, not required)
         s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(S_ku, kx_ku, ky_ku,
-                                                          dks_ku, phi_w,
-                                                          obsgeo_angles, u10,
-                                                          fetch, degrees=False)
+                                                          dks_ku, 
+                                                          phi_w,
+                                                          obsgeo_angles, 
+                                                          u10,
+                                                          fetch,
+                                                          pol=pol,
+                                                          degrees=False)
 
         # compute RAR transfer functions
         T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, ky, inc_m, inc_m,
                                                               0, mtf='RIM2023',
                                                               S_ku=S_ku,
                                                               kx_ku=kx_ku,
-                                                              ky_ku=ky_ku, dks_ku=dks_ku,
-                                                              phi_w=phi_w, u10=u10)
+                                                              ky_ku=ky_ku, 
+                                                              dks_ku=dks_ku,
+                                                              phi_w=phi_w, 
+                                                              u10=u10)
 
 
 

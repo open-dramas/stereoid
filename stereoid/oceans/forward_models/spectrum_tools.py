@@ -656,6 +656,7 @@ def make_SAR_spectra(
                                                                cross=True,
                                                                noise=noise,
                                                                nord=4,
+                                                               pol=pol,
                                                                polbase=rxpol,
                                                                fetch=fetch,
                                                                short_wave_spec_type='polar')
