@@ -160,7 +160,7 @@ class RetrievalPerformance(object):
         cov_wd = np.einsum("ikmn,mnkj,ljmn->mnil", j_wd, cov_w, j_wd)
         # Measurement errors
         nrcs = np.transpose(self.fwdm.nrcs_lut(1, cart=True),[1, 2, 0])
-        sigma_dop = np.transpose(radarm.sigma_dop(nrcs), [2, 0, 1])
+        sigma_dop = np.transpose(radarm.sigma_dop(nrcs, f0=f0), [2, 0, 1])
         # covariance matrix
         cov_md = np.zeros_like(cov_wd)
         for ind in range(3):

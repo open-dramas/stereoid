@@ -254,7 +254,6 @@ def run_stereoid_fwd(par):
         )
         # nrcsd, covd, dopd, q = _res
         nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res # NOTE changed Owen
-        # breakpoint()
         os.makedirs(par.main_out, exist_ok=True)
         # Co and cross backscatter and Doppler
         # TODO we ll use the monoeq2bistatic function to create the covariance
@@ -337,7 +336,7 @@ def run_stereoid_fwd(par):
             # FIXME: this is initialiting the radar model and running it;
             # that should not be in forward_models.
             nrcsd_o, dopd_o, isv_o, dgeom = bkscatter_doppler.add_noise(
-                nrcsd, dopd, model["dx"], par, dic_geom=dgeom
+                nrcsd, dopd, model["dx"], par, f0=par.f0, dic_geom=dgeom
             )
 
             dic_final["nrcs"] = nrcsd_o
@@ -362,6 +361,8 @@ def run_stereoid_fwd(par):
         dicm = {}
         for key in list_model_key:
             dicm[key] = dic_final["model"][key]
+
+        # breakpoint()
         write_tools.save_L2(nfile, dicm, global_attr=par)
     dic_geometry_s = {}
     for key in dic_geometry.keys():

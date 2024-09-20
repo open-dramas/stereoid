@@ -214,7 +214,7 @@ def backscatter_doppler(
                     degrees=False,
                     u10_local=nwnd_local,
                     pol=pol,
-                    k_r=k_r, # !!! NOTE added by Owen, should k_r also be supplied?
+                    k_r=k0, # !!! NOTE added by Owen, should k_r also be supplied?  Is K_r the same as k0?
                 )
             else:
                 print("Warning! Using Cartesian spectrum might give numerical issues!")
@@ -231,7 +231,7 @@ def backscatter_doppler(
                     degrees=False,
                     u10_local=nwnd_local,
                     pol=pol,
-                    k_r=k_r, # !!! NOTE added by Owen, should k_r also be supplied?
+                    k_r=k0, # !!! NOTE added by Owen, should k_r also be supplied? Is K_r the same as k0?
                 )
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
@@ -554,7 +554,7 @@ def backscatter_doppler(
 
 # FIXME move thist to instrument/something
 def add_noise(
-    nrcs: dict, dop: dict, dx: float, par, dic_geom: Optional[dict] = {}
+    nrcs: dict, dop: dict, dx: float, par, f0, dic_geom: Optional[dict] = {}
 ) -> None:
     nrcs.pop("incidence", None)
     if "obs_geo" in dic_geom.keys():
@@ -585,5 +585,5 @@ def add_noise(
         b_ati=par.b_ati,
     )
     isv = {}
-    nrcs_o, dop_o, isv_o = radarm.add_errors(nrcs, dop, isv)
+    nrcs_o, dop_o, isv_o = radarm.add_errors(nrcs, dop, isv, f0=f0)
     return nrcs_o, dop_o, isv_o, dic_geom
