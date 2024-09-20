@@ -185,7 +185,7 @@ def backscatter_doppler(
                                               (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
         obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
         kr_d = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
-
+        # breakpoint()
         for i in range(0, SHP[0]):  # goes over each row (y-direction)
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
@@ -214,6 +214,7 @@ def backscatter_doppler(
                     degrees=False,
                     u10_local=nwnd_local,
                     pol=pol,
+                    k_r=k_r, # !!! NOTE added by Owen, should k_r also be supplied?
                 )
             else:
                 print("Warning! Using Cartesian spectrum might give numerical issues!")
@@ -230,6 +231,7 @@ def backscatter_doppler(
                     degrees=False,
                     u10_local=nwnd_local,
                     pol=pol,
+                    k_r=k_r, # !!! NOTE added by Owen, should k_r also be supplied?
                 )
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]

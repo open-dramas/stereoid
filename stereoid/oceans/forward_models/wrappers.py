@@ -71,7 +71,7 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
     # Radar Imaging Model (RIM)
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean,
                                                       k_r=k_r)
-    _, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=obs_geo.inc_m, u_10=U_mean, fetch=fetch)
+    _, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=obs_geo.inc_m, u_10=U_mean, fetch=fetch, k_r=k_r)
 
     s_sp=sigma_los[0]
     s_br=sigma_los[1] if pol.upper() == "V" else sigma_los[2] # NOTE changed Owen
@@ -210,7 +210,7 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     return s_me, d_bi
 
 
-def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
+def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean, k_r,
                              fetch, degrees=True, u10_local=0, pol = "V", model='Kudry2005'):
     """
 
@@ -247,10 +247,12 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
     if model == 'Kudry2005':
         s_sp, s_br, s_wb, q = backscatter.backscatter_Kudry2005(S, k_x, k_y, dks,
                                                                 phi_w, theta=obs_geo.inc_m,
-                                                                pol=pol,
+                                                                pol=pol, 
+                                                                k_r=k_r,  # NOTE added Owen
                                                                 u_10=U_mean, degrees=degrees)
         _, s_wbcr = backscatter.backscatter_crosspol(S, k_x, k_y, dks, theta=obs_geo.inc_m,
                                                      alpha=0,
+                                                     k_r=k_r, # NOTE added Owen
                                                      u_10=U_mean, fetch=fetch, degrees=degrees)
         s_mono = {'Bragg': s_br, 'specular': s_sp, 'wave_breaking': s_wb,
                   'wave_breaking_cross': s_wbcr}
@@ -266,14 +268,18 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
                                                                     phi_sw, A_sw,
                                                                     phi_w, U_mean,
                                                                     pol =pol, rat=rat,
+                                                                    k_r=k_r, # NOTE added Owen
                                                                     u_10_local=u10_local)
 
     if model == 'Kudry2023':
         # Radar Imaging Model (RIM)
         sigma_los, dsigmadth, q_s = backscatter_Kudry2023(S, k_x, k_y, dks, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean,
-                                                          k_r=0, degrees=False)
+                                                        #   k_r=0,  NOTE commented Owen
+                                                          k_r=k_r, # NOTE added Owen
+                                                          degrees=False)
         _, s_wbcr = backscatter.backscatter_crosspol(S, k_x, k_y, dks, theta=obs_geo.inc_m,
                                                      alpha=0,
+                                                     k_r=k_r, # NOTE added Owen
                                                      u_10=U_mean, fetch=fetch, degrees=degrees)
 
         s_mono = {'Bragg': sigma_los[1], 'specular': sigma_los[0], 'wave_breaking': sigma_los[3],
@@ -291,7 +297,10 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
         # FIXME: this is a bit ugly, DopRIM2023_DP calls implicitly backscatter_Kudry2023
         c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP(S, k_x, k_y, dks,
                                                                                    obs_geo.inc_m, U_mean,
-                                                                                   phi_w, k_r=0)
+                                                                                   phi_w, 
+                                                                                #    k_r=0, NOTE commented Owen
+                                                                                   k_r=k_r, # NOTE added Owen
+                                                                                   )
 
     # monostatic Doppler components (specular, Bragg, wave breaking)
     # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
