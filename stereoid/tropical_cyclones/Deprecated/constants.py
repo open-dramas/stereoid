@@ -1,5 +1,7 @@
 import numpy as np
 
+from stereoid.oceans.forward_models.RIM_constants import constants as co
+
 class constants:
     # some constants
     g = 9.81 # gravitational constant
@@ -7,7 +9,7 @@ class constants:
     eps_w = complex(73, 18)  # dielectric constant water
     c = 3E8 # speed-of-light
     f_c = 9.6E9 #5.405E9  # carrier frequency (hardcoded)
-    la_r = 0.056  # wavelength C-band radar (hardcoded)
+    la_r = co.la_r   # wavelength C-band radar (hardcoded)
     s_wb = np.sqrt( 0.19 )  # square of the mean square slope of enhanced surface roughness (Kudryavtsev et al, 2003)
     eps_wb = 5E-3  # ratio of vert. to horiz. scale of breaking zone (Kudry et al, 2003)
     theta_wb = 5E-2  # mean tilt of non-Bragg scattering (Kudryavtsev et al, 2003)
