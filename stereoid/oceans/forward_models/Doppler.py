@@ -16,7 +16,7 @@ from stereoid.oceans.waves.wave_spectra import Kudry_spec_polar
 # it is a simplified version of the DopRIM and excludes specular scattering from regular surfaces
 # note, to be consistent with Hansen2012, c_B and c_np in eq. 30 are used here as c_br_bar and c_wb_bar
 # the latter makes it a bit confusing, but they are treated consistently later on
-def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r=0, u_10_local=0):
+def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r, u_10_local=0):
     """
 
     Parameters
@@ -34,11 +34,6 @@ def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r=0, u_10_local=0):
     -------
 
     """
-
-    # radar wave length
-    if k_r == 0:
-        la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
-        k_r = 2 * np.pi / la_r  # radar wave number
 
     # call backscatter
     sigma_los, dsigmadth, q = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=theta, u_10=u_10, k_r=k_r)
@@ -227,7 +222,7 @@ def DopRIM2023_DP(S, kx, ky, dks, theta, u_10, phi_w, k_r, u_10_local=0):
 # FIXME: be very careful with the signs of the MTF's (not sure if they are fully correction in the 'old DopRIM's'
 # this is the implementation for a multi-wave system as defined in Hansen et al. (2012), equations refer to this paper
 # for bi-static variants, rotate the input spectrum, wind direction, current direction and swell direction towards the range direction
-def DopRIM(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w, u_10, pol='V', k_r=0,
+def DopRIM(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w, u_10, k_r, pol='V', 
            rat=np.array([0.1, 0.8, 0.1]), degrees=False, u_10_local=0):
     # S: wave spectrum (only wind waves up to 1/4 of the radar wave number)
     # kx,ky: wavenumbers
@@ -254,15 +249,15 @@ def DopRIM(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w
         phi_w = np.deg2rad(phi_w)
     else:
         alpha = alpha_p
-    # radar wavelength
-    if k_r == 0:
-        la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
-        k_r = 2 * np.pi / la_r  # radar wave number
-        # PLD: I moved the next inside the if clause, because we will pass
-        # the correcty bistatically scalled k_r to the function instead
-        # of computing it (wrongly)
-        if alpha != 0:
-            k_r = k_r * np.cos(alpha / 2)
+    # # radar wavelength
+    # if k_r == 0:
+    #     la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
+    #     k_r = 2 * np.pi / la_r  # radar wave number
+    #     # PLD: I moved the next inside the if clause, because we will pass
+    #     # the correcty bistatically scalled k_r to the function instead
+    #     # of computing it (wrongly)
+    #     if alpha != 0:
+    #         k_r = k_r * np.cos(alpha / 2)
 
     # some computations
     u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)  # drag velocity
@@ -416,7 +411,7 @@ def DopRIM(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w
 
 
 # Dual-pol version of DopRIM
-def DopRIM_DP(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w, u_10, k_r=0,
+def DopRIM_DP(S, kx, ky, dks, theta, alpha_p, v_c, phi_c, k_sw, phi_sw, A_sw, phi_w, u_10, k_r,
               rat=np.array([0.1, 0.8, 0.1]), degrees=False, u_10_local=0):
     # S: wave spectrum (only wind waves up to 1/4 of the radar wave number)
     # kx,ky: wavenumbers

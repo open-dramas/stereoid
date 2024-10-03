@@ -44,7 +44,7 @@ def make_grids_bistatic(shape: np.ndarray, nrcs_list_key: Optional[list]=LIST_BI
 
 # Monostatic wrapper for polar spectra
 def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
-                             fetch, degrees=True, u10_local=0, k_r=0, pol="V"):
+                             fetch, k_r, degrees=True, u10_local=0, pol="V"):
     """
 
     Parameters
@@ -106,7 +106,7 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
 
 # Monostatic equivalent wrapper for polar spectra
 def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_geo_angles,
-                                 U_mean, fetch, pol, degrees=True, k_r=0, u10_local=0):
+                                 U_mean, fetch, pol, k_r, degrees=True, u10_local=0):
     """
 
     Parameters
@@ -314,7 +314,7 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean, k_r,
     return s_mono, d_mono, q
 
 def backscatter_Doppler_monoeq(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_geo_angles,
-                                 U_mean, fetch, pol, degrees=True, k_r=0, u10_local=0, model='Kudry2005'):
+                                 U_mean, fetch, pol, k_r, degrees=True,  u10_local=0, model='Kudry2005'):
     """
 
     Parameters
@@ -506,7 +506,7 @@ def plot_grids(SP,BR,WB,res,grid_type='Doppler',ti='co-pol mono',co='plasma',vmi
 
 ### Do not use this one ###
 def backscatter_Doppler_bistatic(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_geo_angles,
-                                 U_mean, fetch, pol, degrees=True,k_r=0, u10_local=0):
+                                 U_mean, fetch, pol, k_r, degrees=True, u10_local=0):
 
     # for now turn swell and currents off
     v_c = 0

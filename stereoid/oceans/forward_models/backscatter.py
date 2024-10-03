@@ -10,7 +10,7 @@ from stereoid.oceans.waves.wave_spectra import spec_peak
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 
 
-def backscatter_Kudry2023_polar(S, k, phi, phi_w=0, theta=np.deg2rad(35), u_10=10, k_r=0):
+def backscatter_Kudry2023_polar(S, k, phi, k_r, phi_w=0, theta=np.deg2rad(35), u_10=10):
     """
 
     Parameters
@@ -18,10 +18,10 @@ def backscatter_Kudry2023_polar(S, k, phi, phi_w=0, theta=np.deg2rad(35), u_10=1
     S: wave spectrum
     k: wave number
     phi: direction with respect to cross-track
+    k_r: wave number corrected for the bistatic geometry
     phi_w: wind direction
     theta: incident angle
     u_10: wind speed
-    k_r: wave number corrected for the bistatic geometry
 
     Returns
     -------
@@ -36,11 +36,6 @@ def backscatter_Kudry2023_polar(S, k, phi, phi_w=0, theta=np.deg2rad(35), u_10=1
 
     # wind stress
     u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)
-
-    # radar wave length
-    if k_r == 0:
-        la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
-        k_r = 2 * np.pi / la_r  # radar wave number
 
     # angular frequency and some conversions
     k_inv = 1 / k
@@ -157,7 +152,7 @@ def backscatter_Kudry2023_polar(S, k, phi, phi_w=0, theta=np.deg2rad(35), u_10=1
     return sigma_los, dsigmadth, q
 
 
-def backscatter_Kudry2023(S, kx, ky, dks, phi_w=0, theta=35, u_10=10, k_r=0, degrees: Optional[bool] = True):
+def backscatter_Kudry2023(S, kx, ky, dks, k_r, phi_w=0, theta=35, u_10=10, degrees: Optional[bool] = True):
     """
 
     Parameters
@@ -182,11 +177,6 @@ def backscatter_Kudry2023(S, kx, ky, dks, phi_w=0, theta=35, u_10=10, k_r=0, deg
         theta = np.deg2rad(theta)
         phi_w = np.deg2rad(phi_w)
     u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)
-
-    # radar wave length
-    if k_r == 0:
-        la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
-        k_r = 2 * np.pi / la_r  # radar wave number
 
     # angular frequency and some conversions
     k = np.sqrt(kx ** 2 + ky ** 2)
@@ -315,13 +305,12 @@ def backscatter_Kudry2023(S, kx, ky, dks, phi_w=0, theta=35, u_10=10, k_r=0, deg
 # Kudryavtsev et al. (2005) backscatter
 # for a bistatic system, a polarization rotation is required for each scattering mechanism 'backscatter_Kudry2005'
 # for bi-static variants, rotate the input spectrum and wind speed by -alpha/2 or alpha/2
-def backscatter_Kudry2005(S, kx, ky, dks,
+def backscatter_Kudry2005(S, kx, ky, dks, k_r,
                           phi_w: Optional[float] = 0,
                           theta: Optional[float] = 35,
                           alpha: Optional[float] = 0,
                           pol: Optional[str] = 'V',
                           u_10: Optional[float] = 10,
-                          k_r: Optional[float] = 0,
                           degrees: Optional[bool] = True):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
@@ -348,15 +337,15 @@ def backscatter_Kudry2005(S, kx, ky, dks,
     C[0, 0] = 0  # phase velocity
     phi_k = np.arctan2(ky, kx)  # wave directions
 
-    # radar wave length
-    if k_r == 0:
-        la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
-        k_r = 2 * np.pi / la_r  # radar wave number
-        # PLD: I moved the next inside the if clause, because we will pass
-        # the correcty bistatically scalled k_r to the function instead
-        # of computing it (wrongly)
-        if alpha != 0:
-            k_r = k_r * np.cos(alpha / 2)
+    # # radar wave length
+    # if k_r == 0:
+    #     la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
+    #     k_r = 2 * np.pi / la_r  # radar wave number
+    #     # PLD: I moved the next inside the if clause, because we will pass
+    #     # the correcty bistatically scalled k_r to the function instead
+    #     # of computing it (wrongly)
+    #     if alpha != 0:
+    #         k_r = k_r * np.cos(alpha / 2)
 
     k_d = co.d * k_r
     k_wb = 2 * np.pi / 0.3  # Kudry et al. 2005, above eq. 19
@@ -445,7 +434,7 @@ def backscatter_Kudry2005(S, kx, ky, dks,
 
 
 # this is based on Kudryavtsev et al. (2019)
-def backscatter_crosspol_polar(S, k, phi, theta=35, u_10=20, k_r=0, fetch=500E3):
+def backscatter_crosspol_polar(S, k, phi, k_r, theta=35, u_10=20, fetch=500E3):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
     # dks: two-dimensional wave number resolution of the spectrum
@@ -496,7 +485,7 @@ def backscatter_crosspol_polar(S, k, phi, theta=35, u_10=20, k_r=0, fetch=500E3)
 
 
 # this is based on Kudryavtsev et al. (2019)
-def backscatter_crosspol(S, kx, ky, dks, theta=35, alpha=0, u_10=20, k_r=0, fetch=500E3, degrees=True):
+def backscatter_crosspol(S, kx, ky, dks, k_r, theta=35, alpha=0, u_10=20, fetch=500E3, degrees=True):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
     # dks: two-dimensional wave number resolution of the spectrum
@@ -520,13 +509,13 @@ def backscatter_crosspol(S, kx, ky, dks, theta=35, alpha=0, u_10=20, k_r=0, fetc
     C[0, 0] = 0  # phase velocity
     phi_k = np.arctan2(ky, kx)  # wave directions
 
-    # radar wave length
-    if k_r == 0:
-        la_r = co.c / co.f_c  # radar wave length
-        k_r = 2 * np.pi / la_r  # radar wave number
-        # PLD see comment in previous function. We will pass bistatic-corrected k_r
-        if alpha != 0:
-            k_r = k_r * np.cos(alpha / 2)
+    # # radar wave length
+    # if k_r == 0:
+    #     la_r = co.c / co.f_c  # radar wave length
+    #     k_r = 2 * np.pi / la_r  # radar wave number
+    #     # PLD see comment in previous function. We will pass bistatic-corrected k_r
+    #     if alpha != 0:
+            # k_r = k_r * np.cos(alpha / 2)
 
     #### Bragg scattering
     # we have to check the 'absolute of Gpp-Gqq', in our function we already take G already absolute
