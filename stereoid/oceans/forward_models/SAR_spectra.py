@@ -29,7 +29,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 # Radar Wave length
-K_R = 2 * np.pi / co.la_r
+# K_R = 2 * np.pi / co.la_r
 
 
 # FIXME: only works for 'V' transmit now
@@ -38,6 +38,7 @@ K_R = 2 * np.pi / co.la_r
 # run multistatic SAR spectra for the Harmony scientific work bench
 def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                     u10: float, phi_w: float, num_looks: int,
+                    K_R: float, 
                     cross: Optional[bool] = True,
                     noise: Optional[bool] = True,
                     pol: str = "V",
@@ -139,11 +140,13 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                                                               u10,
                                                               fetch,
                                                               pol=pol,
+                                                              k_r=K_R,
                                                               degrees=False)
 
         # compute RAR transfer functions
         T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_m,
                                                               0., 
+                                                              K_R=K_R,
                                                               mtf='RIM2023',
                                                               S_ku=S_ku,
                                                               k_ku=k_ku,
@@ -157,12 +160,15 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                                                           obsgeo_angles, 
                                                           u10,
                                                           fetch,
+                                                          k_r=K_R,
                                                           pol=pol,
                                                           degrees=False)
 
         # compute RAR transfer functions
         T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, ky, inc_m, inc_m,
-                                                              0, mtf='RIM2023',
+                                                              0, 
+                                                              K_R=K_R,
+                                                              mtf='RIM2023',
                                                               S_ku=S_ku,
                                                               kx_ku=kx_ku,
                                                               ky_ku=ky_ku, 
@@ -457,7 +463,8 @@ def compute_noise(sigma_n):
     return N
 
 # bistatic RAR transfer functions
-def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
+def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, 
+                                 K_R: float, mtf='Schulz',
                            phi_w=0.0, u10=10.0, S_ku=0,
                            k_ku=0, phi_ku=0, fetch=100E3):
     """Transfer function for RAR bistatic
@@ -578,7 +585,8 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
 
 
 # bistatic RAR transfer functions
-def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
+def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, 
+                           K_R: float, mtf='Schulz',
                            phi_w=0.0, u10=10.0, S_ku=0,
                            kx_ku=0, ky_ku=0, dks_ku=0, fetch=100E3, pol='V'):
     """Transfer function for RAR bistatic

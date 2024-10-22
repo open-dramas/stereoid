@@ -380,6 +380,7 @@ def run_stereoid_fwd(par):
             par.spec_samp,
             par.SAR_spectra_lambda_max,
             par.SAR_spectra_looks,
+            k_r=k0, # NOTE is k_r same as k0?
             pol=par.txpol,
             rxpol=par.rxpolbase,
             swell=False,
