@@ -51,7 +51,7 @@ run='R13'
 #swan_dir = os.path.join(path, 'RESULTS', 'SWAN')
 swan_dir = '/home/lgaultier/src/stereoid/assets/test'
 swan_file = os.path.join(swan_dir, f'specCal_{run}.xarray')
-read_from_netcdf = True
+read_from_netcdf = True # Flip these for full extent owen
 swan_as_nc = False
 # Minimum Wave length
 lambda_min = 0.005

@@ -251,7 +251,7 @@ class RetrievalModel(object):
             return 0
 
     @staticmethod
-    @njit
+    #@njit
     def __ret_l2_cart_loop(nrcs_f: np.ndarray, imacs_f: np.ndarray,
                            cut_off_f: np.ndarray, sigma_nrcs_scl: float,
                            weight_nrcs: np.ndarray,
@@ -359,7 +359,7 @@ class RetrievalModel(object):
                         cut_off_ind = 0
 
             # get stress-equivalent wind speed
-            # v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
+            v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
             ww_u[ind] = w_u_v[u_ind]
             ww_v[ind] = w_v_v[v_ind]
 

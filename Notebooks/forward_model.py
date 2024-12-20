@@ -81,6 +81,7 @@ for ind in range(2):
 # \frac{\partial \sigma_{0,H-B}}{\partial U_u} & \frac{\partial \sigma_{0,H-B}}{\partial U_v} \end{pmatrix}$$
 
 ## Jacobian of NRCS GMF and CDCA GMF for the incident angle specified
+incm = fwdm.inc
 jac_n, jac_d = fwdm.fwd_jacobian(incm)
 # the result is a n_sat x 2 pol x 2-D space x n_wind_v x n_wind_u matrix
 # we can visualize a few gradients
@@ -127,7 +128,7 @@ for ind1 in range(3):
 # +
 incm = 35 # Monostatic incident angle
 along_track_separation = 350e3
-swth_bst = sargeo.SingleSwathBistatic(par_file=paths["par"] / "Hrmny_2020_1.cfg", dau=along_track_separation) 
+swth_bst = sargeo.SingleSwathBistatic(par_file=paths["par"] / "Hrmny_2021_1.cfg", dau=along_track_separation) 
 obsgeo = ObsGeo.from_swath_geo(incm, swth_bst, ascending=True)
 mode = 'IWS'  # Set observation mode
 az_res_dct = {"WM":5, "IWS":20}
@@ -139,9 +140,9 @@ rx_dual_name = 'tud_2020_dual6m' # full system, will have 3 dB better NESZ, etc.
 main_dir = paths["main"]
 par_dir = paths["par"]
 run_id = "2020_1"
-fstr_dual = strsarperf.sarperf_files(main_dir, rx_dual_name, mode=mode, runid=run_id, pardir=par_dir)
-fstr_ati = strsarperf.sarperf_files(main_dir, rx_ati_name, mode=mode, runid=run_id, pardir=par_dir)
-fstr_s1 = strsarperf.sarperf_files(main_dir, 'sentinel', is_bistatic=False, mode=mode, runid=run_id, pardir=par_dir)
+fstr_dual = strsarperf.sarperf_files(main_dir, rx_dual_name, mode=mode, runid=run_id, parpath=par_dir)
+fstr_ati = strsarperf.sarperf_files(main_dir, rx_ati_name, mode=mode, runid=run_id, parpath=par_dir)
+fstr_s1 = strsarperf.sarperf_files(main_dir, 'sentinel', is_bistatic=False, mode=mode, runid=run_id, parpath=par_dir)
 radarm = RadarModel(obsgeo, fstr_s1, fstr_dual, fstr_ati, az_res=az_res, prod_res=2e3, b_ati=9) 
 # -
 
