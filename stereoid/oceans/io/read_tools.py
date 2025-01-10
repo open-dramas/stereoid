@@ -41,6 +41,7 @@ def read_pickle(ifile: str) -> dict:
 def read_netcdf(ifile: str, list_var: Optional[list] = None) -> dict:
     dic = {}
     handler = netCDF4.Dataset(ifile, 'r')
+    handler.set_auto_mask(False) #PC: bugfix to prevent masked arrays (njit compatability)
     if list_var is not None:
         _list = list_var
     else:

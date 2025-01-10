@@ -988,7 +988,7 @@ class FwdModel(object):
         )
 
     def __lut_pol2cart(self, dinc, order=3):
-        u_max = self.wspeedv.max()
+        u_max = self.wspeedv.max() #PC try: /sqrt(2)
         nu = int(2 * np.ceil(u_max / self.wcrt_step))
         self.w_u = np.linspace(-u_max, u_max, nu)
         self.w_v = self.w_u.copy()

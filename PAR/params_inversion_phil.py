@@ -48,15 +48,19 @@ else:
     model_file = os.path.join(data_directory, f'{_pattern}.pyo')
 dx = 1E3
 subsample = [10, 10]
-sigma_imacs = [8E-6, 8E-6] #0.04E-3
-sigma_dir0 = [10, 10]
+sigma_imacs = [8E-6, 8E-6] #PC: was 8E-6 #0.04E-3
+#sigma_imacs = [1E-1, 1E-1] #PC: was 8E-6 #0.04E-3 for normalize=False
+sigma_dir0 = [60, 30]
 sigma_norm0 = [2.8, 0.8]
 pyramid_factor = [10, 1]
-threshold_cost = 40
+threshold_cost = 40 #PC: was 40
 threshold_nrcs = 1
 half_filter_nrcs = 5
-weight_imacs = [[0, 1., 0.], [1., 1., 1.]]
-weight_nrcs = [[0, 1., 0.], [1., 1., 1.]]
+weight_imacs = [[0., 1., 0.], [1, 1, 1]]
+# weight_imacs = [[0, 0., 0.], [0., 0., 0.]]
+# weight_nrcs = [[1, 1., 1.], [1., 1., 1.]]
+weight_nrcs = [[0., 1., 0.], [1., 1., 1.]]
+
 fetch = 500e3
 
 
@@ -65,7 +69,7 @@ out_directory = paths["results"]
 out_file = f'L2_{_pattern}'
 
 ## PC: added
-normalise_imacs = True
+normalise_imacs = False
 filt_imacs = None
 filt_cutoff = None
 no_iwa = 0

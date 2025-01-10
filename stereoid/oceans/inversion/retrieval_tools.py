@@ -90,7 +90,8 @@ def mask_invalid_retrieval(w_u: np.ndarray, w_v: np.ndarray, j1a:np.ndarray,
         j1d02 = j1d0.reshape((shape0, shape1, shape3, shape3))
         j1min = np.nanmin(np.nanmin(j1a2 + j1d02, axis=2), axis=2)
     else:
-        j1min = (j1a + j1d0).reshape((shape0, shape1))
+        #j1min = (j1a + j1d0).reshape((shape0, shape1)) PC: j1d0 = j1a+j1b+j1d0
+        j1min = j1d0.reshape((shape0, shape1))
     w_u[np.where(j1min > threshold_j)] = float("nan")
     w_v[np.where(j1min > threshold_j)] = float("nan")
     return w_u, w_v

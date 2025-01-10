@@ -41,7 +41,7 @@ def rot_vect(vecd, northing_rad=-np.radians(100)):
     return np.einsum("km,nom->nok", rot_m, vecd)
 
 
-def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', figsize=(3.25, 10),
+def geoplot(xrdata, varname, basedata=None, bvarname=None, sat='S1', pol='M', figsize=(3.25, 10),
             vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1,
             cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
             txt=None, draw_labels=True, db=True, cblabelcolor=None, cblabeltxt='',
@@ -60,11 +60,11 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', f
     """
 
     d = xrdata[varname].values[2:-2]
-    if len(d.shape) > 3:
-        #print("Selecting %s", sat)
-        d = xrdata[varname].sel(sat=sat, pol=pol).values[2:-2]
-    if (varname in ["nrcs", "NRCS"]) and db:
-        d = 10*np.log10(d)
+    # if len(d.shape) > 3:
+    #     #print("Selecting %s", sat)
+    #     d = xrdata[varname].sel(sat=sat, pol=pol).values[2:-2]
+    # if (varname in ["nrcs", "NRCS"]) and db:
+    #     d = 10*np.log10(d)
     # d = ma.masked_invalid(d)
     #print(d.min())
     #print(d.max())
@@ -143,9 +143,10 @@ def geoplot(xrdata, varname, basedata=None, bvarname='SST', sat='S1', pol='M', f
 
     cb = fig.colorbar(im, cax=cbaxes, ticks=[vmin, vmax], orientation='vertical')
     #cb.set_label(cblabeltxt, rotation=0)
-    cb.ax.set_xlabel(cblabeltxt, color=cblabelcolor)
+    
     cbaxes.yaxis.tick_left()
     if not cblabelcolor is None:
+        cb.ax.set_xlabel(cblabeltxt, color=cblabelcolor)
         cbaxes.tick_params(labelcolor=cblabelcolor)
     # A text box for the title
 

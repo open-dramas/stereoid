@@ -136,6 +136,123 @@ def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
     # ys = dy * np.arange(tsc.shape[0])
     return dic_out
 
+def read_scene_xr(
+    scn_file: str,
+    size_cut: list,
+    read_function,
+    rot_angle: float,
+    l1_resolution: float = 1e3,
+):
+    """Read california data and SWAN data
+    Image size, let us arbitrarily do (20,20)
+    For now set the rotation angle to zero, so that the input grids can be
+    aligned properly
+    Otherwise, make sure that you run SWAN on the according, rotated gridi
+    as well
+    Parameters:
+    ----------
+    scn_file: str
+        scn_file path
+    size_cut: list
+        min and max of the area to be processed
+    read_function: function
+        read function for the model
+    rot_angle: float
+        angle to rotate the grid (in degrees)
+
+    Returns:
+    --------
+    dict
+        model xarray (wnd_u, wnd_v, tsc_u, tsc_v, wnd_norm, wnd_dir
+                           ic_u, ic_v, dx, dy, dudy, dudx, dvdy, dvdx,
+                           dicudy, dicudx, dicvdy, dicvdx,...)
+    dict
+        model mean dictionnary with sst and wnd_norm mean
+    """
+    # TODO: we should refactor this, California cannot be hard coded as only option
+    # AT: REVIEW
+    model_all, dx = read_function(scn_file, smp_out=l1_resolution, rot_angle=rot_angle)
+    # Cut model:
+    # ToDo: Handle irregular grid
+    model = cut_scene(model_all, dx, size_cut[0], size_cut[1])
+    for key in list(model.keys()):
+        _shp = len(np.shape(model[key]))
+        if _shp == 3:
+            model[f"{key}_u"] = model[key][:, :, 0]
+            model[f"{key}_v"] = model[key][:, :, 1]
+            del model[key]
+
+    wnd_norm = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
+    # Replace values that give norm less than 1 with values that will
+    # give a norm of at least 4.
+    wnd_norm_less_than_one_index = wnd_norm < 1
+    # Preserve the ratio of the two components so that the direction
+    # of the wind is not changed.
+    model["wnd_u"][wnd_norm_less_than_one_index] = 4
+    model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
+    model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
+
+    # Project current to estimate roughly interior currents:
+    model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
+    model["dx"] = dx
+    model["dy"] = dx
+    # mean values
+    mean_model = {}
+    for key in model.keys():
+        mean_model[key] = np.mean(model[key])
+
+    # compute divergence of currents
+    # TODO: recompute accurate divergence and gradient
+    # Here dx = dy
+    model["dudy"], model["dudx"] = np.gradient(model["tsc_u"], dx, dx)
+    model["dvdy"], model["dvdx"] = np.gradient(model["tsc_v"], dx, dx)
+
+    model["dicudy"], model["dicudx"] = np.gradient(model["ic_u"], dx, dx)
+    model["dicvdy"], model["dicvdx"] = np.gradient(model["ic_v"], dx, dx)
+    model["longitude"] = model["lon"]
+    model["latitude"] = model["lat"]
+
+    # compute SST  and wind norm anomalies
+    for key in ("sst", "wnd_norm"):
+        # variations should not be too big and scene size also not too large
+        model[f"{key}_anomaly"] = model[key] - mean_model[key]
+    return model, mean_model
+
+
+def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
+    """Cut scene from Ocean dynamics model to IWS range
+    Parameters:
+    -----------
+    dic_model: dict
+        Model data dictionnary
+    dx: float
+        Resolution in x direction
+    sizeaz: list(min, max)
+        Cut domain in azimuthal direction
+    sizer: list(min, max)
+        Cut domain in range direction
+
+    Returns:
+        dict
+        Input dictionnary on the new domain size
+    """
+    # Cut size to IWS range
+    dy = dx * 1.0
+    slicex = slice(int(sizeaz[0] / dy), int(sizeaz[1] / dy))
+    slicey = slice(int(sizer[0] / dx), int(sizer[1] / dx))
+    dic_out = {}
+    for key, var in dic_model.items():
+        _shp = len(np.shape(var))
+        if _shp == 2:
+            dic_out[key] = dic_model[key][slicex, slicey]
+        elif _shp == 3:
+            dic_out[key] = dic_model[key][slicex, slicey, :]
+        else:
+            logger.debug(f"{key} shape not handled by cut_scene function")
+    # xs = dx * np.arange(tsc.shape[1])
+    # ys = dy * np.arange(tsc.shape[0])
+    return dic_out
+
 
 def construct_swan_filepath(
     swan_path: str, swan_dir: str, sizeaz: Sequence = None, sizer: Sequence = None

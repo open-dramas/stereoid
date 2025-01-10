@@ -11,7 +11,7 @@ pardir = paths["par"]
 path = paths["main"]
 datadir = paths["data"]
 progress_bar = True
-noise = False
+noise = True
 
 # -- Satellite parameters
 # distance between satellites
@@ -68,7 +68,7 @@ fetch = 100E3
 # Maximum wavelength in SAR spectra (inherent scene size)
 SAR_spectra_lambda_max = 2000
 # Spatial sampling of spectra
-spec_samp=[5, 5] # in case of 1000 m resolution, 10 = each 10 km one spectrum
+spec_samp=[10, 10] # in case of 1000 m resolution, 10 = each 10 km one spectrum
 # Number of looks (should be coupled to SAR_spectra_lambda_max and spec_samp)
 SAR_spectra_looks = 25
 spec_type_doppler_backscatter = "SWAN_noneq"
