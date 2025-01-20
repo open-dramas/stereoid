@@ -411,7 +411,7 @@ def compute_lut(par):
     print(wi[1])
     print(wi[2])
     print(range(wi[0], wi[1], wi[2]))
-    for _wnd_norm in range(wi[0], wi[1], wi[2]):
+    for _wnd_norm in np.arange(wi[0], wi[1], wi[2]):
         for _iwa in iwa:
             job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
             jobs.append(job)
