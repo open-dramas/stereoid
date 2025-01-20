@@ -372,11 +372,11 @@ def run_partition_swan(par, partition: bool):
 
 
 def compute_lut(par):
-    import multiprocessing
-    make_default(par)
-    make_default_lut(par)
-    THREADS = par.nprocessor
-    pool = multiprocessing.Pool(THREADS)
+    # import multiprocessing
+    # make_default(par)
+    # make_default_lut(par)
+    # THREADS = par.nprocessor
+    # pool = multiprocessing.Pool(THREADS)
 
     logger.info("Build observation and geometry")
     # Observation geometry
@@ -407,6 +407,10 @@ def compute_lut(par):
     jobs = []
     wi = par.lut_wind_range
     logger.debug("Launch jobs")
+    print(wi[0])
+    print(wi[1])
+    print(wi[2])
+    print(range(wi[0], wi[1], wi[2]))
     for _wnd_norm in range(wi[0], wi[1], wi[2]):
         for _iwa in iwa:
             job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
