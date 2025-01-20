@@ -372,11 +372,11 @@ def run_partition_swan(par, partition: bool):
 
 
 def compute_lut(par):
-    # import multiprocessing
-    # make_default(par)
-    # make_default_lut(par)
-    # THREADS = par.nprocessor
-    # pool = multiprocessing.Pool(THREADS)
+    import multiprocessing
+    make_default(par)
+    make_default_lut(par)
+    THREADS = par.nprocessor
+    pool = multiprocessing.Pool(THREADS)
 
     logger.info("Build observation and geometry")
     # Observation geometry
