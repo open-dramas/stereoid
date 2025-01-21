@@ -533,6 +533,9 @@ def worker_lut(*args):
     if any(item in par["list_variable"] for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
         _msar = spectrum_tools.make_SAR_spectra
+        
+        print(model.keys())
+        
         _specres = _msar(ws, model, obs_geo, mod_transfer, wn,
                          par["spec_samp"], par["SAR_spectra_lambda_max"],
                          par["SAR_spectra_looks"], pol=par["txpol"],
