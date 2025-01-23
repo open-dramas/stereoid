@@ -22,8 +22,10 @@ mode = "IWS"
 run_id = f'ocean_{mode}'
 parfile = os.path.join(pardir, f'Hrmny_2021_1.cfg')
 # some additional information
-rx_ipc_name = "tud_2020_tripple_ati"
-rx_cpc_name = "tud_2020_tripple"
+# rx_ipc_name = "tud_2020_tripple_ati"
+# rx_cpc_name = "tud_2020_tripple"
+rx_ipc_name = "hrmny_2021_tripple_ati"
+rx_cpc_name = "hrmny_2021_tripple"
 az_res_dct = {"WM": 5, "IWS": 20}
 az_res = az_res_dct[mode]
 b_ati = 10
@@ -43,32 +45,32 @@ rot_angle = -14
 scn_dir =  os.path.join(datadir, 'OceanModels/' + model_run)
 # scn_dir =  os.path.join(path, model_run)
 scn_file = os.path.join(scn_dir, 'ocean_lionel.mat')
-sizeaz = [200E3, 250E3]
-sizer = [300E3, 350E3]
+sizeaz = [150E3, 600E3]
+sizer = [150E3, 390E3]
 l1_resolution = 1E3
 
 # -- Wave model parameters
 # paths to SWAN wave spectra
-run='R13'
+run='T01'
 #swan_dir = os.path.join(path, 'RESULTS', 'SWAN')
 swan_dir = '/Users/pconroy/postdoc/projects/test_swb/harmony/DATA/OceanModels/California/SWAN/'
-swan_file = os.path.join(swan_dir, f'specCal_{run}.xarray')
-read_from_netcdf = True # Flip these for full extent owen
-swan_as_nc = False
+swan_file = os.path.join(swan_dir, f'specCal_{run}.nc')
+read_from_netcdf = False # False for full extent owen
+swan_as_nc = True # True for full extent owen
 # Minimum Wave length
 lambda_min = 0.005
 # Maximum Wave length
 lambda_max = 500
-# Number of frequencies single side (total 2*n_k -1)
+# Number of frequencies/wavenumbers single side (total 2*n_k -1)
 n_k = 128
 # Fetch for short waves
 fetch = 100E3
 
 # -- SAR spectrum parameters
 # Maximum wavelength in SAR spectra (inherent scene size)
-SAR_spectra_lambda_max = 2000
+SAR_spectra_lambda_max = 2000 #m
 # Spatial sampling of spectra
-spec_samp=[10, 10] # in case of 1000 m resolution, 10 = each 10 km one spectrum
+spec_samp=[10, 10] # (km) in case of 1000 m resolution, 10 = each 10 km one spectrum
 # Number of looks (should be coupled to SAR_spectra_lambda_max and spec_samp)
 SAR_spectra_looks = 25
 spec_type_doppler_backscatter = "SWAN_noneq"
@@ -78,7 +80,7 @@ k_l = None
 
 # -- Output parameters
 # output paths
-sc_run='S01'
+sc_run='S03'
 main_out = os.path.join(paths['results'], 'Scenarios', model_run)
 os.makedirs(main_out, exist_ok=True)
 pattern = f'{model_run}_{run}_{sc_run}_{int(dau/1000):03d}'

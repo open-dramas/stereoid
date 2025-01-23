@@ -372,11 +372,11 @@ def run_partition_swan(par, partition: bool):
 
 
 def compute_lut(par):
-    import multiprocessing
-    make_default(par)
-    make_default_lut(par)
-    THREADS = par.nprocessor
-    pool = multiprocessing.Pool(THREADS)
+    # import multiprocessing
+    # make_default(par)
+    # make_default_lut(par)
+    # THREADS = par.nprocessor
+    # pool = multiprocessing.Pool(THREADS)
 
     logger.info("Build observation and geometry")
     # Observation geometry
@@ -395,9 +395,9 @@ def compute_lut(par):
     from_param = {}
     for key in list_key_param:
         from_param[key] = getattr(par, key)
+    
     # inverses wave age
-    iwa = np.arange(par.lut_iwa_range[0], par.lut_iwa_range[1],
-                       par.lut_iwa_range[2])
+    iwa = np.arange(par.lut_iwa_range[0], par.lut_iwa_range[1],par.lut_iwa_range[2])
 
     _spac = np.linspace(0, range_length,
                            num=nb_points).reshape((1, nb_points))
@@ -412,8 +412,16 @@ def compute_lut(par):
         for _iwa in iwa:
             job = (_wnd_norm, _iwa, nb_points, from_param, obs_geo)
             jobs.append(job)
-    pool.map(worker_lut, jobs)
-    pool.close()
+    # pool.map(worker_lut, jobs)
+    # pool.close()
+    
+    #print(jobs)
+    
+    for _job in jobs:
+        worker_lut(_job)
+    
+    #return
+    
     _path,  _file = os.path.split(par.obs_file)
     if par.save_iwa is False:
         pattern = r"wind_(?P<wind>\d{2})_fetch_(?P<fetch>\d{6}).nc"
@@ -533,9 +541,7 @@ def worker_lut(*args):
     if any(item in par["list_variable"] for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
         _msar = spectrum_tools.make_SAR_spectra
-        
-        print(model.keys())
-        
+                
         _specres = _msar(ws, model, obs_geo, mod_transfer, wn,
                          par["spec_samp"], par["SAR_spectra_lambda_max"],
                          par["SAR_spectra_looks"], pol=par["txpol"],

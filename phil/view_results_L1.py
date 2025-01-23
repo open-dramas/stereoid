@@ -9,9 +9,9 @@ import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 import stereoid.oceans.visualization.geo_plot as gplt
 
 # Radar observables
-nrcsData  = xr.open_dataset("/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/Scenarios/California/nrcs_L1_All_obs_nonoise_California_R13_S01_400_05.nc", engine="netcdf4")
-imacsData = xr.open_dataset("/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/Scenarios/California/imacs_L1_All_obs_California_R13_S01_400_05.nc")
-dopData   = xr.open_dataset("/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/Scenarios/California/dop_L1_All_obs_nonoise_California_R13_S01_400_05.nc")
+nrcsData  = xr.open_dataset("/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/Scenarios/California/nrcs_L1_All_obs_nonoise_California_T01_S03_400_10.nc", engine="netcdf4")
+imacsData = xr.open_dataset("/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/Scenarios/California/imacs_L1_All_obs_California_T01_S03_400_10.nc")
+dopData   = xr.open_dataset("/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/Scenarios/California/dop_L1_All_obs_nonoise_California_T01_S03_400_10.nc")
 
 # Merge datasets to show its possible
 # IMACS has different sampling so I keep it separate
@@ -37,8 +37,10 @@ gplt.geoplot(data.sel(sat='HB',pol='M'), "nrcs", cmap='RdBu_r', vmin=vmin, vmax=
              lat_range=lat_range, lon_range=lon_range,basedata=None, alpha=1,txt="NRCS HB M")
 
 # Plot Doppler
-vmin = data['dop'].min()
-vmax = data['dop'].max()
+# vmin = data['dop'].min()
+# vmax = data['dop'].max()
+vmin=-40
+vmax=40
 
 gplt.geoplot(data.sel(sat='S1',pol='M'), "dop", cmap='RdBu_r', vmin=vmin, vmax=vmax, figsize=(5, 10),
              lat_range=lat_range, lon_range=lon_range,txt="Doppler S1 VV")

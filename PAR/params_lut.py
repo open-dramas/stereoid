@@ -3,7 +3,7 @@ import os
 # -- Set this to the directory of your data and model results
 import stereoid.utils.config as st_config
 import pathlib
-paths = st_config.parse(pathlib.Path('/home/lgaultier/src/stereoid/PAR/user_defaults.cfg'),
+paths = st_config.parse(pathlib.Path('/Users/pconroy/postdoc/projects/test_swb/harmony/PAR/user_defaults.cfg'),
                         section="Paths")
 # Path to PAR file
 pardir = paths["par"]
@@ -13,11 +13,11 @@ run_id = 'R13'
 # Set up computing parameters
 progress_bar = True
 noise = False
-nprocessor = 5
+nprocessor = 1
 
 # -- Satellite parameters
 # distance between satellites
-dau = 400E3 # should be consistent with the PAR file
+dau = 350E3 # should be consistent with the PAR file
 incident_angle = 31
 # Mode for SAR: either WM or IWS
 mode = "IWS"
@@ -57,9 +57,11 @@ n_k = 200
 
 # -- Output parameters
 # output paths
-date = '20220531'
+result_path='/data1/marcel/Harmony/RESULTS/'
+date = '20230406'
 sc_run = f'lut_{date}_companion{int(dau/1000):03d}km'
-main_out = os.path.join(paths["results"], 'lut', date)
+main_out = os.path.join(result_path, 'LUTs', date)
 os.makedirs(main_out, exist_ok=True)
 pattern =  sc_run
 obs_file = os.path.join(main_out, f'{pattern}_')
+obs_nonoise_file = os.path.join(main_out, f'{pattern}_')

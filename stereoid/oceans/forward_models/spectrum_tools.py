@@ -127,6 +127,7 @@ def wave_number_grids_sar(scene_size: int, dx: Optional[float] = 5,
     Ny = int(scene_size / dy)
     dkx = 2 * np.pi / scene_size  # (Nx*dx)  # deviates slightly from scene size
     dky = 2 * np.pi / scene_size  # (Ny*dy)
+    
     kx = 2 * np.pi * np.fft.fftfreq(Nx, dx)
     # reshape kx for broadcasting
     kx = kx.reshape((1, Nx))
@@ -593,6 +594,7 @@ def make_SAR_spectra(
 
         for i in range(0, model_shp[0], spec_samp[0]):  # this goes through the 'y-direction'
 
+            #print('Az spectrum ' + str(i+1) + ' of ' + str(model_shp[0]))
 
             # This computes a local wind-wave spectrum for SAR transfer function
             # The wind-wave spectrum S_ku is computed on a logaritmic wave number grid
