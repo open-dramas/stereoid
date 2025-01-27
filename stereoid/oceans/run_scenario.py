@@ -414,7 +414,7 @@ def compute_lut(par):
             jobs.append(job)
             
     
-    print(par["main_out"])
+    print(par.main_out)
     
     num_jobs = len(jobs)
     run_time = 1.25 * num_jobs / 24 / par.nprocessor
