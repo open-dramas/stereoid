@@ -15,13 +15,13 @@ ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 
 
 def build_geometry(par_geometry: str, incident: float,
-                   dau: Optional[float] = 300e3):
+                   dau: Optional[float] = 350e3):
     """
     Compute geometry and performance.
     Input:
     par_geometry: Option file 
     incident: incident angle (rad)
-    dau = 300e3 : distance between satellite (m)
+    dau = 350e3 : distance between satellite (m)
     """
 
     # Geometry and Performance
