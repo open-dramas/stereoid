@@ -372,11 +372,11 @@ def run_partition_swan(par, partition: bool):
 
 
 def compute_lut(par):
-    # import multiprocessing
-    # make_default(par)
-    # make_default_lut(par)
-    # THREADS = par.nprocessor
-    # pool = multiprocessing.Pool(THREADS)
+    import multiprocessing
+    make_default(par)
+    make_default_lut(par)
+    THREADS = par.nprocessor
+    pool = multiprocessing.Pool(THREADS)
 
     logger.info("Build observation and geometry")
     # Observation geometry
@@ -414,20 +414,20 @@ def compute_lut(par):
             jobs.append(job)
             
     
-    print(par.main_out)
+    logger.info(par.main_out)
     
     num_jobs = len(jobs)
     run_time = 1.25 * num_jobs / 24 / par.nprocessor
-    print('Estimated run time = ' + str(run_time))
+    logger.info('Estimated run time = ' + str(run_time))
     
-    # pool.map(worker_lut, jobs)
-    # pool.close()
+    pool.map(worker_lut, jobs)
+    pool.close()
     
     
-    for _job in jobs:
-        worker_lut(_job)
-        num_done = num_done + 1
-        print('Done ' + str(num_done) + ' of ' + str(num_jobs))
+    # for _job in jobs:
+    #     worker_lut(_job)
+    #     num_done = num_done + 1
+    #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     _path,  _file = os.path.split(par.obs_file)
     if par.save_iwa is False:
