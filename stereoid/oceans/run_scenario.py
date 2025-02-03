@@ -7,6 +7,7 @@ import xarray as xr
 from scipy.signal import convolve2d
 from scipy.ndimage import median_filter
 import drama.utils.resample as dr_resample
+from drama.io import cfg as cfg
 
 import stereoid.oceans.scene_preparation.read_scenario_California as read_scenario_California
 import stereoid.oceans.scene_preparation.read_scenarios as read_scenarios
@@ -41,8 +42,8 @@ def tolist(x):
         return [x]
 
 
-def make_default(p):
-    p.noise = getattr(p, 'noise', False)
+def make_default(cfg):
+    p.noise = cfg.run_options.noise
     p.progress_bar = getattr(p, 'progress_bar', True)
     p.nprocessor = getattr(p, 'nprocessor', 18)
 
@@ -138,14 +139,36 @@ def make_default_inv(p):
     p.weight_nrcs = getattr(p, 'weight_nrcs', [[0.5, 1., 1.], [1., 1., 1.]])
 
 
-def run_stereoid_fwd(par):
+def run_stereoid_fwd(fwd_config):
+    
+    par = cfg.ConfigFile(fwd_config)
+    # FIXME: this is a bit stupid
+    if type(par.k_l) is str:
+        if par.k_l == 'None':
+            par.k_l = None
+
+    mission_config = cfg.ConfigFile(par.mission_config_file)
+    dau = dau=mission_config.formation_primary.dau[0]
+    par.b_ati = mission_config.hrmny_2021_tripple.azimuth_spacing * 2
+    az_res_dct = {"WM": 5, "IWS": 20}
+    par.az_res = az_res_dct[par.mode]
+
+    # Set path variables
+    par.main_out = os.path.join(par.main_path,'RESULTS')
+    pattern = f'{par.model_run}_{par.spec_run}_{par.run_name}_{int(dau/1000):03d}'
+    par.sigma_file = os.path.join(par.main_out, f'Backscatter_{pattern}.nc')
+    par.Doppler_file = os.path.join(par.main_out, f'Doppler_{pattern}.nc')
+    par.spectra_file = os.path.join(par.main_out, f'Spectra_{pattern}_{par.spec_samp[0]:2.0f}.nc')
+    par.obs_file = os.path.join(par.main_out, f'All_obs_{pattern}_{par.spec_samp[0]:2.0f}')
+    par.obs_nonoise_file = os.path.join(par.main_out, f'All_obs_nonoise_{pattern}_{par.spec_samp[0]:2.0f}')
+
     logger.info("Build observation and geometry")
-    make_default(par)
-    make_default_fwd(par)
+    # make_default(par)
+    # make_default_fwd(par)
     # Observation geometry
     # FIXME this should be called the near range incidence angle, or something like that.
     incident = np.deg2rad(par.incident_angle)
-    obs_geo = obs_tools.build_geometry(par.parfile, incident, dau=par.dau)
+    obs_geo = obs_tools.build_geometry(par.mission_config_file, incident, dau=dau)
 
     # Observation Performance
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
@@ -158,7 +181,7 @@ def run_stereoid_fwd(par):
     model_readers = {"California" : read_scenario_California.read_scenario_California,
                      "DALES": read_scenarios.read_scenario_DALES_KNMI,
                      "Ifremer": read_scenarios.read_scenario_ifremer}
-    model, _ = scene_tools.read_scene(par.scn_file, (sizeaz, sizer),
+    model, _ = scene_tools.read_scene(par.scene_file, (sizeaz, sizer),
                                       model_readers[par.model_reader], rot_angle,
                                       l1_resolution=par.l1_resolution)
     logger.info(f"Model data loaded using the {par.model_reader} reader.")
@@ -233,7 +256,7 @@ def run_stereoid_fwd(par):
                     "grg": obs_geo.concordia.gr[0],
                     "az": np.arange(0, model_shape[0], 1) * model["dy"],
                     }
-    if any(item in par.list_variable for item in ("Doppler", "Backscatter")):
+    if any(item in par.l1_variables for item in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
         _res = bkscatter_doppler.backscatter_doppler(
             ws,
@@ -311,9 +334,9 @@ def run_stereoid_fwd(par):
         write_tools.save_L2(nfile, dicm, global_attr=par)
     dic_geometry_s = {}
     for key in dic_geometry.keys():
-        dic_geometry_s[key] = dic_geometry[key][::par.spec_samp[1]]
+        dic_geometry_s[key] = dic_geometry[key][::int(par.spec_samp[1])]
     # Polarimetric SAR co-spectra, cross-spectra imacs and cut_off
-    if any(item in par.list_variable for item in ("imacs", "cut_off")):
+    if any(item in par.l1_variables for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
         _msar = spectrum_tools.make_SAR_spectra
         _specres = _msar(
