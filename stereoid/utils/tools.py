@@ -1,12 +1,16 @@
 import logging
 import sys
 import os
+import numpy as np
 from typing import Optional
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 
-
+# Because python is stupid, I define my own "arange" function
+def arange_phil(start,stop,step):
+    num = 1+int(np.round((stop-start)/step))
+    return np.linspace(start, stop, num, endpoint=True)
 
 def load_python_file(file_path: str):
     """Load a file and parse it as a Python module."""

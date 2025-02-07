@@ -23,6 +23,11 @@ def read_lut(list_lut: dict) -> dict:
     ''' Read Lookup tables '''
     for key in list_lut.keys():
         list_lut[key]['xarray'] = xr.open_dataset(list_lut[key]['file'])
+
+    x=list_lut['nrcs']['xarray']
+    diwa=float(x.wave_age[1]-x.wave_age[0])
+    dwn=float(x.wind_norm[1]-x.wind_norm[0])
+    dwd=float(x.wind_direction[1]-x.wind_direction[0])
     return list_lut
 
 
@@ -61,12 +66,16 @@ def read_model(ifile: str, var: str
     return array, lon, lat
 
 
-def fwd_model_rim(list_lut: dict, obs_geo, dx: float, normalise_imacs: bool):
+def fwd_model_rim(list_lut: dict, obs_geo, par):
     ''' Compute forward model for RIM '''
     nrcs = list_lut['nrcs']['xarray']
     dop = list_lut['dop']['xarray']
     imacs = list_lut['imacs']['xarray']
     cut_off = list_lut['cut_off']['xarray']
+
+    dx = getattr(par,'dx')
+    normalise_imacs = getattr(par,'normalise_imacs')
+
 
     fwdm = FwdModelRIM(nrcs, dop, imacs, cut_off, None, dspd=2,
                        duvec=0.25, model="RIM", normalise_imacs=normalise_imacs)

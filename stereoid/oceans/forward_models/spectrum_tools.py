@@ -435,7 +435,7 @@ def make_SAR_spectra(
         noise: Optional[bool] = True,
         k_l: Optional[float] = None,
         progress_bar: Optional[bool] = True,
-) -> tuple[npt.ArrayLike]:
+): #-> tuple[npt.ArrayLike]:
     # override (maybe not necessary, check this)
     # obs_geo.set_swath(
     # incm, np.arange(tsc.shape[1]).reshape((1, tsc.shape[1])) * grid_spacing
@@ -490,7 +490,7 @@ def make_SAR_spectra(
     # FIXME: we assume that for real scenes spec_samp is never 1, but for the LUT it is. You do not want any filtering applied for the LUT.
     if spec_samp[0] != 1: # this lives under the assumption that both directions it is not 1
         # FIXME: if spec_samp is even, we have 1 row/column overlap between successive spectra
-        L0=spec_samp[0]
+        L0 = spec_samp[0]
         L1 = spec_samp[1]
         if np.mod(spec_samp[0],2) == 0:
             L0=L0+1

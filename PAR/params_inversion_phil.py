@@ -17,12 +17,12 @@ results = paths["results"]
 # lut_directory = '/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/OceanE2E/California/LUTs/20231103'
 # lut_pattern = 'lut_20231103_companion375km.nc'
 
-lut_directory = '/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/OceanE2E/California/LUTs/20230406'
-lut_pattern = 'lut_20230406_companion375km.nc'
+lut_directory = '/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/OceanE2E/California/LUTs/20250131'
+lut_pattern = 'lut_20250131_companion350km.nc'
 
 parfile = '/Users/pconroy/postdoc/code/stereoid/PAR/Hrmny_2021_1.cfg'
 incident = 31
-dau = 400E3
+dau = 350E3
 
 ##### PC: added from fwd param file
 model_run = 'California'
@@ -57,7 +57,7 @@ half_filter_nrcs = 5
 weight_imacs = [[0., 1., 0.], [1., 1., 1.]]
 weight_nrcs = [[0., 1., 0.], [1., 1., 1.]]
 
-fetch = 500e3
+fetch = 100e3
 
 normalise_imacs=False
 no_iwa = 0

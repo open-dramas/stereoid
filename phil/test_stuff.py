@@ -1,17 +1,17 @@
-import numpy as np
-import matplotlib.pyplot as plt
-import stereoid.utils.tools as tools
 import stereoid.oceans.run_scenario as run_scenario
-
+import stereoid.utils.tools as tools
 
 # Test run the forward model
-cfg_file_fwd = '/Users/pconroy/postdoc/code/stereoid/PAR/fwd_model_params.cfg'
-run_scenario.run_stereoid_fwd(cfg_file_fwd) 
+# cfg_file_fwd = '/Users/pconroy/postdoc/code/stereoid/PAR/fwd_model_params.cfg'
+# run_scenario.run_stereoid_fwd(cfg_file_fwd) 
 
 # Test the inverse model
 # param_file_inv = '/Users/pconroy/postdoc/code/stereoid/PAR/params_inversion_phil.py'
 # p = tools.load_python_file(param_file_inv)
 # run_scenario.run_inversion(p)
+
+cfg_file_inv = '/Users/pconroy/postdoc/code/stereoid/PAR/inv_params.cfg'
+run_scenario.run_inversion(cfg_file_inv)
 
 # param_file_lut = '/Users/pconroy/postdoc/projects/test_swb/harmony/PAR/params_lut_testlocal.py'
 # p = tools.load_python_file(param_file_lut)
