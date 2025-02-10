@@ -94,9 +94,8 @@ class RetrievalModel(object):
         else:
             self.__inc_m = self.obs_geo_a.inc_m
             # self.incm_ind = np.abs(self.fwdm.incv - self.__inc_m).argmin()
-            self.incm_ind = ind_clip(np.round((self.__inc_m - self.fwdm.inc_min)
-                                              / self.fwdm.inc_step).astype(np.int),
-                                     self.fwdm.incv.size)
+            self.incm_ind = ind_clip(np.round((self.__inc_m - self.fwdm.inc_min)/ self.fwdm.inc_step).astype(int), 
+            self.fwdm.incv.size)
             self.__inc_b = self.obs_geo_a.inc_b
             self.__inc_b_a = self.obs_geo_a.inc_b
             self.__inc_b_b = self.obs_geo_b.inc_b

@@ -2,6 +2,7 @@ import os
 import numpy as np
 import xarray as xr
 import logging
+import re
 from typing import Optional, Tuple
 from scipy.ndimage import gaussian_filter
 from stereoid.oceans import RetrievalModel, FwdModelRIM
@@ -30,6 +31,62 @@ def read_lut(list_lut: dict) -> dict:
     dwd=float(x.wind_direction[1]-x.wind_direction[0])
     return list_lut
 
+def read_L1_xr(l1_dir: str):
+    ''' Read L1 data from pickle or dictionnary'''
+
+    contents = os.listdir(l1_dir)
+    l1_data = xr.Dataset()
+    
+    # nrcs file
+    indices = np.where(np.array([s.find('nrcs') for s in contents]) == 0)[0]
+    for idx in indices:
+        if 'nonoise' not in contents[idx]:
+            nrcs_file = contents[idx]
+            data_in = xr.open_dataset(os.path.join(l1_dir,nrcs_file))
+
+            if l1_data.attrs == {}:
+                l1_data = data_in
+            else:
+                l1_data = xr.merge([l1_data,data_in])
+    
+
+    # dop file
+    indices = np.where(np.array([s.find('dop') for s in contents]) == 0)[0]
+    for idx in indices:
+        if 'nonoise' not in contents[idx]:
+            dop_file = contents[idx]
+            data_in = xr.open_dataset(os.path.join(l1_dir,dop_file))
+
+            if l1_data.attrs == {}:
+                l1_data = data_in
+            else:
+                l1_data = xr.merge([l1_data,data_in])
+    
+    # cutoff file
+    indices = np.where(np.array([s.find('cut_off') for s in contents]) == 0)[0]
+    for idx in indices:
+        if 'nonoise' not in contents[idx]:
+            cutoff_file = contents[idx]
+            cutoff_data = xr.open_dataset(os.path.join(l1_dir,cutoff_file))
+
+    # imacs file
+    indices = np.where(np.array([s.find('imacs') for s in contents]) == 0)[0]
+    for idx in indices:
+        imacs_file = contents[idx]
+        imacs_data = xr.open_dataset(os.path.join(l1_dir,imacs_file))
+        
+    # FIXME: save these attributes explicitly in the fwd model output files
+    # This assumes the output file name is saved in a certain format
+    res = [(m.start(0), m.end(0)) for m in re.finditer('_', nrcs_file)]
+    idx1 = res[3][1]
+    idx2 = res[4][0]
+    l1_data.attrs['scenario'] = nrcs_file[idx1:idx2]
+
+    idx1 = res[4][1]
+    idx2 = res[5][0]
+    l1_data.attrs['swan_run'] = nrcs_file[idx1:idx2]
+    
+    return l1_data, cutoff_data, imacs_data
 
 def read_L1(ifile: str, var: str, normalise_imacs: bool = False
             ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
