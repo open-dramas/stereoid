@@ -251,7 +251,7 @@ class RetrievalModel(object):
             return 0
 
     @staticmethod
-    @njit
+    #@njit
     def __ret_l2_cart_loop(nrcs_f: np.ndarray, imacs_f: np.ndarray,
                            cut_off_f: np.ndarray, sigma_nrcs_scl: float,
                            weight_nrcs: np.ndarray,
