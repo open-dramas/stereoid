@@ -73,12 +73,14 @@ def fwd_model_rim(list_lut: dict, obs_geo, par):
     imacs = list_lut['imacs']['xarray']
     cut_off = list_lut['cut_off']['xarray']
 
+    dspd = getattr(par,'dspd')
+    duvec = getattr(par,'duvec')
     dx = getattr(par,'dx')
     normalise_imacs = getattr(par,'normalise_imacs')
 
 
-    fwdm = FwdModelRIM(nrcs, dop, imacs, cut_off, None, dspd=2,
-                       duvec=0.25, model="RIM", normalise_imacs=normalise_imacs)
+    fwdm = FwdModelRIM(nrcs, dop, imacs, cut_off, None, dspd=dspd,
+                       duvec=duvec, model="RIM", normalise_imacs=normalise_imacs)
 
     # # Instantiate retrieval model
     retm = RetrievalModel(fwdm, obs_geo.concordia, obs_geo.discordia,
@@ -106,8 +108,11 @@ def mask_invalid_retrieval(w_u: np.ndarray, w_v: np.ndarray, j1a:np.ndarray,
     return w_u, w_v
 
 
-def mask_invalid_nrcs(w_u: np.ndarray, w_v: np.ndarray, nrcs: np.ndarray,
-                      filter_factor: int, threshold_nrcs: float
+def mask_invalid_nrcs(w_u: np.ndarray, 
+                      w_v: np.ndarray, 
+                      nrcs: np.ndarray,
+                      filter_factor: int, 
+                      threshold_nrcs: float
                       ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """ Mask values where nrcs for S1 is outside the valid range """
     if (filter_factor % 2) == 0:
@@ -122,26 +127,39 @@ def mask_invalid_nrcs(w_u: np.ndarray, w_v: np.ndarray, nrcs: np.ndarray,
     return w_u, w_v
 
 
-def filter_nrcs(nrcs: np.ndarray, wnd_dir: np.ndarray, wnd_norm: np.ndarray,
-                imacs: np.ndarray, cut_off: np.ndarray, incm: np.ndarray, rfac: int
+def filter_nrcs(nrcs: np.ndarray, 
+                wnd_dir: np.ndarray, 
+                wnd_norm: np.ndarray,
+                imacs: np.ndarray, 
+                cut_off: np.ndarray, 
+                incm: np.ndarray, 
+                rfac: int
                 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    
     shp_nrcs = (np.round(nrcs.shape[0] / rfac), np.round(nrcs.shape[1] / rfac))
     shape = (int(shp_nrcs[0]), int(shp_nrcs[1]), nrcs.shape[2])
     lr_nrcs = np.full(shape, np.nan)
     lr_imacs = np.full(shape, np.nan)
     lr_cut_off = np.full(shape, np.nan)
+
     for ind in range(3):
         tmp = gaussian_filter(drtls.db(nrcs[:, :, ind]), sigma=(rfac / 2))
         lr_nrcs[:, :, ind] = 10**(tmp[::rfac, ::rfac] / 10)
+
         tmp = gaussian_filter(imacs[:, :, ind], sigma=(rfac / 2))
         lr_imacs[:, :, ind] = + tmp[::rfac, ::rfac]
+
         tmp = gaussian_filter(cut_off[:, :, ind], sigma=(rfac / 2))
         lr_cut_off[:, :, ind] = + tmp[::rfac, ::rfac]
+
     tmp = gaussian_filter(wnd_dir[:, :], sigma=(rfac / 2))
     lr_wnd_dir = + tmp[::rfac, ::rfac]
+    
     tmp = gaussian_filter(wnd_norm[:, :], sigma=(rfac / 2))
     lr_wnd_norm = + tmp[::rfac, ::rfac]
+    
     lr_incm = + incm[::rfac]
+    
     return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
 
 
@@ -171,6 +189,9 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
         debug = True
     else:
         debug = False
+
+    shape_in = dir0.shape
+
     nrcs = dic_l1['nrcs'][:, :, :, pol_ind]
     imacs = dic_l1['imacs'][:, :, :, pol_ind]
     cut_off = dic_l1['cut_off'][:, :, :, pol_ind]
@@ -182,10 +203,10 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
     for ind in range(len(sigma_norm0)):
 
         # filtering applied for the pyramid levels
+        print(f'process level {ind} of pyramid with {rfac[ind]} filtering')
         logger.info(f'process level {ind} of pyramid with {rfac[ind]} filtering')
         if rfac[ind] != 1:
-            _res = filter_nrcs(nrcs, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind,
-                               rfac[ind])
+            _res = filter_nrcs(nrcs, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind, rfac[ind])
             lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr, lr_cut_off = _res
         else:
             lr_nrcs = nrcs.copy()
@@ -197,23 +218,34 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
 
         # select retrieval method (standard is two-step)
         if retrieval_type == 'two_step':
-            _res = retm.retrieval_2(lr_nrcs, lr_imacs, lr_cut_off, dir0=lr_wnd_dir,
-                                    norm0=lr_wnd_norm, sigma_nrcs_db=0.2,
+            _res = retm.retrieval_2(lr_nrcs, 
+                                    lr_imacs, 
+                                    lr_cut_off, 
+                                    dir0=lr_wnd_dir,
+                                    norm0=lr_wnd_norm, 
+                                    sigma_nrcs_db=0.2,
                                     sigma_imacs=sigma_imacs[ind],
                                     sigma_dir0=sigma_dir0[ind],
                                     sigma_norm0=sigma_norm0[ind],
                                     weight_imacs=weight_imacs[ind],
-                                    weight_nrcs=weight_nrcs[ind], window=None,
+                                    weight_nrcs=weight_nrcs[ind], 
+                                    window=None,
                                     debug=debug)
         else:
-            _res = retm.retrieval_1(lr_nrcs, lr_imacs, fetch, dir0=lr_wnd_dir,
-                                    norm0=lr_wnd_norm, sigma_nrcs_db=0.2,
+            _res = retm.retrieval_1(lr_nrcs, 
+                                    lr_imacs, 
+                                    fetch, 
+                                    dir0=lr_wnd_dir,
+                                    norm0=lr_wnd_norm, 
+                                    sigma_nrcs_db=0.2,
                                     sigma_imacs=sigma_imacs[ind],
                                     sigma_dir0=sigma_dir0[ind],
                                     sigma_norm0=sigma_norm0[ind],
                                     weight_imacs=weight_imacs[ind],
-                                    weight_nrcs=weight_nrcs[ind], window=None,
+                                    weight_nrcs=weight_nrcs[ind], 
+                                    window=None,
                                     debug=debug)
+        
         w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
 
         # debugging
@@ -226,10 +258,12 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
 
         # temporary storage for pyramidal retrieval
         if rfac[ind] != 1:
-            w_u_tmp = np.repeat(np.repeat(w_u, rfac[ind], axis=0), rfac[ind],
-                                axis=1)
-            w_v_tmp = np.repeat(np.repeat(w_v, rfac[ind], axis=0), rfac[ind],
-                                axis=1)
+            w_u_tmp = np.repeat(np.repeat(w_u, rfac[ind], axis=0), rfac[ind], axis=1)
+            w_v_tmp = np.repeat(np.repeat(w_v, rfac[ind], axis=0), rfac[ind], axis=1)
+
+            # _shape = w_u.shape
+            # w_u_tmp = np.repeat(np.repeat(w_u, int(shape_in[0]/_shape[0]), axis=0), int(shape_in[1]/_shape[1]), axis=1)
+            # w_v_tmp = np.repeat(np.repeat(w_v, int(shape_in[0]/_shape[0]), axis=0), int(shape_in[1]/_shape[1]), axis=1)
         else:
             w_u_tmp = w_u
             w_v_tmp = w_v
@@ -241,21 +275,18 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
     # clear NaN's
     if mask_invalid == True:
         w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1d0, threshold_j)
-        w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length,
-                                 threshold_nrcs)
+        w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length, threshold_nrcs)
 
     # apply filter to estimated Dopplers
     filt_dca_fwd = np.full(np.shape(dca_fwd), np.nan)
     for ind in range(3):
-        filt_dca_fwd[:, :, ind] = gaussian_filter(dca_fwd[:, :, ind],
-                                                  sigma=sigma_dca)
+        filt_dca_fwd[:, :, ind] = gaussian_filter(dca_fwd[:, :, ind], sigma=sigma_dca)
 
     # output wind vector and wave-Dopplers
     return w_u, w_v, filt_dca_fwd
 
 
-def retrieve_tsc(dic_l1: dict, retm, dca_fwd: np.ndarray
-                 ) -> Tuple[np.ndarray, np.ndarray]:
+def retrieve_tsc(dic_l1: dict, retm, dca_fwd: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     ''' TSC retrieval '''
     # obsgeo.bist_ang.shape
     # mskout = np.sum(wind, axis=-1) < 39
