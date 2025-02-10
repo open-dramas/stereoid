@@ -63,11 +63,15 @@ def read_L1_xr(l1_dir: str):
                 l1_data = xr.merge([l1_data,data_in])
     
     # cutoff file
+    # FIXME: xarray doesnt like this file for some reason
     indices = np.where(np.array([s.find('cut_off') for s in contents]) == 0)[0]
     for idx in indices:
         if 'nonoise' not in contents[idx]:
             cutoff_file = contents[idx]
-            cutoff_data = xr.open_dataset(os.path.join(l1_dir,cutoff_file))
+            #cutoff_data = xr.open_dataset(os.path.join(l1_dir,cutoff_file))
+            list_var = ['cut_off', 'longitude', 'latitude', 'inc']
+            cutoff_data = read_tools.read_netcdf(os.path.join(l1_dir,cutoff_file), list_var=list_var)
+
 
     # imacs file
     indices = np.where(np.array([s.find('imacs') for s in contents]) == 0)[0]

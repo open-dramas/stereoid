@@ -717,8 +717,7 @@ def run_inversion(inv_config):
 
     # -- Read L1 data
     logger.info('Read Data')
-    dic_l1 = {}
-
+    
     l1_data, cutoff_data, imacs_data = retrieval_tools.read_L1_xr(l1_dir)
     longitude = l1_data['longitude'].values
     latitude = l1_data['latitude'].values
@@ -726,9 +725,10 @@ def run_inversion(inv_config):
 
     # Put read data into form expected by program
     # FIXME: implement xarray throughout processing
+    dic_l1 = {}
     dic_l1['nrcs'] = l1_data['nrcs'].values
     dic_l1['dop'] = l1_data['dop'].values
-    dic_l1['cut_off'] = cutoff_data['cut_off'].values
+    dic_l1['cut_off'] = cutoff_data['cut_off']
     dic_l1['imacs'] = imacs_data['imacs'].values
 
     # Read some attributes from the fwd model data
