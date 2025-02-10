@@ -22,7 +22,7 @@ lut_pattern = 'lut_20230406_companion375km.nc'
 
 parfile = '/Users/pconroy/postdoc/code/stereoid/PAR/Hrmny_2021_1.cfg'
 incident = 31
-dau = 400E3
+dau = 350E3
 
 ##### PC: added from fwd param file
 model_run = 'California'
