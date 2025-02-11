@@ -721,7 +721,7 @@ def run_inversion(inv_config):
     l1_data, cutoff_data, imacs_data = retrieval_tools.read_L1_xr(l1_dir)
     longitude = l1_data['longitude'].values
     latitude = l1_data['latitude'].values
-    incident = l1_data['inc'].values
+    incident = l1_data['inc'].loc[:,'S1'].values
 
     # Put read data into form expected by program
     # FIXME: implement xarray throughout processing
