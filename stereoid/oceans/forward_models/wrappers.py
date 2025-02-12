@@ -44,7 +44,7 @@ def make_grids_bistatic(shape: np.ndarray, nrcs_list_key: Optional[list]=LIST_BI
 
 # Monostatic wrapper for polar spectra
 def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
-                             fetch, degrees=True, u10_local=0, k_r=0,  pol="V"):
+                             fetch, k_r, degrees=True, u10_local=0, pol="V"):
     """
 
     Parameters

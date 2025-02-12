@@ -352,6 +352,7 @@ def run_stereoid_fwd(fwd_config):
             obs_geo, #type: ignore
             mod_transfer,
             wn,
+            f0=co.f_c,
             spec_type=getattr(par,'spec_type_doppler_backscatter'),
             pol=getattr(par,'txpol'),
             rxpol=getattr(par,'rxpolbase'),
@@ -442,7 +443,7 @@ def run_stereoid_fwd(fwd_config):
             }
             # FIXME: this is initialiting the radar model and running it;
             # that should not be in forward_models.
-            nrcsd_o, dopd_o, isv_o, dgeom = bkscatter_doppler.add_noise(nrcsd, dopd, model["dx"], par, dic_geom=dgeom) #type: ignore
+            nrcsd_o, dopd_o, isv_o, dgeom = bkscatter_doppler.add_noise(nrcsd, dopd, model["dx"], par, f0=co.f_c, dic_geom=dgeom) #type: ignore
 
             dic_final["nrcs"] = nrcsd_o
             dic_final["dop"] = dopd_o
@@ -485,6 +486,7 @@ def run_stereoid_fwd(fwd_config):
             getattr(par,'spec_samp'),
             getattr(par,'SAR_spectra_lambda_max'),
             getattr(par,'SAR_spectra_looks'),
+            k_r=k0,
             pol=getattr(par,'txpol'),
             rxpol=getattr(par,'rxpolbase'),
             swell=False,

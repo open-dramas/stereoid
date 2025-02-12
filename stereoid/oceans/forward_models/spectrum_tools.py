@@ -656,7 +656,7 @@ def make_SAR_spectra(
                                                                inc_tx, wn_grid,
                                                                wn, nwnd_local,
                                                                rwnd_dir, n,
-                                                               K_R=k_r,
+                                                               k_r=k_r,
                                                                cross=True,
                                                                noise=noise,
                                                                nord=4,
