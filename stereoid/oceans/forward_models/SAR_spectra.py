@@ -29,7 +29,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 # Radar Wave length
-K_R = 2 * np.pi / co.la_r
+# K_R = 2 * np.pi / co.la_r
 
 
 # FIXME: only works for 'V' transmit now
@@ -38,6 +38,7 @@ K_R = 2 * np.pi / co.la_r
 # run multistatic SAR spectra for the Harmony scientific work bench
 def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                     u10: float, phi_w: float, num_looks: int,
+                    K_R: float, 
                     cross: Optional[bool] = True,
                     noise: Optional[bool] = True,
                     pol: str = "V",
@@ -139,13 +140,13 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                                                               u10,
                                                               fetch,
                                                               pol=pol,
-                                                            #   k_r=K_R,
+                                                              k_r=k_r,
                                                               degrees=False)
 
         # compute RAR transfer functions
         T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_m,
                                                               0., 
-                                                            #   K_R=K_R,
+                                                              k_r=k_r,
                                                               mtf='RIM2023',
                                                               S_ku=S_ku,
                                                               k_ku=k_ku,
@@ -159,19 +160,21 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                                                           obsgeo_angles, 
                                                           u10,
                                                           fetch,
-                                                        #   k_r=K_R,
+                                                          k_r=k_r,
                                                           pol=pol,
                                                           degrees=False)
 
         # compute RAR transfer functions
         T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, ky, inc_m, inc_m,
                                                               0, 
-                                                            #   K_R=K_R,
+                                                              k_r=k_r,
                                                               mtf='RIM2023',
                                                               S_ku=S_ku,
                                                               kx_ku=kx_ku,
-                                                              ky_ku=ky_ku, dks_ku=dks_ku,
-                                                              phi_w=phi_w, u10=u10)
+                                                              ky_ku=ky_ku, 
+                                                              dks_ku=dks_ku,
+                                                              phi_w=phi_w, 
+                                                              u10=u10)
 
 
 
@@ -461,6 +464,7 @@ def compute_noise(sigma_n):
 
 # bistatic RAR transfer functions
 def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
+                                 k_r,
                            phi_w=0.0, u10=10.0, S_ku=0,
                            k_ku=0, phi_ku=0, fetch=100E3):
     """Transfer function for RAR bistatic
@@ -501,7 +505,7 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
     theta_m = np.arccos(r2w_hat[2]/np.linalg.norm(r2w_hat))  # monostatic-equivalent incident angle
     alpha_m = np.arctan2(np.sin(alpha) * np.sin(theta_r),
                          np.sin(theta_t) + np.cos(alpha) * np.sin(theta_r))  # monostatic-equivalent range direction
-    k_r = K_R * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
+    k_r = k_r * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
     #print(alpha,alpha_m)
 
     k_l = (kx * np.cos(alpha_m) - ky * np.sin(alpha_m))

@@ -4,6 +4,8 @@ from typing import Tuple, Optional
 
 import numpy as np
 
+
+from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.forward_models.wrappers as wrappers
 import stereoid.oceans.tools.observation_tools as obs_tools
@@ -50,6 +52,7 @@ def backscatter_doppler(
     obs_geo_trio: ObsGeoTrio,
     mod_transfer: dict,
     wn: dict,
+    f0: Optional[float], 
     pol: Optional[str] = "V",
     rxpol: Optional[str] = "mM",
     swell: Optional[bool] = False,
@@ -58,7 +61,6 @@ def backscatter_doppler(
     progress_bar: Optional[bool] = True,
     fetch: Optional[float] = 100e3,
     k_l: Optional[float] = None,
-    f0: Optional[float] = 5.4e9,
     add_current_Doppler = False,
 ):
     """Polarimetric bistatic backscatter and Doppler
@@ -140,7 +142,7 @@ def backscatter_doppler(
     inc_out = np.zeros((SHP[1]))
     # loop over all pixels
     # goes over each column (x-direction)
-    k0 = np.pi * 2 * f0 / 3e8
+    k0 = np.pi * 2 * f0 / co.c
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
 
         # we use the griddata interpolator to rotate the spectrum
@@ -553,7 +555,7 @@ def backscatter_doppler(
 
 # FIXME move thist to instrument/something
 def add_noise(
-    nrcs: dict, dop: dict, dx: float, par, dic_geom: Optional[dict] = {}
+    nrcs: dict, dop: dict, dx: float, par, f0, dic_geom: Optional[dict] = {}
 ) -> None:
     nrcs.pop("incidence", None)
     if "obs_geo" in dic_geom.keys():
@@ -584,5 +586,5 @@ def add_noise(
         b_ati=par.b_ati,
     )
     isv = {}
-    nrcs_o, dop_o, isv_o = radarm.add_errors(nrcs, dop, isv)
+    nrcs_o, dop_o, isv_o = radarm.add_errors(nrcs, dop, isv, f0=f0)
     return nrcs_o, dop_o, isv_o, dic_geom

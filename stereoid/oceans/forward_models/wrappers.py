@@ -71,7 +71,7 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
     # Radar Imaging Model (RIM)
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean,
                                                       k_r=k_r)
-    _, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=obs_geo.inc_m, u_10=U_mean, fetch=fetch)
+    _, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=obs_geo.inc_m, u_10=U_mean, fetch=fetch, k_r=k_r)
 
     s_sp=sigma_los[0]
     s_br=sigma_los[1] if pol.upper() == "V" else sigma_los[2]
@@ -210,6 +210,7 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
 
 
 def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
+                             k_r,
                              fetch, degrees=True, u10_local=0, pol = "V", model='Kudry2005'):
     """
 
@@ -265,7 +266,8 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
                                                                     phi_c, k_sw,
                                                                     phi_sw, A_sw,
                                                                     phi_w, U_mean,
-                                                                    pol ='V', rat=rat,
+                                                                    pol=pol, rat=rat,
+                                                                    k_r=k_r, 
                                                                     u_10_local=u10_local)
 
     if model == 'Kudry2023':
@@ -278,8 +280,9 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
 
         s_mono = {'Bragg': sigma_los[1], 'specular': sigma_los[0], 'wave_breaking': sigma_los[3],
                   'wave_breaking_cross': s_wbcr}
+        
         s_sp = sigma_los[0]
-        s_br = sigma_los[1]
+        s_br = sigma_los[1] if pol.upper() == "V" else sigma_los[2] # NOTE changed Owen
         s_wb = sigma_los[3]
         #s_wbcr = sigma_los[3]
 
@@ -294,8 +297,9 @@ def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
 
     # monostatic Doppler components (specular, Bragg, wave breaking)
     # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
+    c_br_pol = c_br_vv if pol.upper() == "V" else c_br_hh # NOTE changed Owen
     d_sp = rat[ 0 ] * (c_sp_bar + c_sp)
-    d_br = rat[ 1 ] * (c_br_bar + c_br_vv)
+    d_br = rat[ 1 ] * (c_br_bar + c_br_pol)
     d_wb = rat[ 2 ] * (c_wb_bar + c_wb)
     d_wbcr = (c_wb_bar + c_wb)
     d_mono = {'Bragg': d_br, 'specular': d_sp, 'wave_breaking': d_wb,

@@ -163,7 +163,7 @@ class FwdModel(object):
         return T_dH_1,T_dV_1,R_dH_1,R_dV_1,T_uH_1,T_uV_1,R_uH_1,R_uV_1
 
     # compute monostatic nrcs two-layer model (Komarov et al., 2014,2015)
-    def fwd_nrcs_monostatic(self, inc_m, f0=5.4e9):
+    def fwd_nrcs_monostatic(self, inc_m, f0):
         """
 
         Parameters
@@ -179,7 +179,7 @@ class FwdModel(object):
 
         ### compute monostatic nrcs
         # some constants
-        k_0 = 2 * np.pi * f0 / const.c  # wavenumber
+        k_0 = 2 * np.pi * const.f_c / const.c  # wavenumber
         delta_z = self.snow_props[3]  # snow thickness
         L_i = self.ice_props[2]  # correlation length ice
         L_s = self.snow_props[2]  # correlation length snow
@@ -244,7 +244,7 @@ class FwdModel(object):
         return nrcs_hh, nrcs_vv, nrcs_hv, nrcs_vh
 
     # compute bistatic nrcs two-layer model (Komarov et al., 2014,2015)
-    def fwd_nrcs_bistatic(self, inc_m, inc_b, bist_ang, f0=5.4e9):
+    def fwd_nrcs_bistatic(self, inc_m, inc_b, bist_ang, f0):
         """
 
         Parameters

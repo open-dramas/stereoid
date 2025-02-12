@@ -42,9 +42,10 @@ class RetrievalModel(object):
                  wave_doppler_corr_length: Optional[float] = 20e3,
                  cartesian: Optional[bool] = True,
                  pol: Optional[int] = 1,
-                 progress_bar: Optional[bool] = True):
+                 progress_bar: Optional[bool] = True,
+                 f0=None):
         self.progress_bar = progress_bar
-        self.f0 = 5.4e9
+        self.f0 = f0
         self.fwdm = fwd_model
         self.obs_geo_a = obs_geo_a
         self.obs_geo_b = obs_geo_b

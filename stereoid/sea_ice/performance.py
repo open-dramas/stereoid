@@ -17,7 +17,7 @@ from drama.performance import sar as sar
 
 class ATIPerf(object):
     def __init__(self, nesz_data, b_ati, prod_res=2e3,
-                 f0=5.4e9, sys_coh=0.99, az_res=20, grg_res=5,
+                 f0=None, sys_coh=0.99, az_res=20, grg_res=5,
                  tau_ati=None):
         """
 
@@ -78,7 +78,7 @@ class ATIPerf(object):
 class DCAPerf(object):
     def __init__(self, nesz_data, b_ati, prod_res,
                  tx_name='sentinel', rx_name='airbus_dual_rx',
-                 f0=5.4e9, sys_coh=0.99, az_res=20, grg_res=5,
+                 f0=None, sys_coh=0.99, az_res=20, grg_res=5,
                  tx_ant=None, rx_ant=None):
         """
 
@@ -242,7 +242,7 @@ class DCAPerf(object):
 
 
 def ATI_perf(Ltx=12, Lrx=2, rg_res=5, B_at=4.5, prod_res=1e3, v=4, phi=90, theta_i_range=(20, 45), NESZ=-20,
-             f0=5.4e9, overplot=False, fontsize=12, az_ovs=1.2, dtar=None, label=None,
+             f0=None, overplot=False, fontsize=12, az_ovs=1.2, dtar=None, label=None,
              sys_coh=0.99, az_res=None, linestyle=None, do_plot=True, theta_i=None, figsize=(6, 4)):
     if theta_i is None:
         theta_i = np.linspace(theta_i_range[0], theta_i_range[1])
@@ -293,7 +293,7 @@ def ATI_perf(Ltx=12, Lrx=2, rg_res=5, B_at=4.5, prod_res=1e3, v=4, phi=90, theta
 
 
 def DCA_perf(Ltx=12, Lrx=12, rg_res=5, prod_res=1e3, v=4, phi=90, theta_i_range=(20, 45), NESZ=-20,
-             f0 = 5.4e9, overplot=False, fontsize=12, az_ovs=1.2, dtar=15, label=None,
+             f0 = None, overplot=False, fontsize=12, az_ovs=1.2, dtar=15, label=None,
              az_res=None, rx_pat=None, linestyle=None, do_plot=True, theta_i=None, figsize=(6, 4)):
     # L = np.sqrt(Ltx * Lrx)//
     if theta_i is None:
