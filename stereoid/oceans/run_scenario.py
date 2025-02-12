@@ -8,6 +8,7 @@ from scipy.signal import convolve2d
 from scipy.ndimage import median_filter
 import drama.utils.resample as dr_resample
 
+from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.oceans.scene_preparation.read_scenario_California as read_scenario_California
 import stereoid.oceans.scene_preparation.read_scenarios as read_scenarios
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
@@ -211,6 +212,7 @@ def run_stereoid_fwd(par):
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
     _spac = np.arange(shp1).reshape((1, shp1)) * model["dx"]
+#    _spac = np.median(_spac)*np.ones((1,shp1))# NOTE added OWEN for constant incident angle hypothetical
     # set_swath modifies the properties of obs_geo!
     obs_geo.concordia.set_swath(incident, _spac)
     obs_geo.discordia.set_swath(incident, _spac)
@@ -224,6 +226,7 @@ def run_stereoid_fwd(par):
         model, par.lambda_min, par.lambda_max, par.n_k, fetch=par.fetch
     )
 
+    # breakpoint()
     # Polarimetric bistatics backscatter and Doppler
     dic_geometry = {"inc": np.stack((obs_geo.concordia.inc_m[0],
                                         obs_geo.concordia.inc_b[0],
@@ -265,7 +268,7 @@ def run_stereoid_fwd(par):
         # A bit of thinking and validation required.
         
         # -------- # NOTE added Owen ----------
-        k0 = np.pi * 2 * par.f0 / 3e8
+        k0 = np.pi * 2 * par.f0 / co.c
         fact = k0 / np.pi * np.sin(obs_geo.concordia._inc_m)
         
         polarization = par.txpol 
