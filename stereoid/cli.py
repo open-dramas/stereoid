@@ -95,9 +95,9 @@ def run_harmony_fwd():
         main_logger.setLevel(logging.DEBUG)
 
     file_param = args.params_file
-    p = tools.load_python_file(file_param)
+    # p = tools.load_python_file(file_param)
     try:
-        run_scenario.run_stereoid_fwd(p)  # , args.die_on_error)
+        run_scenario.run_stereoid_fwd(file_param)  # , args.die_on_error)
     except KeyboardInterrupt:
         main_logger.error("\nInterrupted by user (Ctrl+C)")
         sys.exit(1)
