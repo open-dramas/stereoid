@@ -214,6 +214,7 @@ def backscatter_doppler(
                     fetch,
                     degrees=False,
                     u10_local=nwnd_local,
+                    pol=pol,
                 )
             else:
                 print("Warning! Using Cartesian spectrum might give numerical issues!")
@@ -229,6 +230,7 @@ def backscatter_doppler(
                     fetch,
                     degrees=False,
                     u10_local=nwnd_local,
+                    pol=pol,
                 )
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
@@ -545,7 +547,8 @@ def backscatter_doppler(
         dopd["HB"]["M"] = dopd["HB"]["M"] + tsc_dop[:, :, 2]
         dopd["HB"]["m"] = dopd["HB"]["m"] + tsc_dop[:, :, 2]
     # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
-    return nrcsd, covd, dopd, q
+    # return nrcsd, covd, dopd, q
+    return nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop # NOTE changed Owen
 
 
 # FIXME move thist to instrument/something
