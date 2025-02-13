@@ -188,7 +188,9 @@ def read_lut_cfg(lut_cfg_path):
     res_dir = os.path.join(lut_dir,getattr(par,'date'))
     setattr(par,'res_dir',res_dir)
 
-    
+    try: k_l = getattr(par,'k_l')
+    except AttributeError:
+        setattr(par,'k_l',None)
 
     return par
 
