@@ -88,7 +88,7 @@ def read_L1_xr(l1_dir: str):
 
     idx1 = res[4][1]
     idx2 = res[5][0]
-    l1_data.attrs['swan_run'] = nrcs_file[idx1:idx2]
+    l1_data.attrs['spec_run'] = nrcs_file[idx1:idx2]
     
     return l1_data, cutoff_data, imacs_data
 
