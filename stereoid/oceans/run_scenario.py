@@ -184,7 +184,7 @@ def read_lut_cfg(lut_cfg_path):
     setattr(par,'date',str(getattr(par,'date')))
 
     # Set output paths
-    lut_dir = os.path.join(getattr(par,'main_path'),'LUTs')
+    lut_dir = os.path.join(getattr(par,'main_path'),'RESULTS','LUTs')
     res_dir = os.path.join(lut_dir,getattr(par,'date'))
     setattr(par,'res_dir',res_dir)
 
@@ -456,6 +456,9 @@ def compute_lut(lut_cfg_path):
     dau     = getattr(par,'dau')
     res_dir = getattr(par,'res_dir')
 
+    if not os.path.exists(res_dir):
+            os.makedirs(res_dir)
+
     # Set up multiprocessing pool
     # import multiprocessing
     # THREADS = getattr(par,'nprocessor')
@@ -514,7 +517,7 @@ def compute_lut(lut_cfg_path):
         print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
-    pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km'
+    pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km_'
     file_out        = r"wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
     list_variable   = getattr(par,'list_variable')
 
@@ -578,7 +581,7 @@ def worker_lut(*args):
     daun    = int(dau/1000)
     iwn     = int(_wnd_norm*10)
     wan     = int(_iwa*100)
-    pattern = 'lut_' + date + f'_companion{daun:03d}km'
+    pattern = 'lut_' + date + f'_companion{daun:03d}km_'
 
     # Polarimetric bistatics backscatter and Doppler
     if any(ite in list_variable for ite in ("Doppler", "Backscatter")):
