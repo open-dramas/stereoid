@@ -723,6 +723,40 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
             _shp = dic['cut_off']['HB']['M'].shape
             unit = ''
             long_name = 'Cut-Off'
+        # -------- # NOTE changed Owen ----------
+        elif phyvar == 'q': 
+            _shp = dic['q']['S1']['V'].shape
+            unit = '-'
+            long_name = 'fraction wave breaking'
+        elif phyvar == 'nrcs_wb':
+            _shp = dic['nrcs_wb']['S1']['V'].shape
+            unit = 'linear'
+            long_name = 'nrcs from wave breaking'
+        elif phyvar == 'nrcs_specular':
+            _shp = dic['nrcs_specular']['S1']['V'].shape
+            unit = 'linear'
+            long_name = 'nrcs from specular reflection'
+        elif phyvar == 'nrcs_Bragg':
+            _shp = dic['nrcs_Bragg']['S1']['V'].shape
+            unit = 'linear'
+            long_name = 'nrcs Bragg resonant scattering'
+        elif phyvar == 'dop_wb': 
+            _shp = dic['dop_wb']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from wave-breaking'
+        elif phyvar == 'dop_specular':
+            _shp = dic['dop_specular']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from specular reflection'
+        elif phyvar == 'dop_Bragg':
+            _shp = dic['dop_Bragg']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from Bragg resonant scattering'
+        elif phyvar == 'dop_tsc':
+            _shp = dic['dop_tsc']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from total surface current'
+        # -------- # NOTE changed Owen ----------
         else:
             unit = ''
             long_name = phyvar
@@ -743,7 +777,9 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         if "incidence" in phyvar_keys:
             phyvar_keys.remove("incidence")
         sat[:] = np.array(phyvar_keys, np.dtype("U2"))
+        # breakpoint()
         pol = handler.createVariable(DIM_POL, np.dtype("U1"), DIM_POL)
+        # breakpoint()
         pol[:] = np.array(tuple(dic[phyvar][phyvar_keys[1]]), np.dtype("U1"))
         current_ncvar = handler.createVariable(phyvar, 'f4', (DIM_AZ, DIM_GRG, DIM_SAT, DIM_POL))
         current_ncvar.unit = unit
