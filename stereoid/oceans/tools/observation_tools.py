@@ -14,14 +14,13 @@ logger = logging.getLogger(__name__)
 ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 
 
-def build_geometry(par_geometry: str, incident: float,
-                   dau: Optional[float] = 350e3):
+def build_geometry(par_geometry: str, incident: float, dau: float):
     """
     Compute geometry and performance.
     Input:
     par_geometry: Option file 
     incident: incident angle (rad)
-    dau = 350e3 : distance between satellite (m)
+    dau = along-track separation (m)
     """
 
     # Geometry and Performance
