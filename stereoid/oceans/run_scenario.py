@@ -389,8 +389,6 @@ def run_stereoid_fwd(fwd_config_path):
                     # -------- # NOTE added Owen ----------
         }
 
-
-        dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd, "cov": covd}
         dic_final |= dic_geometry
         nfile = f"{getattr(par,'obs_nonoise_file')}.pyo"
         with open(nfile, "wb") as pf:
