@@ -338,7 +338,11 @@ def run_stereoid_fwd(fwd_config_path):
             k_l=getattr(par,'k_l'),
             add_current_Doppler=getattr(par,'add_current_Doppler')
         )
-        nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res
+        if getattr(par,'add_current_Doppler'):
+            nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res
+        else:
+            nrcsd, covd, dopd, q, nrcs_mono, dop_mono = _res
+            tsc_dop = np.nan*np.ones_like(dop_mono)
         os.makedirs(getattr(par,'main_out'), exist_ok=True)
         
         # -- Co and cross backscatter and Doppler
@@ -531,6 +535,7 @@ def compute_lut(lut_cfg_path):
     date    = getattr(par,'date')
     dau     = getattr(par,'dau')
     res_dir = getattr(par,'res_dir')
+    txpol  = getattr(par,'txpol')
 
     if not os.path.exists(res_dir):
             os.makedirs(res_dir)
@@ -594,7 +599,7 @@ def compute_lut(lut_cfg_path):
     #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
-    pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km_'
+    pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km_pol_{txpol}'
     file_out        = r"wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
     list_variable   = getattr(par,'list_variable')
 
@@ -663,7 +668,7 @@ def worker_lut(*args):
     # Polarimetric bistatics backscatter and Doppler
     if any(ite in list_variable for ite in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
-        nrcsd, covd, dopd, q = bkscatter_doppler.backscatter_doppler(
+        nrcsd, covd, dopd, q, nrcs_mono, dop_mono = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
             obs_geo,
