@@ -599,7 +599,7 @@ def compute_lut(lut_cfg_path):
     #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
-    pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km_pol_{txpol}'
+    pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km_'
     file_out        = r"wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
     list_variable   = getattr(par,'list_variable')
 
