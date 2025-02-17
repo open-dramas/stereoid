@@ -604,19 +604,19 @@ def compute_lut(lut_cfg_path):
     list_variable   = getattr(par,'list_variable')
 
     if "Doppler" in list_variable:
-        file_in = f"dop_{pattern_in}"
+        file_in = f'dop_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
     if "Backscatter" in list_variable:
-        file_in = f"nrcs_{pattern_in}"
+        file_in = f'nrcs_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
     if "imacs" in list_variable:
-        file_in = f"imacs_{pattern_in}"
+        file_in = f'imacs_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
     if "cut_off" in list_variable:
-        file_in = f"cut_off_{pattern_in}"
+        file_in = f'cut_off_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
 
