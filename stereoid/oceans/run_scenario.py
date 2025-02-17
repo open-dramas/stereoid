@@ -628,7 +628,7 @@ def worker_lut(*args):
 
     # Compute fetch from iwa
     X_0     = 22E3 # dimensionless fetch scalar
-    g       = 9.81
+    g       = co.g
     X       = np.arctanh((_iwa / 0.84) ** (-1/0.75)) ** (1 / 0.4) * X_0
     k_0     = g / _wnd_norm ** 2
     fetch   = X / k_0
@@ -669,6 +669,7 @@ def worker_lut(*args):
             obs_geo,
             mod_transfer,
             wn,
+            f0=co.f_c,
             pol=getattr(par,'txpol'),
             spec_type="LUT",
             rxpol=getattr(par,'rxpolbase'),
@@ -713,8 +714,7 @@ def worker_lut(*args):
     if any(item in list_variable for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
         
-        _msar = spectrum_tools.make_SAR_spectra      
-        _specres = _msar(ws, 
+        _specres = spectrum_tools.make_SAR_spectra(ws, 
                          model, 
                          obs_geo, 
                          mod_transfer, 
@@ -722,6 +722,7 @@ def worker_lut(*args):
                          getattr(par,'spec_samp'), 
                          getattr(par,'SAR_spectra_lambda_max'),
                          getattr(par,'SAR_spectra_looks'), 
+                         k_r=np.pi * 2 * co.f_c / co.c, 
                          pol=getattr(par,'txpol'),
                          rxpol=getattr(par,'rxpolbase'), 
                          swell=False,
