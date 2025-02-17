@@ -600,7 +600,7 @@ def compute_lut(lut_cfg_path):
     
     # Aggregate the output files
     pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km_'
-    file_out        = r"wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
+    file_out        = r'wind_(?P<wind>\d{2,3})_iwa_(?P<iwa>\d{3}).nc'
     list_variable   = getattr(par,'list_variable')
 
     if "Doppler" in list_variable:
