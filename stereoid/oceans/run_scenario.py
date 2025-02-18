@@ -119,6 +119,10 @@ def read_fwd_config(fwd_config):
     setattr(par,'dau',dau)
     b_ati = getattr(getattr(mission_config,'hrmny_2021_tripple'),'azimuth_spacing') * 2
     setattr(par,'b_ati',b_ati)
+    f0 = getattr(getattr(mission_config,'sentinel'),'f0')
+    setattr(par,'f0',f0)
+
+    # Azimuth resolution
     az_res_dct = {"WM": 5, "IWS": 20}
     setattr(par,'az_res',az_res_dct[getattr(par,'mode')])
 
@@ -217,7 +221,7 @@ def run_stereoid_fwd(fwd_config_path):
     
     # Save some params that are used a lot
     dau             = getattr(par,'dau')
-    inc_near          = np.deg2rad(getattr(par,'inc_near'))
+    inc_near        = np.deg2rad(getattr(par,'inc_near'))
     sizeaz          = getattr(par,'sizeaz')
     sizer           = getattr(par,'sizer')
     rot_angle       = getattr(par,'rot_angle')
@@ -227,6 +231,7 @@ def run_stereoid_fwd(fwd_config_path):
     lambda_max      = getattr(par,'lambda_max')
     obs_file        = getattr(par,'obs_file')
 
+
     # -- Observation geometry
     # FIXME this should be called the near range incidence angle, or something like that.
     logger.info("Build observation and geometry")
@@ -234,6 +239,10 @@ def run_stereoid_fwd(fwd_config_path):
 
     # -- Observation Performance
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
+
+    # -------- # NOTE added Owen ----------
+    k0 = np.pi * 2 * getattr(par,'f0') / co.c
+    fact = k0 / np.pi * np.sin(obs_geo.concordia._inc_m)
 
     # -- Read model Data and SWAN spectra
     logger.info("Read in model data.")
@@ -295,8 +304,9 @@ def run_stereoid_fwd(fwd_config_path):
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
     _spac = np.arange(shp1).reshape((1, shp1)) * model["dx"]
-#    _spac = np.median(_spac)*np.ones((1,shp1))# NOTE added OWEN for constant incident angle hypothetical
-    # set_swath modifies the properties of obs_geo!
+    #_spac = np.median(_spac)*np.ones((1,shp1))# NOTE added OWEN for constant incident angle hypothetical
+    
+    # set_swath modifies the properties of obs_geo
     obs_geo.concordia.set_swath(inc_near, _spac)
     obs_geo.discordia.set_swath(inc_near, _spac)
 
@@ -329,14 +339,16 @@ def run_stereoid_fwd(fwd_config_path):
             obs_geo, 
             mod_transfer,
             wn,
-            f0=co.f_c,
-            spec_type=getattr(par,'spec_type_doppler_backscatter'),
-            pol=getattr(par,'txpol'),
+            f0=getattr(par,'f0'),
+            txpol=getattr(par,'txpol'),
             rxpol=getattr(par,'rxpolbase'),
-            progress_bar=getattr(par,'progress_bar'),
+            swell=False,
+            spec_type=getattr(par,'spec_type_doppler_backscatter'),
+            short_wave_spec_type = 'polar',
             fetch=getattr(par,'fetch'),
             k_l=getattr(par,'k_l'),
-            add_current_Doppler=getattr(par,'add_current_Doppler')
+            add_current_Doppler=getattr(par,'add_current_Doppler'),
+            progress_bar=getattr(par,'progress_bar'),
         )
         nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res
         os.makedirs(getattr(par,'main_out'), exist_ok=True)
@@ -349,10 +361,6 @@ def run_stereoid_fwd(fwd_config_path):
         # the cross terms, where the expected value is zero but the variance
         # isn't.
         # A bit of thinking and validation required.
-        
-        # -------- # NOTE added Owen ----------
-        k0 = np.pi * 2 * co.f_c / co.c
-        fact = k0 / np.pi * np.sin(obs_geo.concordia._inc_m)
         
         polarization = getattr(par,'txpol')
         cross_pol = "H" if polarization.upper() == "V" else "V" 
@@ -394,18 +402,18 @@ def run_stereoid_fwd(fwd_config_path):
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
         nfile = f"{getattr(par,'obs_nonoise_file')}.nc"
-        write_tools.save_scene(nfile, [
-            "nrcs", 
-            "dop", 
-            "q",
-            "nrcs_wb",
-            "nrcs_specular",
-            "nrcs_Bragg",
-            "dop_wb",
-            "dop_specular",
-            "dop_Bragg",
-            "dop_tsc"
-            ], dic_final,
+        write_tools.save_scene(nfile,
+                               ["nrcs", 
+                                "dop", 
+                                "q",
+                                "nrcs_wb",
+                                "nrcs_specular",
+                                "nrcs_Bragg",
+                                "dop_wb",
+                                "dop_specular",
+                                "dop_Bragg",
+                                "dop_tsc"], 
+                               dic_final,
                                global_attr=par)
         
         logger.info(f"\nSaved the NRCS and Doppler in:\n{os.path.dirname(nfile)}.\n")
@@ -506,17 +514,16 @@ def run_stereoid_fwd(fwd_config_path):
 def run_partition_swan(par, partition: bool):
     if partition:
         logger.debug('Partitioning the SWAN dataset.')
-        sizeaz = par.sizeaz
-        sizer = par.sizer
-        ws = scene_tools.partition_swan_spectra(par.swan_file, par.swan_dir,
-                                                sizeaz, sizer)
+        sizeaz = getattr(par,'sizeaz')
+        sizer = getattr(par,'sizer')
+        swan_file = getattr(par,'swan_file')
+        swan_dir = getattr(par,'swan_dir')
+        ws = scene_tools.partition_swan_spectra(swan_file,swan_dir,sizeaz, sizer)
     else:
         import wavespectra
         logger.debug('Converting the entire SWAN dataset to netCDF.')
         ws = wavespectra.read_swan(par.swan_file, dirorder=True, as_site=True)
-        out_file = scene_tools.construct_swan_filepath(par.swan_file,
-                                                       par.swan_dir,
-                                                       None, None)
+        out_file = scene_tools.construct_swan_filepath(par.swan_file,par.swan_dir,None, None)
         logger.debug(f'Saving output to netcdf at {out_file}')
         ws.to_netcdf(out_file)
         logger.info('Finished reading SWAN spectra')
@@ -655,9 +662,9 @@ def worker_lut(*args):
 
     # File naming pattern
     date    = getattr(par,'date')
-    daun    = int(dau/1000)
-    iwn     = int(_wnd_norm*10)
-    wan     = int(_iwa*100)
+    daun    = int(np.round(dau/1000))
+    iwn     = int(np.round(_wnd_norm*10))
+    wan     = int(np.round(_iwa*100))
     pattern = 'lut_' + date + f'_companion{daun:03d}km_'
 
     # Polarimetric bistatics backscatter and Doppler
@@ -669,12 +676,16 @@ def worker_lut(*args):
             obs_geo,
             mod_transfer,
             wn,
-            pol=getattr(par,'txpol'),
-            spec_type="LUT",
+            f0=getattr(par,'f0'),
+            txpol=getattr(par,'txpol'),
             rxpol=getattr(par,'rxpolbase'),
-            progress_bar=getattr(par,'progress_bar'),
+            swell=False,
+            spec_type="LUT",
+            short_wave_spec_type="polar"
             fetch=fetch,
-            k_l=getattr(par,'k_l')
+            k_l=getattr(par,'k_l'),
+            add_current_Doppler = False
+            progress_bar=getattr(par,'progress_bar')
         )
 
         # Co and cross backscatter and Doppler

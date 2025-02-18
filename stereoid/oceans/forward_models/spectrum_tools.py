@@ -168,7 +168,7 @@ def compute_swh(grid_wn: dict) -> float:
 # 2) Elf_noneq: local Elfouhaily long-wave spectrum with Kudry short-wave spectrum, short-wave alterations by currents
 # 3) SWAN_noneq: SWAN long-wave spectrum with Kudry short-wave spectrum, short-wave alterations by currents
 def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
-                 mod_transfer: dict, ind: list, fetch: Optional[float] = 100e3,
+                 mod_transfer: dict, ind: tuple, fetch: Optional[float] = 100e3,
                  swell: Optional[bool] = False,
                  short_wave_spec_type: Optional[str] = 'polar',
                  k_l: Optional[float] = None) -> Tuple[float, float]:

@@ -52,16 +52,16 @@ def backscatter_doppler(
     obs_geo_trio: ObsGeoTrio,
     mod_transfer: dict,
     wn: dict,
-    f0: Optional[float], 
-    pol: Optional[str] = "V",
+    f0: float, 
+    txpol: Optional[str] = "V",
     rxpol: Optional[str] = "mM",
     swell: Optional[bool] = False,
-    spec_type: Optional[str] = "SWAN_noneq",
+    spec_type: str = "SWAN_noneq",
     short_wave_spec_type: Optional[str] = 'polar',
-    progress_bar: Optional[bool] = True,
     fetch: Optional[float] = 100e3,
     k_l: Optional[float] = None,
     add_current_Doppler = False,
+    progress_bar: Optional[bool] = True,
 ):
     """Polarimetric bistatic backscatter and Doppler
     Parameters:
@@ -77,7 +77,7 @@ def backscatter_doppler(
         Modulation transfer function
     wn: dict
         Wave number
-    pol = 'V': str
+    txpol = 'V': str
         polarization of Sentinel1
     rxpol = 'mM': str
         polarization of companions
@@ -91,8 +91,8 @@ def backscatter_doppler(
         Fetch length in m
     k_l = None: float
         Separating wave number for merging the long and short wave spectra.
-    f0 = 5.4e9: float
-        Electronic wave number?
+    f0 = 5.45e9: float
+        Radar centre frequency
     """
     # TODO: also this needs to be refactored, California should not be
     # in name of file, also wrappers is questionable probably the wrappers
@@ -111,22 +111,22 @@ def backscatter_doppler(
     nrcs_me1, dop_me1, qb1 = wrappers.make_grids_bistatic(SHP)
     # Products as specified in Product Specification Document. xarrays would be better
     nrcsd = {"S1": {}, "HA": {}, "HB": {}}
-    dopd = {"S1": {}, "HA": {}, "HB": {}}
-    geom = {"S1": {}, "HA": {}, "HB": {}}
-    covd = {
-        "S1": np.zeros(SHP, dtype=complex),
-        "HA": np.zeros(SHP, dtype=complex),
-        "HB": np.zeros(SHP, dtype=complex),
+    dopd  = {"S1": {}, "HA": {}, "HB": {}}
+    geom  = {"S1": {}, "HA": {}, "HB": {}}
+    covd  = {
+             "S1": np.zeros(SHP, dtype=complex),
+             "HA": np.zeros(SHP, dtype=complex),
+             "HB": np.zeros(SHP, dtype=complex),
     }
     for key in nrcsd.keys():
         geom[key] = {"incidence": np.zeros((SHP[0])), "other": np.zeros((SHP[0]))}
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
             nrcsd[key] = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
-            dopd[key] = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
+            dopd[key]  = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
         else:
             nrcsd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
-            dopd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
+            dopd[key]  = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
 
     # bistatic (trailing)
     nrcs_me2, dop_me2, qb2 = wrappers.make_grids_bistatic(SHP)
@@ -149,14 +149,8 @@ def backscatter_doppler(
         # in azimuth this is always more-or-less the same, so we can use the same indices
 
         # read transmitter and receivers incident and bistatic angles
-        (
-            obs_geo_c_angles_j,
-            obs_geo_d_angles_j,
-        ) = obs_geo_trio.concordia.get_angles_at_index(
-            [0, j]
-        ), obs_geo_trio.discordia.get_angles_at_index(
-            [0, j]
-        )
+        (obs_geo_c_angles_j,obs_geo_d_angles_j) = (obs_geo_trio.concordia.get_angles_at_index([0, j]), 
+                                                   obs_geo_trio.discordia.get_angles_at_index([0, j]))
 
         # for both the trailing and heading satellite we compute the monostatic equivalent geometry
         # this is required for the correct computation of backscatter and Doppler (which includes a rotation of the spectrum)
@@ -192,8 +186,16 @@ def backscatter_doppler(
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
             # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
-            B, S = spec_tools.compute_spec(ws, wn, model, SHP, spec_type,
-                                           mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
+            B, S = spec_tools.compute_spec(ws,
+                                           wn,
+                                           model,
+                                           SHP,
+                                           spec_type,
+                                           mod_transfer, 
+                                           (i, j), 
+                                           fetch=fetch, 
+                                           k_l=k_l,
+                                           short_wave_spec_type=short_wave_spec_type)
 
             # - monostatic - #
             # the monostatic wrapper computes monostatic backscatter, Doppler and the wave breaking fraction
@@ -217,7 +219,7 @@ def backscatter_doppler(
                     k_r=k0,
                     degrees=False,
                     u10_local=nwnd_local,
-                    pol=pol,
+                    pol=txpol,
                 )
             else:
                 print("Warning! Using Cartesian spectrum might give numerical issues!")
@@ -230,11 +232,11 @@ def backscatter_doppler(
                     wnd_dir,
                     obs_geo_c_angles_j,
                     nwnd_local,
-                    fetch,
+                    fetch=fetch,
                     k_r=k0,
                     degrees=False,
                     u10_local=nwnd_local,
-                    pol=pol,
+                    pol=txpol,
                 )
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]

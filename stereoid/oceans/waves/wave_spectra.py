@@ -313,7 +313,8 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     ## some required paramaters
     if fetch != 0:
         k_p = spec_peak(u_10, fetch)
-    if fetch == 0:
+    #if fetch == 0:
+    else:
         I_kp = np.argmax(S)
         k_p = k.ravel()[I_kp]
     k_wb = 2 * np.pi / 0.3
@@ -476,7 +477,8 @@ def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0, k_cut=None):
     ## some required paramaters
     if fetch != 0:
         k_p = spec_peak(u_10, fetch)
-    if fetch == 0:
+    #if fetch == 0:
+    else:
         I_kp = np.argmax(S)
         k_p = np.sqrt(kx.ravel()[I_kp] ** 2 + ky.ravel()[I_kp] ** 2)
     k_wb = 2 * np.pi / 0.3
