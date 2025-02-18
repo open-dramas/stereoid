@@ -320,11 +320,11 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
     except OSError:
         pass
     pattern = _pat + pattern
-    listfile, listwind, listiwa = search_file(pattern, path, "iwa")
+    listfile, listwind, listiwa = search_file(pattern, path, 'iwa')
     print(ofile, listfile)
     _tmpdic = {}
     dicdim = {}
-    listdim = ['incidence', 'wind_direction', 'wind_norm', 'wave_age']
+    listdim = ['incidence','wind_direction','wind_norm','wave_age']
     setlistwind = sorted(list(set(listwind)))
     setlistiwa = sorted(list(set(listiwa)))
 
@@ -362,7 +362,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
                         _tmpdic[key][attrname] = getattr(handler[key], attrname)
                 _mask = np.ma.getmaskarray(_var)
                 _var = np.ma.masked_where((_mask | np.isnan(_var)), _var)
-                if any(item in key for item in ("dop", "nrcs", "macs", "cut_off")):
+                if any(item in key for item in ('dop','nrcs','macs','cut_off')):
                     _tmpdic[key]['array'][i, :, :, j] = _var
                     _tmpdic[key]['mask'][i, :, :, j] = _mask
                 else:
@@ -401,7 +401,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
         if key in listdim:
             odim = (key, )
         else:
-            odim = ('wind_norm', 'wind_direction', 'incidence', 'wave_age')
+            odim = ('wind_norm','wind_direction','incidence','wave_age')
         if '_FillValue' in ddict[key].keys():
             fv = ddict[key]['_FillValue']
         else:
