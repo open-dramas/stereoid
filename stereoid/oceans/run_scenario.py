@@ -350,7 +350,11 @@ def run_stereoid_fwd(fwd_config_path):
             add_current_Doppler=getattr(par,'add_current_Doppler'),
             progress_bar=getattr(par,'progress_bar'),
         )
-        nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res
+        if getattr(par,'add_current_Doppler'):
+            nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res
+        else:
+            nrcsd, covd, dopd, q, nrcs_mono, dop_mono = _res
+            tsc_dop = np.nan*np.ones_like(dop_mono)
         os.makedirs(getattr(par,'main_out'), exist_ok=True)
         
         # -- Co and cross backscatter and Doppler
@@ -538,6 +542,7 @@ def compute_lut(lut_cfg_path):
     date    = getattr(par,'date')
     dau     = getattr(par,'dau')
     res_dir = getattr(par,'res_dir')
+    txpol  = getattr(par,'txpol')
 
     if not os.path.exists(res_dir):
             os.makedirs(res_dir)
@@ -602,23 +607,23 @@ def compute_lut(lut_cfg_path):
     
     # Aggregate the output files
     pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km_'
-    file_out        = r"wind_(?P<wind>\d{2})_iwa_(?P<iwa>\d{3}).nc"
+    file_out        = r'wind_(?P<wind>\d{2,3})_iwa_(?P<iwa>\d{3}).nc'
     list_variable   = getattr(par,'list_variable')
 
     if "Doppler" in list_variable:
-        file_in = f"dop_{pattern_in}"
+        file_in = f'dop_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
     if "Backscatter" in list_variable:
-        file_in = f"nrcs_{pattern_in}"
+        file_in = f'nrcs_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
     if "imacs" in list_variable:
-        file_in = f"imacs_{pattern_in}"
+        file_in = f'imacs_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
     if "cut_off" in list_variable:
-        file_in = f"cut_off_{pattern_in}"
+        file_in = f'cut_off_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
 
@@ -635,7 +640,7 @@ def worker_lut(*args):
 
     # Compute fetch from iwa
     X_0     = 22E3 # dimensionless fetch scalar
-    g       = 9.81
+    g       = co.g
     X       = np.arctanh((_iwa / 0.84) ** (-1/0.75)) ** (1 / 0.4) * X_0
     k_0     = g / _wnd_norm ** 2
     fetch   = X / k_0
@@ -670,7 +675,7 @@ def worker_lut(*args):
     # Polarimetric bistatics backscatter and Doppler
     if any(ite in list_variable for ite in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
-        nrcsd, covd, dopd, q = bkscatter_doppler.backscatter_doppler(
+        nrcsd, covd, dopd, q, nrcs_mono, dop_mono = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
             obs_geo,
@@ -724,8 +729,7 @@ def worker_lut(*args):
     if any(item in list_variable for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
         
-        _msar = spectrum_tools.make_SAR_spectra      
-        _specres = _msar(ws, 
+        _specres = spectrum_tools.make_SAR_spectra(ws, 
                          model, 
                          obs_geo, 
                          mod_transfer, 
@@ -733,6 +737,7 @@ def worker_lut(*args):
                          getattr(par,'spec_samp'), 
                          getattr(par,'SAR_spectra_lambda_max'),
                          getattr(par,'SAR_spectra_looks'), 
+                         k_r=np.pi * 2 * co.f_c / co.c, 
                          pol=getattr(par,'txpol'),
                          rxpol=getattr(par,'rxpolbase'), 
                          swell=False,
