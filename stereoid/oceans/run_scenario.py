@@ -38,73 +38,6 @@ WW3_VARIABLES_TO_KEEP = set(WW3_VARIABLE_NAMES_MAP.values())
 logger = logging.getLogger(__name__)
 logging.getLogger('numba').setLevel(logging.WARNING)
 
-
-def tolist(x):
-    if isinstance(x, list):
-        return x
-    else:
-        return [x]
-
-
-def make_default(param_file_lut):
-    p = tools.load_python_file(param_file_lut)
-    p.noise = getattr(p,'noise')
-    p.progress_bar = getattr(p, 'progress_bar', True)
-    p.nprocessor = getattr(p, 'nprocessor', 18)
-
-    # Geometry
-    p.dau = getattr(p, 'dau', 350)
-    p.incident_angle = getattr(p, 'incident_angle', 31)
-
-    # Mode for SAR
-    p.parfile = getattr(p, 'parfile', 'Hrmny_2021_1.cfg')
-    p.rx_ipc_name = getattr(p, 'rx_ipc_name', "tud_2020_tripple_ati")
-    p.rx_cpc_name = getattr(p, 'rx_cpc_name', "tud_2020_tripple")
-    # az_res_dct = {"WM": 5, "IWS": 20}
-    # mode =
-    # az_res = az_res_dct[mode]
-    # b_ati = 9
-
-    # Polarization
-    p.txpol = getattr(p, 'txpol', 'V')
-    p.rxpolbase = getattr(p, 'rxpolbase', 'mM')
-
-    # Wave spectral parameters
-    p.lambda_range = getattr(p, 'lambda_range', None)
-    if p.lambda_range is None:
-        p.lambda_min = getattr(p, 'lambda_min', None)
-        p.lambda_max = getattr(p, 'lambda_max', None)
-        p.n_k = getattr(p, 'n_k', None)
-        p.lambda_range = (p.lambda_min, p.lambda_max, p.n_k)
-    if None in p.lambda_range:
-        p.lambda_range = getattr(p, 'lambda_range', (0.01, 1000, 200))
-    p.lambda_min, p.lambda_max, p.n_k = p.lambda_range
-
-    # SAR spectrum parameters
-    p.SAR_spectra_lambda_max = getattr(p, "SAR_spectra_lambda_max", 2000)
-    p.spec_samp = tolist(getattr(p, 'spec_samp', [10, 10]))
-    if len(p.spec_samp) < 2:
-        p.spec_samp = [p.spec_samp[0], p.spec_samp[0]]
-    p.SAR_spectra_looks = getattr(p, "SAR_spectra_looks", 25)
-    p.SAR_spectra_noise = getattr(p, "SAR_spectra_noise", True)
-
-    # Output parameters
-    p.main_out = getattr(p, 'main_out', './')
-    p.obs_nonoise_file = getattr(p, 'obs_nonoise_file', 'default_harmony')
-    p.obs_file = getattr(p, 'obs_file', 'default_harmony')
-    lvariable = ["Doppler", "Backscatter", "imacs", "cut_off"]
-    p.list_variable = getattr(p, 'list_variable', lvariable)
-    p.model_reader = getattr(p, "model_reader", "California")
-    p.l1_resolution = getattr(p, "l1_resolution", 1E3)
-
-
-def make_default_lut(p):
-    # LUT
-    p.lut_wind_range = getattr(p, 'lut_wind_range', (4, 25, 1))
-    p.lut_iwa_range = getattr(p, 'lut_iwa_range', (0.84, 2, 0.05))
-    p.lut_incidence_range = getattr(p, 'lut_incidence_range', (250e3, 10))
-    p.save_iwa = getattr(p, 'save_iwa', True)
-
 def read_fwd_config(fwd_config):
     par = cfg.ConfigFile(fwd_config)
     
@@ -230,7 +163,7 @@ def run_stereoid_fwd(fwd_config_path):
     lambda_min      = getattr(par,'lambda_min')
     lambda_max      = getattr(par,'lambda_max')
     obs_file        = getattr(par,'obs_file')
-
+    f0              = getattr(par,'f0')
 
     # -- Observation geometry
     # FIXME this should be called the near range incidence angle, or something like that.
@@ -336,10 +269,10 @@ def run_stereoid_fwd(fwd_config_path):
         _res = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
-            obs_geo, 
+            obs_geo, #type: ignore
             mod_transfer,
             wn,
-            f0=getattr(par,'f0'),
+            f0=f0,
             txpol=getattr(par,'txpol'),
             rxpol=getattr(par,'rxpolbase'),
             swell=False,
@@ -353,7 +286,7 @@ def run_stereoid_fwd(fwd_config_path):
         if getattr(par,'add_current_Doppler'):
             nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res
         else:
-            nrcsd, covd, dopd, q, nrcs_mono, dop_mono = _res
+            nrcsd, covd, dopd, q, nrcs_mono, dop_mono, _ = _res
             tsc_dop = np.nan*np.ones_like(dop_mono)
         os.makedirs(getattr(par,'main_out'), exist_ok=True)
         
@@ -395,11 +328,11 @@ def run_stereoid_fwd(fwd_config_path):
                      "dop_Bragg": dict(S1 = {polarization : fact * dop_mono['Bragg'], cross_pol : np.nan*np.zeros_like(dop_mono['Bragg'])},
                                        HA = {'M' : np.nan*np.zeros_like(dop_mono['Bragg']), 'm' : np.nan*np.zeros_like(dop_mono['Bragg'])},
                                        HB = {'M' : np.nan*np.zeros_like(dop_mono['Bragg']), 'm' : np.nan*np.zeros_like(dop_mono['Bragg'])}), 
-                     "dop_tsc": dict(S1 = {polarization : tsc_dop[:, :, 0], cross_pol : tsc_dop[:, :, 0]}, # NOTE does not need multiplication with factor, already done
-                                     HA = {'M' : np.nan*np.zeros_like(tsc_dop[:, :, 0]), 'm' : np.nan*np.zeros_like(tsc_dop[:, :, 0])},
-                                     HB = {'M' : np.nan*np.zeros_like(tsc_dop[:, :, 0]), 'm' : np.nan*np.zeros_like(tsc_dop[:, :, 0])}) 
+                     "dop_tsc": dict(S1 = {polarization : tsc_dop[:, :, 0], cross_pol : tsc_dop[:, :, 0]}, #type: ignore #NOTE does not need multiplication with factor, already done
+                                     HA = {'M' : np.nan*np.zeros_like(tsc_dop[:, :, 0]), 'm' : np.nan*np.zeros_like(tsc_dop[:, :, 0])}, #type: ignore
+                                     HB = {'M' : np.nan*np.zeros_like(tsc_dop[:, :, 0]), 'm' : np.nan*np.zeros_like(tsc_dop[:, :, 0])}) #type: ignore
                     # -------- # NOTE added Owen ----------
-        }
+        } 
 
         dic_final |= dic_geometry
         nfile = f"{getattr(par,'obs_nonoise_file')}.pyo"
@@ -435,7 +368,7 @@ def run_stereoid_fwd(fwd_config_path):
             }
             # FIXME: this is initialiting the radar model and running it;
             # that should not be in forward_models.
-            nrcsd_o, dopd_o, isv_o, dgeom = bkscatter_doppler.add_noise(nrcsd, dopd, model["dx"], par, f0=co.f_c, dic_geom=dgeom) #type: ignore
+            nrcsd_o, dopd_o, isv_o, dgeom = bkscatter_doppler.add_noise(nrcsd, dopd, model["dx"], par, f0=f0, dic_geom=dgeom) #type: ignore
 
             dic_final["nrcs"] = nrcsd_o
             dic_final["dop"] = dopd_o
@@ -515,24 +448,6 @@ def run_stereoid_fwd(fwd_config_path):
         config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
         shutil.copy(fwd_config_path,config_copy_path)
 
-def run_partition_swan(par, partition: bool):
-    if partition:
-        logger.debug('Partitioning the SWAN dataset.')
-        sizeaz = getattr(par,'sizeaz')
-        sizer = getattr(par,'sizer')
-        swan_file = getattr(par,'swan_file')
-        swan_dir = getattr(par,'swan_dir')
-        ws = scene_tools.partition_swan_spectra(swan_file,swan_dir,sizeaz, sizer)
-    else:
-        import wavespectra
-        logger.debug('Converting the entire SWAN dataset to netCDF.')
-        ws = wavespectra.read_swan(par.swan_file, dirorder=True, as_site=True)
-        out_file = scene_tools.construct_swan_filepath(par.swan_file,par.swan_dir,None, None)
-        logger.debug(f'Saving output to netcdf at {out_file}')
-        ws.to_netcdf(out_file)
-        logger.info('Finished reading SWAN spectra')
-
-
 def compute_lut(lut_cfg_path):
 
     # Read cfg file
@@ -542,7 +457,6 @@ def compute_lut(lut_cfg_path):
     date    = getattr(par,'date')
     dau     = getattr(par,'dau')
     res_dir = getattr(par,'res_dir')
-    txpol  = getattr(par,'txpol')
 
     if not os.path.exists(res_dir):
             os.makedirs(res_dir)
@@ -675,7 +589,7 @@ def worker_lut(*args):
     # Polarimetric bistatics backscatter and Doppler
     if any(ite in list_variable for ite in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
-        nrcsd, covd, dopd, q, nrcs_mono, dop_mono = bkscatter_doppler.backscatter_doppler(
+        nrcsd, covd, dopd, _, _, _, _ = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
             obs_geo,
@@ -686,10 +600,10 @@ def worker_lut(*args):
             rxpol=getattr(par,'rxpolbase'),
             swell=False,
             spec_type="LUT",
-            short_wave_spec_type="polar"
+            short_wave_spec_type="polar",
             fetch=fetch,
             k_l=getattr(par,'k_l'),
-            add_current_Doppler = False
+            add_current_Doppler = False,
             progress_bar=getattr(par,'progress_bar')
         )
 
@@ -702,7 +616,7 @@ def worker_lut(*args):
         # the cross terms, where the expected value is zero but the variance
         # isn't.
 
-        incidence = np.rad2deg(nrcsd["incidence"])
+        incidence = np.rad2deg(nrcsd["incidence"])  #type: ignore
         nrcsd.pop("incidence", None)
 
         dic_final = {"wn": wn, 
@@ -768,8 +682,7 @@ def worker_lut(*args):
         out_path = os.path.join(res_dir,out_file)
         write_tools.save_lut(out_path, dic_final, dic_dim, ["imacs", "cut_off"])
 
-def conv2(x, y, mode='same'):
-    return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
+
 
 def run_inversion(inv_config_path):
     ''' reconstruct wind and current using inversion algorithm '''
@@ -868,7 +781,7 @@ def run_inversion(inv_config_path):
     model_file = os.path.join(l1_dir,f'All_obs_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}_10.pyo')
 
     logger.info('Read Model')
-    dic_model = read_tools.get_model_data(model_file, norm0, dir0, longitude.shape)
+    dic_model = read_tools.get_model_data(model_file, norm0, dir0, longitude.shape) #type: ignore
 
     # # -- Compute Geometry
     logger.info('Compute Geometry')
@@ -914,3 +827,32 @@ def run_inversion(inv_config_path):
     _text = f"\nSaved L2 as {out_path}.\n"
     logger.info(_text)
     print(_text)
+
+# Move this to a different file
+def tolist(x):
+    if isinstance(x, list):
+        return x
+    else:
+        return [x]
+
+# Move this to a different file
+def conv2(x, y, mode='same'):
+    return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
+
+# Move this to a different file
+# def run_partition_swan(par, partition: bool):
+#     if partition:
+#         logger.debug('Partitioning the SWAN dataset.')
+#         sizeaz = getattr(par,'sizeaz')
+#         sizer = getattr(par,'sizer')
+#         swan_file = getattr(par,'swan_file')
+#         swan_dir = getattr(par,'swan_dir')
+#         ws = scene_tools.partition_swan_spectra(swan_file,swan_dir,sizeaz, sizer)
+#     else:
+#         import wavespectra
+#         logger.debug('Converting the entire SWAN dataset to netCDF.')
+#         ws = wavespectra.read_swan(par.swan_file, dirorder=True, as_site=True)
+#         out_file = scene_tools.construct_swan_filepath(par.swan_file,par.swan_dir,None, None)
+#         logger.debug(f'Saving output to netcdf at {out_file}')
+#         ws.to_netcdf(out_file)
+#         logger.info('Finished reading SWAN spectra')

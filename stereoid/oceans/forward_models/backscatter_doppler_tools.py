@@ -53,10 +53,10 @@ def backscatter_doppler(
     mod_transfer: dict,
     wn: dict,
     f0: float, 
-    txpol: Optional[str] = "V",
-    rxpol: Optional[str] = "mM",
-    swell: Optional[bool] = False,
-    spec_type: str = "SWAN_noneq",
+    txpol = "V",
+    rxpol = "mM",
+    swell = False,
+    spec_type = "SWAN_noneq",
     short_wave_spec_type: Optional[str] = 'polar',
     fetch: Optional[float] = 100e3,
     k_l: Optional[float] = None,
@@ -379,7 +379,7 @@ def backscatter_doppler(
             sigma_cp,
             inc_tx,
             obs_geo_concordia.swth_geo,
-            txpol=pol,
+            txpol=txpol,
             rxpol=rxpol,
             method="fp",
         )
@@ -404,7 +404,7 @@ def backscatter_doppler(
             inc_tx,
             obs_geo_concordia.swth_geo,
             sigma_hh_r=wdop_r_mm,  # PLD: This should work, buit it is evil.
-            txpol=pol,
+            txpol=txpol,
             rxpol=rxpol,
             method="fp",
         )
@@ -442,7 +442,7 @@ def backscatter_doppler(
             sigma_cp,
             inc_tx,
             obs_geo_discordia.swth_geo,
-            txpol=pol,
+            txpol=txpol,
             rxpol=rxpol,
             method="fp",
         )
@@ -464,7 +464,7 @@ def backscatter_doppler(
             inc_tx,
             obs_geo_discordia.swth_geo,
             sigma_hh_r=wdop_r_mm,  # PLD: This should work, buit it is evil.
-            txpol=pol,
+            txpol=txpol,
             rxpol=rxpol,
             method="fp",
 
@@ -491,7 +491,7 @@ def backscatter_doppler(
         inc_out[j] = inc_tx
 
     # The integral scattering and Doppler for the monostatic
-    if pol == "V" or pol == "v":
+    if txpol == "V" or txpol == "v":
         nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
         nrcsd["S1"]["V"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
                             * (1 - q) + nrcs_mono["wave_breaking"] * q)
@@ -554,9 +554,9 @@ def backscatter_doppler(
         dopd["HB"]["m"] = dopd["HB"]["m"] + tsc_dop[:, :, 2]
 
         return nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop
-    # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
-    # return nrcsd, covd, dopd, q
-    return nrcsd, covd, dopd, q, nrcs_mono, dop_mono
+    
+    tsc_dop = np.nan
+    return nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop
 
 
 # FIXME move thist to instrument/something

@@ -210,8 +210,7 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
 
 
 def backscatter_Doppler_mono(S, k_x, k_y, dks, phi_w, obs_geo, U_mean,
-                             k_r,
-                             fetch, degrees=True, u10_local=0, pol = "V", model='Kudry2005'):
+                             k_r, fetch, degrees=True, u10_local=0, pol = "V", model='Kudry2005'):
     """
 
     Parameters

@@ -36,13 +36,18 @@ logger = logging.getLogger(__name__)
 # FIXME: The noise of kx,ky should be 'conjugately' replicated for the
 # co-spectra (for SWB, we only use the cr_spectra)
 # run multistatic SAR spectra for the Harmony scientific work bench
-def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
-                    u10: float, phi_w: float, num_looks: int,
+def run_spectra_SWB(obsgeo, 
+                    inc_m: float, 
+                    long_waves: dict, 
+                    short_waves: dict,
+                    u10: float, 
+                    phi_w: float, 
+                    num_looks: int,
                     k_r: float, 
                     cross: Optional[bool] = True,
                     noise: Optional[bool] = True,
                     pol: str = "V",
-                    polbase: Optional[list] = ['m', 'M'],
+                    polbase = ['m', 'M'],
                     nord: Optional[int] = 5,
                     fetch: Optional[float] = 100E3,
                     short_wave_spec_type: Optional[str] = 'polar'):
@@ -134,39 +139,50 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     # the scattering components are required to weight the RAR transfer functions
     if short_wave_spec_type == 'polar':
         # scattering coefficients (and Doppler, not required)
-        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(S_ku, k_ku, phi_ku,
-                                                              phi_w,
-                                                              obsgeo_angles, 
-                                                              u10,
-                                                              fetch,
-                                                              pol=pol,
-                                                              k_r=k_r,
-                                                              degrees=False)
+        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(S_ku, 
+                                                                    k_ku, 
+                                                                    phi_ku,
+                                                                    phi_w,
+                                                                    obsgeo_angles, 
+                                                                    u10,
+                                                                    fetch,
+                                                                    pol=pol,
+                                                                    k_r=k_r,
+                                                                    degrees=False)
 
         # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_m,
-                                                              0., 
-                                                              k_r=k_r,
-                                                              mtf='RIM2023',
-                                                              S_ku=S_ku,
-                                                              k_ku=k_ku,
-                                                              phi_ku=phi_ku,
-                                                              phi_w=phi_w, u10=u10)
+        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, 
+                                                                    ky, 
+                                                                    theta_t=inc_m, 
+                                                                    theta_r=inc_m,
+                                                                    alpha=0., 
+                                                                    k_r=k_r,
+                                                                    mtf='RIM2023',
+                                                                    S_ku=S_ku,
+                                                                    k_ku=k_ku,
+                                                                    phi_ku=phi_ku,
+                                                                    phi_w=phi_w, 
+                                                                    u10=u10)
     else:
         # scattering coefficients (and Doppler, not required)
-        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(S_ku, kx_ku, ky_ku,
-                                                          dks_ku, 
-                                                          phi_w,
-                                                          obsgeo_angles, 
-                                                          u10,
-                                                          fetch,
-                                                          k_r=k_r,
-                                                          pol=pol,
-                                                          degrees=False)
+        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(  S_ku, 
+                                                                kx_ku, 
+                                                                ky_ku,
+                                                                dks_ku, 
+                                                                phi_w,
+                                                                obsgeo_angles, 
+                                                                u10,
+                                                                fetch=fetch,
+                                                                k_r=k_r,
+                                                                pol=pol,
+                                                                degrees=False)
 
         # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, ky, inc_m, inc_m,
-                                                              0, 
+        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, 
+                                                              ky, 
+                                                              theta_t=inc_m, 
+                                                              theta_r=inc_m,
+                                                              alpha=0., 
                                                               k_r=k_r,
                                                               mtf='RIM2023',
                                                               S_ku=S_ku,
@@ -468,9 +484,20 @@ def compute_noise(sigma_n):
     return N
 
 # bistatic RAR transfer functions
-def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, k_r, mtf='Schulz',
-                           phi_w=0.0, u10=10.0, S_ku=0,
-                           k_ku=0, phi_ku=0, fetch=100E3):
+def transfer_func_RAR_bist_polar(kx, 
+                                 ky, 
+                                 theta_t, 
+                                 theta_r, 
+                                 alpha, 
+                                 k_r, 
+                                 mtf='Schulz',
+                                 phi_w=0.0, 
+                                 u10=10.0, 
+                                 S_ku=0,
+                                 k_ku=0, 
+                                 phi_ku=0, 
+                                 fetch=100E3):
+
     """Transfer function for RAR bistatic
     kx: array
         Wave number in range
@@ -589,11 +616,22 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, k_r, mtf='Schu
 
 
 # bistatic RAR transfer functions
-def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, 
+def transfer_func_RAR_bist(kx, 
+                           ky, 
+                           theta_t, 
+                           theta_r, 
+                           alpha, 
                            k_r,
                            mtf='Schulz',
-                           phi_w=0.0, u10=10.0, S_ku=0,
-                           kx_ku=0, ky_ku=0, dks_ku=0, fetch=100E3, pol='V'):
+                           phi_w=0.0, 
+                           u10=10.0, 
+                           S_ku=0,
+                           kx_ku=0, 
+                           ky_ku=0, 
+                           dks_ku=0, 
+                           fetch=100E3, 
+                           pol='V'):
+    
     """Transfer function for RAR bistatic
     kx: array
         Wave number in range
