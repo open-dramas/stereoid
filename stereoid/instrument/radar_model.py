@@ -15,6 +15,9 @@ from drama.geo.derived_geo import BistaticRadarGeometry
 from stereoid.instrument import ATIPerf, DCAPerf
 
 
+from stereoid.oceans.forward_models.RIM_constants import constants as co
+
+
 __author__ = "Paco Lopez Dekker"
 __email__ = "F.LopezDekker@tudeft.nl"
 # Define logger level for debug purposes
@@ -345,6 +348,7 @@ class RadarModel(object):
         self.ati_perf = ATIPerf(
             self.ati_nesz,
             self.b_ati,
+            f0=co.f_c,
             prod_res=prod_res,
             az_res=self.az_res,
             grg_res=self.grg_res,
@@ -353,6 +357,7 @@ class RadarModel(object):
             self.dual_nesz,
             self.b_ati,
             prod_res,
+            f0=co.f_c,
             az_res=self.az_res,
             grg_res=self.grg_res,
             tx_name=self.txname,
@@ -362,20 +367,21 @@ class RadarModel(object):
             self.s1_nesz,
             self.b_ati,
             prod_res,
+            f0=co.f_c,
             az_res=self.az_res,
             grg_res=self.grg_res,
             tx_name=self.txname,
             rx_name=self.txname,
         )
 
-    def add_errors(self, nrcs_v, dca_v, isv_im_v, noise=True, best=True):
+    def add_errors(self, nrcs_v, dca_v, isv_im_v, f0, noise=True, best=True):
         if self.obs_geo.degrees:
             t_inc_m = np.radians(self.obs_geo.inc_m)
         else:
             t_inc_m = self.obs_geo.inc_m
         # ati baseline
         try:
-            atipar = self.obs_geo.swth_geo.bati2insarpar(t_inc_m, f0=5.4e9, ascending=self.obs_geo.ascending)
+            atipar = self.obs_geo.swth_geo.bati2insarpar(t_inc_m, f0=f0, ascending=self.obs_geo.ascending)
             tau_ati = self.b_ati * atipar["dtdb"]
         except:
             tau_ati = None
@@ -587,7 +593,7 @@ class RadarModel(object):
         sigma_nrcs = alpha_p * nrcs_v  # .reshape(shp)
         return sigma_nrcs
 
-    def sigma_dop(self, nrcs_v):
+    def sigma_dop(self, nrcs_v, f0):
         """Compute SNR driven Doppler uncertaity.
 
         Parameters
@@ -610,7 +616,7 @@ class RadarModel(object):
         else:
             t_inc_m = np.degrees(self.obs_geo.inc_m)
         try:
-            atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=5.4e9, ascending=self.obs_geo.ascending)
+            atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=f0, ascending=self.obs_geo.ascending)
             tau_ati = np.abs(self.b_ati * atipar["dtdb"])
         except:
             tau_ati = None
@@ -634,7 +640,7 @@ class RadarModel(object):
             ).flatten()
         return sigma_dca.reshape(shp)
 
-    def sigma_dop_dict(self, nrcs_v: dict) -> dict:
+    def sigma_dop_dict(self, nrcs_v: dict, f0) -> dict:
         """Compute SNR driven Doppler uncertaity.
 
         Parameters
@@ -654,7 +660,7 @@ class RadarModel(object):
         else:
             t_inc_m = np.degrees(self.obs_geo.inc_m)
         try:
-            atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=5.4e9, ascending=self.obs_geo.ascending)
+            atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=f0, ascending=self.obs_geo.ascending)
             tau_ati = np.abs(self.b_ati * atipar["dtdb"])
         except:
             tau_ati = None

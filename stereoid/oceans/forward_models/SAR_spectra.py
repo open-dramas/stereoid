@@ -29,18 +29,25 @@ import logging
 logger = logging.getLogger(__name__)
 
 # Radar Wave length
-K_R = 2 * np.pi / co.la_r
+# K_R = 2 * np.pi / co.la_r
 
 
 # FIXME: only works for 'V' transmit now
 # FIXME: The noise of kx,ky should be 'conjugately' replicated for the
 # co-spectra (for SWB, we only use the cr_spectra)
 # run multistatic SAR spectra for the Harmony scientific work bench
-def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
-                    u10: float, phi_w: float, num_looks: int,
+def run_spectra_SWB(obsgeo, 
+                    inc_m: float, 
+                    long_waves: dict, 
+                    short_waves: dict,
+                    u10: float, 
+                    phi_w: float, 
+                    num_looks: int,
+                    k_r: float, 
                     cross: Optional[bool] = True,
                     noise: Optional[bool] = True,
-                    polbase: Optional[list] = ['m', 'M'],
+                    pol: str = "V",
+                    polbase = ['m', 'M'],
                     nord: Optional[int] = 5,
                     fetch: Optional[float] = 100E3,
                     short_wave_spec_type: Optional[str] = 'polar'):
@@ -132,32 +139,58 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     # the scattering components are required to weight the RAR transfer functions
     if short_wave_spec_type == 'polar':
         # scattering coefficients (and Doppler, not required)
-        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(S_ku, k_ku, phi_ku,
-                                                              phi_w,
-                                                              obsgeo_angles, u10,
-                                                              fetch, degrees=False)
+        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(S_ku, 
+                                                                    k_ku, 
+                                                                    phi_ku,
+                                                                    phi_w,
+                                                                    obsgeo_angles, 
+                                                                    u10,
+                                                                    fetch,
+                                                                    pol=pol,
+                                                                    k_r=k_r,
+                                                                    degrees=False)
 
         # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_m,
-                                                              0., mtf='RIM2023',
-                                                              S_ku=S_ku,
-                                                              k_ku=k_ku,
-                                                              phi_ku=phi_ku,
-                                                              phi_w=phi_w, u10=u10)
+        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, 
+                                                                    ky, 
+                                                                    theta_t=inc_m, 
+                                                                    theta_r=inc_m,
+                                                                    alpha=0., 
+                                                                    k_r=k_r,
+                                                                    mtf='RIM2023',
+                                                                    S_ku=S_ku,
+                                                                    k_ku=k_ku,
+                                                                    phi_ku=phi_ku,
+                                                                    phi_w=phi_w, 
+                                                                    u10=u10)
     else:
         # scattering coefficients (and Doppler, not required)
-        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(S_ku, kx_ku, ky_ku,
-                                                          dks_ku, phi_w,
-                                                          obsgeo_angles, u10,
-                                                          fetch, degrees=False)
+        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(  S_ku, 
+                                                                kx_ku, 
+                                                                ky_ku,
+                                                                dks_ku, 
+                                                                phi_w,
+                                                                obsgeo_angles, 
+                                                                u10,
+                                                                fetch=fetch,
+                                                                k_r=k_r,
+                                                                pol=pol,
+                                                                degrees=False)
 
         # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, ky, inc_m, inc_m,
-                                                              0, mtf='RIM2023',
+        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, 
+                                                              ky, 
+                                                              theta_t=inc_m, 
+                                                              theta_r=inc_m,
+                                                              alpha=0., 
+                                                              k_r=k_r,
+                                                              mtf='RIM2023',
                                                               S_ku=S_ku,
                                                               kx_ku=kx_ku,
-                                                              ky_ku=ky_ku, dks_ku=dks_ku,
-                                                              phi_w=phi_w, u10=u10)
+                                                              ky_ku=ky_ku, 
+                                                              dks_ku=dks_ku,
+                                                              phi_w=phi_w, 
+                                                              u10=u10)
 
 
 
@@ -231,9 +264,10 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                                          obsgeo_angles,
                                          long_waves, short_waves, u10, phi_w,
                                          num_looks, Rt,
+                                         k_r =k_r,
                                          cross=cross, noise=noise, nord=nord,
                                          magic_num=100, fetch=fetch,
-                                         pol='V', rxpol=polbase)
+                                         pol=pol, rxpol=polbase)
     SAR_cospectra["HA"][polbase[0]] = Cm
     SAR_cospectra["HA"][polbase[1]] = CM
 
@@ -248,9 +282,10 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
                                          obsgeo_angles,
                                          long_waves, short_waves, u10, phi_w,
                                          num_looks, Rt,
+                                         k_r=k_r,
                                          cross=cross, noise=noise, nord=nord,
                                          magic_num=100, fetch=fetch,
-                                         pol='V', rxpol=polbase)
+                                         pol=pol, rxpol=polbase)
     SAR_cospectra["HB"][polbase[0]] = Dm
     SAR_cospectra["HB"][polbase[1]] = DM
 
@@ -268,6 +303,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
 def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
                   short_waves: dict, nwnd_local: float, phi_w: float, n: int,
                   Rt: float,
+                  k_r,
                   cross: Optional[bool] = True, noise: Optional[bool] = True,
                   nord: Optional[int] = 4, magic_num: Optional[float] = 100,
                   pol: Optional[str] = 'V', rxpol: Optional[list] = ['m', 'M'],
@@ -302,18 +338,20 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
         S_ku_rot = griddata_step2(S_ku.flatten(), vtx, wts)
         S_ku_rot = S_ku_rot.reshape(S_ku.shape)
     obsgeo_me = ObsGeoAngles(inc_me_x, None, alpha_rot_x)
-    k_rx = K_R * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
+    k_rx = k_r * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
 
     if short_wave_spec_type == 'polar':
         s_me, d_bi = wrappers.backscatter_Doppler_monoeq_polar(S_ku_rot, k_ku, phi_ku, phi_w, obsgeo_me, obsgeo_angles,
                                                          nwnd_local, fetch, pol, k_r=k_rx, degrees=False)
         _res = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_b_x, bist_ang_x,
+                                            k_r=k_rx,
                                       mtf='RIM2023', S_ku=S_ku_rot, k_ku=k_ku,
                                       phi_ku=phi_ku, phi_w=phi_w, u10=nwnd_local)
     else:
         s_me, d_bi = wrappers.backscatter_Doppler_monoeq(S_ku_rot, kx_ku, ky_ku, dks_ku, phi_w, obsgeo_me, obsgeo_angles,
                                                      nwnd_local, fetch, pol, k_r=k_rx, degrees=False)
         _res = transfer_func_RAR_bist(kx, ky, inc_m, inc_b_x, bist_ang_x,
+                                      k_r=k_rx,
                                       mtf='RIM2023', S_ku=S_ku_rot, kx_ku=kx_ku,
                                       ky_ku=ky_ku, dks_ku=dks_ku, phi_w=phi_w, u10=nwnd_local)
 
@@ -446,9 +484,20 @@ def compute_noise(sigma_n):
     return N
 
 # bistatic RAR transfer functions
-def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
-                           phi_w=0.0, u10=10.0, S_ku=0,
-                           k_ku=0, phi_ku=0, fetch=100E3):
+def transfer_func_RAR_bist_polar(kx, 
+                                 ky, 
+                                 theta_t, 
+                                 theta_r, 
+                                 alpha, 
+                                 k_r, 
+                                 mtf='Schulz',
+                                 phi_w=0.0, 
+                                 u10=10.0, 
+                                 S_ku=0,
+                                 k_ku=0, 
+                                 phi_ku=0, 
+                                 fetch=100E3):
+
     """Transfer function for RAR bistatic
     kx: array
         Wave number in range
@@ -487,7 +536,7 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
     theta_m = np.arccos(r2w_hat[2]/np.linalg.norm(r2w_hat))  # monostatic-equivalent incident angle
     alpha_m = np.arctan2(np.sin(alpha) * np.sin(theta_r),
                          np.sin(theta_t) + np.cos(alpha) * np.sin(theta_r))  # monostatic-equivalent range direction
-    k_r = K_R * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
+    k_r = k_r * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
     #print(alpha,alpha_m)
 
     k_l = (kx * np.cos(alpha_m) - ky * np.sin(alpha_m))
@@ -567,9 +616,22 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
 
 
 # bistatic RAR transfer functions
-def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
-                           phi_w=0.0, u10=10.0, S_ku=0,
-                           kx_ku=0, ky_ku=0, dks_ku=0, fetch=100E3, pol='V'):
+def transfer_func_RAR_bist(kx, 
+                           ky, 
+                           theta_t, 
+                           theta_r, 
+                           alpha, 
+                           k_r,
+                           mtf='Schulz',
+                           phi_w=0.0, 
+                           u10=10.0, 
+                           S_ku=0,
+                           kx_ku=0, 
+                           ky_ku=0, 
+                           dks_ku=0, 
+                           fetch=100E3, 
+                           pol='V'):
+    
     """Transfer function for RAR bistatic
     kx: array
         Wave number in range
@@ -610,7 +672,7 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
     theta_m = np.arccos(r2w_hat[2]/np.linalg.norm(r2w_hat))  # monostatic-equivalent incident angle
     alpha_m = np.arctan2(np.sin(alpha) * np.sin(theta_r),
                          np.sin(theta_t) + np.cos(alpha) * np.sin(theta_r))  # monostatic-equivalent range direction
-    k_r = K_R * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
+    k_r = k_r * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
     #print(alpha,alpha_m)
 
     k_l = (kx * np.cos(alpha_m) - ky * np.sin(alpha_m))

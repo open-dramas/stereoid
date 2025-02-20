@@ -6,6 +6,7 @@ import logging
 
 import netCDF4
 import numpy as np
+import xarray as xr
 
 DIM_DIRECTION = 'wind_direction'
 DIM_INCIDENCE = 'incidence'
@@ -24,7 +25,7 @@ list_params_lut = ["incident_angle", "rx_ipc_name", "rx_cpc_name", "mode",
                    "az_res", "b_ati", "txpol", "rxpolbase",
                    "lambda_min", "lambda_max", "n_k"]
 
-list_params_fwd = ["incident_angle", "rx_ipc_name", "rx_cpc_name", "mode",
+list_params_fwd = ["inc_near", "rx_ipc_name", "rx_cpc_name", "mode",
                    "az_res", "b_ati", "txpol", "rxpolbase",
                    "lambda_min", "lambda_max", "n_k", "fetch", #"model",
                    "SAR_spectra_lambda_max", "SAR_spectra_looks"]
@@ -319,11 +320,11 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
     except OSError:
         pass
     pattern = _pat + pattern
-    listfile, listwind, listiwa = search_file(pattern, path, "iwa")
+    listfile, listwind, listiwa = search_file(pattern, path, 'iwa')
     print(ofile, listfile)
     _tmpdic = {}
     dicdim = {}
-    listdim = ['incidence', 'wind_direction', 'wind_norm', 'wave_age']
+    listdim = ['incidence','wind_direction','wind_norm','wave_age']
     setlistwind = sorted(list(set(listwind)))
     setlistiwa = sorted(list(set(listiwa)))
 
@@ -361,7 +362,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
                         _tmpdic[key][attrname] = getattr(handler[key], attrname)
                 _mask = np.ma.getmaskarray(_var)
                 _var = np.ma.masked_where((_mask | np.isnan(_var)), _var)
-                if any(item in key for item in ("dop", "nrcs", "macs", "cut_off")):
+                if any(item in key for item in ('dop','nrcs','macs','cut_off')):
                     _tmpdic[key]['array'][i, :, :, j] = _var
                     _tmpdic[key]['mask'][i, :, :, j] = _mask
                 else:
@@ -400,7 +401,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
         if key in listdim:
             odim = (key, )
         else:
-            odim = ('wind_norm', 'wind_direction', 'incidence', 'wave_age')
+            odim = ('wind_norm','wind_direction','incidence','wave_age')
         if '_FillValue' in ddict[key].keys():
             fv = ddict[key]['_FillValue']
         else:
@@ -414,6 +415,304 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
         set_global_attributes(ofid, list_params_lut, global_attr)
     ofid.close()
 
+def save_l1b(data_out: dict, par, noise):
+    
+    # -- Set the output path
+    main_out = getattr(par,'main_out')
+    
+    # Make folder for l1b/noiseless products
+    if noise == 1:
+        l1b_out = os.path.join(main_out,'L1b')
+        if not os.path.exists(l1b_out):
+            os.makedirs(l1b_out)
+    else:
+        l1b_out = os.path.join(main_out,'noiseless')
+        if not os.path.exists(l1b_out):
+            os.makedirs(l1b_out)
+
+    # -- Coordinates
+    l1_res          = getattr(par,'l1_resolution')
+    sizeaz          = getattr(par,'sizeaz')
+    sizer           = getattr(par,'sizer')
+    grg             = np.arange(sizer[0],sizer[1],l1_res)
+    az              = np.arange(sizeaz[0],sizeaz[1],l1_res)
+    lat             = data_out['model']['lat']
+    lon             = data_out['model']['lon']
+    inc             = data_out['inc']
+    bist_ang        = data_out['bist_ang']
+
+    # -- Attributes
+    dau             = getattr(par,'dau')
+    spec_run        = getattr(par,'spec_run')
+    run_name        = getattr(par,'run_name')
+    scenario        = getattr(par,'scenario')
+    spec_samp       = getattr(par,'spec_samp')
+    txpol           = getattr(par,'txpol')
+    swell           = int(getattr(par,'swell'))
+    spec_type       = getattr(par,'spec_type_imacs_cutoff'),
+    fetch           = getattr(par,'fetch'),
+    k_l             = getattr(par,'k_l'),
+    created_time    = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
+    description     = "Simulated L1 Harmony product based on stereoid tools"
+
+    # -- L1b products
+    # NRCS - Normalized Radar Cross-Section
+    nrcs = np.stack([np.stack([data_out['nrcs']['S1']['H'],
+                               data_out['nrcs']['HA']['m'],
+                               data_out['nrcs']['HB']['m']],axis=2),
+                     np.stack([data_out['nrcs']['S1']['V'],
+                               data_out['nrcs']['HA']['M'],
+                               data_out['nrcs']['HB']['M']],axis=2)],
+                     axis=3)
+    
+    nrcs_out = xr.DataArray(nrcs,
+                            dims=('az','grg','sat','pol'), 
+                            coords={
+                                "az":az, 
+                                "grg":grg, 
+                                "lat":(("az","grg"),lat), 
+                                "lon":(("az","grg"),lon), 
+                                "sat":['S1','HA','HB'],
+                                "pol":['m','M'],
+                                "inc":(("grg","sat"),inc),
+                                "bist_ang":(("grg","sat"),bist_ang)
+                                },
+                            attrs=dict(
+                                dau=dau,
+                                spec_run=spec_run,
+                                spec_samp=spec_samp,
+                                txpol=txpol,
+                                swell=swell,
+                                spec_type=spec_type,
+                                fetch=fetch,
+                                run_name=run_name,
+                                scenario=scenario,
+                                created_time=created_time,
+                                description=description,
+                                noise=noise
+                            )
+    )
+    nrcs_out = nrcs_out.rename('nrcs')
+    nrcs_out = nrcs_out.to_dataset(promote_attrs=True)
+    
+    # COV - NRCS Covariance matrices
+    # FIXME: COV product does not look correct
+    cov = np.stack([data_out['cov']['S1'],
+                    data_out['cov']['HA'],
+                    data_out['cov']['HB']],axis=2)
+    
+    cov_out  = xr.DataArray(cov,
+                            dims=('az','grg','sat'), 
+                            coords={
+                                "az":az, 
+                                "grg":grg, 
+                                "lat":(("az","grg"),lat), 
+                                "lon":(("az","grg"),lon), 
+                                "sat":['S1','HA','HB']
+                                },
+                            attrs=dict(
+                                dau=dau,
+                                spec_run=spec_run,
+                                spec_samp=spec_samp,
+                                txpol=txpol,
+                                swell=swell,
+                                spec_type=spec_type,
+                                fetch=fetch,
+                                run_name=run_name,
+                                scenario=scenario,
+                                created_time=created_time,
+                                description=description,
+                                noise=noise
+                            )
+    )
+    cov_out = cov_out.rename('cov')
+    cov_out = cov_out.to_dataset(promote_attrs=True)
+
+    # GDC - Geophysical Doppler Centroids
+    dop = np.stack([np.stack([data_out['dop']['S1']['H'],
+                              data_out['dop']['HA']['m'],
+                              data_out['dop']['HB']['m']],axis=2),
+                    np.stack([data_out['dop']['S1']['V'],
+                              data_out['dop']['HA']['M'],
+                              data_out['dop']['HB']['M']],axis=2)],
+                    axis=3)
+    
+    gdc_out  = xr.DataArray(dop,
+                            dims=('az','grg','sat','pol'), 
+                            coords={
+                               "az":az, 
+                                "grg":grg, 
+                                "lat":(("az","grg"),lat), 
+                                "lon":(("az","grg"),lon), 
+                                "sat":['S1','HA','HB'],
+                                "pol":['m','M'],
+                                "inc":(("grg","sat"),inc),
+                                "bist_ang":(("grg","sat"),bist_ang)},
+                            attrs=dict(
+                                dau=dau,
+                                spec_run=spec_run,
+                                spec_samp=spec_samp,
+                                txpol=txpol,
+                                swell=swell,
+                                spec_type=spec_type,
+                                fetch=fetch,
+                                run_name=run_name,
+                                scenario=scenario,
+                                created_time=created_time,
+                                description=description,
+                                noise=noise
+                            )
+    )
+    gdc_out = gdc_out.rename('dop')
+    gdc_out = gdc_out.to_dataset(promote_attrs=True)
+
+    # FIXME: USV product is missing
+
+    # -- Save data
+    # Filename pattern for output generated by this run
+    if noise == 1:
+        pattern = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
+    else:
+        pattern = f'nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
+
+    # Save
+    nrcs_out.to_netcdf(os.path.join(l1b_out,f'NRCS_{pattern}.nc'))
+    cov_out.to_netcdf(os.path.join(l1b_out,f'COV_{pattern}.nc'),auto_complex=True)
+    gdc_out.to_netcdf(os.path.join(l1b_out,f'GDC_{pattern}.nc'))
+
+    print(f'Saved L1b data to {l1b_out}')
+
+    return
+
+def save_l1c(data_out: dict, par, noise):
+    
+    # -- Set the output path
+    main_out = getattr(par,'main_out')
+    
+    # Make folder for l1b products
+    l1c_out = os.path.join(main_out,'L1c')
+    if not os.path.exists(l1c_out):
+        os.makedirs(l1c_out)
+
+     # -- Coordinates
+    grg             = data_out['grg']
+    az              = data_out['az']
+    k_grg           = data_out['wn']
+    lat             = data_out['model']['latitude'] # Downsampled from original lat
+    lon             = data_out['model']['longitude'] # Downsampled from original lon
+    inc             = data_out['inc']
+    bist_ang        = data_out['bist_ang']
+
+    # -- Attributes
+    dau             = getattr(par,'dau')
+    spec_run        = getattr(par,'spec_run')
+    run_name        = getattr(par,'run_name')
+    scenario        = getattr(par,'scenario')
+    spec_samp       = getattr(par,'spec_samp')
+    txpol           = getattr(par,'txpol')
+    swell           = int(getattr(par,'swell'))
+    spec_type       = getattr(par,'spec_type_imacs_cutoff'),
+    fetch           = getattr(par,'fetch'),
+    k_l             = getattr(par,'k_l'),
+    created_time    = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
+    description     = "Simulated L1 Harmony product based on stereoid tools"
+
+    # -- L1c products
+    # ICSM
+    # FIXME: Dont understand current implementation of these spectra in the swb
+
+    #cospec = np.stack([np.stack([data_out['cospectrum']['S1']['V'],data_out['cospectrum']['HA']['M'],data_out['cospectrum']['HB']['M']],axis=2),
+                      # np.stack([data_out['cospectrum']['S1']['H'],data_out['cospectrum']['HA']['m'],data_out['cospectrum']['HB']['m']],axis=2)],
+                      # axis=3)
+    #xspec = data_out['cross-spectrum']['S1']['H']
+
+    # MACS
+    macs = np.stack([np.stack([data_out['imacs']['S1']['H'],
+                               data_out['imacs']['HA']['m'],
+                               data_out['imacs']['HB']['m']],axis=2),
+                     np.stack([data_out['imacs']['S1']['V'],
+                               data_out['imacs']['HA']['M'],
+                               data_out['imacs']['HB']['M']],axis=2)],
+                     axis=3)
+
+    macs_out = xr.DataArray(macs,
+                            dims=('az','grg','sat','pol'), 
+                            coords={
+                                "az":az, 
+                                "grg":grg, 
+                                "lat":(("az","grg"),lat), 
+                                "lon":(("az","grg"),lon), 
+                                "sat":['S1','HA','HB'], 
+                                "pol":['m','M'],
+                                "inc":(("grg","sat"),inc),
+                                "bist_ang":(("grg","sat"),bist_ang)},
+                            attrs=dict(
+                                dau=dau,
+                                spec_run=spec_run,
+                                spec_samp=spec_samp,
+                                txpol=txpol,
+                                swell=swell,
+                                spec_type=spec_type,
+                                fetch=fetch,
+                                run_name=run_name,
+                                scenario=scenario,
+                                created_time=created_time,
+                                description=description,
+                                noise=noise
+                            )
+    )
+    macs_out = macs_out.rename('macs')
+    macs_out = macs_out.to_dataset(promote_attrs=True)
+
+    cutoff = np.stack([np.stack([data_out['cut_off']['S1']['H'],
+                                 data_out['cut_off']['HA']['m'],
+                                 data_out['cut_off']['HB']['m']],axis=2),
+                       np.stack([data_out['cut_off']['S1']['V'],
+                                 data_out['cut_off']['HA']['M'],
+                                 data_out['cut_off']['HB']['M']],axis=2)],
+                       axis=3)
+
+    cutoff_out   = xr.DataArray(cutoff,
+                                dims=('az','grg','sat','pol'), 
+                                coords={
+                                    "az":az, 
+                                    "grg":grg, 
+                                    "lat":(("az","grg"),lat), 
+                                    "lon":(("az","grg"),lon), 
+                                    "sat":['S1','HA','HB'], 
+                                    "pol":['m','M'],
+                                    "inc":(("grg","sat"),inc),
+                                    "bist_ang":(("grg","sat"),bist_ang)
+                                    },
+                                attrs=dict(
+                                    dau=dau,
+                                    spec_run=spec_run,
+                                    spec_samp=spec_samp,
+                                    txpol=txpol,
+                                    swell=swell,
+                                    spec_type=spec_type,
+                                    fetch=fetch,
+                                    run_name=run_name,
+                                    scenario=scenario,
+                                    created_time=created_time,
+                                    description=description,
+                                    noise=noise
+                                )
+    )
+    cutoff_out = cutoff_out.rename('cut_off')
+    cutoff_out = cutoff_out.to_dataset(promote_attrs=True)
+
+    # -- Save data
+    # Filename pattern for output generated by this run
+    pattern = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
+    
+    # Save
+    macs_out.to_netcdf(os.path.join(l1c_out,f'MACS_{pattern}.nc'),auto_complex=True)
+    cutoff_out.to_netcdf(os.path.join(l1c_out,f'cut_off_{pattern}.nc'))
+
+    print(f'Saved L1c data to {l1c_out}')
+
+    return
 
 def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
     try:
@@ -423,6 +722,7 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
     _path, _bn = os.path.split(filename)
     secondary_variables = ('longitude', 'latitude', 'inc', 'bist_ang')
     dicattr = set_attributes()
+
     for phyvar in list_var:
         _filename = os.path.join(_path, f"{phyvar}_L1_{_bn}")
         if phyvar == 'nrcs':
@@ -441,6 +741,40 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
             _shp = dic['cut_off']['HB']['M'].shape
             unit = ''
             long_name = 'Cut-Off'
+        # -------- # NOTE changed Owen ----------
+        elif phyvar == 'q': 
+            _shp = dic['q']['S1']['V'].shape
+            unit = '-'
+            long_name = 'fraction wave breaking'
+        elif phyvar == 'nrcs_wb':
+            _shp = dic['nrcs_wb']['S1']['V'].shape
+            unit = 'linear'
+            long_name = 'nrcs from wave breaking'
+        elif phyvar == 'nrcs_specular':
+            _shp = dic['nrcs_specular']['S1']['V'].shape
+            unit = 'linear'
+            long_name = 'nrcs from specular reflection'
+        elif phyvar == 'nrcs_Bragg':
+            _shp = dic['nrcs_Bragg']['S1']['V'].shape
+            unit = 'linear'
+            long_name = 'nrcs Bragg resonant scattering'
+        elif phyvar == 'dop_wb': 
+            _shp = dic['dop_wb']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from wave-breaking'
+        elif phyvar == 'dop_specular':
+            _shp = dic['dop_specular']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from specular reflection'
+        elif phyvar == 'dop_Bragg':
+            _shp = dic['dop_Bragg']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from Bragg resonant scattering'
+        elif phyvar == 'dop_tsc':
+            _shp = dic['dop_tsc']['S1']['V'].shape
+            unit = 'Hz'
+            long_name = 'Doppler from total surface current'
+        # -------- # NOTE changed Owen ----------
         else:
             unit = ''
             long_name = phyvar
@@ -461,7 +795,9 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         if "incidence" in phyvar_keys:
             phyvar_keys.remove("incidence")
         sat[:] = np.array(phyvar_keys, np.dtype("U2"))
+        # breakpoint()
         pol = handler.createVariable(DIM_POL, np.dtype("U1"), DIM_POL)
+        # breakpoint()
         pol[:] = np.array(tuple(dic[phyvar][phyvar_keys[1]]), np.dtype("U1"))
         current_ncvar = handler.createVariable(phyvar, 'f4', (DIM_AZ, DIM_GRG, DIM_SAT, DIM_POL))
         current_ncvar.unit = unit

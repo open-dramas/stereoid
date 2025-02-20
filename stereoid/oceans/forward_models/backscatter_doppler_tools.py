@@ -4,6 +4,8 @@ from typing import Tuple, Optional
 
 import numpy as np
 
+
+from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.forward_models.wrappers as wrappers
 import stereoid.oceans.tools.observation_tools as obs_tools
@@ -50,16 +52,16 @@ def backscatter_doppler(
     obs_geo_trio: ObsGeoTrio,
     mod_transfer: dict,
     wn: dict,
-    pol: Optional[str] = "V",
-    rxpol: Optional[str] = "mM",
-    swell: Optional[bool] = False,
-    spec_type: Optional[str] = "SWAN_noneq",
+    f0: float, 
+    txpol = "V",
+    rxpol = "mM",
+    swell = False,
+    spec_type = "SWAN_noneq",
     short_wave_spec_type: Optional[str] = 'polar',
-    progress_bar: Optional[bool] = True,
     fetch: Optional[float] = 100e3,
     k_l: Optional[float] = None,
-    f0: Optional[float] = 5.4e9,
     add_current_Doppler = False,
+    progress_bar: Optional[bool] = True,
 ):
     """Polarimetric bistatic backscatter and Doppler
     Parameters:
@@ -75,7 +77,7 @@ def backscatter_doppler(
         Modulation transfer function
     wn: dict
         Wave number
-    pol = 'V': str
+    txpol = 'V': str
         polarization of Sentinel1
     rxpol = 'mM': str
         polarization of companions
@@ -89,8 +91,8 @@ def backscatter_doppler(
         Fetch length in m
     k_l = None: float
         Separating wave number for merging the long and short wave spectra.
-    f0 = 5.4e9: float
-        Electronic wave number?
+    f0 = 5.45e9: float
+        Radar centre frequency
     """
     # TODO: also this needs to be refactored, California should not be
     # in name of file, also wrappers is questionable probably the wrappers
@@ -109,22 +111,22 @@ def backscatter_doppler(
     nrcs_me1, dop_me1, qb1 = wrappers.make_grids_bistatic(SHP)
     # Products as specified in Product Specification Document. xarrays would be better
     nrcsd = {"S1": {}, "HA": {}, "HB": {}}
-    dopd = {"S1": {}, "HA": {}, "HB": {}}
-    geom = {"S1": {}, "HA": {}, "HB": {}}
-    covd = {
-        "S1": np.zeros(SHP, dtype=complex),
-        "HA": np.zeros(SHP, dtype=complex),
-        "HB": np.zeros(SHP, dtype=complex),
+    dopd  = {"S1": {}, "HA": {}, "HB": {}}
+    geom  = {"S1": {}, "HA": {}, "HB": {}}
+    covd  = {
+             "S1": np.zeros(SHP, dtype=complex),
+             "HA": np.zeros(SHP, dtype=complex),
+             "HB": np.zeros(SHP, dtype=complex),
     }
     for key in nrcsd.keys():
         geom[key] = {"incidence": np.zeros((SHP[0])), "other": np.zeros((SHP[0]))}
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
             nrcsd[key] = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
-            dopd[key] = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
+            dopd[key]  = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
         else:
             nrcsd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
-            dopd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
+            dopd[key]  = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
 
     # bistatic (trailing)
     nrcs_me2, dop_me2, qb2 = wrappers.make_grids_bistatic(SHP)
@@ -140,21 +142,15 @@ def backscatter_doppler(
     inc_out = np.zeros((SHP[1]))
     # loop over all pixels
     # goes over each column (x-direction)
-    k0 = np.pi * 2 * f0 / 3e8
+    k0 = np.pi * 2 * f0 / co.c
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
 
         # we use the griddata interpolator to rotate the spectrum
         # in azimuth this is always more-or-less the same, so we can use the same indices
 
         # read transmitter and receivers incident and bistatic angles
-        (
-            obs_geo_c_angles_j,
-            obs_geo_d_angles_j,
-        ) = obs_geo_trio.concordia.get_angles_at_index(
-            [0, j]
-        ), obs_geo_trio.discordia.get_angles_at_index(
-            [0, j]
-        )
+        (obs_geo_c_angles_j,obs_geo_d_angles_j) = (obs_geo_trio.concordia.get_angles_at_index([0, j]), 
+                                                   obs_geo_trio.discordia.get_angles_at_index([0, j]))
 
         # for both the trailing and heading satellite we compute the monostatic equivalent geometry
         # this is required for the correct computation of backscatter and Doppler (which includes a rotation of the spectrum)
@@ -190,8 +186,16 @@ def backscatter_doppler(
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
             # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
-            B, S = spec_tools.compute_spec(ws, wn, model, SHP, spec_type,
-                                           mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
+            B, S = spec_tools.compute_spec(ws,
+                                           wn,
+                                           model,
+                                           SHP,
+                                           spec_type,
+                                           mod_transfer, 
+                                           (i, j), 
+                                           fetch=fetch, 
+                                           k_l=k_l,
+                                           short_wave_spec_type=short_wave_spec_type)
 
             # - monostatic - #
             # the monostatic wrapper computes monostatic backscatter, Doppler and the wave breaking fraction
@@ -212,8 +216,10 @@ def backscatter_doppler(
                     obs_geo_c_angles_j,
                     nwnd_local,
                     fetch,
+                    k_r=k0,
                     degrees=False,
                     u10_local=nwnd_local,
+                    pol=txpol,
                 )
             else:
                 print("Warning! Using Cartesian spectrum might give numerical issues!")
@@ -226,9 +232,11 @@ def backscatter_doppler(
                     wnd_dir,
                     obs_geo_c_angles_j,
                     nwnd_local,
-                    fetch,
+                    fetch=fetch,
+                    k_r=k0,
                     degrees=False,
                     u10_local=nwnd_local,
+                    pol=txpol,
                 )
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
@@ -371,7 +379,7 @@ def backscatter_doppler(
             sigma_cp,
             inc_tx,
             obs_geo_concordia.swth_geo,
-            txpol=pol,
+            txpol=txpol,
             rxpol=rxpol,
             method="fp",
         )
@@ -396,7 +404,7 @@ def backscatter_doppler(
             inc_tx,
             obs_geo_concordia.swth_geo,
             sigma_hh_r=wdop_r_mm,  # PLD: This should work, buit it is evil.
-            txpol=pol,
+            txpol=txpol,
             rxpol=rxpol,
             method="fp",
         )
@@ -434,7 +442,7 @@ def backscatter_doppler(
             sigma_cp,
             inc_tx,
             obs_geo_discordia.swth_geo,
-            txpol=pol,
+            txpol=txpol,
             rxpol=rxpol,
             method="fp",
         )
@@ -456,7 +464,7 @@ def backscatter_doppler(
             inc_tx,
             obs_geo_discordia.swth_geo,
             sigma_hh_r=wdop_r_mm,  # PLD: This should work, buit it is evil.
-            txpol=pol,
+            txpol=txpol,
             rxpol=rxpol,
             method="fp",
 
@@ -483,7 +491,7 @@ def backscatter_doppler(
         inc_out[j] = inc_tx
 
     # The integral scattering and Doppler for the monostatic
-    if pol == "V" or pol == "v":
+    if txpol == "V" or txpol == "v":
         nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
         nrcsd["S1"]["V"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
                             * (1 - q) + nrcs_mono["wave_breaking"] * q)
@@ -544,13 +552,16 @@ def backscatter_doppler(
         dopd["HA"]["m"] = dopd["HA"]["m"] + tsc_dop[:, :, 1]
         dopd["HB"]["M"] = dopd["HB"]["M"] + tsc_dop[:, :, 2]
         dopd["HB"]["m"] = dopd["HB"]["m"] + tsc_dop[:, :, 2]
-    # return cov_mono, dop_mono, q, cov_bi1, dop_bi1, cov_bi2, dop_bi2
-    return nrcsd, covd, dopd, q
+
+        return nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop
+    
+    tsc_dop = np.nan
+    return nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop
 
 
 # FIXME move thist to instrument/something
 def add_noise(
-    nrcs: dict, dop: dict, dx: float, par, dic_geom: Optional[dict] = {}
+    nrcs: dict, dop: dict, dx: float, par, f0, dic_geom: Optional[dict] = {}
 ) -> None:
     nrcs.pop("incidence", None)
     if "obs_geo" in dic_geom.keys():
@@ -581,5 +592,5 @@ def add_noise(
         b_ati=par.b_ati,
     )
     isv = {}
-    nrcs_o, dop_o, isv_o = radarm.add_errors(nrcs, dop, isv)
+    nrcs_o, dop_o, isv_o = radarm.add_errors(nrcs, dop, isv, f0=f0)
     return nrcs_o, dop_o, isv_o, dic_geom

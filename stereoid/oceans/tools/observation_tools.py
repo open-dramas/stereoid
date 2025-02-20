@@ -14,14 +14,13 @@ logger = logging.getLogger(__name__)
 ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 
 
-def build_geometry(par_geometry: str, incident: float,
-                   dau: Optional[float] = 300e3):
+def build_geometry(par_geometry: str, incident: float, dau: float):
     """
     Compute geometry and performance.
     Input:
     par_geometry: Option file 
     incident: incident angle (rad)
-    dau = 300e3 : distance between satellite (m)
+    dau = along-track separation (m)
     """
 
     # Geometry and Performance
@@ -56,18 +55,17 @@ def build_geometry(par_geometry: str, incident: float,
 
 def build_performance_file(par):
     fstr_dual = sar_perf.sarperf_files(
-        par.path, par.rx_cpc_name, mode=par.mode, runid=par.run_id, parpath=par.parfile
+        par.main_path, par.rx_cpc_name, mode=par.mode, parpath=par.mission_config_file
     )
     fstr_ati = sar_perf.sarperf_files(
-        par.path, par.rx_ipc_name, mode=par.mode, runid=par.run_id, parpath=par.parfile
+        par.main_path, par.rx_ipc_name, mode=par.mode, parpath=par.mission_config_file
     )
     fstr_s1 = sar_perf.sarperf_files(
-        par.path,
+        par.main_path,
         "sentinel",
         is_bistatic=False,
         mode=par.mode,
-        runid=par.run_id,
-        parpath=par.parfile,
+        parpath=par.mission_config_file,
     )
     return fstr_dual, fstr_ati, fstr_s1
 
