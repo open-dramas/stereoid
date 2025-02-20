@@ -1,20 +1,13 @@
 import stereoid.oceans.run_scenario as run_scenario
 
-# Test run the forward model
-cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params.cfg'
-run_scenario.run_stereoid_fwd(cfg_file_fwd) 
+# Run the forward model
+# cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params.cfg'
+# run_scenario.run_stereoid_fwd(cfg_file_fwd) 
 
-# Test the inverse model
-# param_file_inv = '/Users/pconroy/postdoc/code/stereoid/PAR/params_inversion_phil.py'
-# p = tools.load_python_file(param_file_inv)
-# run_scenario.run_inversion(p)
+# Run the inversion
+cfg_file_inv = '/Users/pconroy/postdoc/projects/develop_swb/PAR/inv_params.cfg'
+run_scenario.run_inversion(cfg_file_inv)
 
-# cfg_file_inv = '/Users/pconroy/postdoc/projects/develop_swb/PAR/inv_params.cfg'
-# run_scenario.run_inversion(cfg_file_inv)
-
-# param_file_lut = '/Users/pconroy/postdoc/projects/test_swb/harmony/PAR/params_lut_testlocal.py'
-# p = tools.load_python_file(param_file_lut)
-# run_scenario.compute_lut(p)
-
+# Run look-up table generation
 # lut_cfg_path = '/Users/pconroy/postdoc/projects/develop_swb/PAR/lut_params.cfg'
 # run_scenario.compute_lut(lut_cfg_path)

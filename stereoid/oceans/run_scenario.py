@@ -99,6 +99,8 @@ def read_inv_config(inv_config):
     setattr(par,'dau',dau)
     b_ati = getattr(getattr(mission_config,'hrmny_2021_tripple'),'azimuth_spacing') * 2
     setattr(par,'b_ati',b_ati)
+    f0 = getattr(getattr(mission_config,'sentinel'),'f0')
+    setattr(par,'f0',f0)
 
     # -- Set path variables
     # Result directory
@@ -254,12 +256,11 @@ def run_stereoid_fwd(fwd_config_path):
 
     # -- Polarimetric bistatics backscatter and Doppler
     dic_geometry = {"inc": np.stack((obs_geo.concordia.inc_m[0],
-                                        obs_geo.concordia.inc_b[0],
-                                        obs_geo.discordia.inc_b[0]), axis=-1),
+                                     obs_geo.concordia.inc_b[0],
+                                     obs_geo.discordia.inc_b[0]), axis=-1),
                     "bist_ang": np.stack((np.zeros_like(obs_geo.concordia.bist_ang[0]),
-                                             obs_geo.concordia.bist_ang[0],
-                                             obs_geo.discordia.bist_ang[0]),
-                                            axis=-1),
+                                                        obs_geo.concordia.bist_ang[0],
+                                                        obs_geo.discordia.bist_ang[0]),axis=-1),
                     "grg": obs_geo.concordia.gr[0],
                     "az": np.arange(0, model_shape[0], 1) * model["dy"],
                     }
@@ -688,15 +689,14 @@ def run_inversion(inv_config_path):
     ''' reconstruct wind and current using inversion algorithm '''
     import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
 
-    par = read_inv_config(inv_config_path)
-
-    lut_directory = getattr(par,'lut_directory')
-    lut_pattern = getattr(par,'lut_pattern')
+    par             = read_inv_config(inv_config_path)
+    lut_directory   = getattr(par,'lut_directory')
+    lut_pattern     = getattr(par,'lut_pattern')
     normalise_imacs = getattr(par,'normalise_imacs')
-    filt_imacs = getattr(par,'filt_imacs')
-    filt_cutoff = getattr(par,'filt_cutoff')
-    filt_type = getattr(par,'filt_type')
-    l1_dir = getattr(par,'main_out')
+    filt_imacs      = getattr(par,'filt_imacs')
+    filt_cutoff     = getattr(par,'filt_cutoff')
+    filt_type       = getattr(par,'filt_type')
+    l1_dir          = getattr(par,'main_out')
     
     # # -- Read Lut
     logger.info('Read LUT')
@@ -709,23 +709,23 @@ def run_inversion(inv_config_path):
     # -- Read L1 data
     logger.info('Read Data')
     
-    l1_data, cutoff_data, imacs_data = retrieval_tools.read_L1_xr(l1_dir)
-    longitude = l1_data['longitude'].values
-    latitude = l1_data['latitude'].values
-    incident = l1_data['inc'].loc[:,'S1'].values
-
+    nrcs_data, dop_data, cutoff_data, imacs_data = retrieval_tools.read_L1_xr(l1_dir)
+    
     # Put read data into form expected by program
     # FIXME: implement xarray throughout processing
     dic_l1 = {}
-    dic_l1['nrcs'] = l1_data['nrcs'].values
-    dic_l1['dop'] = l1_data['dop'].values
-    dic_l1['cut_off'] = cutoff_data['cut_off']
-    dic_l1['imacs'] = imacs_data['imacs'].values
+    dic_l1['nrcs']      = nrcs_data['nrcs'].values
+    dic_l1['dop']       = dop_data['dop'].values
+    dic_l1['cut_off']   = cutoff_data['cut_off'].values
+    dic_l1['imacs']     = imacs_data['macs'].values['i'] # Reads imag part of overall macs data
 
     # Read some attributes from the fwd model data
-    fetch = l1_data.attrs['fetch']
-    scenario = l1_data.attrs['scenario']
-    spec_run = l1_data.attrs['spec_run']
+    longitude           = nrcs_data['lon'].values
+    latitude            = nrcs_data['lat'].values
+    incidence           = nrcs_data['inc'].loc[:,'S1'].values
+    fetch               = nrcs_data.attrs['fetch']
+    scenario            = nrcs_data.attrs['scenario']
+    spec_run            = nrcs_data.attrs['spec_run']
 
     for key, value in dic_l1.items():
         # the imacs and cutoff have to be resampled as they are generated on a lower resolution than the NRCS
@@ -773,19 +773,19 @@ def run_inversion(inv_config_path):
             dic_l1[key] = resampled_array
 
     # # -- Read Model
-    run_name = getattr(par,'run_name')
-    norm0 = getattr(par,'norm0')
-    dir0 = getattr(par,'dir0')
-    rfac = getattr(par,'pyramid_factor').astype(int)
-    dau = getattr(par,'dau')
-    model_file = os.path.join(l1_dir,f'All_obs_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}_10.pyo')
+    run_name    = getattr(par,'run_name')
+    norm0       = getattr(par,'norm0')
+    dir0        = getattr(par,'dir0')
+    rfac        = getattr(par,'pyramid_factor').astype(int)
+    dau         = getattr(par,'dau')
+    model_file  = os.path.join(l1_dir,'old',f'All_obs_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}_10.pyo')
 
     logger.info('Read Model')
     dic_model = read_tools.get_model_data(model_file, norm0, dir0, longitude.shape) #type: ignore
 
     # # -- Compute Geometry
     logger.info('Compute Geometry')
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incident, dau=getattr(par,'dau'))
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
 
     # # -- Initialize retrieval
     logger.info('Retrieve wind and currents')

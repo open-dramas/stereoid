@@ -37,13 +37,16 @@ def add_dim_car(lut_shp: tuple, var_fwdm: np.ndarray, mono_ind: int,
 
 
 class RetrievalModel(object):
-    def __init__(self, fwd_model, obs_geo_a, obs_geo_b,
+    def __init__(self, 
+                 fwd_model, 
+                 obs_geo_a, 
+                 obs_geo_b,
                  grid_spacing: Optional[float] = 1e3,
                  wave_doppler_corr_length: Optional[float] = 20e3,
                  cartesian: Optional[bool] = True,
                  pol: Optional[int] = 1,
                  progress_bar: Optional[bool] = True,
-                 f0=None):
+                 f0=5.405e9):
         self.progress_bar = progress_bar
         self.f0 = f0
         self.fwdm = fwd_model
@@ -259,7 +262,7 @@ class RetrievalModel(object):
             return 0
 
     @staticmethod
-    #@njit
+    @njit
     def __ret_l2_cart_loop(nrcs_f: np.ndarray, imacs_f: np.ndarray,
                            cut_off_f: np.ndarray, sigma_nrcs_scl: float,
                            weight_nrcs: np.ndarray,
@@ -313,8 +316,7 @@ class RetrievalModel(object):
                 v0 = norm0[ind] * np.sin(dir0_f[ind])
                 w_u_vf = w_u_v.reshape((1, w_u_v.size))
                 w_v_vf = w_v_v.reshape((w_v_v.size, 1))
-                j1d0 = (np.sqrt((w_u_vf - u0)**2 + (w_v_vf - v0)**2)
-                        / sigma_norm0**2)
+                j1d0 = (np.sqrt((w_u_vf - u0)**2 + (w_v_vf - v0)**2) / sigma_norm0**2)
 
             # in the first guess we assume iwa=0.84 (fully developed) as nrcs has a weak dependence on wave age
             # we take therefore a cut-off index of 0 (cut-off at fully developed sea)

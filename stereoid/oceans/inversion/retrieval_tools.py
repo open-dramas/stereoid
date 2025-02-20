@@ -33,64 +33,34 @@ def read_lut(list_lut: dict) -> dict:
 
 def read_L1_xr(l1_dir: str):
     ''' Read L1 data from pickle or dictionnary'''
-
-    contents = os.listdir(l1_dir)
-    l1_data = xr.Dataset()
     
+    l1b_dir = os.path.join(l1_dir,'L1b')
+    l1c_dir = os.path.join(l1_dir,'L1c')
+        
     # nrcs file
-    indices = np.where(np.array([s.find('nrcs') for s in contents]) == 0)[0]
-    for idx in indices:
-        if 'nonoise' not in contents[idx]:
-            nrcs_file = contents[idx]
-            data_in = xr.open_dataset(os.path.join(l1_dir,nrcs_file))
-
-            if l1_data.attrs == {}:
-                l1_data = data_in
-            else:
-                l1_data = xr.merge([l1_data,data_in])
+    contents = os.listdir(l1b_dir)
     
-
+    idx = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
+    nrcs_file = contents[idx]
+    nrcs_data = xr.open_dataset(os.path.join(l1b_dir,nrcs_file))
+    
     # dop file
-    indices = np.where(np.array([s.find('dop') for s in contents]) == 0)[0]
-    for idx in indices:
-        if 'nonoise' not in contents[idx]:
-            dop_file = contents[idx]
-            data_in = xr.open_dataset(os.path.join(l1_dir,dop_file))
-
-            if l1_data.attrs == {}:
-                l1_data = data_in
-            else:
-                l1_data = xr.merge([l1_data,data_in])
+    idx = int(np.where(np.array([s.find('GDC') for s in contents]) == 0)[0])
+    dop_file = contents[idx]
+    dop_data = xr.open_dataset(os.path.join(l1b_dir,dop_file))
     
     # cutoff file
-    # FIXME: xarray doesnt like this file for some reason
-    indices = np.where(np.array([s.find('cut_off') for s in contents]) == 0)[0]
-    for idx in indices:
-        if 'nonoise' not in contents[idx]:
-            cutoff_file = contents[idx]
-            #cutoff_data = xr.open_dataset(os.path.join(l1_dir,cutoff_file))
-            list_var = ['cut_off', 'longitude', 'latitude', 'inc']
-            cutoff_data = read_tools.read_netcdf(os.path.join(l1_dir,cutoff_file), list_var=list_var)
-
+    contents = os.listdir(l1c_dir)
+    idx = int(np.where(np.array([s.find('cut_off') for s in contents]) == 0)[0])
+    cutoff_file = contents[idx]
+    cutoff_data = xr.open_dataset(os.path.join(l1c_dir,cutoff_file))       
 
     # imacs file
-    indices = np.where(np.array([s.find('imacs') for s in contents]) == 0)[0]
-    for idx in indices:
-        imacs_file = contents[idx]
-        imacs_data = xr.open_dataset(os.path.join(l1_dir,imacs_file))
-        
-    # FIXME: save these attributes explicitly in the fwd model output files
-    # This assumes the output file name is saved in a certain format
-    res = [(m.start(0), m.end(0)) for m in re.finditer('_', nrcs_file)]
-    idx1 = res[3][1]
-    idx2 = res[4][0]
-    l1_data.attrs['scenario'] = nrcs_file[idx1:idx2]
-
-    idx1 = res[4][1]
-    idx2 = res[5][0]
-    l1_data.attrs['spec_run'] = nrcs_file[idx1:idx2]
+    idx = int(np.where(np.array([s.find('MACS') for s in contents]) == 0)[0])
+    imacs_file = contents[idx]
+    macs_data = xr.open_dataset(os.path.join(l1c_dir,imacs_file))
     
-    return l1_data, cutoff_data, imacs_data
+    return nrcs_data, dop_data, cutoff_data, macs_data
 
 def read_L1(ifile: str, var: str, normalise_imacs: bool = False
             ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -129,29 +99,47 @@ def read_model(ifile: str, var: str
 
 def fwd_model_rim(list_lut: dict, obs_geo, par):
     ''' Compute forward model for RIM '''
-    nrcs = list_lut['nrcs']['xarray']
-    dop = list_lut['dop']['xarray']
-    imacs = list_lut['imacs']['xarray']
-    cut_off = list_lut['cut_off']['xarray']
+    nrcs            = list_lut['nrcs']['xarray']
+    dop             = list_lut['dop']['xarray']
+    imacs           = list_lut['imacs']['xarray']
+    cut_off         = list_lut['cut_off']['xarray']
 
-    dspd = getattr(par,'dspd')
-    duvec = getattr(par,'duvec')
-    dx = getattr(par,'dx')
+    dspd            = getattr(par,'dspd')
+    duvec           = getattr(par,'duvec')
+    dx              = getattr(par,'dx')
+    daz             = getattr(par,'daz')
+    dinc            = getattr(par,'dinc')
     normalise_imacs = getattr(par,'normalise_imacs')
 
 
-    fwdm = FwdModelRIM(nrcs, dop, imacs, cut_off, None, dspd=dspd,
-                       duvec=duvec, model="RIM", normalise_imacs=normalise_imacs)
+    fwdm = FwdModelRIM(nrcs, 
+                       dop, 
+                       imacs, 
+                       cut_off, 
+                       f_isv=None, 
+                       dspd=dspd,
+                       duvec=duvec,
+                       daz=daz,
+                       dinc=dinc, 
+                       model="RIM", 
+                       normalise_imacs=normalise_imacs)
 
     # # Instantiate retrieval model
-    retm = RetrievalModel(fwdm, obs_geo.concordia, obs_geo.discordia,
-                          grid_spacing=dx, cartesian=True)
+    retm = RetrievalModel(fwdm, 
+                          obs_geo.concordia, 
+                          obs_geo.discordia,
+                          grid_spacing=dx, 
+                          cartesian=True,
+                          f0=getattr(par,'f0'))
 
     return fwdm, retm
 
 
-def mask_invalid_retrieval(w_u: np.ndarray, w_v: np.ndarray, j1a:np.ndarray,
-                           j1d0: np.ndarray, threshold_j: float,
+def mask_invalid_retrieval(w_u: np.ndarray, 
+                           w_v: np.ndarray, 
+                           j1a:np.ndarray,
+                           j1d0: np.ndarray, 
+                           threshold_j: float,
                            ) -> Tuple[np.ndarray, np.ndarray]:
     """Mask invalid values when values retrieved are outside the range of the
     LUTs"""
@@ -197,11 +185,11 @@ def filter_nrcs(nrcs: np.ndarray,
                 rfac: int
                 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     
-    shp_nrcs = (np.round(nrcs.shape[0] / rfac), np.round(nrcs.shape[1] / rfac))
-    shape = (int(shp_nrcs[0]), int(shp_nrcs[1]), nrcs.shape[2])
-    lr_nrcs = np.full(shape, np.nan)
-    lr_imacs = np.full(shape, np.nan)
-    lr_cut_off = np.full(shape, np.nan)
+    shp_nrcs    = (np.round(nrcs.shape[0] / rfac), np.round(nrcs.shape[1] / rfac))
+    shape       = (int(shp_nrcs[0]), int(shp_nrcs[1]), nrcs.shape[2])
+    lr_nrcs     = np.full(shape, np.nan)
+    lr_imacs    = np.full(shape, np.nan)
+    lr_cut_off  = np.full(shape, np.nan)
 
     for ind in range(3):
         tmp = gaussian_filter(drtls.db(nrcs[:, :, ind]), sigma=(rfac / 2))
@@ -224,20 +212,22 @@ def filter_nrcs(nrcs: np.ndarray,
     return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
 
 
-def retrieve_wind(dic_l1: dict, retm, fetch: float,
-                  dir0: Optional[np.ndarray] = None,
-                  norm0: Optional[np.ndarray] = None,
-                  pol: Optional[str] = 'V',
-                  sigma_norm0: Optional[list] = [1.7, 0.8],
-                  sigma_imacs: Optional[list] = [0.03e-4, 0.08e-4],
-                  sigma_dir0: Optional[list] = [1, 10],
-                  sigma_dca: Optional[float] = 5,
-                  rfac: Optional[list] = [10, 1],
+def retrieve_wind(dic_l1: dict, 
+                  retm, 
+                  fetch: float,
+                  dir0,
+                  norm0,
+                  pol: str = 'V',
+                  sigma_norm0: list = [1.7, 0.8],
+                  sigma_imacs: list = [0.03e-4, 0.08e-4],
+                  sigma_dir0: list = [1, 10],
+                  sigma_dca: float = 5,
+                  rfac: list = [10, 1],
                   threshold_j: Optional[float] = 40,
                   threshold_nrcs: Optional[float] = 1,
                   filter_nrcs_length: Optional[int] = 5,
-                  weight_imacs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]],
-                  weight_nrcs: Optional[list] = [[0.5, 1., 1.], [1., 1., 1.]],
+                  weight_imacs: list = [[0.5, 1., 1.], [1., 1., 1.]],
+                  weight_nrcs: list = [[0.5, 1., 1.], [1., 1., 1.]],
                   retrieval_type: Optional[str] = 'two_step',
                   mask_invalid: Optional[bool] = True,
                   ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -251,14 +241,13 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
     else:
         debug = False
 
-    shape_in = dir0.shape
-
-    nrcs = dic_l1['nrcs'][:, :, :, pol_ind]
-    imacs = dic_l1['imacs'][:, :, :, pol_ind]
-    cut_off = dic_l1['cut_off'][:, :, :, pol_ind]
-    dir0 = np.degrees(dir0)
-    wnd_dir = dir0.copy()
-    wnd_norm = norm0.copy()
+    shape_in    = dir0.shape
+    nrcs        = dic_l1['nrcs'][:, :, :, pol_ind]
+    imacs       = dic_l1['imacs'][:, :, :, pol_ind]
+    cut_off     = dic_l1['cut_off'][:, :, :, pol_ind]
+    dir0        = np.degrees(dir0)
+    wnd_dir     = dir0.copy()
+    wnd_norm    = norm0.copy()
 
     # pyramidal processing, the index goes through the pyramidal levels
     for ind in range(len(sigma_norm0)):
@@ -322,9 +311,6 @@ def retrieve_wind(dic_l1: dict, retm, fetch: float,
             w_u_tmp = np.repeat(np.repeat(w_u, rfac[ind], axis=0), rfac[ind], axis=1)
             w_v_tmp = np.repeat(np.repeat(w_v, rfac[ind], axis=0), rfac[ind], axis=1)
 
-            # _shape = w_u.shape
-            # w_u_tmp = np.repeat(np.repeat(w_u, int(shape_in[0]/_shape[0]), axis=0), int(shape_in[1]/_shape[1]), axis=1)
-            # w_v_tmp = np.repeat(np.repeat(w_v, int(shape_in[0]/_shape[0]), axis=0), int(shape_in[1]/_shape[1]), axis=1)
         else:
             w_u_tmp = w_u
             w_v_tmp = w_v

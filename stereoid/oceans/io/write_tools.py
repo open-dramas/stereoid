@@ -457,103 +457,114 @@ def save_l1b(data_out: dict, par, noise):
 
     # -- L1b products
     # NRCS - Normalized Radar Cross-Section
-    nrcs = np.stack([np.stack([data_out['nrcs']['S1']['V'],
-                               data_out['nrcs']['HA']['M'],
-                               data_out['nrcs']['HB']['M']],axis=2),
-                     np.stack([data_out['nrcs']['S1']['H'],
+    nrcs = np.stack([np.stack([data_out['nrcs']['S1']['H'],
                                data_out['nrcs']['HA']['m'],
-                               data_out['nrcs']['HB']['m']],axis=2)],
+                               data_out['nrcs']['HB']['m']],axis=2),
+                     np.stack([data_out['nrcs']['S1']['V'],
+                               data_out['nrcs']['HA']['M'],
+                               data_out['nrcs']['HB']['M']],axis=2)],
                      axis=3)
     
     nrcs_out = xr.DataArray(nrcs,
-                        dims=('az','grg','sat','pol'), 
-                        coords={"az":az, 
+                            dims=('az','grg','sat','pol'), 
+                            coords={
+                                "az":az, 
                                 "grg":grg, 
                                 "lat":(("az","grg"),lat), 
                                 "lon":(("az","grg"),lon), 
                                 "sat":['S1','HA','HB'],
-                                "pol":['M','m'],
+                                "pol":['m','M'],
                                 "inc":(("grg","sat"),inc),
-                                "bist_ang":(("grg","sat"),bist_ang)},
-                        attrs=dict(
-                            dau=dau,
-                            spec_run=spec_run,
-                            spec_samp=spec_samp,
-                            txpol=txpol,
-                            swell=swell,
-                            spec_type=spec_type,
-                            fetch=fetch,
-                            run_name=run_name,
-                            scenario=scenario,
-                            created_time=created_time,
-                            description=description,
-                            noise=noise
-                        )
+                                "bist_ang":(("grg","sat"),bist_ang)
+                                },
+                            attrs=dict(
+                                dau=dau,
+                                spec_run=spec_run,
+                                spec_samp=spec_samp,
+                                txpol=txpol,
+                                swell=swell,
+                                spec_type=spec_type,
+                                fetch=fetch,
+                                run_name=run_name,
+                                scenario=scenario,
+                                created_time=created_time,
+                                description=description,
+                                noise=noise
+                            )
     )
-
+    nrcs_out = nrcs_out.rename('nrcs')
+    nrcs_out = nrcs_out.to_dataset(promote_attrs=True)
+    
     # COV - NRCS Covariance matrices
     # FIXME: COV product does not look correct
     cov = np.stack([data_out['cov']['S1'],
                     data_out['cov']['HA'],
                     data_out['cov']['HB']],axis=2)
     
-    cov_out = xr.DataArray(cov,
-                        dims=('az','grg','sat'), 
-                        coords={"az":az, 
+    cov_out  = xr.DataArray(cov,
+                            dims=('az','grg','sat'), 
+                            coords={
+                                "az":az, 
                                 "grg":grg, 
                                 "lat":(("az","grg"),lat), 
                                 "lon":(("az","grg"),lon), 
-                                "sat":['S1','HA','HB']},
-                        attrs=dict(
-                            dau=dau,
-                            spec_run=spec_run,
-                            spec_samp=spec_samp,
-                            txpol=txpol,
-                            swell=swell,
-                            spec_type=spec_type,
-                            fetch=fetch,
-                            run_name=run_name,
-                            scenario=scenario,
-                            created_time=created_time,
-                            description=description,
-                            noise=noise
-                        )
+                                "sat":['S1','HA','HB']
+                                },
+                            attrs=dict(
+                                dau=dau,
+                                spec_run=spec_run,
+                                spec_samp=spec_samp,
+                                txpol=txpol,
+                                swell=swell,
+                                spec_type=spec_type,
+                                fetch=fetch,
+                                run_name=run_name,
+                                scenario=scenario,
+                                created_time=created_time,
+                                description=description,
+                                noise=noise
+                            )
     )
+    cov_out = cov_out.rename('cov')
+    cov_out = cov_out.to_dataset(promote_attrs=True)
 
     # GDC - Geophysical Doppler Centroids
-    gdc = np.stack([np.stack([data_out['dop']['S1']['V'],
-                              data_out['dop']['HA']['M'],
-                              data_out['dop']['HB']['M']],axis=2),
-                    np.stack([data_out['dop']['S1']['H'],
+    dop = np.stack([np.stack([data_out['dop']['S1']['H'],
                               data_out['dop']['HA']['m'],
-                              data_out['dop']['HB']['m']],axis=2)],
+                              data_out['dop']['HB']['m']],axis=2),
+                    np.stack([data_out['dop']['S1']['V'],
+                              data_out['dop']['HA']['M'],
+                              data_out['dop']['HB']['M']],axis=2)],
                     axis=3)
     
-    gdc_out = xr.DataArray(gdc,
-                           dims=('az','grg','sat','pol'), 
-                           coords={"az":az, 
-                                   "grg":grg, 
-                                   "lat":(("az","grg"),lat), 
-                                   "lon":(("az","grg"),lon), 
-                                   "sat":['S1','HA','HB'],
-                                   "pol":['M','m'],
-                                   "inc":(("grg","sat"),inc),
-                                   "bist_ang":(("grg","sat"),bist_ang)},
+    gdc_out  = xr.DataArray(dop,
+                            dims=('az','grg','sat','pol'), 
+                            coords={
+                               "az":az, 
+                                "grg":grg, 
+                                "lat":(("az","grg"),lat), 
+                                "lon":(("az","grg"),lon), 
+                                "sat":['S1','HA','HB'],
+                                "pol":['m','M'],
+                                "inc":(("grg","sat"),inc),
+                                "bist_ang":(("grg","sat"),bist_ang)},
                             attrs=dict(
-                            dau=dau,
-                            spec_run=spec_run,
-                            spec_samp=spec_samp,
-                            txpol=txpol,
-                            swell=swell,
-                            spec_type=spec_type,
-                            fetch=fetch,
-                            run_name=run_name,
-                            scenario=scenario,
-                            created_time=created_time,
-                            description=description,
-                            noise=noise
-                        )
+                                dau=dau,
+                                spec_run=spec_run,
+                                spec_samp=spec_samp,
+                                txpol=txpol,
+                                swell=swell,
+                                spec_type=spec_type,
+                                fetch=fetch,
+                                run_name=run_name,
+                                scenario=scenario,
+                                created_time=created_time,
+                                description=description,
+                                noise=noise
+                            )
     )
+    gdc_out = gdc_out.rename('dop')
+    gdc_out = gdc_out.to_dataset(promote_attrs=True)
 
     # FIXME: USV product is missing
 
@@ -616,59 +627,26 @@ def save_l1c(data_out: dict, par, noise):
     #xspec = data_out['cross-spectrum']['S1']['H']
 
     # MACS
-    macs = np.stack([np.stack([data_out['imacs']['S1']['V'],
-                               data_out['imacs']['HA']['M'],
-                               data_out['imacs']['HB']['M']],axis=2),
-                     np.stack([data_out['imacs']['S1']['H'],
+    macs = np.stack([np.stack([data_out['imacs']['S1']['H'],
                                data_out['imacs']['HA']['m'],
-                               data_out['imacs']['HB']['m']],axis=2)],
+                               data_out['imacs']['HB']['m']],axis=2),
+                     np.stack([data_out['imacs']['S1']['V'],
+                               data_out['imacs']['HA']['M'],
+                               data_out['imacs']['HB']['M']],axis=2)],
                      axis=3)
 
     macs_out = xr.DataArray(macs,
                             dims=('az','grg','sat','pol'), 
-                            coords={"az":az, 
-                                    "grg":grg, 
-                                    "lat":(("az","grg"),lat), 
-                                    "lon":(("az","grg"),lon), 
-                                    "sat":['S1','HA','HB'], 
-                                    "pol":['M','m'],
-                                    "inc":(("grg","sat"),inc),
-                                    "bist_ang":(("grg","sat"),bist_ang)},
+                            coords={
+                                "az":az, 
+                                "grg":grg, 
+                                "lat":(("az","grg"),lat), 
+                                "lon":(("az","grg"),lon), 
+                                "sat":['S1','HA','HB'], 
+                                "pol":['m','M'],
+                                "inc":(("grg","sat"),inc),
+                                "bist_ang":(("grg","sat"),bist_ang)},
                             attrs=dict(
-                            dau=dau,
-                            spec_run=spec_run,
-                            spec_samp=spec_samp,
-                            txpol=txpol,
-                            swell=swell,
-                            spec_type=spec_type,
-                            fetch=fetch,
-                            run_name=run_name,
-                            scenario=scenario,
-                            created_time=created_time,
-                            description=description,
-                            noise=noise
-                        )
-    )
-
-    cutoff = np.stack([np.stack([data_out['cut_off']['S1']['V'],
-                                 data_out['cut_off']['HA']['M'],
-                                 data_out['cut_off']['HB']['M']],axis=2),
-                       np.stack([data_out['cut_off']['S1']['H'],
-                                 data_out['cut_off']['HA']['m'],
-                                 data_out['cut_off']['HB']['m']],axis=2)],
-                       axis=3)
-
-    cutoff_out = xr.DataArray(cutoff,
-                                dims=('az','grg','sat','pol'), 
-                                coords={"az":az, 
-                                        "grg":grg, 
-                                        "lat":(("az","grg"),lat), 
-                                        "lon":(("az","grg"),lon), 
-                                        "sat":['S1','HA','HB'], 
-                                        "pol":['M','m'],
-                                        "inc":(("grg","sat"),inc),
-                                        "bist_ang":(("grg","sat"),bist_ang)},
-                                attrs=dict(
                                 dau=dau,
                                 spec_run=spec_run,
                                 spec_samp=spec_samp,
@@ -683,6 +661,46 @@ def save_l1c(data_out: dict, par, noise):
                                 noise=noise
                             )
     )
+    macs_out = macs_out.rename('macs')
+    macs_out = macs_out.to_dataset(promote_attrs=True)
+
+    cutoff = np.stack([np.stack([data_out['cut_off']['S1']['H'],
+                                 data_out['cut_off']['HA']['m'],
+                                 data_out['cut_off']['HB']['m']],axis=2),
+                       np.stack([data_out['cut_off']['S1']['V'],
+                                 data_out['cut_off']['HA']['M'],
+                                 data_out['cut_off']['HB']['M']],axis=2)],
+                       axis=3)
+
+    cutoff_out   = xr.DataArray(cutoff,
+                                dims=('az','grg','sat','pol'), 
+                                coords={
+                                    "az":az, 
+                                    "grg":grg, 
+                                    "lat":(("az","grg"),lat), 
+                                    "lon":(("az","grg"),lon), 
+                                    "sat":['S1','HA','HB'], 
+                                    "pol":['m','M'],
+                                    "inc":(("grg","sat"),inc),
+                                    "bist_ang":(("grg","sat"),bist_ang)
+                                    },
+                                attrs=dict(
+                                    dau=dau,
+                                    spec_run=spec_run,
+                                    spec_samp=spec_samp,
+                                    txpol=txpol,
+                                    swell=swell,
+                                    spec_type=spec_type,
+                                    fetch=fetch,
+                                    run_name=run_name,
+                                    scenario=scenario,
+                                    created_time=created_time,
+                                    description=description,
+                                    noise=noise
+                                )
+    )
+    cutoff_out = cutoff_out.rename('cut_off')
+    cutoff_out = cutoff_out.to_dataset(promote_attrs=True)
 
     # -- Save data
     # Filename pattern for output generated by this run
