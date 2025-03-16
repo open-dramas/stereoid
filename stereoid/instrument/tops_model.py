@@ -1,19 +1,27 @@
 from dataclasses import dataclass
 from typing import Union, Optional
 from pathlib import Path
+import matplotlib.pyplot as plt
+import numpy as np
+import numpy.typing as npt
+import scipy.linalg as linalg
+from scipy.interpolate import CubicSpline, RegularGridInterpolator
+from scipy.signal import butter, filtfilt
+from scipy.fft import fft, fftshift
+from scipy import integrate
+import xarray as xr
 
 import drama.constants as d_constants
 import drama.geo.geometry as d_geo
 import drama.geo.swath_geo as d_swath_geo
 import drama.io.cfg as cfg
-import numpy as np
-import numpy.typing as npt
-import scipy.linalg as linalg
-from scipy.interpolate import CubicSpline, RegularGridInterpolator
-import xarray as xr
+from drama.performance.sar import SARModeFromCfg
+from drama.performance.sar.azimuth_performance import mode_from_conf
 
 import stereoid.instrument.radar_model
+from stereoid.instrument.radar_model import ObsGeo
 import stereoid.utils.config as st_config
+
 
 BURST_DURATION = 3  # focus burst length in seconds
 BURST_OVERLAP = 0.22  # in seconds
@@ -47,7 +55,7 @@ class TOPSParameters:
 
 class TOPSAcquisitions:
     """A class to implement functionality related to extracting and
-    mosaicking TOPS bursts."""
+    mosaicing TOPS bursts."""
 
     def __init__(
         self,
@@ -95,68 +103,69 @@ class TOPSAcquisitions:
         --------
         >>> burst_data = tops_acqs.get_burst(subswath_data, 2)
         """
-        az_start = subswath.isel(az=0).az
+        # az_start = subswath.isel(az=0).az.to_numpy()
+        az_start = subswath.starting_az
         burst_length = self.parameters.burst_length
         overlap_length = self.parameters.overlap_length
-        starting_point = self.az_offset + az_start
-        burst_beginning = starting_point + (
-            (burst_nr - 1) * (burst_length - overlap_length)
-        )
-        burst_end = starting_point + (
-            burst_nr * burst_length - (burst_nr - 1) * overlap_length
-        )
-        az_mask = (subswath.az >= burst_beginning) & (subswath.az <= burst_end)
-        burst = subswath.isel(az=az_mask)
-        # burst = subswath.sel(az=slice(burst_beginning, burst_end))
+        cycle_time = 2.75
+        subswath_switching_time = 0.01
+
+        # Determine burst boundaries in azimuth
+        starting_point  = self.az_offset + az_start
+        burst_beginning = starting_point + (burst_nr - 1) * (burst_length - overlap_length)
+        burst_end       = starting_point + (burst_nr * burst_length - (burst_nr - 1) * overlap_length)
+        az_mask         = (subswath.az >= burst_beginning) & (subswath.az <= burst_end)
+        burst           = subswath.isel(az=az_mask)
+        
+        if burst.az.shape[0] == 0:
+            return burst
+
         demarc_interval = self.az_sampling * self.nr_demarc_lines
         mean_ground_rectilinear_v = self.parameters.mean_ground_rectilinear_v()
         demarc_length = demarc_interval * mean_ground_rectilinear_v
+     
+
         mask_beginning = burst.az < (burst.az.min() + demarc_length)
         mask_end = burst.az > (burst.az.max() - demarc_length)
         mask_demarc = mask_beginning | mask_end
 
-        burst_duration, burst_overlap = (
-            self.parameters.burst_duration,
-            self.parameters.overlap_duration,
-        )
-        zero_doppler_time = (
-            burst.az - self.az_offset
-        ).to_numpy() / mean_ground_rectilinear_v
+        burst_duration = self.parameters.burst_duration
+        burst_overlap = self.parameters.overlap_duration
+         
+        zero_doppler_time = (burst.az - self.az_offset).to_numpy() / mean_ground_rectilinear_v
         burst = burst.assign_coords(azimuth_time=("az", zero_doppler_time))
+
         # These are the exact zero-Doppler times of the first and last lines but
         # since we are not interpolating the subswath to these exact values, the
         # first and last values of zero_doppler_time can be different. Store
         # these exact values as attributes.
         switching_time = (subswath.subswath_number - 1) * 0.9
-        burst_beginning_zdt = switching_time + (burst_nr - 1) * (
-            burst_duration - burst_overlap
-        )
-        burst_end_zdt = (
-            switching_time + burst_nr * burst_duration - (burst_nr - 1) * burst_overlap
-        )
-        cycle_time = 2.75
-        initial_sensing_time = (
-            0
-            if (burst_nr == 1 and subswath.subswath_number == 1)
-            else self.parameters.burst_sensing_duration[subswath.subswath_number - 1]
-        )
-        subswath_switching_time = 0.01
+        burst_beginning_zdt = switching_time + (burst_nr - 1) * (burst_duration - burst_overlap)
+        burst_end_zdt = (switching_time + burst_nr * burst_duration - (burst_nr - 1) * burst_overlap)
+        
+
+        # PC: this value just gets overwritten ?
+        # if burst_nr == 1 and subswath.subswath_number == 1:
+        #     initial_sensing_time = 0
+        # else:
+        #     initial_sensing_time = self.parameters.burst_sensing_duration[subswath.subswath_number - 1]
+        
+        
+        
+        # Determine subswath initial sensing time
         if subswath.subswath_number == 1:
             initial_sensing_time = 0
         else:
             previous_subswath = subswath.subswath_number - 1
             i_of_previous_subswath = (previous_subswath - 1) % 3
-            initial_sensing_time = (
-                np.sum(
-                    self.parameters.burst_sensing_duration[: i_of_previous_subswath + 1]
-                )
-                + len(range(i_of_previous_subswath + 1)) * subswath_switching_time
-            )
+            initial_sensing_time = (np.sum(self.parameters.burst_sensing_duration[: i_of_previous_subswath + 1])
+                                 + len(range(i_of_previous_subswath + 1)) * subswath_switching_time)
+
+        # Determine sensing times of first and last lines of the burst    
         first_line_sensing_time = initial_sensing_time + (burst_nr - 1) * cycle_time
-        last_line_sensing_time = (
-            first_line_sensing_time
-            + self.parameters.burst_sensing_duration[subswath.subswath_number - 1]
-        )
+        last_line_sensing_time = first_line_sensing_time + self.parameters.burst_sensing_duration[subswath.subswath_number - 1]
+        
+        # Interpolate the sensing time over the burst duration and assign as a coordinate
         sensing_time = np.interp(
             burst.az,
             np.linspace(burst_beginning, burst_end),
@@ -164,18 +173,198 @@ class TOPSAcquisitions:
         )
         burst = burst.assign(sensing_time=("az", sensing_time))
         burst = burst.assign_attrs(
-            azimuth_overlap_length=overlap_length,
-            first_zdt=burst_beginning_zdt,
-            last_zdt=burst_end_zdt,
-            first_line_sensing_time=first_line_sensing_time,
-            last_line_sensing_time=last_line_sensing_time,
+            azimuth_overlap_length = overlap_length,
+            first_zdt = burst_beginning_zdt,
+            last_zdt = burst_end_zdt,
+            first_line_sensing_time = first_line_sensing_time,
+            last_line_sensing_time = last_line_sensing_time,
         )
+
         if demarc:
             burst["nrcs"] = burst.nrcs.where(~mask_demarc, np.nan)
+        
         burst = burst.assign(mask_demarc=mask_demarc)
         return burst
 
+    def get_all_bursts(self, subswath: xr.Dataset, demarc: bool, data_var_name: str):
+        """
+        Finds all the bursts contained in a scene for a given subswath.
+
+        Parameters
+        ----------
+        subswath : xarray.Dataset
+            Dataset representing the subswath from which bursts are extracted.
+
+        demarc: bool
+            ???
+
+        data_var_name: str
+            Name of the data variable to address in the burst xr.Dataset, ex. 'nrcs'
+
+        Returns
+        -------
+        bursts: list of xarray.Dataset(s)
+            List containing all of the extracted bursts.
+
+        nBursts: int
+            Number of bursts contained in the subswath
+
+        Notes
+        -----
+        This method iteratively calls get_burst() until a complete burst with no 
+        coverage is returned. The bursts are not handled further. 
+        """
+
+        bursts = []
+        coverage = True
+        nBursts = 0
+
+        while coverage == True:
+            burst = self.get_burst(subswath, nBursts+1, demarc, data_var_name)
+            if burst.az.shape[0] == 0:
+                break
+            else:
+                bursts.append(burst)
+                nBursts=nBursts+1
+        
+        bursts.reverse()
+
+        return bursts, nBursts
+
+    def get_noisy_bursts(
+            self,
+            subswath, 
+            fstr_s1,
+            fstr_dual,
+            fstr_ati,
+            aasr,
+            obs_geo_normal, 
+            par):
+
+        # FIXME: there are two different obs_geo classes and I dont know what the difference is!
+
+        az_res      = getattr(par,'az_res')
+        prod_res    = getattr(par,'l1_resolution')
+        b_ati       = getattr(par,'b_ati')
+        bursts      = []
+
+        # Iteratively find number of bursts in scene
+        _, nr_of_bursts = self.get_all_bursts(subswath, demarc=True, data_var_name='nrcs')
+        
+        for i in range(1, nr_of_bursts + 1):
+            burst = self.get_burst(subswath, i)
+            b_drop_nan = burst.where(~burst.mask_demarc, drop=True)
+            posting  = (burst.az[1]-burst.az[0]).to_numpy()
+            
+            obs_geo = ObsGeo(
+                b_drop_nan.sel(sat="S1", pol="M").isel(az=0).inc.to_numpy(),
+                b_drop_nan.sel(sat="HA", pol="M").isel(az=0).inc.to_numpy(),
+                b_drop_nan.sel(sat="HA", pol="M").isel(az=0).bist_ang.to_numpy(),
+            )
+
+            zero_doppler_time = b_drop_nan.azimuth_time - np.median(b_drop_nan.azimuth_time)
+            radarm = TopsModel(
+                zero_doppler_time,
+                posting,
+                obs_geo,
+                fstr_s1,
+                fstr_dual,
+                fstr_ati,
+                az_res=az_res,
+                prod_res=prod_res,
+                b_ati=b_ati,
+            )
+            # Apply noise model to burst
+            sigma_nrcs, nesz = radarm.sigma_nrcs(b_drop_nan.nrcs)
+            nesz = np.squeeze(nesz)
+
+            b_nrcs = b_drop_nan.nrcs + np.random.randn(*b_drop_nan.nrcs.shape) * sigma_nrcs
+            burst["nrcs"][~burst.mask_demarc] = b_nrcs
+
+            # Save the nrcs error
+            burst = burst.assign({'std_nrcs': (('az','grg','sat','pol'), np.nan*np.ones_like(burst['nrcs'])) })
+            burst['std_nrcs'][~burst.mask_demarc] = sigma_nrcs
+
+            # Estimate ATI performance
+            coh, std_dop, tau_ati = self.tops_ati_error(b_drop_nan, aasr, nesz, obs_geo_normal.concordia, par)
+            b_dop = b_drop_nan.dop + np.random.randn(*b_drop_nan.dop.shape) * std_dop
+            burst['dop'][~burst.mask_demarc] = b_dop
+
+            burst = burst.assign({'tau_ati': (('grg','sat'), tau_ati) })
+            b_drop_nan = b_drop_nan.assign({'tau_ati': (('grg','sat'), tau_ati) })
+
+            # Save the doppler error
+            burst = burst.assign({'std_dop': (('az','grg','sat','pol'), np.nan*np.ones_like(burst['dop'])) })
+            burst['std_dop'][~burst.mask_demarc] = std_dop
+
+            # Add bistatic clock synchronization error
+            burst = burst.assign({'ati_sync_err': (('az','sat','pol'), np.nan*np.ones([burst.az.shape[0],3,2])) })
+            if tau_ati.shape[0] > 0:
+                b_drop_nan = self.tops_synchronization_error(b_drop_nan,par)
+                burst['ati_sync_err'][~burst.mask_demarc] = b_drop_nan['ati_sync_err']
+                burst['dop'] = burst['dop'] + burst['ati_sync_err']
+
+            bursts.append(burst)
+        
+        bursts.reverse()
+
+        return bursts
+
     def mosaic(
+        self,
+        bursts: list,
+        remove_overlap: bool,
+    ) -> xr.Dataset:
+        """
+        Mosaic multiple bursts along the azimuth direction.
+
+        Parameters
+        ----------
+        bursts: list of xarray.Dataset(s)
+            List containing all of the bursts to be stitched.
+
+        remove_overlap : bool
+            Whether to remove the overlap regions of the bursts.
+
+        Returns
+        -------
+        xarray.Dataset
+            Mosaicked dataset containing bursts concatenated along the azimuth direction.
+
+        Notes
+        -----
+        This method extracts bursts from the given subswath, removes azimuth overlap,
+        and concatenates them along the azimuth direction to create a mosaicked dataset.
+
+        The azimuth overlap length is determined from the attributes of the first burst.
+
+        Examples
+        --------
+        >>> mosaic_dataset = tops_acqs.mosaic(list_of_bursts)
+        """
+        
+        nr_of_bursts = len(bursts)
+        bursts.reverse()
+        b1 = bursts[0]
+        
+        if remove_overlap:
+            overlap_length = b1.attrs["azimuth_overlap_length"]
+            az_sampling = b1.az[1] - b1.az[0]
+            samples_overlap = int(np.floor(overlap_length / az_sampling) / 2)
+            if not samples_overlap:
+                raise ValueError(
+                    "There are no overlapping samples to remove. This can occur then the sampling is too coarse or if the bursts are created without the overlap regions.",
+                    overlap_length,
+                    az_sampling,
+                )
+            b1 = b1.isel(az=slice(samples_overlap, -samples_overlap))
+            bursts[0] = b1
+            for i in range(1, nr_of_bursts):
+                bursts[i] = bursts[i].isel(az=slice(samples_overlap, -samples_overlap))
+           
+        return xr.concat(bursts, dim="az")
+    
+    def mosaic_from_subswath(
         self,
         subswath: xr.Dataset,
         nr_of_bursts: int,
@@ -245,7 +434,10 @@ class TOPSAcquisitions:
         return xr.concat(bursts, dim="line")
 
     def extract_subswath(
-        self, data: xr.Dataset, subswath_nr: int, drop_invalid: Optional[bool] = False
+        self, 
+        data: xr.Dataset, 
+        subswath_nr: int, 
+        drop_invalid: Optional[bool] = False
     ) -> xr.Dataset:
         """
         Extract a specific subswath from the given dataset.
@@ -276,32 +468,180 @@ class TOPSAcquisitions:
         subswath_nr -= 1
         inc_near = self.parameters.inc_near[subswath_nr]
         inc_far = self.parameters.inc_far[subswath_nr]
+        
         if "sat" in data.dims:
-            subswath_mask = (
-                (data.isel(sat=0).inc >= inc_near) & (data.isel(sat=0).inc <= inc_far)
-            ).to_numpy()
+            subswath_mask = ((data.isel(sat=0).inc >= inc_near) & (data.isel(sat=0).inc <= inc_far)).to_numpy()
         else:
             subswath_mask = ((data.inc >= inc_near) & (data.inc <= inc_far)).to_numpy()
+
         subswath_range_cut = data.isel(grg=subswath_mask)
         subswath_switching_time = 0.9
         mean_ground_rectilinear_v = self.parameters.mean_ground_rectilinear_v()
-        azimuth_switching_gap = (
-            subswath_switching_time * mean_ground_rectilinear_v * subswath_nr
-        )
+        azimuth_switching_gap = (subswath_switching_time * mean_ground_rectilinear_v * subswath_nr)
         starting_az = subswath_range_cut.az.min()
         subswath_starting_az = starting_az + azimuth_switching_gap
-        subswath_range_cut = subswath_range_cut.assign_attrs(
-            subswath_number=subswath_nr + 1
-        )
-        return subswath_range_cut.where(
-            subswath_range_cut.az >= subswath_starting_az, np.nan, drop=drop_invalid
+        subswath_range_cut = subswath_range_cut.assign_attrs(subswath_number=subswath_nr + 1)
+        
+        subswath = subswath_range_cut.where(subswath_range_cut.az >= subswath_starting_az, np.nan, drop=drop_invalid)
+        subswath = subswath.assign_attrs({'starting_az': subswath_starting_az.to_numpy()})
+
+        return subswath
+
+    def tops_ati_error(self, burst, aasr, nesz, obsgeo, par):
+    
+        ati_b           = getattr(par,'b_ati')
+        mode            = getattr(par,'mode')
+        f0              = getattr(par,'f0')
+        az_res          = getattr(par,'az_res')
+        grg_res         = getattr(par,'grg_res')
+        sys_cfg_file    = getattr(par,'mission_config_file')
+        sys_cfg         = cfg.ConfigFile(sys_cfg_file)
+        modecfg         = SARModeFromCfg(sys_cfg,mode)
+        posting         = (burst.az[1]-burst.az[0]).to_numpy()
+        sys_coh         = 0.98 #FIXME: this number should be justified
+    
+        _, PRFs, _, _, _, _, _, _, _ = mode_from_conf(sys_cfg, mode)
+
+        # Incidence angles
+        incidence = burst.inc
+
+        # Get ATI parameters
+        atipar  = obsgeo.swth_geo.bati2insarpar(incidence, f0=f0, ascending=obsgeo.ascending)
+        tau_ati = np.abs(ati_b * atipar["dtdb"])
+    
+        # Determine (loss of) coherence over the swath and ati performance
+        k_v     = np.array([-3,2,-1,1,2,3])
+        coh     = np.zeros_like(burst.nrcs)
+        std_dop = np.zeros_like(burst.nrcs)
+        sidx    = 0
+    
+        for sat in burst.sat:
+            incs = incidence.sel(sat=sat).to_numpy()
+            prfs = PRFs[modecfg.inc2swath(incs)-1]
+
+            pidx = 0
+            for pol in burst.pol:
+                nrcs_ = np.abs(burst.nrcs.sel(sat=sat,pol=pol).to_numpy())
+
+                for iidx in range(incs.size):
+                    # Decorrelation due to azimuth ambiguities
+                    aasr_ind    = np.argmin(np.abs(aasr.inc_v-incs[iidx]))
+                    aasr_par    = aasr.aasr_par[5, aasr_ind]
+                    coh_a       = np.abs((1 + np.sum(aasr_par * np.exp(1j*k_v*2*np.pi*prfs[iidx]*tau_ati[iidx,sidx])))
+                                / ( 1 + np.sum(aasr_par)))
+                
+                    # Decorrelation due to noise
+                    # REVIEW: SNR is increased by a factor of n_looks for thermal noise
+                    n_looks     = posting**2 / az_res / grg_res
+                    snr         = n_looks * nrcs_[:,iidx] / nesz[:,iidx,sidx]
+                    coh_snr     = np.abs(1 / (1 + 1/snr))
+                
+                    # Overall coherence and ATI phase uncertainty
+                    # FIXME: include RASR
+                    coh[:,iidx,sidx,pidx]   = coh_snr * sys_coh * np.abs(coh_a)
+                    std_phi_ati             = np.sqrt((1. - coh[:,iidx,sidx,pidx] ** 2.) / (2. * n_looks * coh[:,iidx,sidx,pidx] ** 2.))
+
+                    # Overall Doppler uncertainty
+                    std_dop[:,iidx,sidx,pidx] =  std_phi_ati / (2 * np.pi * tau_ati[iidx,sidx])
+            
+                pidx += 1
+            sidx += 1
+    
+        # Convert uncertainty in Doppler to velocity  
+        # stdv_d = stdv_dop*3e8/f0/2
+
+        return coh, std_dop, tau_ati
+
+    def tops_synchronization_error(self,burst_in,par):
+    
+        # Simulates a bistatic clock synchronization error for a 
+        # single burst. Ideally we would want a continuous error over the entire
+        # scene but the radar model is called per burst, also the clock error signal 
+        # could become extremely large in that case. 
+
+        # Refer to Rodrigues-Silva et al. (2024) 0.1109/TGRS.2024.3406797 and
+        # Andreas's thesis Chapter 4
+
+        # This is a simplification to make my life a lot easier
+        # This removes the range dependency but I think that is acceptable
+        # np.max(tau_ati)-np.min(tau_ati))/np.mean(tau_ati) = 0.007
+        tau_ati         = np.nanmean(burst_in['tau_ati'])
+
+        az              = burst_in.az
+        sensing_time    = burst_in['sensing_time'].to_numpy()
+        fs              = 1/tau_ati
+
+        # Add a few seconds to the sening time to make delta_f small enough
+        tmin            = np.nanmin(burst_in['sensing_time']) - 5
+        tmax            = np.nanmax(burst_in['sensing_time']) + 5
+        delta_f         = 1/(tmax-tmin)
+        t               = np.arange(tmin,tmax,1/fs)
+        f               = np.arange(-fs/2,fs/2,delta_f)
+        
+        # Add 1 extra Hz to cutoff to make passband flat
+        cutoff          = getattr(par,'clock_err_bw')/2 + 1
+        sync_err        = { 'S1': np.nan * np.ones_like(sensing_time),
+                            'HA': np.zeros_like(sensing_time),
+                            'HB': np.zeros_like(sensing_time)
+                            }
+
+        for sat in ['HA','HB']:
+            # Start with AWGN and LPF it
+            noise_in    = np.random.randn(t.shape[0])
+            gain        = 10
+            b, a        = butter(6, cutoff, btype='low', analog=False, fs=fs)
+            noise_filt  = filtfilt(b, a, noise_in)
+
+            # Calculate required gain
+            # Get the initial noise power over the specified bandwidth
+            noise_ft    = fftshift(fft(noise_filt*1/fs))
+            idx         = np.where(np.abs(f)<=cutoff)
+            init_power  = integrate.trapezoid(np.power(np.abs(noise_ft[idx]),2),f[idx],delta_f)
+
+            # Residual signal should have PSD 4 deg^2/Hz over [-2,2] = 16 deg^2
+            req_power   = getattr(par,'clock_err_power') # default: 16 deg^2
+            gain        = np.sqrt(req_power/init_power)
+            noise_out   = noise_filt * gain
+
+            # Convert to radians
+            noise_out   = noise_out * np.pi/180
+
+            # Loop over sensing time and match closest sensing time to synchronization error history
+            for i in range(0,burst_in.az.size):
+                idx = np.argmin(np.abs(t - sensing_time[i]))
+                if idx > 0:
+                    sync_err[sat][i] = (noise_out[idx]-noise_out[idx-1])/(2*np.pi*tau_ati)
+                else:
+                    sync_err[sat][i] = (noise_out[idx+1]-noise_out[idx])/(2*np.pi*tau_ati)
+
+        # Convert to xarray Dataset and merge with burst
+        # Sync err will be the same for both polarizations
+        data = np.stack([np.stack([ sync_err['S1'],
+                                    sync_err['HA'],
+                                    sync_err['HB']],axis=1),
+                        np.stack([  sync_err['S1'],
+                                    sync_err['HA'],
+                                    sync_err['HB']],axis=1)],
+                        axis=2)
+        
+        sync_err_xr = xr.DataArray( data,
+                                    dims=('az','sat','pol'), 
+                                    coords={
+                                        "az":az,
+                                        "sat":['S1','HA','HB'],
+                                        "pol":['m','M'],
+                                    },
         )
 
+        sync_err_xr = sync_err_xr.rename('ati_sync_err')
+        sync_err_xr = sync_err_xr.to_dataset(promote_attrs=True)
+        burst_out    = xr.merge([burst_in,sync_err_xr])
+
+        return burst_out
 
 def tops_parameters(
     latitude: npt.ArrayLike,
-    user_cfg_path: Path,
-    par_file_name: Union[str, Path],
+    par_file_path: Path,
     burst_duration: float = BURST_DURATION,
     burst_overlap: float = BURST_OVERLAP,
 ) -> TOPSParameters:
@@ -310,41 +650,38 @@ def tops_parameters(
 
     Parameters
     ----------
-    user_cfg_path : Union[str, Path]
-        The path to the user config file.
-    par_file_name : Union[float, npt.ArrayLike]
-        The path to the parameter file.
+    par_file_path : Path
+        The path to the harmony system parameter file.
     """
-    paths = st_config.parse(user_cfg_path, section="Paths")
-    parfile = paths["par"] / par_file_name
-    par_data = cfg.ConfigFile(parfile)
-    swath = d_swath_geo.SingleSwath(par_file=parfile, orb_type="sunsync")
-    qgeo = d_geo.QuickRadarGeometry(swath.Horb, degrees=False)
-    r_e = linalg.norm(
-        swath.xyz[swath.asc_idx[0] : swath.asc_idx[-1], 0], axis=1
-    )  # Local earth radius at near range over an entire orbit
-    cs = CubicSpline(swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0], r_e)
-    r_e = cs(latitude)
-    inc_near = np.deg2rad(par_data.IWS.inc_near)
-    n = np.sqrt(d_constants.gm_earth / swath.a**3)
-    theta_l = qgeo.inc_to_look(inc_near[0])
-    beta = inc_near[0] - theta_l
-    v_g = r_e * n * np.cos(beta)
-    v_s = np.linalg.norm(swath.v_ecef[swath.asc_idx[0] : swath.asc_idx[-1]], axis=1)
-    cs = CubicSpline(swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0], v_s)
-    v_s = cs(latitude)
-    v_r = np.sqrt(v_s * v_g)
+    par_data    = cfg.ConfigFile(par_file_path)
+    swath       = d_swath_geo.SingleSwath(par_file=par_file_path, orb_type="sunsync")
+    qgeo        = d_geo.QuickRadarGeometry(swath.Horb, degrees=False)
+    # Local earth radius at near range over an entire orbit
+    r_e         = linalg.norm(swath.xyz[swath.asc_idx[0] : swath.asc_idx[-1], 0], axis=1) 
+    cs          = CubicSpline(swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0], r_e)
+    r_e         = cs(latitude)
+    inc_near    = np.deg2rad(par_data.IWS.inc_near)
+    inc_far     = np.deg2rad(par_data.IWS.inc_far)
+    n           = np.sqrt(d_constants.gm_earth / swath.a**3)
+    theta_l     = qgeo.inc_to_look(inc_near[0])
+    beta        = inc_near[0] - theta_l
+    v_g         = r_e * n * np.cos(beta)
+    v_s         = np.linalg.norm(swath.v_ecef[swath.asc_idx[0] : swath.asc_idx[-1]], axis=1)
+    cs          = CubicSpline(swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0], v_s)
+    v_s         = cs(latitude)
+    v_r         = np.sqrt(v_s * v_g)
     mean_ground_rectilinear_v = np.mean(v_r)
-    burst_length = mean_ground_rectilinear_v * burst_duration
-    overlap_length = mean_ground_rectilinear_v * burst_overlap
-    nr_of_bursts = 8
-    inc_far = np.deg2rad(par_data.IWS.inc_far)
+    burst_length    = mean_ground_rectilinear_v * burst_duration
+    overlap_length  = mean_ground_rectilinear_v * burst_overlap
+    nr_of_bursts    = 8
+    
     # Calculate slant range
     cs = CubicSpline(
         swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0],
         swath.R[swath.asc_idx[0] : swath.asc_idx[-1], 0],
     )
     r_s = cs(latitude)
+    
     return TOPSParameters(
         burst_length,
         overlap_length,
@@ -427,25 +764,58 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         ndarray
             NRCS measurement uncertainties, with same dimensions as nrcs_v.
         """
-        t_new, inc_new = np.meshgrid(
-            self.t_in_bs, self.obs_geo.inc_m, indexing="ij", sparse=True
-        )
+        t_new, inc_new = np.meshgrid(self.t_in_bs, self.obs_geo.inc_m, indexing="ij", sparse=True)
         nesz_hrmny = 10 ** (self.inc2dual_nesz((t_new, inc_new)) / 10)
         nesz_S1 = 10 ** (self.inc2s1_nesz((t_new, inc_new)) / 10)
+        
         # RegularGridInterpolator always returns an array, so the check on the
         # type of nesz_harmony is no longer needed.
         if (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim <= 3):
             neszs = np.stack((nesz_S1, nesz_hrmny), axis=-1)
         elif (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim == 4):
-            # In this case the nrcs has n_az x n_rg x n_sat x pol dimensions, so
+            # In this case the nrcs has n_az x n_grg x n_sat x pol dimensions, so
             # stack the neszs of S-1 and the companions and add a singleton
             # dimension to broadcast over the polarisations.
             neszs = np.stack((nesz_S1, nesz_hrmny, nesz_hrmny), axis=-1)
             neszs = neszs[..., np.newaxis]
         else:
             neszs = np.stack((nesz_S1, nesz_hrmny, nesz_hrmny), axis=-1)
+        
         snrs = nrcs_v / neszs
-        n_looks = self.prod_res**2 / self.az_res / self.grg_res
+        n_looks = self.posting**2 / self.az_res / self.grg_res
         alpha_p = np.sqrt(1 / n_looks * ((1 + 1 / snrs) ** 2 + 1 / snrs**2))
         sigma_nrcs = alpha_p * nrcs_v
-        return sigma_nrcs
+        return sigma_nrcs.to_numpy(), neszs
+
+def plot_bursts(bursts,vlim):
+    fig, axs = plt.subplots(len(bursts), 1, figsize=(6, 10), dpi=100, sharex=True)
+    
+    for ax, burst in zip(axs, bursts):
+        im = ax.pcolormesh(
+            burst.sel(sat="S1", pol="m").grg / 1000,
+            burst.sel(sat="S1", pol="m").az / 1000,
+            10*np.log10(burst.sel(sat="S1", pol="m").nrcs),
+            cmap="bone",
+            vmin=vlim[0],
+            vmax=vlim[1],
+        )
+    fig.colorbar(im, ax=axs.ravel().tolist(), label="NRCS (dB)",fraction=0.046)
+    axs[-1].set_xlabel("Ground range (km)")
+    axs[-1].set_ylabel("Azimuth (km)")
+    fig.suptitle('Bursts from IW'+f'{bursts[0].subswath_number}')
+
+def plot_subswaths(subswaths):
+    fig, axs = plt.subplots(len(subswaths), 1, figsize=(6, 10), dpi=100, sharex=True)
+    for ax, subswath in zip(axs, subswaths):
+        im = ax.pcolormesh(
+            subswath.sel(sat="S1", pol="m").grg / 1000,
+            subswath.sel(sat="S1", pol="m").az / 1000,
+            10*np.log10(subswath.sel(sat="S1", pol="m").nrcs),
+            cmap="bone",
+            vmin=-38,
+            vmax=-30,
+        )
+    fig.colorbar(im, ax=axs.ravel().tolist(), label="NRCS [dB]")
+    axs[-1].set_xlabel("Ground range / km")
+    axs[-1].set_ylabel("Azimuth / km")
+    fig.suptitle("Subswaths")

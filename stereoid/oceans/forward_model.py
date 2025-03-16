@@ -118,6 +118,7 @@ class FwdModelRIM(object):
         self.dcam[2,:, 0, :, :, :] = np.transpose(self.fwd_dop_ds.dop_HB_m.values, (3, 2, 1, 0))
         self.dcam[2,:, 1, :, :, :] = np.transpose(self.fwd_dop_ds.dop_HB_M.values, (3, 2, 1, 0))
         # self.dca_stdm = np.array(self.ncfile.variables["DCA_stdev"])
+        
         # FIXME: since this is absent I just make it up, assuming 1 m/s std
         self.dca_stdm = np.zeros_like(self.dcam) + 2 / 0.054
 

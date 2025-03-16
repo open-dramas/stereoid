@@ -3,6 +3,7 @@ import sys
 import os
 import numpy as np
 from typing import Optional
+import xarray as xr
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -67,3 +68,61 @@ def print_info_spec(spec_type: str):
             "Local wind used for Kudryavtsev spectrum \n"
             "No transfer functions"
         )
+
+def dic2xarray(dic_in,key,par):
+    
+    l1_res      = getattr(par,'l1_resolution')
+    sizeaz      = getattr(par,'sizeaz')
+    sizer       = getattr(par,'sizer')
+    grg         = np.arange(sizer[0],sizer[1],l1_res)
+    az          = np.arange(sizeaz[0],sizeaz[1],l1_res)
+    lat         = dic_in['model']['lat']
+    lon         = dic_in['model']['lon']
+    inc         = dic_in['inc']
+    bist_ang    = dic_in['bist_ang']
+
+
+    data = np.stack([np.stack([ dic_in[key]['S1']['H'],
+                                dic_in[key]['HA']['m'],
+                                dic_in[key]['HB']['m']],axis=2),
+                     np.stack([ dic_in[key]['S1']['V'],
+                                dic_in[key]['HA']['M'],
+                                dic_in[key]['HB']['M']],axis=2)],
+                    axis=3)
+    
+    xr_out = xr.DataArray(  data,
+                            dims=('az','grg','sat','pol'), 
+                            coords={
+                                "az":az, 
+                                "grg":grg, 
+                                "lat":(("az","grg"),lat), 
+                                "lon":(("az","grg"),lon), 
+                                "sat":['S1','HA','HB'],
+                                "pol":['m','M'],
+                                "inc":(("grg","sat"),inc),
+                                "bist_ang":(("grg","sat"),bist_ang)
+                            },
+    )
+    xr_out = xr_out.rename(key)
+    xr_out = xr_out.to_dataset(promote_attrs=True)
+
+    return xr_out
+
+def xarray2dict(xr_in,key):
+    
+    shp_az  = xr_in.sizes['az']
+    shp_grg = xr_in.sizes['grg']
+    shp = [shp_az,shp_grg]
+
+    dic_out =  {"S1": {"H": np.zeros(shp), "V": np.zeros(shp)}, 
+                "HA": {"m": np.zeros(shp), "M": np.zeros(shp)}, 
+                "HB": {"m": np.zeros(shp), "M": np.zeros(shp)}}
+
+    dic_out['S1']['H'] = np.array(xr_in[key].loc[dict(sat='S1',pol='m')])
+    dic_out['S1']['V'] = np.array(xr_in[key].loc[dict(sat='S1',pol='M')])
+    dic_out['HA']['m'] = np.array(xr_in[key].loc[dict(sat='HA',pol='m')])
+    dic_out['HA']['M'] = np.array(xr_in[key].loc[dict(sat='HA',pol='M')])
+    dic_out['HB']['m'] = np.array(xr_in[key].loc[dict(sat='HB',pol='m')])
+    dic_out['HB']['M'] = np.array(xr_in[key].loc[dict(sat='HB',pol='M')])
+
+    return dic_out

@@ -3,7 +3,14 @@ from collections import namedtuple
 from typing import Tuple, Optional
 
 import numpy as np
+from scipy import signal
+import xarray as xr
+from scipy.ndimage import median_filter
 
+import drama.utils.resample as dr_resample
+from drama.performance.sar.azimuth_performance import mode_from_conf
+from drama.io import cfg as cfg
+from drama.performance.sar import SARModeFromCfg, AASRdata
 
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.oceans.forward_models.spectrum_tools as spec_tools
@@ -12,6 +19,7 @@ import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.utils.tools as tools
 from stereoid.instrument import ObsGeoAngles, RadarModel
 from stereoid.polarimetry import pol_rotations as polrot
+import stereoid.instrument.tops_model as TOPS
 
 
 # Define logger level for debug purposes
@@ -561,17 +569,25 @@ def backscatter_doppler(
 
 # FIXME move thist to instrument/something
 def add_noise(
-    nrcs: dict, dop: dict, dx: float, par, f0, dic_geom: Optional[dict] = {}
+    dic_in: dict, 
+    par,
+    dic_geom: dict
 ) -> None:
-    nrcs.pop("incidence", None)
+    
+    nrcsd = dic_in['nrcs']
+    dopd = dic_in['dop']
+    dx = getattr(par,'l1_resolution')
+    f0 = getattr(par,'f0')
+
+    nrcsd.pop("incidence", None)
     if "obs_geo" in dic_geom.keys():
         obs_geo = dic_geom["obs_geo"]
     else:
         # REVIEW recall that build_geometry returns two ObsGeos, one for each
         # companion but for now we are only using one for the noise
-        obs_geo, _ = obs_tools.build_geometry(par.parfile, par.incident_angle,
-                                              dau=par.dau)
+        obs_geo, _ = obs_tools.build_geometry(par.parfile, par.incident_angle,dau=par.dau)
         dic_geom["obs_geo"] = obs_geo
+
     if "frstr_dual" in dic_geom.keys():
         fstr_dual = dic_geom["fstr_dual"]
         fstr_ati = dic_geom["fstr_ati"]
@@ -581,16 +597,152 @@ def add_noise(
         dic_geom["fstr_dual"] = fstr_dual
         dic_geom["fstr_ati"] = fstr_ati
         dic_geom["fstr_s1"] = fstr_s1
-    # FIXME this could also be the TOPS model, so this needs to be handled
-    radarm = RadarModel(
-        obs_geo,
-        fstr_s1,
-        fstr_dual,
-        fstr_ati,
-        az_res=par.az_res,
-        prod_res=dx,
-        b_ati=par.b_ati,
+    
+    if getattr(par,'mode') == 'WM':
+        # REVIEW I'm only passing one of the two ObsGeos. Should we
+        # consider both geometries for the noise?
+        radarm = RadarModel(
+            obs_geo.concordia,
+            fstr_s1,
+            fstr_dual,
+            fstr_ati,
+            az_res=getattr(par,'az_res'),
+            prod_res=dx,
+            b_ati=getattr(par,'b_ati'),
+        )
+        nrcs_o, dop_o = radarm.add_errors(nrcsd, dopd, f0=f0)
+    
+    else:
+    # -- Simulate the TOPS bursts and artefacts, then re-stitch the bursts back together
+
+        # Resample the NRCS data. To see the variation and to actually have more than 
+        # ~1 overlap samples between bursts we need to upsample the signal.
+        # For now use a posting of 200m like in Andreas's notebook
+        aasr_file = fstr_ati['aasr']
+        aasr = AASRdata.from_file(aasr_file)
+        posting = 200
+        osr = int(np.round(dx/posting))
+
+        nrcs = tools.dic2xarray(dic_in,'nrcs',par)
+        nrcs_upsampled, d_grg_new, d_az_new = resample_l1(nrcs,'nrcs',osr)
+
+        dop = tools.dic2xarray(dic_in,'dop',par)
+        dop_upsampled, _, _ = resample_l1(dop,'dop',osr)
+
+        l1_upsampled = xr.merge([nrcs_upsampled,dop_upsampled])
+
+        # Get the TOPS aquisition geometry
+        latitude = dic_in['model']['latitude']
+        parameters = TOPS.tops_parameters(latitude, getattr(par,'mission_config_file'))
+        tops_acqs = TOPS.TOPSAcquisitions(parameters, 0)
+
+        # Loop over the subswaths, ex. IW1,IW2,IW3
+        subswaths_noisy = []
+        for i in range(1,4): 
+            # Get the subswaths of the observed scene
+            subswath = tops_acqs.extract_subswath(l1_upsampled, i, drop_invalid=False)
+
+            # Find all the bursts in each subswath, add noise and system artefacts
+            bursts = tops_acqs.get_noisy_bursts(
+                subswath, 
+                fstr_s1,
+                fstr_dual,
+                fstr_ati,
+                aasr,
+                obs_geo,  
+                par)
+            
+            # Recombine bursts back together
+            subswaths_noisy.append(tops_acqs.mosaic(bursts, remove_overlap=True))
+            subswaths_noisy[i-1] = subswaths_noisy[i-1].drop_duplicates('az')
+
+        # Recombine subswaths together
+        stitched = xr.concat(subswaths_noisy, dim="grg")
+        stitched = stitched.drop_duplicates('grg')
+        stitched['sensing_time'] = stitched['sensing_time'].transpose()
+        stitched['azimuth_time'] = stitched['azimuth_time'].transpose()
+        stitched['ati_sync_err'] = stitched['ati_sync_err'].transpose("az","grg",...)
+
+        # Filter and downsample back to original resolution
+        data_out = xr.merge([nrcs, dop])
+        filter_size = int(np.floor(dx/posting))
+        shape_init = [nrcs.sizes['az'],nrcs.sizes['grg']]
+        
+        data_out = data_out.assign(std_nrcs=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['nrcs'])))
+        data_out = data_out.assign(std_dop=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['dop'])))
+        data_out = data_out.assign(ati_sync_err=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['dop'])))
+
+        # Loop over all aquisitions, interpolate and downsample
+        # Ideally we could just use coarsen() for this, but it does a bad job with downsampling
+        # also it will just apply a boxcar filter which we dont want
+        for sat in stitched['nrcs'].sat:
+            for pol in stitched['nrcs'].pol:
+                nrcs_filt = median_filter(stitched['nrcs'].sel(sat=sat,pol=pol),(filter_size, filter_size))
+                data_out['nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
+
+                std_nrcs_filt = median_filter(stitched['std_nrcs'].sel(sat=sat,pol=pol),(filter_size, filter_size))
+                data_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs_filt, shape_init)
+
+                dop_filt = median_filter(stitched['dop'].sel(sat=sat,pol=pol),(filter_size, filter_size))
+                data_out['dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
+
+                std_dop_filt = median_filter(stitched['std_dop'].sel(sat=sat,pol=pol),(filter_size, filter_size))
+                data_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop_filt, shape_init)
+                
+                ati_sync_err_filt = median_filter(stitched['ati_sync_err'].sel(sat=sat,pol=pol),(filter_size, filter_size))
+                data_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(ati_sync_err_filt, shape_init)
+
+        # Downsample sensing time manually to avoid interpolation over discontinuous jumps
+        ds = int(np.floor(dx/posting))
+        sensing_time = stitched['sensing_time'][::ds,::ds].to_numpy()
+        if sensing_time.shape[0] < shape_init[0]:
+            sensing_time = np.append(sensing_time,stitched['sensing_time'][-1:,::ds].to_numpy(),axis=0)
+        if sensing_time.shape[1] < shape_init[1]:
+            sensing_time = np.append(sensing_time,stitched['sensing_time'][::ds,-1:].to_numpy(),axis=1)
+        data_out = data_out.assign(sensing_time=(("az","grg"), sensing_time))
+
+        # Azimuth time is independent of range, so only keep a 1D record
+        azimuth_time = dr_resample.lincongrid1d(stitched['azimuth_time'][:,0].to_numpy(),shape_init[0])
+        data_out = data_out.assign_coords(azimuth_time=("az", azimuth_time))
+
+        data_out.attrs['noise'] = 1
+
+        # One day we will use xarrays throughout the entire processing chain...
+        nrcs_o = tools.xarray2dict(data_out,'nrcs')
+        dop_o = tools.xarray2dict(data_out,'dop')
+
+    return nrcs_o, dop_o, dic_geom
+
+def resample_l1(data,key,osr):
+    grg = data.grg.to_numpy()
+    az = data.az.to_numpy()
+    d_grg_new = (grg[1] - grg[0]) / osr
+    d_az_new = (az[1] - az[0]) / osr
+    data_resampled = data[key].to_numpy()
+    data_resampled, az_new = signal.resample(
+        data_resampled, data_resampled.shape[0] * osr, t=az, axis=0
     )
-    isv = {}
-    nrcs_o, dop_o, isv_o = radarm.add_errors(nrcs, dop, isv, f0=f0)
-    return nrcs_o, dop_o, isv_o, dic_geom
+    data_resampled, grg_new = signal.resample(
+        data_resampled, data_resampled.shape[1] * osr, t=grg, axis=1
+    )
+
+    data_resampled_ds = data.drop_vars(key)
+    data_resampled_ds = data_resampled_ds.interp(
+        grg=grg_new, az=az_new, method="linear", kwargs={"fill_value": "extrapolate"}
+    )
+    
+    # This is a sin
+    if key == 'nrcs':
+        data_resampled_ds = data_resampled_ds.assign(
+            nrcs=(["az", "grg", "sat", "pol"], data_resampled)
+        )
+    elif key == 'dop':
+        data_resampled_ds = data_resampled_ds.assign(
+            dop=(["az", "grg", "sat", "pol"], data_resampled)
+        )
+
+    data_resampled_ds = data_resampled_ds.assign_attrs(
+        resolution=1000, resolution_units="m", posting=d_az_new, posting_units="m"
+    )
+    return data_resampled_ds, d_grg_new, d_az_new
+

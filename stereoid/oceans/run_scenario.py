@@ -5,9 +5,6 @@ import shutil
 
 import numpy as np
 import xarray as xr
-from scipy.signal import convolve2d
-from scipy.ndimage import median_filter
-import drama.utils.resample as dr_resample
 from drama.io import cfg as cfg
 from datetime import datetime
 
@@ -58,6 +55,7 @@ def read_fwd_config(fwd_config):
     # Azimuth resolution
     az_res_dct = {"WM": 5, "IWS": 20}
     setattr(par,'az_res',az_res_dct[getattr(par,'mode')])
+    setattr(par,'grg_res',5)
 
     # -- Set path variables
     # Result directory
@@ -104,8 +102,8 @@ def read_inv_config(inv_config):
 
     # -- Set path variables
     # Result directory
-    main_out = os.path.join(getattr(par,'fwd_model_dir'),getattr(par,'run_name'))
-    setattr(par,'main_out',main_out)
+    run_dir = os.path.join(getattr(par,'fwd_model_dir'),getattr(par,'run_name'))
+    setattr(par,'main_out',run_dir)
     
     # FIXME: this is a bit stupid
     if type(getattr(par,'dir0')) is str:
@@ -150,6 +148,17 @@ def read_lut_cfg(lut_cfg_path):
     return par
 
 def run_stereoid_fwd(fwd_config_path):
+    """Runs the harmony/stereoid forward model to simulate all 
+    observations in the level-1 product tree in netcdf format:
+    -----------
+    Parameters:
+    fwd_config_path: string
+        Path to forward configuration file containing settings for 
+        the forward model run.
+
+    Returns:
+    None
+    """
     
     # -- Read parameter config file
     par             = read_fwd_config(fwd_config_path)
@@ -239,7 +248,6 @@ def run_stereoid_fwd(fwd_config_path):
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
     _spac = np.arange(shp1).reshape((1, shp1)) * model["dx"]
-    #_spac = np.median(_spac)*np.ones((1,shp1))# NOTE added OWEN for constant incident angle hypothetical
     
     # set_swath modifies the properties of obs_geo
     obs_geo.concordia.set_swath(inc_near, _spac)
@@ -251,16 +259,22 @@ def run_stereoid_fwd(fwd_config_path):
     # the effect of surface currrent gradients and wind variations on the small waves
     # with some assumptions (transfer functions computed on mean wind)
     mod_transfer, wn = spectrum_tools.spectrum_short_waves_swan(
-        model, lambda_min, lambda_max, getattr(par,'n_k'), fetch=getattr(par,'fetch')
+        model, 
+        lambda_min, 
+        lambda_max, 
+        getattr(par,'n_k'), 
+        fetch=getattr(par,'fetch')
     )
 
     # -- Polarimetric bistatics backscatter and Doppler
-    dic_geometry = {"inc": np.stack((obs_geo.concordia.inc_m[0],
-                                     obs_geo.concordia.inc_b[0],
-                                     obs_geo.discordia.inc_b[0]), axis=-1),
-                    "bist_ang": np.stack((np.zeros_like(obs_geo.concordia.bist_ang[0]),
-                                                        obs_geo.concordia.bist_ang[0],
-                                                        obs_geo.discordia.bist_ang[0]),axis=-1),
+    dic_geometry = {"inc": np.stack((
+                        obs_geo.concordia.inc_m[0],
+                        obs_geo.concordia.inc_b[0],
+                        obs_geo.discordia.inc_b[0]), axis=-1),
+                    "bist_ang": np.stack((
+                        np.zeros_like(obs_geo.concordia.bist_ang[0]),
+                        obs_geo.concordia.bist_ang[0],
+                        obs_geo.discordia.bist_ang[0]),axis=-1),
                     "grg": obs_geo.concordia.gr[0],
                     "az": np.arange(0, model_shape[0], 1) * model["dy"],
                     }
@@ -284,11 +298,13 @@ def run_stereoid_fwd(fwd_config_path):
             add_current_Doppler=getattr(par,'add_current_Doppler'),
             progress_bar=getattr(par,'progress_bar'),
         )
+        
         if getattr(par,'add_current_Doppler'):
             nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res
         else:
             nrcsd, covd, dopd, q, nrcs_mono, dop_mono, _ = _res
             tsc_dop = np.nan*np.ones_like(dop_mono)
+        
         os.makedirs(getattr(par,'main_out'), exist_ok=True)
         
         # -- Co and cross backscatter and Doppler
@@ -339,37 +355,45 @@ def run_stereoid_fwd(fwd_config_path):
         nfile = f"{getattr(par,'obs_nonoise_file')}.pyo"
         with open(nfile, "wb") as pf:
             pickle.dump(dic_final, pf)
+        
         nfile = f"{getattr(par,'obs_nonoise_file')}.nc"
-        write_tools.save_scene(nfile,
-                               ["nrcs", 
-                                "dop", 
-                                "q",
-                                "nrcs_wb",
-                                "nrcs_specular",
-                                "nrcs_Bragg",
-                                "dop_wb",
-                                "dop_specular",
-                                "dop_Bragg",
-                                "dop_tsc"], 
-                               dic_final,
-                               global_attr=par)
+        write_tools.save_scene(
+            nfile,
+            [   "nrcs", 
+                "dop", 
+                "q",
+                "nrcs_wb",
+                "nrcs_specular",
+                "nrcs_Bragg",
+                "dop_wb",
+                "dop_specular",
+                "dop_Bragg",
+                "dop_tsc"
+            ], 
+            dic_final,
+            global_attr=par
+        )
         
         logger.info(f"\nSaved the NRCS and Doppler in:\n{os.path.dirname(nfile)}.\n")
         
         write_tools.save_l1b(dic_final,par,noise=0)
 
         if getattr(par,'noise') is True:
-            # REVIEW I'm only passing one of the two ObsGeos. Should we
-            # consider both geometries for the noise?
             dgeom = {
-                "obs_geo": obs_geo.concordia,
+                "obs_geo": obs_geo,
                 "fstr_dual": fstr_dual,
                 "fstr_ati": fstr_ati,
                 "fstr_s1": fstr_s1,
             }
+
             # FIXME: this is initialiting the radar model and running it;
             # that should not be in forward_models.
-            nrcsd_o, dopd_o, isv_o, dgeom = bkscatter_doppler.add_noise(nrcsd, dopd, model["dx"], par, f0=f0, dic_geom=dgeom) #type: ignore
+            # PC: why not?
+            nrcsd_o, dopd_o, dgeom = bkscatter_doppler.add_noise(
+                dic_final, 
+                par, 
+                dic_geom = dgeom
+            ) #type: ignore
 
             dic_final["nrcs"] = nrcsd_o
             dic_final["dop"] = dopd_o
@@ -410,9 +434,9 @@ def run_stereoid_fwd(fwd_config_path):
             obs_geo, #type: ignore
             mod_transfer,
             wn,
-            getattr(par,'spec_samp'),
-            getattr(par,'SAR_spectra_lambda_max'),
-            getattr(par,'SAR_spectra_looks'),
+            spec_samp=getattr(par,'spec_samp'),
+            lambda_max=getattr(par,'SAR_spectra_lambda_max'),
+            n=getattr(par,'SAR_spectra_looks'),
             k_r=k0,
             pol=getattr(par,'txpol'),
             rxpol=getattr(par,'rxpolbase'),
@@ -423,12 +447,17 @@ def run_stereoid_fwd(fwd_config_path):
             noise=getattr(par,'SAR_spectra_noise'),
             progress_bar=True,
         )
-        for key in ("longitude", "latitude"):
-            model[key] = coords[key]
 
-        dic_final = {"wn": wn, "model": model, "cospectrum": co_spec,
+        model["longitude"] = coords["longitude"]
+        model["latitude"]  = coords["latitude"]
+        
+        dic_final = {"wn": wn, 
+                     "model": model, 
+                     "cospectrum": co_spec,
                      "cross-spectrum": cr_spec,
-                     "imacs": macs, "cut_off": cutoff}
+                     "imacs": macs, 
+                     "cut_off": cutoff
+                    }
         dic_final |= dic_geometry_s
         
         write_tools.save_l1c(dic_final,par,noise=1)
@@ -450,6 +479,20 @@ def run_stereoid_fwd(fwd_config_path):
         shutil.copy(fwd_config_path,config_copy_path)
 
 def compute_lut(lut_cfg_path):
+    """Runs the harmony/stereoid forward model with a simplified
+    spectral parameterization over a user-specified range of
+    incidence angles, wind speeds and inverse wave ages to create
+    a look-up table used in the inversion for L2 product generation.
+    Calls worker_lut() to compute LUT result for one set of inputs:
+    -----------
+    Parameters:
+    lut_cfg_path: string
+        Path to lut configuration file containing settings for 
+        the lut generation run.
+
+    Returns:
+    None
+    """
 
     # Read cfg file
     par = read_lut_cfg(lut_cfg_path)
@@ -543,6 +586,24 @@ def compute_lut(lut_cfg_path):
 
 
 def worker_lut(*args):
+    """Called by compute_lut() :
+    -----------
+    Parameters:
+    _wnd_norm: float
+        Wind speed norm in m/s.
+    _iwa: float
+        Inverse wave age
+    nb_points: int
+        Number of points in incidence angle range
+    par: cfg object
+        Configuration file object containing user-defined settings
+    obs_geo: ObsGeoTrio class
+        Class containing geometry of harmony and sentinel-1 orbits
+
+    Returns:
+    None
+    """
+     
     _wnd_norm, _iwa, nb_points, par, obs_geo = args[0]
 
     # Read params
@@ -644,23 +705,25 @@ def worker_lut(*args):
     if any(item in list_variable for item in ("imacs", "cut_off")):
         logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
         
-        _specres = spectrum_tools.make_SAR_spectra(ws, 
-                         model, 
-                         obs_geo, 
-                         mod_transfer, 
-                         wn,
-                         getattr(par,'spec_samp'), 
-                         getattr(par,'SAR_spectra_lambda_max'),
-                         getattr(par,'SAR_spectra_looks'), 
-                         k_r=np.pi * 2 * co.f_c / co.c, 
-                         pol=getattr(par,'txpol'),
-                         rxpol=getattr(par,'rxpolbase'), 
-                         swell=False,
-                         spec_type="LUT", 
-                         fetch=fetch, 
-                         k_l=getattr(par,'k_l'),
-                         noise=False, 
-                         progress_bar=True)
+        _specres = spectrum_tools.make_SAR_spectra(
+            ws, 
+            model, 
+            obs_geo, 
+            mod_transfer, 
+            wn,
+            spec_samp=getattr(par,'spec_samp'), 
+            lambda_max=getattr(par,'SAR_spectra_lambda_max'),
+            n=getattr(par,'SAR_spectra_looks'), 
+            k_r=np.pi * 2 * co.f_c / co.c, 
+            pol=getattr(par,'txpol'),
+            rxpol=getattr(par,'rxpolbase'), 
+            swell=False,
+            spec_type="LUT", 
+            fetch=fetch, 
+            k_l=getattr(par,'k_l'),
+            noise=False, 
+            progress_bar=True
+        )
         
         dic_final = {"wn": wn, 
                      "model": model, 
@@ -686,135 +749,106 @@ def worker_lut(*args):
 
 
 def run_inversion(inv_config_path):
-    ''' reconstruct wind and current using inversion algorithm '''
+    """Runs the harmony/stereoid inversion based on a user-specified 
+    configuration file for L2 product generation. 
+    Refer to Harmony Oceans and Air-Sea Interations ATBD for details.
+    -----------
+    Parameters:
+    inv_config_path: string
+        Path to inversion configuration file containing user settings 
+        for the inversion. 
+
+    Returns:
+    None
+    """
     import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
 
+    # -- Read params
     par             = read_inv_config(inv_config_path)
     lut_directory   = getattr(par,'lut_directory')
     lut_pattern     = getattr(par,'lut_pattern')
-    normalise_imacs = getattr(par,'normalise_imacs')
-    filt_imacs      = getattr(par,'filt_imacs')
-    filt_cutoff     = getattr(par,'filt_cutoff')
-    filt_type       = getattr(par,'filt_type')
-    l1_dir          = getattr(par,'main_out')
+    run_dir         = getattr(par,'main_out')
+    run_name        = getattr(par,'run_name')
+    norm0           = getattr(par,'norm0')
+    dir0            = getattr(par,'dir0')
+    rfac            = getattr(par,'pyramid_factor').astype(int)
+    dau             = getattr(par,'dau')
     
-    # # -- Read Lut
-    logger.info('Read LUT')
-    list_lut = {}
-    for key in ('nrcs', 'dop', 'imacs', 'cut_off'):
-        lut_file = f'{key}_{lut_pattern}'
-        list_lut[key] = {'file': os.path.join(lut_directory, lut_file)}
-    _lut = retrieval_tools.read_lut(list_lut)
+    # -- Read Lut
+    # logger.info('Read LUT')
+    # list_lut = {}
+    # for key in ('nrcs', 'dop', 'imacs', 'cut_off'):
+    #     lut_file = f'{key}_{lut_pattern}'
+    #     list_lut[key] = {'file': os.path.join(lut_directory, lut_file)}
+    # lut = retrieval_tools.read_lut(list_lut)
+
+    lut = retrieval_tools.read_lut_xr(par)
 
     # -- Read L1 data
     logger.info('Read Data')
-    
-    nrcs_data, dop_data, cutoff_data, imacs_data = retrieval_tools.read_L1_xr(l1_dir)
+    l1 = retrieval_tools.read_L1_xr(run_dir,par)
     
     # Put read data into form expected by program
     # FIXME: implement xarray throughout processing
     dic_l1 = {}
-    dic_l1['nrcs']      = nrcs_data['nrcs'].values
-    dic_l1['dop']       = dop_data['dop'].values
-    dic_l1['cut_off']   = cutoff_data['cut_off'].values
-    dic_l1['imacs']     = imacs_data['macs'].values['i'] # Reads imag part of overall macs data
+    dic_l1['nrcs']      = l1['nrcs'].values
+    dic_l1['dop']       = l1['dop'].values
+    dic_l1['cut_off']   = l1['cut_off'].values
+    dic_l1['imacs']     = np.imag(l1['macs'].values) # Reads imag part of overall macs data
 
     # Read some attributes from the fwd model data
-    longitude           = nrcs_data['lon'].values
-    latitude            = nrcs_data['lat'].values
-    incidence           = nrcs_data['inc'].loc[:,'S1'].values
-    fetch               = nrcs_data.attrs['fetch']
-    scenario            = nrcs_data.attrs['scenario']
-    spec_run            = nrcs_data.attrs['spec_run']
+    longitude           = l1['lon'].values
+    latitude            = l1['lat'].values
+    incidence           = l1['inc'].loc[:,'S1'].values
+    fetch               = l1.attrs['fetch']
+    scenario            = l1.attrs['scenario']
+    spec_run            = l1.attrs['spec_run']
 
-    for key, value in dic_l1.items():
-        # the imacs and cutoff have to be resampled as they are generated on a lower resolution than the NRCS
-        if key == 'cut_off' or key == 'imacs':
-            resampled_array = np.zeros_like(dic_l1["nrcs"])
-
-            for i_sat in range(value.shape[2]):
-                for i_pol in range(value.shape[3]):
-
-                    # this gives the opportunity to filter the imacs and cutoff before resampling
-                    if filt_imacs != None and key == 'imacs':
-
-                        if filt_type == 'median':
-                            dic_l1[key][..., i_sat, i_pol] = median_filter(dic_l1[key][..., i_sat, i_pol],
-                                                                           (filt_imacs, filt_imacs)
-                                                                           )
-                        else:
-                            sig     = filt_imacs*1.
-                            n       = np.arange(-3 * sig, 3 * sig + 1)
-                            filt    = np.outer(np.exp(-0.5 * n ** 2 / sig ** 2), np.exp(-0.5 * n ** 2 / sig ** 2))
-                            filt    = filt / np.sum(filt)
-                            dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
-
-                    if filt_cutoff != None and key == 'cut_off':
-                        if filt_type == 'median':
-                            dic_l1[key][..., i_sat, i_pol] = median_filter(dic_l1[key][..., i_sat, i_pol],
-                                                                           (filt_cutoff, filt_cutoff)
-                                                                           )
-                        else:
-                            sig     = filt_cutoff*1.
-                            n       = np.arange(-3 * sig, 3 * sig + 1)
-                            filt    = np.outer(np.exp(-0.5 * n ** 2 / sig ** 2), np.exp(-0.5 * n ** 2 / sig ** 2))
-                            filt    = filt / np.sum(filt)
-                            dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
-
-                    # this removes the iwa dependence, so that cut_off is not used in the minimization
-                    if getattr(par,'no_iwa') == 1 and key == 'cut_off':
-                        dic_l1[key][..., i_sat, i_pol]=0
-                        print('Warning! No iwa considered. Only for retrieval type 2.')
-
-                    # resampling of the imacs and cutoff
-                    resampled_array[..., i_sat, i_pol] = dr_resample.lincongrid2d(dic_l1[key][..., i_sat, i_pol], 
-                                                                                  dic_l1["nrcs"].shape[0:2]
-                                                                                  )
-            dic_l1[key] = resampled_array
-
-    # # -- Read Model
-    run_name    = getattr(par,'run_name')
-    norm0       = getattr(par,'norm0')
-    dir0        = getattr(par,'dir0')
-    rfac        = getattr(par,'pyramid_factor').astype(int)
-    dau         = getattr(par,'dau')
-    model_file  = os.path.join(l1_dir,'old',f'All_obs_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}_10.pyo')
-
+    # -- Read Model
     logger.info('Read Model')
-    dic_model = read_tools.get_model_data(model_file, norm0, dir0, longitude.shape) #type: ignore
+    model_file  = os.path.join(run_dir,'old',f'All_obs_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}_10.pyo')
+    dic_model   = read_tools.get_model_data(model_file, norm0, dir0, longitude.shape) #type: ignore
 
-    # # -- Compute Geometry
+    # -- Compute Geometry
     logger.info('Compute Geometry')
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
 
-    # # -- Initialize retrieval
-    logger.info('Retrieve wind and currents')
-    fwdm, retm = retrieval_tools.fwd_model_rim(_lut, obs_geo, par)
+    # -- Initialize retrieval
+    _, retm = retrieval_tools.fwd_model_rim(lut, obs_geo, par)
 
-    # # -- Retrieve wind
-    wind_u, wind_v, dca = retrieval_tools.retrieve_wind(dic_l1, 
-                                                        retm, 
-                                                        fetch=fetch,
-                                                        norm0=dic_model['wnd_norm'],
-                                                        dir0=dic_model['wnd_dir'],
-                                                        sigma_imacs=getattr(par,'sigma_imacs'),
-                                                        sigma_dir0=getattr(par,'sigma_dir0'),
-                                                        sigma_norm0=getattr(par,'sigma_norm0'),
-                                                        rfac=rfac,
-                                                        threshold_j=getattr(par,'threshold_cost'),
-                                                        threshold_nrcs=getattr(par,'threshold_nrcs'),
-                                                        filter_nrcs_length=getattr(par,'filter_nrcs_length'),
-                                                        weight_imacs=getattr(par,'weight_imacs'),
-                                                        weight_nrcs=getattr(par,'weight_nrcs'),
-                                                        )
+    # -- Retrieve wind
+    logger.info('Retrieve wind')
+    wind_u, wind_v, dca = retrieval_tools.retrieve_wind(
+        dic_l1, 
+        retm, 
+        fetch=fetch,
+        norm0=dic_model['wnd_norm'],
+        dir0=dic_model['wnd_dir'],
+        sigma_imacs=getattr(par,'sigma_imacs'),
+        sigma_dir0=getattr(par,'sigma_dir0'),
+        sigma_norm0=getattr(par,'sigma_norm0'),
+        rfac=rfac,
+        threshold_j=getattr(par,'threshold_cost'),
+        threshold_nrcs=getattr(par,'threshold_nrcs'),
+        filter_nrcs_length=getattr(par,'filter_nrcs_length'),
+        weight_imacs=getattr(par,'weight_imacs'),
+        weight_nrcs=getattr(par,'weight_nrcs'),
+    )
 
-    # # -- Retrieve current
+    # -- Retrieve current
+    logger.info('Retrieve currents')
     tsc_u, tsc_v = retrieval_tools.retrieve_tsc(dic_l1, retm, dca)
 
-    # # -- Save output
+    # -- Save output
     logger.info('Save outputs')
-    odic = {'wnd_u': wind_u, 'wnd_v': wind_v, 'dca': dca, 'tsc_u': tsc_u,
-            'tsc_v': tsc_v, 'longitude': longitude, 'latitude': latitude}
+    odic = {'wnd_u': wind_u, 
+            'wnd_v': wind_v, 
+            'dca': dca, 
+            'tsc_u': tsc_u,
+            'tsc_v': tsc_v, 
+            'longitude': longitude, 
+            'latitude': latitude
+            }
     
     main_out = getattr(par,'main_out')
     out_file = f'L2_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}.nc'
@@ -827,17 +861,6 @@ def run_inversion(inv_config_path):
     _text = f"\nSaved L2 as {out_path}.\n"
     logger.info(_text)
     print(_text)
-
-# Move this to a different file
-def tolist(x):
-    if isinstance(x, list):
-        return x
-    else:
-        return [x]
-
-# Move this to a different file
-def conv2(x, y, mode='same'):
-    return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
 
 # Move this to a different file
 # def run_partition_swan(par, partition: bool):

@@ -10,7 +10,9 @@ import stereoid.oceans.io.read_tools as read_tools
 from drama.utils.filtering import smooth1d
 import drama.utils as drtls
 from scipy.signal import medfilt
-
+from scipy.ndimage import median_filter
+from scipy.signal import convolve2d
+import drama.utils.resample as dr_resample
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -19,6 +21,52 @@ logging.getLogger('numba').setLevel(logging.WARNING)
 def smooth2d(data: np.ndarray, s: int) -> np.ndarray:
     return smooth1d(smooth1d(data, s, axis=0), s, axis=1)
 
+
+def read_lut_xr(par):
+    lut_directory   = getattr(par,'lut_directory')
+    lut_pattern     = getattr(par,'lut_pattern')
+    sat             = ['S1','HA','HB']
+    pol             = ['m','M']
+    lut             = xr.Dataset(coords={'sat': sat,'pol': pol})
+    
+    for prod in ('nrcs', 'dop', 'imacs', 'cut_off'):
+        lut_file    = f'{prod}_{lut_pattern}'
+        lut_path    = os.path.join(lut_directory, lut_file)
+        data_in     = xr.open_dataset(lut_path)
+        coords      = data_in.coords
+        if prod == 'nrcs':
+            lut = lut.expand_dims(coords)
+        
+        if prod == 'imacs':
+            _prod = 'macs'
+        else:
+            _prod = prod
+
+        shape = [lut.sizes[c] for c in coords]
+        shape.append(3) # sat
+        shape.append(2) # pol
+        if _prod == 'macs':
+            lut = lut.assign({_prod: (('incidence','wind_direction','wind_norm','wave_age','sat','pol'), 
+                                     np.nan*np.ones(shape)+1j*np.nan*np.ones(shape))})
+        else:
+            lut = lut.assign({_prod: (('incidence','wind_direction','wind_norm','wave_age','sat','pol'), 
+                                     np.nan*np.ones(shape))})
+        
+        for _sat in sat:
+            for _pol in pol:
+                if _sat == 'S1' and _pol == 'm':
+                    key = _prod + '_' + _sat + '_H'
+                elif _sat == 'S1' and _pol == 'M':
+                    key = _prod + '_' + _sat + '_V'
+                else:
+                    key = _prod + '_' + _sat + '_' + _pol
+                
+                if prod == 'imacs':
+                    lut[_prod].loc[dict(sat=_sat,pol=_pol)] = data_in[f'real_{key}'] + 1j*data_in[f'imag_{key}']
+                else:
+                    lut[_prod].loc[dict(sat=_sat,pol=_pol)] = data_in[key]
+
+    return lut
 
 def read_lut(list_lut: dict) -> dict:
     ''' Read Lookup tables '''
@@ -31,36 +79,74 @@ def read_lut(list_lut: dict) -> dict:
     dwd=float(x.wind_direction[1]-x.wind_direction[0])
     return list_lut
 
-def read_L1_xr(l1_dir: str):
+def read_L1_xr(l1_dir: str, par):
     ''' Read L1 data from pickle or dictionnary'''
     
-    l1b_dir = os.path.join(l1_dir,'L1b')
-    l1c_dir = os.path.join(l1_dir,'L1c')
-        
-    # nrcs file
-    contents = os.listdir(l1b_dir)
+    filt_cutoff = getattr(par,'filt_cutoff')
+    filt_macs   = getattr(par,'filt_macs')
     
-    idx = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
-    nrcs_file = contents[idx]
-    nrcs_data = xr.open_dataset(os.path.join(l1b_dir,nrcs_file))
+    l1 = xr.Dataset()
+    # -- Read dirs
+    l1b_dir     = os.path.join(l1_dir,'L1b')
+    l1c_dir     = os.path.join(l1_dir,'L1c')
+    contents    = os.listdir(l1b_dir)
+
+    # -- NRCS
+    idx         = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
+    nrcs_file   = contents[idx]
+    l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,nrcs_file))],combine_attrs='no_conflicts')
+    shape_l1b   = [l1.sizes['az'],l1.sizes['grg']]
+
+    # -- Doppler
+    idx         = int(np.where(np.array([s.find('GDC') for s in contents]) == 0)[0])
+    dop_file    = contents[idx]
+    l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,dop_file))],combine_attrs='no_conflicts')
     
-    # dop file
-    idx = int(np.where(np.array([s.find('GDC') for s in contents]) == 0)[0])
-    dop_file = contents[idx]
-    dop_data = xr.open_dataset(os.path.join(l1b_dir,dop_file))
-    
-    # cutoff file
-    contents = os.listdir(l1c_dir)
-    idx = int(np.where(np.array([s.find('cut_off') for s in contents]) == 0)[0])
+    # -- Cutoff
+    contents    = os.listdir(l1c_dir)
+    idx         = int(np.where(np.array([s.find('cut_off') for s in contents]) == 0)[0])
     cutoff_file = contents[idx]
     cutoff_data = xr.open_dataset(os.path.join(l1c_dir,cutoff_file))       
+    l1          = l1.assign({"cut_off": (("az","grg","sat","pol"), np.nan*np.ones_like(l1['nrcs'].values) )})
 
-    # imacs file
-    idx = int(np.where(np.array([s.find('MACS') for s in contents]) == 0)[0])
-    imacs_file = contents[idx]
-    macs_data = xr.open_dataset(os.path.join(l1c_dir,imacs_file))
+    # Filter and resample cutoff
+    for sat in cutoff_data['sat']:
+        for pol in cutoff_data['pol']:
+            cutoff = cutoff_data['cut_off'].sel(dict(sat=sat,pol=pol)).values
+            if getattr(par,'filter_l1c'):
+                cutoff = median_filter(cutoff,(filt_cutoff, filt_cutoff))
+            
+            l1['cut_off'].loc[dict(sat=sat,pol=pol)] = dr_resample.lincongrid2d(cutoff, shape_l1b)
+            
+            # this removes the iwa dependence, so that cut_off is not used in the minimization
+            if getattr(par,'no_iwa') == 1:
+                l1['cut_off'].loc[dict(sat=sat,pol=pol)]=0
+                print('Warning! No iwa considered. Only for retrieval type 2.')
     
-    return nrcs_data, dop_data, cutoff_data, macs_data
+    # -- MACS
+    idx         = int(np.where(np.array([s.find('MACS') for s in contents]) == 0)[0])
+    imacs_file  = contents[idx]
+    macs_data   = xr.open_dataset(os.path.join(l1c_dir,imacs_file))
+    l1          = l1.assign({"macs": (("az","grg","sat","pol"),    np.nan*np.ones_like(l1['nrcs'].values) 
+                                                              + 1j*np.nan*np.ones_like(l1['nrcs'].values) )})
+
+    # Filter and resample MACS
+    for sat in macs_data['sat']:
+        for pol in macs_data['pol']:
+            rmacs = macs_data['macs'].sel(dict(sat=sat,pol=pol)).values['r']
+            imacs = macs_data['macs'].sel(dict(sat=sat,pol=pol)).values['i']
+            
+            # Think this is allowed because real and imag components are orthogonal
+            if getattr(par,'filter_l1c'):
+                rmacs = median_filter(rmacs,(filt_macs, filt_macs))
+                imacs = median_filter(imacs,(filt_macs, filt_macs))
+            
+            rmacs_resamp = dr_resample.lincongrid2d(rmacs, shape_l1b)
+            imacs_resamp = dr_resample.lincongrid2d(imacs, shape_l1b)
+            macs = rmacs_resamp + 1j*imacs_resamp
+            l1['macs'].loc[dict(sat=sat,pol=pol)] = macs
+
+    return l1
 
 def read_L1(ifile: str, var: str, normalise_imacs: bool = False
             ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -97,12 +183,17 @@ def read_model(ifile: str, var: str
     return array, lon, lat
 
 
-def fwd_model_rim(list_lut: dict, obs_geo, par):
+def fwd_model_rim(lut, obs_geo, par):
     ''' Compute forward model for RIM '''
-    nrcs            = list_lut['nrcs']['xarray']
-    dop             = list_lut['dop']['xarray']
-    imacs           = list_lut['imacs']['xarray']
-    cut_off         = list_lut['cut_off']['xarray']
+    # nrcs            = lut['nrcs']['xarray']
+    # dop             = lut['dop']['xarray']
+    # imacs           = lut['imacs']['xarray']
+    # cut_off         = lut['cut_off']['xarray']
+
+    nrcs            = lut['nrcs'].values
+    dop             = lut['dop'].values
+    imacs           = lut['imacs'].values
+    cut_off         = lut['cutoff'].values
 
     dspd            = getattr(par,'dspd')
     duvec           = getattr(par,'duvec')
@@ -344,3 +435,60 @@ def retrieve_tsc(dic_l1: dict, retm, dca_fwd: np.ndarray) -> Tuple[np.ndarray, n
     print(dca_fwd.shape)
     tscv, a, b025 = retm.tscv(dca, dca_fwd, s1_weight=0.25)
     return tscv[:, :, 0], tscv[:, :, 1]
+
+def resample_l1c(dic_l1,par):
+    # the imacs and cutoff have to be resampled as they are generated on a lower resolution than the NRCS
+
+    filt_type   = getattr(par,'filt_type')
+    filt_macs   = getattr(par,'filt_macs')
+    filt_cutoff = getattr(par,'filt_cutoff')
+
+    for key, value in dic_l1.items():
+        
+        if key == 'cut_off' or key == 'imacs':
+            resampled_array = np.zeros_like(dic_l1["nrcs"])
+
+            for i_sat in range(value.shape[2]):
+                for i_pol in range(value.shape[3]):
+
+                    # this gives the opportunity to filter the imacs and cutoff before resampling
+                    if filt_macs != None and key == 'imacs':
+
+                        if filt_type == 'median':
+                            dic_l1[key][..., i_sat, i_pol] = median_filter(dic_l1[key][..., i_sat, i_pol],
+                                                                           (filt_macs, filt_macs)
+                                                                           )
+                        else:
+                            sig     = filt_macs*1.
+                            n       = np.arange(-3 * sig, 3 * sig + 1)
+                            filt    = np.outer(np.exp(-0.5 * n ** 2 / sig ** 2), np.exp(-0.5 * n ** 2 / sig ** 2))
+                            filt    = filt / np.sum(filt)
+                            dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
+
+                    if filt_cutoff != None and key == 'cut_off':
+                        if filt_type == 'median':
+                            dic_l1[key][..., i_sat, i_pol] = median_filter(dic_l1[key][..., i_sat, i_pol],
+                                                                           (filt_cutoff, filt_cutoff)
+                                                                           )
+                        else:
+                            sig     = filt_cutoff*1.
+                            n       = np.arange(-3 * sig, 3 * sig + 1)
+                            filt    = np.outer(np.exp(-0.5 * n ** 2 / sig ** 2), np.exp(-0.5 * n ** 2 / sig ** 2))
+                            filt    = filt / np.sum(filt)
+                            dic_l1[key][..., i_sat, i_pol]=conv2(dic_l1[key][..., i_sat, i_pol],filt,'same')
+
+                    # this removes the iwa dependence, so that cut_off is not used in the minimization
+                    if getattr(par,'no_iwa') == 1 and key == 'cut_off':
+                        dic_l1[key][..., i_sat, i_pol]=0
+                        print('Warning! No iwa considered. Only for retrieval type 2.')
+
+                    # resampling of the imacs and cutoff
+                    resampled_array[..., i_sat, i_pol] = dr_resample.lincongrid2d(dic_l1[key][..., i_sat, i_pol], 
+                                                                                  dic_l1["nrcs"].shape[0:2]
+                                                                                  )
+            dic_l1[key] = resampled_array
+
+    return dic_l1
+
+def conv2(x, y, mode='same'):
+    return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
