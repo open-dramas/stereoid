@@ -52,13 +52,13 @@ def read_scene(
     dict
         model mean dictionnary with sst and wnd_norm mean
     """
-    # TODO: we should refactor this, California cannot be hard coded as only option
-    # AT: REVIEW
+
     model_all, dx = read_function(scn_file, smp_out=l1_resolution, rot_angle=rot_angle)
     
     # Cut model:
     # ToDo: Handle irregular grid
     model = cut_scene(model_all, dx, size_az, size_r)
+    
     for key in list(model.keys()):
         _shp = len(np.shape(model[key]))
         if _shp == 3:

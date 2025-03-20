@@ -6,6 +6,7 @@ from drama import utils as drtls
 from scipy import ndimage
 import os
 from typing import Tuple, Optional
+import xarray as xr
 
 #  to ignore the warnings by nan
 import warnings

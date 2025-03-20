@@ -705,7 +705,7 @@ def make_SAR_spectra(
     return co_spec, cr_spec, macs, cutoff, incidence, coord
 
 
-def spectrum_short_waves_swan(
+def spectrum_short_waves(
         model: dict,
         lambda_min: float,
         lambda_max: float,

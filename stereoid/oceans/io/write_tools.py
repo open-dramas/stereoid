@@ -634,9 +634,12 @@ def save_l1c(data_out: dict, par, noise):
                                data_out['imacs']['HA']['M'],
                                data_out['imacs']['HB']['M']],axis=2)],
                      axis=3)
+    rmacs = np.real(macs)
+    imacs = np.imag(macs)
 
-    macs_out = xr.DataArray(macs,
-                            dims=('az','grg','sat','pol'), 
+    macs_out = xr.Dataset(  data_vars={
+                                'rmacs': (('az','grg','sat','pol'),rmacs),
+                                'imacs': (('az','grg','sat','pol'),imacs)},
                             coords={
                                 "az":az, 
                                 "grg":grg, 
@@ -661,8 +664,6 @@ def save_l1c(data_out: dict, par, noise):
                                 noise=noise
                             )
     )
-    macs_out = macs_out.rename('macs')
-    macs_out = macs_out.to_dataset(promote_attrs=True)
 
     cutoff = np.stack([np.stack([data_out['cut_off']['S1']['H'],
                                  data_out['cut_off']['HA']['m'],

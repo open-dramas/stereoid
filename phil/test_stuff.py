@@ -2,6 +2,7 @@ import stereoid.oceans.run_scenario as run_scenario
 
 # Run the forward model
 cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params.cfg'
+# cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params_uniform_wind.cfg'
 run_scenario.run_stereoid_fwd(cfg_file_fwd) 
 
 # Run the inversion

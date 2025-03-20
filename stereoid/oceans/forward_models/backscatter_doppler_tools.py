@@ -661,12 +661,19 @@ def add_noise(
         stitched = stitched.drop_duplicates('grg')
         stitched['sensing_time'] = stitched['sensing_time'].transpose()
         stitched['azimuth_time'] = stitched['azimuth_time'].transpose()
-        stitched['ati_sync_err'] = stitched['ati_sync_err'].transpose("az","grg",...)
+
+        # Add bistatic clock synchronization error
+        stitched = tops_acqs.tops_synchronization_error(stitched,par)
+        stitched['dop'] = stitched['dop'] + stitched['ati_sync_err']
+
+        # CHECK THIS
+        #std_sync = np.std(stitched['ati_sync_err'].to_numpy(),axis=2)
+        #stitched['std_dop'] = np.sqrt(stitched['std_dop']**2 + std_sync**2)
 
         # Filter and downsample back to original resolution
-        data_out = xr.merge([nrcs, dop])
-        filter_size = int(np.floor(dx/posting))
-        shape_init = [nrcs.sizes['az'],nrcs.sizes['grg']]
+        data_out    = xr.merge([nrcs, dop])
+        ml_fac      = int(np.floor(dx/posting))
+        shape_init  = [nrcs.sizes['az'],nrcs.sizes['grg']]
         
         data_out = data_out.assign(std_nrcs=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['nrcs'])))
         data_out = data_out.assign(std_dop=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['dop'])))
@@ -675,22 +682,23 @@ def add_noise(
         # Loop over all aquisitions, interpolate and downsample
         # Ideally we could just use coarsen() for this, but it does a bad job with downsampling
         # also it will just apply a boxcar filter which we dont want
+        # Divide stds by increase in multilooking factor
         for sat in stitched['nrcs'].sat:
             for pol in stitched['nrcs'].pol:
-                nrcs_filt = median_filter(stitched['nrcs'].sel(sat=sat,pol=pol),(filter_size, filter_size))
+                nrcs_filt = median_filter(stitched['nrcs'].sel(sat=sat,pol=pol),(ml_fac, ml_fac))
                 data_out['nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
 
-                std_nrcs_filt = median_filter(stitched['std_nrcs'].sel(sat=sat,pol=pol),(filter_size, filter_size))
-                data_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs_filt, shape_init)
+                std_nrcs_filt = median_filter(stitched['std_nrcs'].sel(sat=sat,pol=pol),(ml_fac, ml_fac))
+                data_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs_filt, shape_init)/ml_fac
 
-                dop_filt = median_filter(stitched['dop'].sel(sat=sat,pol=pol),(filter_size, filter_size))
+                dop_filt = median_filter(stitched['dop'].sel(sat=sat,pol=pol),(ml_fac, ml_fac))
                 data_out['dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
 
-                std_dop_filt = median_filter(stitched['std_dop'].sel(sat=sat,pol=pol),(filter_size, filter_size))
-                data_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop_filt, shape_init)
+                std_dop_filt = median_filter(stitched['std_dop'].sel(sat=sat,pol=pol),(ml_fac, ml_fac))
+                data_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop_filt, shape_init)/ml_fac
                 
-                ati_sync_err_filt = median_filter(stitched['ati_sync_err'].sel(sat=sat,pol=pol),(filter_size, filter_size))
-                data_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(ati_sync_err_filt, shape_init)
+                sync_err = stitched['ati_sync_err'].sel(sat=sat,pol=pol).to_numpy()
+                data_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
 
         # Downsample sensing time manually to avoid interpolation over discontinuous jumps
         ds = int(np.floor(dx/posting))

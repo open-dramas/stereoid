@@ -17,6 +17,7 @@ import drama.geo.swath_geo as d_swath_geo
 import drama.io.cfg as cfg
 from drama.performance.sar import SARModeFromCfg
 from drama.performance.sar.azimuth_performance import mode_from_conf
+from stereoid.instrument import DCAPerf
 
 import stereoid.instrument.radar_model
 from stereoid.instrument.radar_model import ObsGeo
@@ -221,7 +222,8 @@ class TOPSAcquisitions:
 
         while coverage == True:
             burst = self.get_burst(subswath, nBursts+1, demarc, data_var_name)
-            if burst.az.shape[0] == 0:
+            # if burst.az.shape[0] == 0:
+            if burst.az.shape[0] < self.nr_demarc_lines:
                 break
             else:
                 bursts.append(burst)
@@ -285,8 +287,8 @@ class TOPSAcquisitions:
             burst = burst.assign({'std_nrcs': (('az','grg','sat','pol'), np.nan*np.ones_like(burst['nrcs'])) })
             burst['std_nrcs'][~burst.mask_demarc] = sigma_nrcs
 
-            # Estimate ATI performance
-            coh, std_dop, tau_ati = self.tops_ati_error(b_drop_nan, aasr, nesz, obs_geo_normal.concordia, par)
+            # Estimate DCA/ATI performance
+            coh, std_dop, tau_ati = radarm.tops_dop_error(b_drop_nan, aasr, nesz, obs_geo_normal.concordia, par)
             b_dop = b_drop_nan.dop + np.random.randn(*b_drop_nan.dop.shape) * std_dop
             burst['dop'][~burst.mask_demarc] = b_dop
 
@@ -296,13 +298,6 @@ class TOPSAcquisitions:
             # Save the doppler error
             burst = burst.assign({'std_dop': (('az','grg','sat','pol'), np.nan*np.ones_like(burst['dop'])) })
             burst['std_dop'][~burst.mask_demarc] = std_dop
-
-            # Add bistatic clock synchronization error
-            burst = burst.assign({'ati_sync_err': (('az','sat','pol'), np.nan*np.ones([burst.az.shape[0],3,2])) })
-            if tau_ati.shape[0] > 0:
-                b_drop_nan = self.tops_synchronization_error(b_drop_nan,par)
-                burst['ati_sync_err'][~burst.mask_demarc] = b_drop_nan['ati_sync_err']
-                burst['dop'] = burst['dop'] + burst['ati_sync_err']
 
             bursts.append(burst)
         
@@ -487,72 +482,7 @@ class TOPSAcquisitions:
 
         return subswath
 
-    def tops_ati_error(self, burst, aasr, nesz, obsgeo, par):
-    
-        ati_b           = getattr(par,'b_ati')
-        mode            = getattr(par,'mode')
-        f0              = getattr(par,'f0')
-        az_res          = getattr(par,'az_res')
-        grg_res         = getattr(par,'grg_res')
-        sys_cfg_file    = getattr(par,'mission_config_file')
-        sys_cfg         = cfg.ConfigFile(sys_cfg_file)
-        modecfg         = SARModeFromCfg(sys_cfg,mode)
-        posting         = (burst.az[1]-burst.az[0]).to_numpy()
-        sys_coh         = 0.98 #FIXME: this number should be justified
-    
-        _, PRFs, _, _, _, _, _, _, _ = mode_from_conf(sys_cfg, mode)
-
-        # Incidence angles
-        incidence = burst.inc
-
-        # Get ATI parameters
-        atipar  = obsgeo.swth_geo.bati2insarpar(incidence, f0=f0, ascending=obsgeo.ascending)
-        tau_ati = np.abs(ati_b * atipar["dtdb"])
-    
-        # Determine (loss of) coherence over the swath and ati performance
-        k_v     = np.array([-3,2,-1,1,2,3])
-        coh     = np.zeros_like(burst.nrcs)
-        std_dop = np.zeros_like(burst.nrcs)
-        sidx    = 0
-    
-        for sat in burst.sat:
-            incs = incidence.sel(sat=sat).to_numpy()
-            prfs = PRFs[modecfg.inc2swath(incs)-1]
-
-            pidx = 0
-            for pol in burst.pol:
-                nrcs_ = np.abs(burst.nrcs.sel(sat=sat,pol=pol).to_numpy())
-
-                for iidx in range(incs.size):
-                    # Decorrelation due to azimuth ambiguities
-                    aasr_ind    = np.argmin(np.abs(aasr.inc_v-incs[iidx]))
-                    aasr_par    = aasr.aasr_par[5, aasr_ind]
-                    coh_a       = np.abs((1 + np.sum(aasr_par * np.exp(1j*k_v*2*np.pi*prfs[iidx]*tau_ati[iidx,sidx])))
-                                / ( 1 + np.sum(aasr_par)))
-                
-                    # Decorrelation due to noise
-                    # REVIEW: SNR is increased by a factor of n_looks for thermal noise
-                    n_looks     = posting**2 / az_res / grg_res
-                    snr         = n_looks * nrcs_[:,iidx] / nesz[:,iidx,sidx]
-                    coh_snr     = np.abs(1 / (1 + 1/snr))
-                
-                    # Overall coherence and ATI phase uncertainty
-                    # FIXME: include RASR
-                    coh[:,iidx,sidx,pidx]   = coh_snr * sys_coh * np.abs(coh_a)
-                    std_phi_ati             = np.sqrt((1. - coh[:,iidx,sidx,pidx] ** 2.) / (2. * n_looks * coh[:,iidx,sidx,pidx] ** 2.))
-
-                    # Overall Doppler uncertainty
-                    std_dop[:,iidx,sidx,pidx] =  std_phi_ati / (2 * np.pi * tau_ati[iidx,sidx])
-            
-                pidx += 1
-            sidx += 1
-    
-        # Convert uncertainty in Doppler to velocity  
-        # stdv_d = stdv_dop*3e8/f0/2
-
-        return coh, std_dop, tau_ati
-
-    def tops_synchronization_error(self,burst_in,par):
+    def tops_synchronization_error(self,data_in,par):
     
         # Simulates a bistatic clock synchronization error for a 
         # single burst. Ideally we would want a continuous error over the entire
@@ -562,25 +492,21 @@ class TOPSAcquisitions:
         # Refer to Rodrigues-Silva et al. (2024) 0.1109/TGRS.2024.3406797 and
         # Andreas's thesis Chapter 4
 
-        # This is a simplification to make my life a lot easier
-        # This removes the range dependency but I think that is acceptable
-        # np.max(tau_ati)-np.min(tau_ati))/np.mean(tau_ati) = 0.007
-        tau_ati         = np.nanmean(burst_in['tau_ati'])
+        az              = data_in.az
+        grg             = data_in.grg
+        sensing_time    = data_in['sensing_time'].to_numpy()
+        fs              = 50 # Hz, comfortably higher than 3 Hz filter
 
-        az              = burst_in.az
-        sensing_time    = burst_in['sensing_time'].to_numpy()
-        fs              = 1/tau_ati
-
-        # Add a few seconds to the sening time to make delta_f small enough
-        tmin            = np.nanmin(burst_in['sensing_time']) - 5
-        tmax            = np.nanmax(burst_in['sensing_time']) + 5
+        # Add a few seconds to the sensing time to avoid edges
+        tmin            = np.nanmin(data_in['sensing_time']) - 5
+        tmax            = np.nanmax(data_in['sensing_time']) + 5
         delta_f         = 1/(tmax-tmin)
         t               = np.arange(tmin,tmax,1/fs)
         f               = np.arange(-fs/2,fs/2,delta_f)
         
         # Add 1 extra Hz to cutoff to make passband flat
         cutoff          = getattr(par,'clock_err_bw')/2 + 1
-        sync_err        = { 'S1': np.nan * np.ones_like(sensing_time),
+        sync_err        = { 'S1': np.zeros_like(sensing_time),
                             'HA': np.zeros_like(sensing_time),
                             'HB': np.zeros_like(sensing_time)
                             }
@@ -588,14 +514,13 @@ class TOPSAcquisitions:
         for sat in ['HA','HB']:
             # Start with AWGN and LPF it
             noise_in    = np.random.randn(t.shape[0])
-            gain        = 10
             b, a        = butter(6, cutoff, btype='low', analog=False, fs=fs)
             noise_filt  = filtfilt(b, a, noise_in)
 
             # Calculate required gain
             # Get the initial noise power over the specified bandwidth
             noise_ft    = fftshift(fft(noise_filt*1/fs))
-            idx         = np.where(np.abs(f)<=cutoff)
+            idx         = np.where(np.abs(f)<=cutoff-1)
             init_power  = integrate.trapezoid(np.power(np.abs(noise_ft[idx]),2),f[idx],delta_f)
 
             # Residual signal should have PSD 4 deg^2/Hz over [-2,2] = 16 deg^2
@@ -606,28 +531,39 @@ class TOPSAcquisitions:
             # Convert to radians
             noise_out   = noise_out * np.pi/180
 
-            # Loop over sensing time and match closest sensing time to synchronization error history
-            for i in range(0,burst_in.az.size):
-                idx = np.argmin(np.abs(t - sensing_time[i]))
-                if idx > 0:
-                    sync_err[sat][i] = (noise_out[idx]-noise_out[idx-1])/(2*np.pi*tau_ati)
-                else:
-                    sync_err[sat][i] = (noise_out[idx+1]-noise_out[idx])/(2*np.pi*tau_ati)
+            # Estimate the ATI Doppler error
+            # The ATI error is caused by the difference in sync phase over the time b_ati.
+            # Due to the low-pass nature of the signal, this is essentially a constant slope
+            # which can be found by taking the derivative of the sync phase error wrt to time,
+            # even though the sampling period is much longer than tau_ati.
+            # delta_phi/delta_t_samp = delta_phi_ati/tau_ati
 
+            dphi_dt     = np.diff(noise_out) * fs
+            dphi_dt     = np.insert(dphi_dt, 0, 0.)
+
+            # Loop over sensing time and match closest sensing time to synchronization error history
+            for i in range(0,data_in.az.size):
+                for j in range(0,data_in.grg.size):
+                    idx = np.argmin(np.abs(t - sensing_time[i,j]))
+                    
+                    # Divide by 2pi to get doppler frequency in Hz
+                    sync_err[sat][i,j] = dphi_dt[idx]/(2*np.pi)
+                
         # Convert to xarray Dataset and merge with burst
         # Sync err will be the same for both polarizations
         data = np.stack([np.stack([ sync_err['S1'],
                                     sync_err['HA'],
-                                    sync_err['HB']],axis=1),
+                                    sync_err['HB']],axis=2),
                         np.stack([  sync_err['S1'],
                                     sync_err['HA'],
-                                    sync_err['HB']],axis=1)],
-                        axis=2)
+                                    sync_err['HB']],axis=2)],
+                        axis=3)
         
         sync_err_xr = xr.DataArray( data,
-                                    dims=('az','sat','pol'), 
+                                    dims=('az','grg','sat','pol'), 
                                     coords={
-                                        "az":az,
+                                        "az": az,
+                                        "grg": grg,
                                         "sat":['S1','HA','HB'],
                                         "pol":['m','M'],
                                     },
@@ -635,9 +571,9 @@ class TOPSAcquisitions:
 
         sync_err_xr = sync_err_xr.rename('ati_sync_err')
         sync_err_xr = sync_err_xr.to_dataset(promote_attrs=True)
-        burst_out    = xr.merge([burst_in,sync_err_xr])
+        data_out    = xr.merge([data_in,sync_err_xr])
 
-        return burst_out
+        return data_out
 
 def tops_parameters(
     latitude: npt.ArrayLike,
@@ -786,6 +722,93 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         alpha_p = np.sqrt(1 / n_looks * ((1 + 1 / snrs) ** 2 + 1 / snrs**2))
         sigma_nrcs = alpha_p * nrcs_v
         return sigma_nrcs.to_numpy(), neszs
+    
+    def tops_dop_error(self, burst, aasr, nesz, obsgeo, par):
+        
+        ati_b           = getattr(par,'b_ati')
+        mode            = getattr(par,'mode')
+        f0              = getattr(par,'f0')
+        az_res          = getattr(par,'az_res')
+        grg_res         = getattr(par,'grg_res')
+        sys_cfg_file    = getattr(par,'mission_config_file')
+        sys_cfg         = cfg.ConfigFile(sys_cfg_file)
+        modecfg         = SARModeFromCfg(sys_cfg,mode)
+        posting         = (burst.az[1]-burst.az[0]).to_numpy()
+        sys_coh         = 0.98 #FIXME: this number should be justified
+    
+        _, PRFs, _, _, _, _, _, _, _ = mode_from_conf(sys_cfg, mode)
+
+        # Incidence angles
+        incidence = burst.inc
+
+        # Get ATI parameters
+        atipar  = obsgeo.swth_geo.bati2insarpar(incidence, f0=f0, ascending=obsgeo.ascending)
+        tau_ati = np.abs(ati_b * atipar["dtdb"])
+    
+        # Determine (loss of) coherence over the swath and dca/ati performance
+        k_v     = np.array([-3,2,-1,1,2,3])
+        coh     = np.zeros_like(burst.nrcs)
+        std_dop = np.zeros_like(burst.nrcs)
+        sidx    = 0
+    
+        for sat in burst.sat:
+            incs = incidence.sel(sat=sat).to_numpy()
+            prfs = PRFs[modecfg.inc2swath(incs)-1]
+            pidx = 0
+
+            # Do DCA performance for S1
+            if sat == 'S1':
+
+                self.s1_dca_perf = DCAPerf(
+                    self.s1_nesz,
+                    self.b_ati,
+                    posting,
+                    f0=f0,
+                    az_res=self.az_res,
+                    grg_res=self.grg_res,
+                    tx_name=self.txname,
+                    rx_name=self.txname,
+                )
+            
+                for pol in burst.pol:
+                        nrcs_ = np.abs(burst.nrcs.sel(sat=sat,pol=pol).to_numpy())
+                        std_dop[:,:,sidx,pidx] = self.s1_dca_perf.sigma_dop(incs*180/np.pi, 10*np.log10(nrcs_))
+                
+                sidx += 1
+
+            # Do ATI performance for HA/B
+            else:
+                for pol in burst.pol:
+                    nrcs_ = np.abs(burst.nrcs.sel(sat=sat,pol=pol).to_numpy())
+
+                    for iidx in range(incs.size):
+                        # Decorrelation due to azimuth ambiguities
+                        aasr_ind    = np.argmin(np.abs(aasr.inc_v-incs[iidx]))
+                        aasr_par    = aasr.aasr_par[5, aasr_ind]
+                        coh_a       = np.abs((1 + np.sum(aasr_par * np.exp(1j*k_v*2*np.pi*prfs[iidx]*tau_ati[iidx,sidx])))
+                                    / ( 1 + np.sum(aasr_par)))
+                
+                        # Decorrelation due to noise
+                        # REVIEW: SNR is increased by a factor of n_looks for thermal noise
+                        n_looks     = posting**2 / az_res / grg_res
+                        snr         = n_looks * nrcs_[:,iidx] / nesz[:,iidx,sidx]
+                        coh_snr     = np.abs(1 / (1 + 1/snr))
+                
+                        # Overall coherence and ATI phase uncertainty
+                        # FIXME: include RASR
+                        coh[:,iidx,sidx,pidx]   = coh_snr * sys_coh * np.abs(coh_a)
+                        std_phi_ati             = np.sqrt((1. - coh[:,iidx,sidx,pidx] ** 2.) / (2. * n_looks * coh[:,iidx,sidx,pidx] ** 2.))
+
+                        # Overall Doppler uncertainty
+                        std_dop[:,iidx,sidx,pidx] =  std_phi_ati / (2 * np.pi * tau_ati[iidx,sidx])
+            
+                    pidx += 1
+                sidx += 1
+    
+        # Convert uncertainty in Doppler to velocity  
+        # stdv_d = stdv_dop*3e8/f0/2
+
+        return coh, std_dop, tau_ati
 
 def plot_bursts(bursts,vlim):
     fig, axs = plt.subplots(len(bursts), 1, figsize=(6, 10), dpi=100, sharex=True)

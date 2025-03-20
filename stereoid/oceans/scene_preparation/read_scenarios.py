@@ -120,6 +120,54 @@ def _resample_model_data(
         extrapolate=True,
     )
 
+def read_scenario_xarray(ncfile: str, 
+                         smp_out: Optional[float] = 1000.0,
+                         rot_angle: Optional[float] = 0
+                        ) -> Tuple[dict, float]:
+    """Read the inputs from generic model and return a dictionary variables in the form
+    that the workbench expects.
+
+    Parameters
+    ----------
+    ncfile : tuple of Path
+        File path to generic scene NetCDF file(s) from an xarray formatted
+        dataset with wind and surface current values supplied. 
+
+    smp_out : float
+        The desired spatial sampling period of the output.
+
+    rot_angle : float
+        Rotation angle in degrees.
+
+    Returns
+    -------
+    tuple[Dict[str, npt.NDArray], float]
+        A dictionary containing cleaned input variables in the format
+        expected by the workbench and the spatial sampling period of
+        the output.
+    """
+    data_in = xr.open_dataset(ncfile)
+
+    tsc_v   = data_in['tsc_v'].to_numpy()
+    tsc_u   = data_in['tsc_u'].to_numpy()
+    wnd_v   = data_in['wnd_v'].to_numpy()
+    wnd_u   = data_in['wnd_u'].to_numpy()
+    sst     = data_in['sst'].to_numpy()
+    lat     = data_in['latitude'].to_numpy()
+    lon     = data_in['longitude'].to_numpy()
+    dx      = data_in.attrs['dx']
+
+    dic_out = {'tsc_u': tsc_u,
+               'tsc_v': tsc_v, 
+               'wnd_u': wnd_u,
+               'wnd_v': wnd_v,  
+               'sst': sst,
+               'lon': lon, 
+               'lat': lat, 
+               'grid_spacing': smp_out}
+    
+    return dic_out, smp_out
+
 
 def read_scenario_ifremer(
     ncfiles: Tuple[Path, Path, Path],

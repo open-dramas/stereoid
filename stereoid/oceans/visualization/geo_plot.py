@@ -87,8 +87,17 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat='S1', pol='M', fi
         cmap = guess_cmap(vmin, vmax)
     txt = txt2txt(txt)
     fig = plt.figure(figsize=figsize)
-    img_extent = [xrdata.longitude.values[2:-2].min(), xrdata.longitude.values[2:-2].max(), xrdata.latitude.values[2:-2].min(), xrdata.latitude.values[2:-2].max()]
+
+    try:
+        lat = xrdata.latitude.values[2:-2]
+        lon = xrdata.longitude.values[2:-2]
+    except(AttributeError):
+        lat = xrdata.lat.values[2:-2]
+        lon = xrdata.lon.values[2:-2]
+    
+    img_extent = [lon.min(), lon.max(), lat.min(), lat.max()]
     #print(img_extent)
+
     if lon_range is not None:
         img_extent[0] = lon_range[0]
         img_extent[1] = lon_range[1]
@@ -140,7 +149,7 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat='S1', pol='M', fi
         bim.set_cmap(bcmap)
 
 
-    im = ax.pcolormesh(xrdata.longitude.values[2:-2], xrdata.latitude.values[2:-2], d,
+    im = ax.pcolormesh(lon, lat, d,
                        transform=ccrs.PlateCarree(), zorder=4,
                        vmin=vmin, vmax=vmax,alpha=alpha, shading='nearest') #, transform=rotated_pole)
     im.set_cmap(cmap)
