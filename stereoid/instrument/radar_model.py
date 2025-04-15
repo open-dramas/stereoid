@@ -451,7 +451,7 @@ class RadarModel(object):
         tau_ati: np.ndarray,
         noise: Optional[bool] = True,
         best: Optional[bool] = True,
-    ) -> Tuple[dict, dict, dict]:
+    ) -> Tuple[dict, dict]:
         """
         Add instrument errors to input data.
         """
@@ -516,6 +516,7 @@ class RadarModel(object):
         else:
             nrcsd_o = nrcs_v
             dopd_o = dca_v
+        
         return nrcsd_o, dopd_o
 
     def sigma_nrcs(self, nrcs_v):

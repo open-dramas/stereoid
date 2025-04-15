@@ -91,7 +91,7 @@ def read_fwd_config(fwd_config):
 def read_inv_config(inv_config):
     par = cfg.ConfigFile(inv_config)
 
-    # Mission config
+    # -- Mission config
     mission_config = cfg.ConfigFile(getattr(par,'mission_config_file'))
     dau = getattr(getattr(mission_config,'formation_primary'),'dau')[0]
     setattr(par,'dau',dau)
@@ -99,6 +99,22 @@ def read_inv_config(inv_config):
     setattr(par,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
     setattr(par,'f0',f0)
+
+    # FIXME: think of a smart way to find the relevant fwd config file
+    # -- Simulation config
+    # fwd_config  = cfg.ConfigFile(getattr(par,'fwd_config_file'))
+    # spec_run    = getattr(fwd_config,'spec_run')
+    # scenario    = getattr(fwd_config,'scenario')
+    # spec_samp   = getattr(fwd_config,'spec_samp')
+    # txpol       = getattr(fwd_config,'txpol')
+    # swell       = int(getattr(fwd_config,'swell'))
+    # fetch       = getattr(fwd_config,'fetch')
+    # setattr(par,'spec_run',spec_run)
+    # setattr(par,'scenario',scenario)
+    # setattr(par,'spec_samp',spec_samp)
+    # setattr(par,'txpol',txpol)
+    # setattr(par,'swell',swell)
+    # setattr(par,'fetch',fetch)
 
     # -- Set path variables
     # Result directory
@@ -177,7 +193,6 @@ def run_stereoid_fwd(fwd_config_path):
     f0              = getattr(par,'f0')
 
     # -- Observation geometry
-    # FIXME this should be called the near range incidence angle, or something like that.
     logger.info("Build observation and geometry")
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau)
 
@@ -269,17 +284,24 @@ def run_stereoid_fwd(fwd_config_path):
     )
 
     # -- Polarimetric bistatics backscatter and Doppler
-    dic_geometry = {"inc": np.stack((
-                        obs_geo.concordia.inc_m[0],
-                        obs_geo.concordia.inc_b[0],
-                        obs_geo.discordia.inc_b[0]), axis=-1),
-                    "bist_ang": np.stack((
-                        np.zeros_like(obs_geo.concordia.bist_ang[0]),
-                        obs_geo.concordia.bist_ang[0],
-                        obs_geo.discordia.bist_ang[0]),axis=-1),
-                    "grg": obs_geo.concordia.gr[0],
-                    "az": np.arange(0, model_shape[0], 1) * model["dy"],
-                    }
+    dic_geometry = {
+        "inc": 
+            np.stack((
+                obs_geo.concordia.inc_m[0],
+                obs_geo.concordia.inc_b[0],
+                obs_geo.discordia.inc_b[0]
+            ),axis=-1),
+        "bist_ang": 
+            np.stack((
+                np.zeros_like(obs_geo.concordia.bist_ang[0]),
+                obs_geo.concordia.bist_ang[0],
+                obs_geo.discordia.bist_ang[0]
+            ),axis=-1),
+        "grg": 
+            obs_geo.concordia.gr[0],
+        "az": 
+            np.arange(0, model_shape[0], 1) * model["dy"],
+    }
     
     if any(item in getattr(par,'l1_variables') for item in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
@@ -391,11 +413,14 @@ def run_stereoid_fwd(fwd_config_path):
             # FIXME: this is initialiting the radar model and running it;
             # that should not be in forward_models.
             # PC: why not?
-            nrcsd_o, dopd_o, dgeom = bkscatter_doppler.add_noise(
+            l1_noisy, dgeom = bkscatter_doppler.add_noise(
                 dic_final, 
                 par, 
                 dic_geom = dgeom
-            ) #type: ignore
+            ) 
+
+            nrcsd_o = tools.xarray2dict(l1_noisy,'nrcs')
+            dopd_o = tools.xarray2dict(l1_noisy,'dop')
 
             dic_final["nrcs"] = nrcsd_o
             dic_final["dop"] = dopd_o
@@ -422,7 +447,9 @@ def run_stereoid_fwd(fwd_config_path):
         dicm = {}
         for key in list_model_key:
             dicm[key] = dic_final["model"][key]
-        write_tools.save_L2(nfile, dicm, global_attr=par)
+        
+        # FIXME: why is there an L2 product in the forward model?
+        write_tools.save_L2_old(nfile, dicm, global_attr=par)
     dic_geometry_s = {}
     for key in dic_geometry.keys():
         dic_geometry_s[key] = dic_geometry[key][::int(getattr(par,'spec_samp')[1])]
@@ -801,15 +828,17 @@ def run_inversion(inv_config_path):
     # Read some attributes from the fwd model data
     longitude           = l1['lon'].values
     latitude            = l1['lat'].values
+    az                  = l1['az'].values
+    grg                 = l1['grg'].values
     incidence           = l1['inc'].loc[:,'S1'].values
     fetch               = l1.attrs['fetch']
     scenario            = l1.attrs['scenario']
     spec_run            = l1.attrs['spec_run']
 
     # -- Read Model
-    logger.info('Read Model')
-    model_file  = os.path.join(run_dir,'old',f'All_obs_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}_10.pyo')
-    dic_model   = read_tools.get_model_data(model_file, norm0, dir0, longitude.shape) #type: ignore
+    # logger.info('Read Model')
+    # model_file  = os.path.join(run_dir,'old',f'All_obs_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}_10.pyo')
+    # dic_model   = read_tools.get_model_data(model_file, norm0, dir0, longitude.shape) #type: ignore
 
     # -- Compute Geometry
     logger.info('Compute Geometry')
@@ -821,11 +850,11 @@ def run_inversion(inv_config_path):
     # -- Retrieve wind
     logger.info('Retrieve wind')
     wind_u, wind_v, dca = retrieval_tools.retrieve_wind(
-        dic_l1, 
+        l1, 
         retm, 
         fetch=fetch,
-        norm0=dic_model['wnd_norm'],
-        dir0=dic_model['wnd_dir'],
+        norm0=5*np.ones_like(dic_l1['nrcs'][:,:,0,0]), #dic_model['wnd_norm'],
+        dir0=np.zeros_like(dic_l1['nrcs'][:,:,0,0]), #dic_model['wnd_dir'],
         sigma_imacs=getattr(par,'sigma_imacs'),
         sigma_dir0=getattr(par,'sigma_dir0'),
         sigma_norm0=getattr(par,'sigma_norm0'),
@@ -835,11 +864,12 @@ def run_inversion(inv_config_path):
         filter_nrcs_length=getattr(par,'filter_nrcs_length'),
         weight_imacs=getattr(par,'weight_imacs'),
         weight_nrcs=getattr(par,'weight_nrcs'),
+        pol='M'
     )
 
     # -- Retrieve current
     logger.info('Retrieve currents')
-    tsc_u, tsc_v = retrieval_tools.retrieve_tsc(dic_l1, retm, dca)
+    tsc_u, tsc_v, tsc_u_no_wd, tsc_v_no_wd = retrieval_tools.retrieve_tsc(dic_l1, retm, dca)
 
     # -- Save output
     logger.info('Save outputs')
@@ -848,21 +878,34 @@ def run_inversion(inv_config_path):
             'dca': dca, 
             'tsc_u': tsc_u,
             'tsc_v': tsc_v, 
+            'tsc_u_no_wd': tsc_u_no_wd,
+            'tsc_v_no_wd': tsc_v_no_wd, 
             'longitude': longitude, 
-            'latitude': latitude
+            'latitude': latitude,
+            'az': az,
+            'grg': grg,
+            'scenario': scenario,
+            'spec_run': spec_run
             }
     
-    main_out = getattr(par,'main_out')
-    out_file = f'L2_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}.nc'
-    out_path = os.path.join(main_out, out_file)
-    os.makedirs(main_out, exist_ok=True)
-    with open(out_path, 'wb') as f:
-        pickle.dump(odic, f)
-    _ = odic.pop('dca')
-    write_tools.save_L2(out_path, odic)
-    _text = f"\nSaved L2 as {out_path}.\n"
-    logger.info(_text)
-    print(_text)
+    # main_out = getattr(par,'main_out')
+    # out_file = f'L2_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}.nc'
+    # out_path = os.path.join(main_out, out_file)
+    # os.makedirs(main_out, exist_ok=True)
+    # with open(out_path, 'wb') as f:
+    #     pickle.dump(odic, f)
+    # _ = odic.pop('dca')
+    write_tools.save_L2(odic, par)
+    # _text = f"\nSaved L2 as {out_path}.\n"
+    # logger.info(_text)
+    # print(_text)
+
+    # Save a copy of the configuration file for good measure
+    t = datetime.now().strftime('%Y-%m-%d_%H%M')
+    _, inv_config_file = os.path.split(inv_config_path)
+    config_copy_file = os.path.splitext(inv_config_file)[0] + '_' + t + '.cfg'
+    config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
+    shutil.copy(inv_config_path,config_copy_path)
 
 # Move this to a different file
 # def run_partition_swan(par, partition: bool):

@@ -5,7 +5,7 @@ from typing import Tuple, Optional
 import numpy as np
 from scipy import signal
 import xarray as xr
-from scipy.ndimage import median_filter
+from scipy.ndimage import gaussian_filter
 
 import drama.utils.resample as dr_resample
 from drama.performance.sar.azimuth_performance import mode_from_conf
@@ -623,11 +623,19 @@ def add_noise(
         posting = 200
         osr = int(np.round(dx/posting))
 
-        nrcs = tools.dic2xarray(dic_in,'nrcs',par)
-        nrcs_upsampled, d_grg_new, d_az_new = resample_l1(nrcs,'nrcs',osr)
+        if osr <= 1:
+            nrcs = tools.dic2xarray(dic_in,'nrcs',par)
+            dop = tools.dic2xarray(dic_in,'dop',par)
 
-        dop = tools.dic2xarray(dic_in,'dop',par)
-        dop_upsampled, _, _ = resample_l1(dop,'dop',osr)
+            nrcs_upsampled = nrcs
+            dop_upsampled = dop
+
+        else:
+            nrcs = tools.dic2xarray(dic_in,'nrcs',par)
+            nrcs_upsampled, d_grg_new, d_az_new = resample_l1(nrcs,'nrcs',osr)
+
+            dop = tools.dic2xarray(dic_in,'dop',par)
+            dop_upsampled, _, _ = resample_l1(dop,'dop',osr)
 
         l1_upsampled = xr.merge([nrcs_upsampled,dop_upsampled])
 
@@ -654,6 +662,7 @@ def add_noise(
             
             # Recombine bursts back together
             subswaths_noisy.append(tops_acqs.mosaic(bursts, remove_overlap=True))
+            # subswaths_noisy.append(xr.concat(bursts, dim="az"))
             subswaths_noisy[i-1] = subswaths_noisy[i-1].drop_duplicates('az')
 
         # Recombine subswaths together
@@ -671,47 +680,51 @@ def add_noise(
         #stitched['std_dop'] = np.sqrt(stitched['std_dop']**2 + std_sync**2)
 
         # Filter and downsample back to original resolution
-        data_out    = xr.merge([nrcs, dop])
-        ml_fac      = int(np.floor(dx/posting))
-        shape_init  = [nrcs.sizes['az'],nrcs.sizes['grg']]
+        if osr <= 1:
+            data_out = stitched
+
+        else:
+            data_out    = xr.merge([nrcs, dop])
+            ml_fac      = int(np.floor(dx/posting))
+            shape_init  = [nrcs.sizes['az'],nrcs.sizes['grg']]
         
-        data_out = data_out.assign(std_nrcs=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['nrcs'])))
-        data_out = data_out.assign(std_dop=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['dop'])))
-        data_out = data_out.assign(ati_sync_err=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['dop'])))
+            data_out = data_out.assign(std_nrcs=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['nrcs'])))
+            data_out = data_out.assign(std_dop=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['dop'])))
+            data_out = data_out.assign(ati_sync_err=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['dop'])))
 
-        # Loop over all aquisitions, interpolate and downsample
-        # Ideally we could just use coarsen() for this, but it does a bad job with downsampling
-        # also it will just apply a boxcar filter which we dont want
-        # Divide stds by increase in multilooking factor
-        for sat in stitched['nrcs'].sat:
-            for pol in stitched['nrcs'].pol:
-                nrcs_filt = median_filter(stitched['nrcs'].sel(sat=sat,pol=pol),(ml_fac, ml_fac))
-                data_out['nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
+            # Loop over all aquisitions, interpolate and downsample
+            # Ideally we could just use coarsen() for this, but it does a bad job with downsampling
+            # also it will just apply a boxcar filter which we dont want
+            # Divide stds by increase in multilooking factor
+            for sat in stitched['nrcs'].sat:
+                for pol in stitched['nrcs'].pol:
+                    nrcs_filt = gaussian_filter(stitched['nrcs'].sel(sat=sat,pol=pol),ml_fac/2)
+                    data_out['nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
 
-                std_nrcs_filt = median_filter(stitched['std_nrcs'].sel(sat=sat,pol=pol),(ml_fac, ml_fac))
-                data_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs_filt, shape_init)/ml_fac
+                    std_nrcs_filt = gaussian_filter(stitched['std_nrcs'].sel(sat=sat,pol=pol),ml_fac/2)
+                    data_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs_filt, shape_init)/ml_fac
 
-                dop_filt = median_filter(stitched['dop'].sel(sat=sat,pol=pol),(ml_fac, ml_fac))
-                data_out['dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
+                    dop_filt = gaussian_filter(stitched['dop'].sel(sat=sat,pol=pol),ml_fac/2)
+                    data_out['dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
 
-                std_dop_filt = median_filter(stitched['std_dop'].sel(sat=sat,pol=pol),(ml_fac, ml_fac))
-                data_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop_filt, shape_init)/ml_fac
+                    std_dop_filt = gaussian_filter(stitched['std_dop'].sel(sat=sat,pol=pol),ml_fac/2)
+                    data_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop_filt, shape_init)/ml_fac
                 
-                sync_err = stitched['ati_sync_err'].sel(sat=sat,pol=pol).to_numpy()
-                data_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
+                    sync_err = stitched['ati_sync_err'].sel(sat=sat,pol=pol).to_numpy()
+                    data_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
 
-        # Downsample sensing time manually to avoid interpolation over discontinuous jumps
-        ds = int(np.floor(dx/posting))
-        sensing_time = stitched['sensing_time'][::ds,::ds].to_numpy()
-        if sensing_time.shape[0] < shape_init[0]:
-            sensing_time = np.append(sensing_time,stitched['sensing_time'][-1:,::ds].to_numpy(),axis=0)
-        if sensing_time.shape[1] < shape_init[1]:
-            sensing_time = np.append(sensing_time,stitched['sensing_time'][::ds,-1:].to_numpy(),axis=1)
-        data_out = data_out.assign(sensing_time=(("az","grg"), sensing_time))
+            # Downsample sensing time manually to avoid interpolation over discontinuous jumps
+            ds = int(np.floor(dx/posting))
+            sensing_time = stitched['sensing_time'][::ds,::ds].to_numpy()
+            if sensing_time.shape[0] < shape_init[0]:
+                sensing_time = np.append(sensing_time,stitched['sensing_time'][-1:,::ds].to_numpy(),axis=0)
+            if sensing_time.shape[1] < shape_init[1]:
+                sensing_time = np.append(sensing_time,stitched['sensing_time'][::ds,-1:].to_numpy(),axis=1)
+            data_out = data_out.assign(sensing_time=(("az","grg"), sensing_time))
 
-        # Azimuth time is independent of range, so only keep a 1D record
-        azimuth_time = dr_resample.lincongrid1d(stitched['azimuth_time'][:,0].to_numpy(),shape_init[0])
-        data_out = data_out.assign_coords(azimuth_time=("az", azimuth_time))
+            # Azimuth time is independent of range, so only keep a 1D record
+            azimuth_time = dr_resample.lincongrid1d(stitched['azimuth_time'][:,0].to_numpy(),shape_init[0])
+            data_out = data_out.assign_coords(azimuth_time=("az", azimuth_time))
 
         data_out.attrs['noise'] = 1
 
@@ -719,7 +732,8 @@ def add_noise(
         nrcs_o = tools.xarray2dict(data_out,'nrcs')
         dop_o = tools.xarray2dict(data_out,'dop')
 
-    return nrcs_o, dop_o, dic_geom
+    # return nrcs_o, dop_o, dic_geom
+    return data_out, dic_geom
 
 def resample_l1(data,key,osr):
     grg = data.grg.to_numpy()
@@ -747,6 +761,18 @@ def resample_l1(data,key,osr):
     elif key == 'dop':
         data_resampled_ds = data_resampled_ds.assign(
             dop=(["az", "grg", "sat", "pol"], data_resampled)
+        )
+    elif key == 'imacs':
+        data_resampled_ds = data_resampled_ds.assign(
+            imacs=(["az", "grg", "sat", "pol"], data_resampled)
+        )
+    elif key == 'rmacs':
+        data_resampled_ds = data_resampled_ds.assign(
+            rmacs=(["az", "grg", "sat", "pol"], data_resampled)
+        )
+    elif key == 'cut_off':
+        data_resampled_ds = data_resampled_ds.assign(
+            cut_off=(["az", "grg", "sat", "pol"], data_resampled)
         )
 
     data_resampled_ds = data_resampled_ds.assign_attrs(

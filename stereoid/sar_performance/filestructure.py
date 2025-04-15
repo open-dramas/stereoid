@@ -8,7 +8,7 @@ __email__ = "F.LopezDekker@tudeft.nl"
 
 def sarperf_files(main_dir, rxname, mode="IWS",
                   txname='sentinel', is_bistatic=True,
-                  parpath=None,runid='2021_1'):
+                  parpath=None,runid='2025'):
     ''' Construct path for SAR performance analyses
     Input: 
     - main_dir

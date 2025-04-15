@@ -26,8 +26,12 @@ def add_dim_pol(lut_shp: Tuple, var_fwdm: np.ndarray, m_ind: int,
     return var_lut
 
 
-def add_dim_car(lut_shp: tuple, var_fwdm: np.ndarray, mono_ind: int,
-                d_c1_ind: int, d_c2_ind: int) -> np.ndarray:
+def add_dim_car(lut_shp: tuple, 
+                var_fwdm: np.ndarray, 
+                mono_ind: int,
+                d_c1_ind: int, 
+                d_c2_ind: int) -> np.ndarray:
+    
     var_lut = np.zeros(lut_shp)
     var_lut[..., 0] = var_fwdm[mono_ind, :, :, :, :, :].copy()
     var_lut[..., 1] = var_fwdm[d_c1_ind, :, :, :, :, :].copy()
@@ -144,20 +148,50 @@ class RetrievalModel(object):
                 lut_shp = self.fwdm.nrcs_crt[0, :, :, :, :, :].shape + (2,)
                 d_c2_ind = None
 
-            self.nrcs_lut = add_dim_car(lut_shp, self.fwdm.nrcs_crt,
-                                        self.fwdm.monostatic_ind,
-                                        self.fwdm.at_distance_c1_ind, d_c2_ind)
-            self.dca_lut = add_dim_car(lut_shp, self.fwdm.dca_crt,
-                                       self.fwdm.monostatic_ind,
-                                       self.fwdm.at_distance_c1_ind, d_c2_ind)
-            self.imacs_lut = add_dim_car(lut_shp, self.fwdm.imacs_crt,
-                                         self.fwdm.monostatic_ind,
-                                         self.fwdm.at_distance_c1_ind,
-                                         d_c2_ind)
-            self.cut_off_lut = add_dim_car(lut_shp, self.fwdm.cut_off_crt,
-                                           self.fwdm.monostatic_ind,
-                                           self.fwdm.at_distance_c1_ind,
-                                           d_c2_ind)
+            # PC: what is this? it adds a new dimension to the LUT 
+            # but it is just a copy of the 'sat' dim (i think) and adds no new information
+
+            # self.nrcs_lut   = add_dim_car(
+            #                     lut_shp, 
+            #                     self.fwdm.nrcs_crt,
+            #                     self.fwdm.monostatic_ind,
+            #                     self.fwdm.at_distance_c1_ind, 
+            #                     d_c2_ind)
+            
+            # self.dca_lut    = add_dim_car(
+            #                     lut_shp, 
+            #                     self.fwdm.dca_crt,
+            #                     self.fwdm.monostatic_ind,
+            #                     self.fwdm.at_distance_c1_ind, 
+            #                     d_c2_ind)
+            
+            # self.imacs_lut  = add_dim_car(lut_shp, 
+            #                     self.fwdm.imacs_crt,
+            #                     self.fwdm.monostatic_ind,
+            #                     self.fwdm.at_distance_c1_ind,
+            #                     d_c2_ind)
+            
+            # self.cut_off_lut = add_dim_car(
+            #                     lut_shp, 
+            #                     self.fwdm.cut_off_crt,
+            #                     self.fwdm.monostatic_ind,
+            #                     self.fwdm.at_distance_c1_ind,
+            #                     d_c2_ind)
+            
+            # PC: i am just doing this now
+            # LUTs have the following indices:
+            #   0: w_v 
+            #   1: w_u 
+            #   2: incidence 
+            #   3: iwa
+            #   4: pol
+            #   5: sat
+
+            self.nrcs_lut       = np.transpose(self.fwdm.nrcs_crt.values)
+            self.dca_lut        = np.transpose(self.fwdm.dca_crt.values)
+            self.imacs_lut      = np.transpose(self.fwdm.imacs_crt.values)
+            self.cut_off_lut    = np.transpose(self.fwdm.cut_off_crt.values)
+
             self.luts_ready = True
 
     def __prepare_luts_polar(self):
@@ -263,16 +297,25 @@ class RetrievalModel(object):
 
     @staticmethod
     @njit
-    def __ret_l2_cart_loop(nrcs_f: np.ndarray, imacs_f: np.ndarray,
-                           cut_off_f: np.ndarray, sigma_nrcs_scl: float,
+    def __ret_l2_cart_loop(nrcs_f: np.ndarray, 
+                           imacs_f: np.ndarray,
+                           cut_off_f: np.ndarray, 
+                           sigma_nrcs_scl: float,
                            weight_nrcs: np.ndarray,
-                           sigma_imacs: float, weight_imacs: np.ndarray,
-                           pol_ind: int, inc_ind: int,
-                           dir0_f: np.ndarray, dir0_spr: float,
-                           sigma_dir0: float, norm0: np.ndarray,
-                           sigma_norm0: float, nrcs_lut: np.ndarray,
-                           dca_lut: np.ndarray, imacs_lut: np.ndarray,
-                           cut_off_lut: np.ndarray, w_u_v: np.ndarray,
+                           sigma_imacs: float, 
+                           weight_imacs: np.ndarray,
+                           pol_ind: int, 
+                           inc_ind: int,
+                           dir0_f: np.ndarray, 
+                           dir0_spr: float,
+                           sigma_dir0: float, 
+                           norm0: np.ndarray,
+                           sigma_norm0: float, 
+                           nrcs_lut: np.ndarray,
+                           dca_lut: np.ndarray, 
+                           imacs_lut: np.ndarray,
+                           cut_off_lut: np.ndarray, 
+                           w_u_v: np.ndarray,
                            w_v_v: np.ndarray,
                            progress_bar: Optional[bool] = True,
                            debug: Optional[bool] = False
@@ -296,7 +339,7 @@ class RetrievalModel(object):
             j1d0mat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
 
         fdca = np.zeros(nrcs_f.shape)
-        nus = nrcs_lut.shape[3]
+        nus = nrcs_lut.shape[0]
         # pg = progress_bar
         # for ind in tools.progress(0, nrcs_f.shape[0], step=1,
         #                           progress_bar=pg):
@@ -322,6 +365,14 @@ class RetrievalModel(object):
             # we take therefore a cut-off index of 0 (cut-off at fully developed sea)
             cut_off_ind = 0
 
+            # LUTs have the following indices:
+            #   0: w_v 
+            #   1: w_u 
+            #   2: incidence 
+            #   3: iwa
+            #   4: pol
+            #   5: sat
+
             # two-step retrieval
             it_max = 2
             v_temp = 10
@@ -331,14 +382,14 @@ class RetrievalModel(object):
                 # cost function for the NRCS
                 nrcs_tv = nrcs_f[ind]
                 var_nrcs = (sigma_nrcs_scl * nrcs_tv) ** 2
-                _diff = (nrcs_lut[cut_off_ind, pol_ind, inc_ind[ind]] - nrcs_tv)**2
+                _diff = (nrcs_lut[:, :, inc_ind[ind], cut_off_ind, pol_ind, :] - nrcs_tv)**2
                 j1a = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
 
                 # cost function for the iMACS
                 # in the first round we set the iMACS cost function to nearly zero, because iMACS needs a 'good' IWA
                 imacs_tv = imacs_f[ind]
                 var_imacs = sigma_imacs ** 2
-                _diff = (imacs_lut[cut_off_ind, pol_ind, inc_ind[ind]] - imacs_tv) ** 2
+                _diff = (imacs_lut[:, :, inc_ind[ind], cut_off_ind, pol_ind, :] - imacs_tv) ** 2
                 j1b = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
                 if it == 0:
                     j1b = np.zeros(j1a.shape)
@@ -356,9 +407,9 @@ class RetrievalModel(object):
                 # find an updated estimate of the iwa from the cut-off and iterate one more time
                 if it == 0:
                     v_temp = np.sqrt(w_u_v[u_ind] ** 2 + w_v_v[v_ind] ** 2)
-                    j2 = np.sum((cut_off_lut[:, pol_ind, inc_ind[ind], v_ind, u_ind] - cut_off_tv) ** 2, axis=-1)
+                    j2 = np.sum((cut_off_lut[u_ind, v_ind, inc_ind[ind], :, pol_ind, :] - cut_off_tv) ** 2, axis=-1)
                     if np.mean(cut_off_tv) < 70:
-                        j2=np.sum((cut_off_lut[:, pol_ind, inc_ind[ind], v_ind, u_ind] - np.ones(3)*70) ** 2, axis=-1)
+                        j2=np.sum((cut_off_lut[u_ind, v_ind, inc_ind[ind], :, pol_ind, :] - np.ones(3)*70) ** 2, axis=-1)
                     cut_off_ind = np.argmin(j2)
 
                     # for whenever you do not want to use the cutoff (in par file set no_iwa=1)
@@ -373,7 +424,7 @@ class RetrievalModel(object):
             ww_v[ind] = w_v_v[v_ind]
 
             # get wave-Doppler
-            fdca[ind] = dca_lut[cut_off_ind, pol_ind, inc_ind[ind], v_ind, u_ind]
+            fdca[ind] = dca_lut[u_ind, v_ind, inc_ind[ind], cut_off_ind, pol_ind, :]
 
             # output cost functions if debug is on
             if debug:
@@ -435,23 +486,23 @@ class RetrievalModel(object):
             dir0d = None
         else:
             dir0d = np.radians(dir0)
+        
         if nrcs_v.ndim > 1:
             # 'vectorize' inputs
-            shp_in = nrcs_v.shape
-            nrcs_f = nrcs_v.reshape((int(nrcs_v.size/nrcs_v.shape[-1]),nrcs_v.shape[-1]))
-            cut_off_f = cut_off_v.reshape((int(nrcs_v.size / nrcs_v.shape[-1]),nrcs_v.shape[-1]))
-            dir0_f = dir0d.reshape((int(nrcs_v.size/nrcs_v.shape[-1])))
-            norm0_f = None
+            shp_in      = nrcs_v.shape
+            nrcs_f      = nrcs_v.reshape((int(nrcs_v.size/nrcs_v.shape[-1]),nrcs_v.shape[-1]))
+            cut_off_f   = cut_off_v.reshape((int(nrcs_v.size / nrcs_v.shape[-1]),nrcs_v.shape[-1]))
+            dir0_f      = dir0d.reshape((int(nrcs_v.size/nrcs_v.shape[-1])))
+            imacs_f     = imacs_v.reshape((int(imacs_v.size / imacs_v.shape[-1]),imacs_v.shape[-1]))
+            norm0_f     = None
+
             if norm0 is not None:
                 norm0_f = norm0.reshape((int(nrcs_v.size/nrcs_v.shape[-1])))
-            imacs_f = imacs_v.reshape((int(imacs_v.size / imacs_v.shape[-1]),imacs_v.shape[-1]))
+
             sigma_nrcs_scl = (10**(sigma_nrcs_db/10) - 1)
 
-            # take care of NaNs
-            #w_u = np.zeros(nrcs_f.shape[0])
-            #w_v = np.zeros(nrcs_f.shape[0])
-            #wdir = np.arctan2(self.fwdm.w_v.reshape((self.fwdm.w_v.size, 1)),
-            #                  self.fwdm.w_u.reshape((1, self.fwdm.w_u.size,)))
+            # Take care of NaNs
+            
             n_lut = np.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
             d_lut = np.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
             i_lut = np.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
@@ -823,7 +874,9 @@ class RetrievalModel(object):
             else:
                 return windv[0], windv[1], fdca
 
-    def tscv(self, dca_radar: np.ndarray, dca_fwd: np.ndarray,
+    def tscv(self, 
+             dca_radar: np.ndarray, 
+             dca_fwd: np.ndarray,
              s1_weight: Optional[float] = 1,
              weighted: Optional[bool] = True,
              sigma_dca: Optional[float] = None,

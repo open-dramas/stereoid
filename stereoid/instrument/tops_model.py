@@ -273,7 +273,7 @@ class TOPSAcquisitions:
                 fstr_dual,
                 fstr_ati,
                 az_res=az_res,
-                prod_res=prod_res,
+                prod_res=posting,
                 b_ati=b_ati,
             )
             # Apply noise model to burst
@@ -771,9 +771,10 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
                 )
             
                 for pol in burst.pol:
-                        nrcs_ = np.abs(burst.nrcs.sel(sat=sat,pol=pol).to_numpy())
-                        std_dop[:,:,sidx,pidx] = self.s1_dca_perf.sigma_dop(incs*180/np.pi, 10*np.log10(nrcs_))
-                
+                    nrcs_ = np.abs(burst.nrcs.sel(sat=sat,pol=pol).to_numpy())
+                    std_dop[:,:,sidx,pidx] = self.s1_dca_perf.sigma_dop(incs*180/np.pi, 10*np.log10(nrcs_))
+                    pidx += 1
+                    
                 sidx += 1
 
             # Do ATI performance for HA/B

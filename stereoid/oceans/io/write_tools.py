@@ -497,36 +497,36 @@ def save_l1b(data_out: dict, par, noise):
     
     # COV - NRCS Covariance matrices
     # FIXME: COV product does not look correct
-    cov = np.stack([data_out['cov']['S1'],
-                    data_out['cov']['HA'],
-                    data_out['cov']['HB']],axis=2)
+    # cov = np.stack([data_out['cov']['S1'],
+    #                 data_out['cov']['HA'],
+    #                 data_out['cov']['HB']],axis=2)
     
-    cov_out  = xr.DataArray(cov,
-                            dims=('az','grg','sat'), 
-                            coords={
-                                "az":az, 
-                                "grg":grg, 
-                                "lat":(("az","grg"),lat), 
-                                "lon":(("az","grg"),lon), 
-                                "sat":['S1','HA','HB']
-                                },
-                            attrs=dict(
-                                dau=dau,
-                                spec_run=spec_run,
-                                spec_samp=spec_samp,
-                                txpol=txpol,
-                                swell=swell,
-                                spec_type=spec_type,
-                                fetch=fetch,
-                                run_name=run_name,
-                                scenario=scenario,
-                                created_time=created_time,
-                                description=description,
-                                noise=noise
-                            )
-    )
-    cov_out = cov_out.rename('cov')
-    cov_out = cov_out.to_dataset(promote_attrs=True)
+    # cov_out  = xr.DataArray(cov,
+    #                         dims=('az','grg','sat'), 
+    #                         coords={
+    #                             "az":az, 
+    #                             "grg":grg, 
+    #                             "lat":(("az","grg"),lat), 
+    #                             "lon":(("az","grg"),lon), 
+    #                             "sat":['S1','HA','HB']
+    #                             },
+    #                         attrs=dict(
+    #                             dau=dau,
+    #                             spec_run=spec_run,
+    #                             spec_samp=spec_samp,
+    #                             txpol=txpol,
+    #                             swell=swell,
+    #                             spec_type=spec_type,
+    #                             fetch=fetch,
+    #                             run_name=run_name,
+    #                             scenario=scenario,
+    #                             created_time=created_time,
+    #                             description=description,
+    #                             noise=noise
+    #                         )
+    # )
+    # cov_out = cov_out.rename('cov')
+    # cov_out = cov_out.to_dataset(promote_attrs=True)
 
     # GDC - Geophysical Doppler Centroids
     dop = np.stack([np.stack([data_out['dop']['S1']['H'],
@@ -577,7 +577,7 @@ def save_l1b(data_out: dict, par, noise):
 
     # Save
     nrcs_out.to_netcdf(os.path.join(l1b_out,f'NRCS_{pattern}.nc'))
-    cov_out.to_netcdf(os.path.join(l1b_out,f'COV_{pattern}.nc'),auto_complex=True)
+    # cov_out.to_netcdf(os.path.join(l1b_out,f'COV_{pattern}.nc'),auto_complex=True)
     gdc_out.to_netcdf(os.path.join(l1b_out,f'GDC_{pattern}.nc'))
 
     print(f'Saved L1b data to {l1b_out}')
@@ -835,8 +835,79 @@ def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
         logger.info(f"Saved {phyvar} in {_filename}\n")
         handler.close()
 
+def save_L2(data_out: dict, par):
+    
+    # -- Set the output path
+    main_out = getattr(par,'main_out')
+    
+    # Make folder for l1b products
+    l2_dir = os.path.join(main_out,'L2')
+    if not os.path.exists(l2_dir):
+        os.makedirs(l2_dir)
 
-def save_L2(filename: str, dic: dict, global_attr = None):
+     # -- Coordinates
+    grg             = data_out['grg']
+    az              = data_out['az']
+    lat             = data_out['latitude'] # Downsampled from original lat
+    lon             = data_out['longitude'] # Downsampled from original lon
+    # inc             = data_out['inc']
+    # bist_ang        = data_out['bist_ang']
+
+    # -- Attributes
+    dau             = getattr(par,'dau')
+    scenario        = data_out['scenario']
+    spec_run        = data_out['spec_run']
+    run_name        = getattr(par,'run_name')
+    # scenario        = getattr(par,'scenario')
+    # spec_samp       = getattr(par,'spec_samp')
+    # txpol           = getattr(par,'txpol')
+    # swell           = int(getattr(par,'swell'))
+    # spec_type       = getattr(par,'spec_type_imacs_cutoff'),
+    # fetch           = getattr(par,'fetch'),
+    # k_l             = getattr(par,'k_l'),
+    created_time    = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
+    description     = "Simulated L2 Harmony product based on stereoid tools"
+
+    l2_out = xr.Dataset(  data_vars={
+                                'wnd_u': (('az','grg'),data_out['wnd_u']),
+                                'wnd_v': (('az','grg'),data_out['wnd_v']),
+                                'tsc_u': (('az','grg'),data_out['tsc_u']),
+                                'tsc_v': (('az','grg'),data_out['tsc_v']),
+                                'tsc_u_no_wd': (('az','grg'),data_out['tsc_u_no_wd']),
+                                'tsc_v_no_wd': (('az','grg'),data_out['tsc_v_no_wd']),
+                                },
+                            coords={
+                                "az": az, 
+                                "grg": grg, 
+                                "latitude":(("az","grg"),lat), 
+                                "longitude":(("az","grg"),lon), 
+                                # "inc":(("grg","sat"),inc),
+                                # "bist_ang":(("grg","sat"),bist_ang)
+                                },
+                            attrs=dict(
+                                dau=dau,
+                                # spec_run=spec_run,
+                                # spec_samp=spec_samp,
+                                # txpol=txpol,
+                                # swell=swell,
+                                # spec_type=spec_type,
+                                # fetch=fetch,
+                                run_name=run_name,
+                                # scenario=scenario,
+                                created_time=created_time,
+                                description=description,
+                            )
+    )
+
+    # Filename pattern for output generated by this run
+    pattern = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
+
+    l2_out.to_netcdf(os.path.join(l2_dir,f'l2_{pattern}.nc'))
+    print(f'Saved L2 data to {l2_dir}')
+
+    return
+
+def save_L2_old(filename: str, dic: dict, global_attr = None):
     try:
         os.remove(filename)
     except OSError:

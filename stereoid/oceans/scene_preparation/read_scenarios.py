@@ -155,6 +155,8 @@ def read_scenario_xarray(ncfile: str,
     sst     = data_in['sst'].to_numpy()
     lat     = data_in['latitude'].to_numpy()
     lon     = data_in['longitude'].to_numpy()
+    az      = data_in['az'].to_numpy()
+    grg     = data_in['grg'].to_numpy()
     dx      = data_in.attrs['dx']
 
     dic_out = {'tsc_u': tsc_u,
@@ -163,7 +165,9 @@ def read_scenario_xarray(ncfile: str,
                'wnd_v': wnd_v,  
                'sst': sst,
                'lon': lon, 
-               'lat': lat, 
+               'lat': lat,
+               'az': az,
+               'grg': grg, 
                'grid_spacing': smp_out}
     
     return dic_out, smp_out

@@ -94,13 +94,13 @@ def read_L1_xr(l1_dir: str, par):
     # -- NRCS
     idx         = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
     nrcs_file   = contents[idx]
-    l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,nrcs_file))],combine_attrs='no_conflicts')
+    l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,nrcs_file))],combine_attrs = 'no_conflicts')
     shape_l1b   = [l1.sizes['az'],l1.sizes['grg']]
 
     # -- Doppler
     idx         = int(np.where(np.array([s.find('GDC') for s in contents]) == 0)[0])
     dop_file    = contents[idx]
-    l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,dop_file))],combine_attrs='no_conflicts')
+    l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,dop_file))],combine_attrs = 'no_conflicts')
     
     # -- Cutoff
     contents    = os.listdir(l1c_dir)
@@ -133,8 +133,8 @@ def read_L1_xr(l1_dir: str, par):
     # Filter and resample MACS
     for sat in macs_data['sat']:
         for pol in macs_data['pol']:
-            rmacs = macs_data['macs'].sel(dict(sat=sat,pol=pol)).values['r']
-            imacs = macs_data['macs'].sel(dict(sat=sat,pol=pol)).values['i']
+            rmacs = macs_data['rmacs'].sel(dict(sat=sat,pol=pol)).values
+            imacs = macs_data['imacs'].sel(dict(sat=sat,pol=pol)).values
             
             # Think this is allowed because real and imag components are orthogonal
             if getattr(par,'filter_l1c'):
@@ -190,11 +190,12 @@ def fwd_model_rim(lut, obs_geo, par):
     # imacs           = lut['imacs']['xarray']
     # cut_off         = lut['cut_off']['xarray']
 
-    nrcs            = lut['nrcs'].values
-    dop             = lut['dop'].values
-    imacs           = lut['imacs'].values
-    cut_off         = lut['cutoff'].values
+    nrcs            = lut['nrcs']
+    dop             = lut['dop']
+    imacs           = np.imag(lut['macs'])
+    cut_off         = lut['cut_off']
 
+    # LUT interpolation deltas
     dspd            = getattr(par,'dspd')
     duvec           = getattr(par,'duvec')
     dx              = getattr(par,'dx')
@@ -207,11 +208,10 @@ def fwd_model_rim(lut, obs_geo, par):
                        dop, 
                        imacs, 
                        cut_off, 
-                       f_isv=None, 
+                       daz=daz,
+                       dinc=dinc,
                        dspd=dspd,
                        duvec=duvec,
-                       daz=daz,
-                       dinc=dinc, 
                        model="RIM", 
                        normalise_imacs=normalise_imacs)
 
@@ -303,12 +303,11 @@ def filter_nrcs(nrcs: np.ndarray,
     return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
 
 
-def retrieve_wind(dic_l1: dict, 
+def retrieve_wind(l1,
                   retm, 
                   fetch: float,
                   dir0,
                   norm0,
-                  pol: str = 'V',
                   sigma_norm0: list = [1.7, 0.8],
                   sigma_imacs: list = [0.03e-4, 0.08e-4],
                   sigma_dir0: list = [1, 10],
@@ -321,24 +320,22 @@ def retrieve_wind(dic_l1: dict,
                   weight_nrcs: list = [[0.5, 1., 1.], [1., 1., 1.]],
                   retrieval_type: Optional[str] = 'two_step',
                   mask_invalid: Optional[bool] = True,
+                  pol: str = 'M',
                   ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    
     ''' Wind stress retrieval '''
-    if pol == 'V':
-        pol_ind = 1
-    else:
-        pol_ind = 0
-    if logger.getEffectiveLevel() == logging.DEBUG:
-        debug = True
-    else:
-        debug = False
-
-    shape_in    = dir0.shape
-    nrcs        = dic_l1['nrcs'][:, :, :, pol_ind]
-    imacs       = dic_l1['imacs'][:, :, :, pol_ind]
-    cut_off     = dic_l1['cut_off'][:, :, :, pol_ind]
+    
+    nrcs        = l1['nrcs'].sel(pol=pol).values
+    imacs       = np.imag(l1['macs'].sel(pol=pol).values)
+    cut_off     = l1['cut_off'].sel(pol=pol).values
     dir0        = np.degrees(dir0)
     wnd_dir     = dir0.copy()
     wnd_norm    = norm0.copy()
+    shape_in    = dir0.shape
+
+    pol_ind = 0
+    if pol == 'V' or pol == 'M':
+        pol_ind = 1
 
     # pyramidal processing, the index goes through the pyramidal levels
     for ind in range(len(sigma_norm0)):
@@ -371,7 +368,7 @@ def retrieve_wind(dic_l1: dict,
                                     weight_imacs=weight_imacs[ind],
                                     weight_nrcs=weight_nrcs[ind], 
                                     window=None,
-                                    debug=debug)
+                                    pol_ind=pol_ind)
         else:
             _res = retm.retrieval_1(lr_nrcs, 
                                     lr_imacs, 
@@ -424,7 +421,7 @@ def retrieve_wind(dic_l1: dict,
     return w_u, w_v, filt_dca_fwd
 
 
-def retrieve_tsc(dic_l1: dict, retm, dca_fwd: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+def retrieve_tsc(dic_l1: dict, retm, dca_fwd: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     ''' TSC retrieval '''
     # obsgeo.bist_ang.shape
     # mskout = np.sum(wind, axis=-1) < 39
@@ -434,7 +431,11 @@ def retrieve_tsc(dic_l1: dict, retm, dca_fwd: np.ndarray) -> Tuple[np.ndarray, n
     print(dca.shape)
     print(dca_fwd.shape)
     tscv, a, b025 = retm.tscv(dca, dca_fwd, s1_weight=0.25)
-    return tscv[:, :, 0], tscv[:, :, 1]
+
+    # Run the TSC estimation disregarding any wave-Doppler
+    # This approach may be advantageous when considering current gradients (vorticity)
+    tscv_no_wd, _, _ = retm.tscv(dca, 0 * dca_fwd, s1_weight=0.25)
+    return tscv[:, :, 0], tscv[:, :, 1], tscv_no_wd[:, :, 0], tscv_no_wd[:, :, 1]
 
 def resample_l1c(dic_l1,par):
     # the imacs and cutoff have to be resampled as they are generated on a lower resolution than the NRCS
