@@ -710,7 +710,8 @@ def run_inversion(inv_config_path):
     logger.info('Read Data')
     
     nrcs_data, dop_data, cutoff_data, imacs_data = retrieval_tools.read_L1_xr(l1_dir)
-    
+
+
     # Put read data into form expected by program
     # FIXME: implement xarray throughout processing
     dic_l1 = {}
@@ -723,7 +724,7 @@ def run_inversion(inv_config_path):
     longitude           = nrcs_data['lon'].values
     latitude            = nrcs_data['lat'].values
     incidence           = nrcs_data['inc'].loc[:,'S1'].values
-    fetch               = nrcs_data.attrs['fetch']
+    fetch               = 100e3 #nrcs_data.attrs['fetch']
     scenario            = nrcs_data.attrs['scenario']
     spec_run            = nrcs_data.attrs['spec_run']
 

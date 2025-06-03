@@ -229,13 +229,13 @@ def retrieve_wind(dic_l1: dict,
                   weight_imacs: list = [[0.5, 1., 1.], [1., 1., 1.]],
                   weight_nrcs: list = [[0.5, 1., 1.], [1., 1., 1.]],
                   retrieval_type: Optional[str] = 'two_step',
-                  mask_invalid: Optional[bool] = True,
+                  mask_invalid: Optional[bool] = False,
                   ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     ''' Wind stress retrieval '''
     if pol == 'V':
-        pol_ind = 1
-    else:
         pol_ind = 0
+    else:
+        pol_ind = 1
     if logger.getEffectiveLevel() == logging.DEBUG:
         debug = True
     else:
@@ -339,7 +339,7 @@ def retrieve_tsc(dic_l1: dict, retm, dca_fwd: np.ndarray) -> Tuple[np.ndarray, n
     # mskout = np.sum(wind, axis=-1) < 39
     # dca_fwd = dca_fwd * mskout[:,:, np.newaxis]
     dca_fwd[dca_fwd == 0] = np.nan
-    dca = dic_l1['dop'][:, :, :, 1]
+    dca = dic_l1['dop'][:, :, :, 0]
     print(dca.shape)
     print(dca_fwd.shape)
     tscv, a, b025 = retm.tscv(dca, dca_fwd, s1_weight=0.25)
