@@ -473,16 +473,12 @@ def generate_wind(nb_points: int, wnd_norm: float) -> dict:
         model dictionnary (wnd_dir, wnd_norm, wnd_u, wnd_v, wnd_anomaly)
     """
     model = {}
-    # model["wnd_norm"] = np.array([np.arange(0, 30, 2),] * nb_points).T
-    model["wnd_dir"] = np.array(
-        [
-            np.arange(0, 361, 10),
-        ]
-        * nb_points
-    ).T
-    model["wnd_dir"] = np.deg2rad(model["wnd_dir"])
-    model["wnd_norm"] = np.full(model["wnd_dir"].shape, wnd_norm)
-    model["wnd_u"] = wnd_norm * np.cos(model["wnd_dir"])
-    model["wnd_v"] = wnd_norm * np.sin(model["wnd_dir"])
-    model["wnd_anomaly"] = model["wnd_norm"] - np.mean(model["wnd_norm"])
+    # model["wnd_norm"]     = np.array([np.arange(0, 30, 2),] * nb_points).T
+    model["wnd_dir"]        = np.array([np.arange(0, 361, 10),]* nb_points).T
+    model["wnd_dir"]        = np.deg2rad(model["wnd_dir"])
+    model["wnd_norm"]       = np.full(model["wnd_dir"].shape, wnd_norm)
+    model["wnd_u"]          = wnd_norm * np.cos(model["wnd_dir"])
+    model["wnd_v"]          = wnd_norm * np.sin(model["wnd_dir"])
+    model["wnd_anomaly"]    = model["wnd_norm"] - np.mean(model["wnd_norm"])
+    
     return model

@@ -277,11 +277,13 @@ class TOPSAcquisitions:
                 b_ati=b_ati,
             )
             # Apply noise model to burst
-            sigma_nrcs, nesz = radarm.sigma_nrcs(b_drop_nan.nrcs)
-            nesz = np.squeeze(nesz)
+            # sigma_nrcs, nesz = radarm.sigma_nrcs(b_drop_nan.nrcs)
+            # b_nrcs = b_drop_nan.nrcs + np.random.randn(*b_drop_nan.nrcs.shape) * sigma_nrcs
+            # burst["nrcs"][~burst.mask_demarc] = b_nrcs
 
-            b_nrcs = b_drop_nan.nrcs + np.random.randn(*b_drop_nan.nrcs.shape) * sigma_nrcs
-            burst["nrcs"][~burst.mask_demarc] = b_nrcs
+            sigma_nrcs, nesz, nrcs_noisy = radarm.sigma_nrcs(b_drop_nan.nrcs)
+            nesz = np.squeeze(nesz)
+            burst["nrcs"][~burst.mask_demarc] = nrcs_noisy
 
             # Save the nrcs error
             burst = burst.assign({'std_nrcs': (('az','grg','sat','pol'), np.nan*np.ones_like(burst['nrcs'])) })
@@ -687,6 +689,52 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
 
     def sigma_nrcs(self, nrcs_v):
         """
+        Compute NRCS uncertainty based on system noise and speckle.
+        Currently does not take imperfect knowledge of the NESZ into account. 
+
+        Parameters
+        ----------
+        nrcs_v : ndarray
+            NRCS values, last dimension should have two or three elements,
+            corresonding to the Sentinel-1 and one or two companions.
+
+        Returns
+        -------
+        ndarray
+            NRCS measurement uncertainties, with same dimensions as nrcs_v.
+        """
+        t_new, inc_new  = np.meshgrid(self.t_in_bs, self.obs_geo.inc_m, indexing="ij", sparse=True)
+        nesz_hrmny      = 10 ** (self.inc2dual_nesz((t_new, inc_new)) / 10)
+        nesz_S1         = 10 ** (self.inc2s1_nesz((t_new, inc_new)) / 10)
+        
+        if (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim <= 3):
+            neszs = np.stack((nesz_S1, nesz_hrmny), axis=-1)
+        
+        elif (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim == 4):
+            # In this case the nrcs has n_az x n_grg x n_sat x pol dimensions, so
+            # stack the neszs of S-1 and the companions and add a singleton
+            # dimension to broadcast over the polarisations.
+            neszs = np.stack((nesz_S1, nesz_hrmny, nesz_hrmny), axis=-1)
+            neszs = neszs[..., np.newaxis]
+        else:
+            neszs = np.stack((nesz_S1, nesz_hrmny, nesz_hrmny), axis=-1)
+        
+        # Multilooking
+        n_looks     = self.posting**2 / self.az_res / self.grg_res
+
+        # Noise and speckle model
+        # sigma_nrcs = overall uncertainty in the NRCS measurement
+        # Does not include uncertainty in NESZ determination
+        sigma_nrcs  = (nrcs_v.values + neszs)/np.sqrt(n_looks)
+        nrcs_noisy  = nrcs_v.values + neszs + sigma_nrcs * np.random.normal(0,1,nrcs_v.shape)
+
+        # "Denoising": in real life you would need to estimate the noise levels
+        nrcs_noisy  = nrcs_noisy - neszs
+
+        return sigma_nrcs, neszs, nrcs_noisy
+    
+    def sigma_nrcs_old(self, nrcs_v):
+        """
         Compute SNR driven NRCS uncertainty.
 
         Parameters
@@ -790,9 +838,9 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
                                     / ( 1 + np.sum(aasr_par)))
                 
                         # Decorrelation due to noise
-                        # REVIEW: SNR is increased by a factor of n_looks for thermal noise
+                        # REVIEW: SNR is increased by a factor of sqrt(n_looks) for thermal noise
                         n_looks     = posting**2 / az_res / grg_res
-                        snr         = n_looks * nrcs_[:,iidx] / nesz[:,iidx,sidx]
+                        snr         = np.sqrt(n_looks) * nrcs_[:,iidx] / nesz[:,iidx,sidx].squeeze()
                         coh_snr     = np.abs(1 / (1 + 1/snr))
                 
                         # Overall coherence and ATI phase uncertainty

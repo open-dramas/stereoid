@@ -4,6 +4,7 @@ import os
 import numpy as np
 from typing import Optional
 import xarray as xr
+from scipy.interpolate import griddata
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -126,3 +127,16 @@ def xarray2dict(xr_in,key):
     dic_out['HB']['M'] = np.array(xr_in[key].loc[dict(sat='HB',pol='M')])
 
     return dic_out
+
+def interpolate_nans_2d(data, method='nearest'):
+    # get known values to set the interpolator
+    x, y = np.indices(data.shape)
+    x = x.flatten()
+    y = y.flatten()
+    values = data.flatten()
+
+    # Mask to find valid (non-nan) values
+    mask = ~np.isnan(values)
+    
+    interpolated = griddata(points=(x[mask], y[mask]),values=values[mask], xi=(x, y), method='nearest')
+    return interpolated.reshape(data.shape)

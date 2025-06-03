@@ -5,14 +5,18 @@ import logging
 import re
 from typing import Optional, Tuple
 from scipy.ndimage import gaussian_filter
-from stereoid.oceans import RetrievalModel, FwdModelRIM
-import stereoid.oceans.io.read_tools as read_tools
-from drama.utils.filtering import smooth1d
-import drama.utils as drtls
 from scipy.signal import medfilt
 from scipy.ndimage import median_filter
 from scipy.signal import convolve2d
+
+from drama.utils.filtering import smooth1d
+import drama.utils as drtls
 import drama.utils.resample as dr_resample
+
+import stereoid.utils.tools as tools
+from stereoid.oceans import RetrievalModel, FwdModelRIM
+import stereoid.oceans.io.read_tools as read_tools
+
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -65,7 +69,8 @@ def read_lut_xr(par):
                     lut[_prod].loc[dict(sat=_sat,pol=_pol)] = data_in[f'real_{key}'] + 1j*data_in[f'imag_{key}']
                 else:
                     lut[_prod].loc[dict(sat=_sat,pol=_pol)] = data_in[key]
-
+                    
+    lut = lut.rename({'wave_age': 'iwa'})
     return lut
 
 def read_lut(list_lut: dict) -> dict:
@@ -228,7 +233,8 @@ def fwd_model_rim(lut, obs_geo, par):
 
 def mask_invalid_retrieval(w_u: np.ndarray, 
                            w_v: np.ndarray, 
-                           j1a:np.ndarray,
+                           j1a: np.ndarray,
+                           j1b: np.ndarray,
                            j1d0: np.ndarray, 
                            threshold_j: float,
                            ) -> Tuple[np.ndarray, np.ndarray]:
@@ -241,10 +247,10 @@ def mask_invalid_retrieval(w_u: np.ndarray,
         j1d02 = j1d0.reshape((shape0, shape1, shape3, shape3))
         j1min = np.nanmin(np.nanmin(j1a2 + j1d02, axis=2), axis=2)
     else:
-        #j1min = (j1a + j1d0).reshape((shape0, shape1)) PC: j1d0 = j1a+j1b+j1d0
-        j1min = j1d0.reshape((shape0, shape1))
-    w_u[np.where(j1min > threshold_j)] = float("nan")
-    w_v[np.where(j1min > threshold_j)] = float("nan")
+        j1min = (j1a + j1b + j1d0).reshape((shape0, shape1))
+        
+    w_u[np.where(j1min > threshold_j)] = np.nan
+    w_v[np.where(j1min > threshold_j)] = np.nan
     return w_u, w_v
 
 
@@ -262,8 +268,8 @@ def mask_invalid_nrcs(w_u: np.ndarray,
         lr_nrcs_db = medfilt(nrcs_db, filter_factor)
         hr_nrcs_db = nrcs_db - lr_nrcs_db
 
-        w_u[np.where(hr_nrcs_db > threshold_nrcs)] = float("nan")
-        w_v[np.where(hr_nrcs_db > threshold_nrcs)] = float("nan")
+        w_u[np.where(hr_nrcs_db > threshold_nrcs)] = np.nan
+        w_v[np.where(hr_nrcs_db > threshold_nrcs)] = np.nan
     return w_u, w_v
 
 
@@ -283,8 +289,10 @@ def filter_nrcs(nrcs: np.ndarray,
     lr_cut_off  = np.full(shape, np.nan)
 
     for ind in range(3):
-        tmp = gaussian_filter(drtls.db(nrcs[:, :, ind]), sigma=(rfac / 2))
-        lr_nrcs[:, :, ind] = 10**(tmp[::rfac, ::rfac] / 10)
+        # tmp = gaussian_filter(drtls.db(nrcs[:, :, ind]), sigma=(rfac / 2))
+        # lr_nrcs[:, :, ind] = 10**(tmp[::rfac, ::rfac] / 10)
+        tmp = gaussian_filter(nrcs[:, :, ind], sigma=(rfac / 2))
+        lr_nrcs[:, :, ind] = tmp[::rfac, ::rfac]
 
         tmp = gaussian_filter(imacs[:, :, ind], sigma=(rfac / 2))
         lr_imacs[:, :, ind] = + tmp[::rfac, ::rfac]
@@ -343,9 +351,11 @@ def retrieve_wind(l1,
         # filtering applied for the pyramid levels
         print(f'process level {ind} of pyramid with {rfac[ind]} filtering')
         logger.info(f'process level {ind} of pyramid with {rfac[ind]} filtering')
+        
         if rfac[ind] != 1:
             _res = filter_nrcs(nrcs, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind, rfac[ind])
             lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr, lr_cut_off = _res
+        
         else:
             lr_nrcs = nrcs.copy()
             lr_wnd_dir = wnd_dir.copy()
@@ -354,45 +364,27 @@ def retrieve_wind(l1,
             lr_cut_off = cut_off.copy()
             retm.incm_ind_lr = retm.incm_ind.copy()
 
-        # select retrieval method (standard is two-step)
-        if retrieval_type == 'two_step':
-            _res = retm.retrieval_2(lr_nrcs, 
-                                    lr_imacs, 
-                                    lr_cut_off, 
-                                    dir0=lr_wnd_dir,
-                                    norm0=lr_wnd_norm, 
-                                    sigma_nrcs_db=0.2,
-                                    sigma_imacs=sigma_imacs[ind],
-                                    sigma_dir0=sigma_dir0[ind],
-                                    sigma_norm0=sigma_norm0[ind],
-                                    weight_imacs=weight_imacs[ind],
-                                    weight_nrcs=weight_nrcs[ind], 
-                                    window=None,
-                                    pol_ind=pol_ind)
-        else:
-            _res = retm.retrieval_1(lr_nrcs, 
-                                    lr_imacs, 
-                                    fetch, 
-                                    dir0=lr_wnd_dir,
-                                    norm0=lr_wnd_norm, 
-                                    sigma_nrcs_db=0.2,
-                                    sigma_imacs=sigma_imacs[ind],
-                                    sigma_dir0=sigma_dir0[ind],
-                                    sigma_norm0=sigma_norm0[ind],
-                                    weight_imacs=weight_imacs[ind],
-                                    weight_nrcs=weight_nrcs[ind], 
-                                    window=None,
-                                    debug=debug)
+        _res = retm.retrieval_2(
+            lr_nrcs, 
+            lr_imacs, 
+            lr_cut_off, 
+            dir0=lr_wnd_dir,
+            norm0=lr_wnd_norm, 
+            sigma_nrcs_db=0.2,
+            sigma_imacs=sigma_imacs[ind],
+            sigma_dir0=sigma_dir0[ind],
+            sigma_norm0=sigma_norm0[ind],
+            weight_nrcs=weight_nrcs[ind], 
+            weight_imacs=weight_imacs[ind],
+            window=None,
+            pol_ind=pol_ind)
         
         w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
 
-        # debugging
-        if logger.getEffectiveLevel() == logging.DEBUG:
-            import pickle
-            _dic = {'wnd_u': w_u, 'wnd_v': w_v, 'dca': dca_fwd}
-                    #  'j1a': j1a, 'j1b': j1b, 'j1d0': j1d0}
-            with open(f'l{ind}_rfac_{rfac[ind]}.pyo', 'wb') as f:
-                pickle.dump(_dic, f)
+        # Try to interpolate over the missing values at the burst edges
+        if ind == 0:
+            w_u = tools.interpolate_nans_2d(w_u)
+            w_v = tools.interpolate_nans_2d(w_v)
 
         # temporary storage for pyramidal retrieval
         if rfac[ind] != 1:
@@ -409,7 +401,7 @@ def retrieve_wind(l1,
 
     # clear NaN's
     if mask_invalid == True:
-        w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1d0, threshold_j)
+        w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1b, j1d0, threshold_j)
         w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length, threshold_nrcs)
 
     # apply filter to estimated Dopplers

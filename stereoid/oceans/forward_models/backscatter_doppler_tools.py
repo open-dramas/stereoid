@@ -567,12 +567,12 @@ def backscatter_doppler(
     return nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop
 
 
-# FIXME move thist to instrument/something
+# FIXME move this to instrument/something
 def add_noise(
     dic_in: dict, 
     par,
     dic_geom: dict
-) -> None:
+):
     
     nrcsd = dic_in['nrcs']
     dopd = dic_in['dop']
@@ -598,7 +598,7 @@ def add_noise(
         dic_geom["fstr_ati"] = fstr_ati
         dic_geom["fstr_s1"] = fstr_s1
     
-    if getattr(par,'mode') == 'WM':
+    if getattr(par,'mode') == 'WM' or getattr(par,'mode') == 'IWS':
         # REVIEW I'm only passing one of the two ObsGeos. Should we
         # consider both geometries for the noise?
         radarm = RadarModel(
@@ -611,6 +611,10 @@ def add_noise(
             b_ati=getattr(par,'b_ati'),
         )
         nrcs_o, dop_o = radarm.add_errors(nrcsd, dopd, f0=f0)
+
+        nrcs = tools.dic2xarray(nrcs_o,'nrcs',par)
+        dop = tools.dic2xarray(dop_o,'dop',par)
+        data_out = xr.merge([nrcs,dop])
     
     else:
     # -- Simulate the TOPS bursts and artefacts, then re-stitch the bursts back together
@@ -701,14 +705,14 @@ def add_noise(
                     nrcs_filt = gaussian_filter(stitched['nrcs'].sel(sat=sat,pol=pol),ml_fac/2)
                     data_out['nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
 
-                    std_nrcs_filt = gaussian_filter(stitched['std_nrcs'].sel(sat=sat,pol=pol),ml_fac/2)
-                    data_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs_filt, shape_init)/ml_fac
+                    std_nrcs = stitched['std_nrcs'].sel(sat=sat,pol=pol).values
+                    data_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs, shape_init)/np.sqrt(ml_fac)
 
                     dop_filt = gaussian_filter(stitched['dop'].sel(sat=sat,pol=pol),ml_fac/2)
                     data_out['dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
 
-                    std_dop_filt = gaussian_filter(stitched['std_dop'].sel(sat=sat,pol=pol),ml_fac/2)
-                    data_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop_filt, shape_init)/ml_fac
+                    std_dop = stitched['std_dop'].sel(sat=sat,pol=pol).values
+                    data_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop, shape_init)/np.sqrt(ml_fac)
                 
                     sync_err = stitched['ati_sync_err'].sel(sat=sat,pol=pol).to_numpy()
                     data_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
@@ -729,8 +733,8 @@ def add_noise(
         data_out.attrs['noise'] = 1
 
         # One day we will use xarrays throughout the entire processing chain...
-        nrcs_o = tools.xarray2dict(data_out,'nrcs')
-        dop_o = tools.xarray2dict(data_out,'dop')
+        # nrcs_o = tools.xarray2dict(data_out,'nrcs')
+        # dop_o = tools.xarray2dict(data_out,'dop')
 
     # return nrcs_o, dop_o, dic_geom
     return data_out, dic_geom

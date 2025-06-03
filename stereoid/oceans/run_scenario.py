@@ -535,9 +535,9 @@ def compute_lut(lut_cfg_path):
             os.makedirs(res_dir)
 
     # Set up multiprocessing pool
-    import multiprocessing
-    THREADS = getattr(par,'nprocessor')
-    pool = multiprocessing.Pool(THREADS)
+    # import multiprocessing
+    # THREADS = getattr(par,'nprocessor')
+    # pool = multiprocessing.Pool(THREADS)
 
     # Observation geometry
     logger.info("Build observation and geometry")
@@ -577,20 +577,20 @@ def compute_lut(lut_cfg_path):
     # Approx 1.25 hours per job
     num_jobs = len(jobs)
 
-    run_time = 1.25 * num_jobs / 24 / THREADS
-    logger.info('Estimated run time = ' + str(run_time))
+    # run_time = 1.25 * num_jobs / 24 / THREADS
+    # logger.info('Estimated run time = ' + str(run_time))
     
     # Distribute the jobs
-    pool.map(worker_lut, jobs)
-    pool.close()
+    # pool.map(worker_lut, jobs)
+    # pool.close()
     
     # For debugging locally 
     # Comment calls to pool to use
-    # num_done = 0
-    # for _job in jobs:
-    #     worker_lut(_job)
-    #     num_done = num_done + 1
-    #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
+    num_done = 0
+    for _job in jobs:
+        worker_lut(_job)
+        num_done = num_done + 1
+        print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
     pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km_'
@@ -906,6 +906,9 @@ def run_inversion(inv_config_path):
     config_copy_file = os.path.splitext(inv_config_file)[0] + '_' + t + '.cfg'
     config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
     shutil.copy(inv_config_path,config_copy_path)
+
+
+
 
 # Move this to a different file
 # def run_partition_swan(par, partition: bool):

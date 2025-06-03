@@ -2,10 +2,12 @@ import os
 import numpy as np
 from typing import Optional, Tuple
 
+import xarray as xr
 from numba import njit
 from drama import constants as cnst
 import drama.utils as drtls
 
+import stereoid.utils.tools as tools
 from stereoid.oceans.forward_model import ind_clip
 
 __author__ = "Paco Lopez Dekker"
@@ -132,406 +134,133 @@ class RetrievalModel(object):
         self.luts_ready = False
 
     def prepare_luts(self):
-        if self.cartesian:
-            self.__prepare_luts_cart()
-        else:
-            self.__prepare_luts_polar()
+        
+        # LUTs have the following indices:
+        #   0: w_v 
+        #   1: w_u 
+        #   2: incidence 
+        #   3: iwa
+        #   4: pol
+        #   5: sat
 
-    def __prepare_luts_cart(self):
-        if self.fwdm.fwdm_type == 'monostatic_proxy':
-            print("Monostatic proxy not implemented in cartesian approach...")
-        else:
-            if self.stereo:
-                lut_shp = self.fwdm.nrcs_crt[0, :, :, :, :, :].shape + (3,)
-                d_c2_ind = self.fwdm.at_distance_c2_ind
-            else:
-                lut_shp = self.fwdm.nrcs_crt[0, :, :, :, :, :].shape + (2,)
-                d_c2_ind = None
+        self.nrcs_lut       = self.fwdm.nrcs_crt.transpose()
+        self.dca_lut        = self.fwdm.dca_crt.transpose()
+        self.imacs_lut      = self.fwdm.imacs_crt.transpose()
+        self.cut_off_lut    = self.fwdm.cut_off_crt.transpose()
 
-            # PC: what is this? it adds a new dimension to the LUT 
-            # but it is just a copy of the 'sat' dim (i think) and adds no new information
+        self.luts_ready = True
 
-            # self.nrcs_lut   = add_dim_car(
-            #                     lut_shp, 
-            #                     self.fwdm.nrcs_crt,
-            #                     self.fwdm.monostatic_ind,
-            #                     self.fwdm.at_distance_c1_ind, 
-            #                     d_c2_ind)
-            
-            # self.dca_lut    = add_dim_car(
-            #                     lut_shp, 
-            #                     self.fwdm.dca_crt,
-            #                     self.fwdm.monostatic_ind,
-            #                     self.fwdm.at_distance_c1_ind, 
-            #                     d_c2_ind)
-            
-            # self.imacs_lut  = add_dim_car(lut_shp, 
-            #                     self.fwdm.imacs_crt,
-            #                     self.fwdm.monostatic_ind,
-            #                     self.fwdm.at_distance_c1_ind,
-            #                     d_c2_ind)
-            
-            # self.cut_off_lut = add_dim_car(
-            #                     lut_shp, 
-            #                     self.fwdm.cut_off_crt,
-            #                     self.fwdm.monostatic_ind,
-            #                     self.fwdm.at_distance_c1_ind,
-            #                     d_c2_ind)
-            
-            # PC: i am just doing this now
-            # LUTs have the following indices:
-            #   0: w_v 
-            #   1: w_u 
-            #   2: incidence 
-            #   3: iwa
-            #   4: pol
-            #   5: sat
-
-            self.nrcs_lut       = np.transpose(self.fwdm.nrcs_crt.values)
-            self.dca_lut        = np.transpose(self.fwdm.dca_crt.values)
-            self.imacs_lut      = np.transpose(self.fwdm.imacs_crt.values)
-            self.cut_off_lut    = np.transpose(self.fwdm.cut_off_crt.values)
-
-            self.luts_ready = True
-
-    def __prepare_luts_polar(self):
-        if self.fwdm.fwdm_type == 'monostatic_proxy':
-            if self.stereo:
-                lut_shp = self.fwdm.nrcsm[:, :, self.incm_ind, :, :].shape + (3,)
-            else:
-                lut_shp = self.fwdm.nrcsm[:, :, self.incm_ind, :, :].shape + (2,)
-            self.nrcs_lut = np.zeros(lut_shp)
-            self.nrcs_lut[:, :, :, 0] = self.fwdm.nrcsm[:, :, self.incm_ind,
-                                                        :, :]
-            tmp = self.fwdm.nrcsm[:, :, self.incm_ind, :, :]
-            self.nrcs_lut[:, :, :, 1] = np.roll(tmp, -self.bist_wdir_indoff,
-                                                axis=1)
-            if self.stereo:
-                self.nrcs_lut[:, :, :, 2] = np.roll(tmp, self.bist_wdir_indoff,
-                                                    axis=1)
-
-            self.isv_im_lut = np.zeros(lut_shp)
-            self.isv_im_lut[:, :, :, 0] = self.fwdm.isv_im[:, :, self.incm_ind,
-                                                           :, :]
-            tmp = self.fwdm.isv_im[:, :, self.incm_ind, :, :]
-            self.isv_im_lut[:, :, :, 1] = np.roll(tmp, -self.bist_wdir_indoff,
-                                                  axis=1)
-            if self.stereo:
-                self.isv_im_lut[:, :, :, 2] = np.roll(tmp,
-                                                      self.bist_wdir_indoff,
-                                                      axis=1)
-
-            self.dca_lut = np.zeros(lut_shp)
-            self.dca_lut[:, :, :, 0] = self.fwdm.dcam[:, :, self.incm_ind,
-                                                      :, :]
-            tmp = self.fwdm.dcam[:, :, self.incm_ind, :, :]
-            self.dca_lut[:, :, :, 1] = np.roll(tmp, -self.bist_wdir_indoff,
-                                               axis=1)
-            if self.stereo:
-                self.dca_lut[:, :, :, 2] = np.roll(tmp, self.bist_wdir_indoff,
-                                                   axis=1)
-
-            self.luts_ready = True
-        else:
-            if self.stereo:
-                lut_shp = self.fwdm.nrcsm[0, :, :, self.incm_ind, :, :].shape + (3,)
-                d_c2_ind = self.fwdm.at_distance_c2_ind
-            else:
-                lut_shp = self.fwdm.nrcsm[0, :, :, self.incm_ind, :, :].shape + (2,)
-                d_c2_ind = None
-
-            self.nrcs_lut = add_dim_pol(lut_shp, self.fwdm.nrcsm,
-                                        self.fwdm.monostatic_ind,
-                                        self.incm_ind,
-                                        self.fwdm.at_distance_c1_ind, d_c2_ind)
-            self.isv_im_lut = np.zeros(lut_shp)
-            self.isv_im_lut[:, :, :, 0] = self.fwdm.isv_im[:, :, self.incm_ind,
-                                                           :, :]
-            tmp = self.fwdm.isv_im[:, :, self.incb_ind, :, :]
-            _bist = self.bist_wdir_indoff
-            self.isv_im_lut[:, :, :, 1] = np.roll(tmp, -_bist, axis=1)
-            if self.stereo:
-                self.isv_im_lut[:, :, :, 2] = np.roll(tmp, _bist, axis=1)
-
-            self.dca_lut = add_dim_pol(lut_shp, self.fwdm.dcam,
-                                       self.fwdm.monostatic_ind, self.incm_ind,
-                                       self.fwdm.at_distance_c1_ind, d_c2_ind)
-
-            self.luts_ready = True
+    
 
     def retrieval_2(self, 
                     nrcs_v: np.ndarray, 
                     imacs_v: np.ndarray, 
                     cut_off_v: np.ndarray,
-                    sigma_nrcs_db: Optional[float] = 1,
-                    sigma_imacs: Optional[float] = 0.05e-3,
-                    sigma_dir0: Optional[float] = 1,
-                    pol_ind: Optional[int] = 1,
-                    dir0: Optional[np.ndarray] = None,
-                    norm0: Optional[np.ndarray] = None,
-                    sigma_norm0: Optional[float] = 7,
-                    dir0_spr: Optional[float] = np.pi/2,
-                    weight_nrcs: Optional[np.ndarray] = np.array([0.5, 1, 1]),
-                    weight_imacs: Optional[np.ndarray] = np.array([0.5, 1, 1]),
-                    window: Optional[str] = 'blackman',
-                    debug: Optional[bool] = False):
-        if self.cartesian:
-            return self.__retr_l2_cart(nrcs_v, 
-                                       imacs_v, 
-                                       cut_off_v, 
-                                       sigma_nrcs_db,
-                                       sigma_imacs, 
-                                       sigma_dir0, 
-                                       pol_ind, 
-                                       dir0,
-                                       dir0_spr, 
-                                       window, 
-                                       debug,
-                                       weight_nrcs=weight_nrcs,
-                                       weight_imacs=weight_imacs,
-                                       sigma_norm0=sigma_norm0, 
-                                       norm0=norm0)
-        else:
-            print("Polar not implemented!")
-            return 0
+                    sigma_nrcs_db: float,
+                    sigma_imacs: float,
+                    sigma_dir0: float,
+                    pol_ind: int,
+                    dir0: np.ndarray,
+                    norm0: np.ndarray,
+                    sigma_norm0: float,
+                    weight_nrcs: np.ndarray,
+                    weight_imacs: np.ndarray,
+                    window: str):
+          
+        return self.__retr_l2_cart( 
+            nrcs_v, 
+            imacs_v, 
+            cut_off_v,
+            dir0,
+            norm0, 
+            sigma_nrcs_db,
+            sigma_imacs, 
+            sigma_dir0, 
+            sigma_norm0=sigma_norm0,
+            weight_nrcs=weight_nrcs,
+            weight_imacs=weight_imacs,
+            window=window, 
+            pol_ind=pol_ind)
+        
 
-    @staticmethod
-    @njit
-    def __ret_l2_cart_loop(nrcs_f: np.ndarray, 
-                           imacs_f: np.ndarray,
-                           cut_off_f: np.ndarray, 
-                           sigma_nrcs_scl: float,
-                           weight_nrcs: np.ndarray,
-                           sigma_imacs: float, 
-                           weight_imacs: np.ndarray,
-                           pol_ind: int, 
-                           inc_ind: int,
-                           dir0_f: np.ndarray, 
-                           dir0_spr: float,
-                           sigma_dir0: float, 
-                           norm0: np.ndarray,
-                           sigma_norm0: float, 
-                           nrcs_lut: np.ndarray,
-                           dca_lut: np.ndarray, 
-                           imacs_lut: np.ndarray,
-                           cut_off_lut: np.ndarray, 
-                           w_u_v: np.ndarray,
-                           w_v_v: np.ndarray,
-                           progress_bar: Optional[bool] = True,
-                           debug: Optional[bool] = False
-                           ) -> Tuple[np.ndarray, np.ndarray, np.ndarray,
-                                      np.ndarray, np.ndarray, np.ndarray]:
-        # TODO remove w_u_v
-        """Estimate wind using brute force loop."""
-        ww_u = np.zeros((nrcs_f.shape[0]), dtype=np.float64)
-        ww_v = np.zeros((nrcs_f.shape[0]), dtype=np.float64)
-        wdir = np.arctan2(w_v_v.reshape((w_v_v.size, 1)),
-                          w_u_v.reshape((1, w_u_v.size,)))
-
-        # output cost functions if debug is on
-        if debug:
-            j1amat = np.full((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]),np.nan)
-            j1bmat = np.full((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]),np.nan)
-            j1d0mat = np.full((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]),np.nan)
-        else:
-            j1amat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
-            j1bmat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
-            j1d0mat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
-
-        fdca = np.zeros(nrcs_f.shape)
-        nus = nrcs_lut.shape[0]
-        # pg = progress_bar
-        # for ind in tools.progress(0, nrcs_f.shape[0], step=1,
-        #                           progress_bar=pg):
-
-        # go through all pixels
-        for ind in range(nrcs_f.shape[0]):
-
-            # cost function for first-guess estimate
-            if dir0_f is None:
-                j1d0 = np.zeros((1, 1))
-            elif norm0 is None:
-                _angle = np.angle(np.exp(1j * (wdir - dir0_f[ind])))
-                j1d0 = np.abs(_angle) > dir0_spr
-                j1d0 = 1e4 / sigma_dir0**2 * j1d0  # .reshape((j1d0.size, 1))
-            else:
-                u0 = norm0[ind] * np.cos(dir0_f[ind])
-                v0 = norm0[ind] * np.sin(dir0_f[ind])
-                w_u_vf = w_u_v.reshape((1, w_u_v.size))
-                w_v_vf = w_v_v.reshape((w_v_v.size, 1))
-                j1d0 = (np.sqrt((w_u_vf - u0)**2 + (w_v_vf - v0)**2) / sigma_norm0**2)
-
-            # in the first guess we assume iwa=0.84 (fully developed) as nrcs has a weak dependence on wave age
-            # we take therefore a cut-off index of 0 (cut-off at fully developed sea)
-            cut_off_ind = 0
-
-            # LUTs have the following indices:
-            #   0: w_v 
-            #   1: w_u 
-            #   2: incidence 
-            #   3: iwa
-            #   4: pol
-            #   5: sat
-
-            # two-step retrieval
-            it_max = 2
-            v_temp = 10
-            for it in range (0,it_max):
-                cut_off_tv = cut_off_f[ind]
-
-                # cost function for the NRCS
-                nrcs_tv = nrcs_f[ind]
-                var_nrcs = (sigma_nrcs_scl * nrcs_tv) ** 2
-                _diff = (nrcs_lut[:, :, inc_ind[ind], cut_off_ind, pol_ind, :] - nrcs_tv)**2
-                j1a = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
-
-                # cost function for the iMACS
-                # in the first round we set the iMACS cost function to nearly zero, because iMACS needs a 'good' IWA
-                imacs_tv = imacs_f[ind]
-                var_imacs = sigma_imacs ** 2
-                _diff = (imacs_lut[:, :, inc_ind[ind], cut_off_ind, pol_ind, :] - imacs_tv) ** 2
-                j1b = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
-                if it == 0:
-                    j1b = np.zeros(j1a.shape)
-                else:
-                    # FIXME: these settings are a bit arbitrary
-                    if np.logical_and(np.mean(cut_off_tv) < 70,np.mean(cut_off_tv) > 0):
-                        j1b = np.zeros(j1a.shape)
-
-                # total cost function (NRCS + iMACS + first guess)
-                j1 = j1a + j1b + j1d0
-                indind = np.argmin(j1)
-                u_ind = indind % nus
-                v_ind = int(indind / nus)
-
-                # find an updated estimate of the iwa from the cut-off and iterate one more time
-                if it == 0:
-                    v_temp = np.sqrt(w_u_v[u_ind] ** 2 + w_v_v[v_ind] ** 2)
-                    j2 = np.sum((cut_off_lut[u_ind, v_ind, inc_ind[ind], :, pol_ind, :] - cut_off_tv) ** 2, axis=-1)
-                    if np.mean(cut_off_tv) < 70:
-                        j2=np.sum((cut_off_lut[u_ind, v_ind, inc_ind[ind], :, pol_ind, :] - np.ones(3)*70) ** 2, axis=-1)
-                    cut_off_ind = np.argmin(j2)
-
-                    # for whenever you do not want to use the cutoff (in par file set no_iwa=1)
-                    if np.mean(cut_off_tv) == 0:
-                        cut_off_ind = 0
-
-            # get stress-equivalent wind speed
-            #v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
-            
-
-            ww_u[ind] = w_u_v[u_ind]
-            ww_v[ind] = w_v_v[v_ind]
-
-            # get wave-Doppler
-            fdca[ind] = dca_lut[u_ind, v_ind, inc_ind[ind], cut_off_ind, pol_ind, :]
-
-            # output cost functions if debug is on
-            if debug:
-                j1amat[ind, :, :] = j1a
-                j1bmat[ind, :, :] = j1b
-                j1d0mat[ind, :, :] = j1d0
-            else:
-                j1amat[ind, 0, 0] = np.nanmin(j1a)
-                j1bmat[ind, 0, 0] = np.nanmin(j1b + j1b)
-                j1d0mat[ind, 0, 0] = np.nanmin(j1a + j1b + j1d0)
-
-        return ww_u, ww_v, fdca, j1amat, j1bmat, j1d0mat
-
-    def __retr_l2_cart(self, 
-                       nrcs_v: np.ndarray, 
-                       imacs_v: np.ndarray, 
-                       cut_off_v: np.ndarray, 
-                       sigma_nrcs_db: float,
-                       sigma_imacs: float,
-                       sigma_dir0: float, 
-                       pol_ind: int,
-                       dir0: np.ndarray, 
-                       dir0_spr: float,
-                       window: str, 
-                       debug: bool,
-                       weight_nrcs: np.ndarray,
-                       weight_imacs: np.ndarray,
-                       norm0: Optional[np.ndarray] = None,
-                       sigma_norm0: Optional[float] = 7):
+    def __retr_l2_cart(
+            self, 
+            nrcs: np.ndarray, 
+            imacs: np.ndarray, 
+            cut_off: np.ndarray,
+            dir0d: np.ndarray,
+            norm0: np.ndarray,  
+            sigma_nrcs_db: float,
+            sigma_imacs: float,
+            sigma_dir0: float,
+            sigma_norm0: float,
+            weight_nrcs: np.ndarray,
+            weight_imacs: np.ndarray,
+            window: str,
+            pol_ind: int):
+        
         """
 
         Parameters
         ----------
-        nrcs_v
-        imacs_v
-        cut_off_v
-        sigma_nrcs_db
-        sigma_imacs
-        sigma_dir0
-        pol_ind
-        dir0
-        dir0_spr
-        window
-        debug
-        weight_nrcs
-        weight_imacs
-        norm0
-        sigma_norm0
+        nrcs: np.ndarray, 
+        imacs: np.ndarray, 
+        cut_off: np.ndarray,
+        dir0: np.ndarray,
+        norm0: np.ndarray,  
+        sigma_nrcs_db: float,
+        sigma_imacs: float,
+        sigma_dir0: float,
+        sigma_norm0: float,
+        weight_nrcs: np.ndarray,
+        weight_imacs: np.ndarray,
+        window: str,
+        pol_ind: int
 
         Returns
         -------
 
         """
-        
+        # Read LUT data
         if not (self.check_obs_geo() and self.luts_ready):
-            # print("Updating retrieval LUTs")
             self.prepare_luts()
-        if dir0 is None:
-            dir0d = None
-        else:
-            dir0d = np.radians(dir0)
+
+        shp_in = nrcs.shape
+        dir0 = np.radians(dir0d)
         
-        if nrcs_v.ndim > 1:
-            # 'vectorize' inputs
-            shp_in      = nrcs_v.shape
-            nrcs_f      = nrcs_v.reshape((int(nrcs_v.size/nrcs_v.shape[-1]),nrcs_v.shape[-1]))
-            cut_off_f   = cut_off_v.reshape((int(nrcs_v.size / nrcs_v.shape[-1]),nrcs_v.shape[-1]))
-            dir0_f      = dir0d.reshape((int(nrcs_v.size/nrcs_v.shape[-1])))
-            imacs_f     = imacs_v.reshape((int(imacs_v.size / imacs_v.shape[-1]),imacs_v.shape[-1]))
-            norm0_f     = None
-
-            if norm0 is not None:
-                norm0_f = norm0.reshape((int(nrcs_v.size/nrcs_v.shape[-1])))
-
+        if nrcs.ndim > 1:
+            
             sigma_nrcs_scl = (10**(sigma_nrcs_db/10) - 1)
 
             # Take care of NaNs
-            
-            n_lut = np.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
-            d_lut = np.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
-            i_lut = np.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
-            c_lut = np.where(np.isnan(self.cut_off_lut), 1e3, self.cut_off_lut)
-            inc_ind = self.incm_ind_lr + np.zeros_like(nrcs_v[..., 0]).astype(int)
+            n_lut = xr.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
+            d_lut = xr.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
+            i_lut = xr.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
+            c_lut = xr.where(np.isnan(self.cut_off_lut), 1e3, self.cut_off_lut)
+            inc_ind = self.incm_ind_lr + np.zeros_like(nrcs[..., 0]).astype(int)
             inc_ind = inc_ind.flatten()
 
             # retrieve wind vectors, wave-Dopplers and output cost functions
-            _res = self.__ret_l2_cart_loop(nrcs_f, 
-                                           imacs_f, 
-                                           cut_off_f,
-                                           sigma_nrcs_scl, 
-                                           weight_nrcs,
-                                           sigma_imacs, 
-                                           weight_imacs,
-                                           pol_ind, 
-                                           inc_ind, 
-                                           dir0_f, 
-                                           dir0_spr,
-                                           sigma_dir0, 
-                                           norm0_f, 
-                                           sigma_norm0,
-                                           n_lut, 
-                                           d_lut, 
-                                           i_lut, 
-                                           c_lut,
-                                           self.fwdm.w_u, 
-                                           self.fwdm.w_v,
-                                           debug=debug)
+            _res = self.__ret_l2_cart_loop(
+                nrcs, 
+                imacs, 
+                cut_off,
+                sigma_nrcs_scl, 
+                weight_nrcs,
+                sigma_imacs, 
+                weight_imacs,
+                pol_ind, 
+                inc_ind, 
+                dir0,
+                sigma_dir0, 
+                norm0, 
+                sigma_norm0,
+                n_lut, 
+                d_lut, 
+                i_lut, 
+                c_lut,
+                self.fwdm.w_u, 
+                self.fwdm.w_v)
             
             w_u, w_v, fdca, j1a, j1b, j1d0 = _res
 
@@ -549,73 +278,38 @@ class RetrievalModel(object):
             print("Not implemented!")
             return 0
 
-    def retrieval_1(self, nrcs_v: np.ndarray, imacs_v: np.ndarray,
-                    fetch: float, sigma_nrcs_db: Optional[float] = 1,
-                    sigma_imacs: Optional[float] = 0.05e-3,
-                    sigma_dir0: Optional[float] = 1,
-                    pol_ind: Optional[int] = 1,
-                    dir0: Optional[np.ndarray] = None,
-                    norm0: Optional[np.ndarray] = None,
-                    sigma_norm0: Optional[float] = 7,
-                    dir0_spr: Optional[float] = np.pi/2,
-                    weight_nrcs: Optional[np.ndarray] = np.array([0.5, 1, 1]),
-                    weight_imacs: Optional[np.ndarray] = np.array([0.5, 1, 1]),
-                    window: Optional[str] = 'blackman',
-                    debug: Optional[bool] = False):
-        if self.cartesian:
-            return self.__retr_l1_cart(nrcs_v, 
-                                       imacs_v, 
-                                       fetch, 
-                                       sigma_nrcs_db,
-                                       sigma_imacs, 
-                                       sigma_dir0, 
-                                       pol_ind, 
-                                       dir0,
-                                       dir0_spr, 
-                                       window, 
-                                       debug,
-                                       weight_nrcs=weight_nrcs,
-                                       weight_imacs=weight_imacs,
-                                       sigma_norm0=sigma_norm0, 
-                                       norm0=norm0)
-        else:
-            return self.__retr_l1_polar(nrcs_v, 
-                                        imacs_v, 
-                                        sigma_nrcs_db,
-                                        sigma_imacs, 
-                                        sigma_dir0, 
-                                        pol_ind, 
-                                        dir0,
-                                        dir0_spr, 
-                                        window, 
-                                        debug)
 
     @staticmethod
-    @njit
-    def __ret_l1_cart_loop(nrcs_f: np.ndarray, 
-                           imacs_f: np.ndarray,
-                           fetch: float, 
+    # @njit
+    def __ret_l2_cart_loop(nrcs: np.ndarray, 
+                           imacs: np.ndarray,
+                           cut_off: np.ndarray, 
                            sigma_nrcs_scl: float,
                            weight_nrcs: np.ndarray,
                            sigma_imacs: float, 
                            weight_imacs: np.ndarray,
                            pol_ind: int, 
                            inc_ind: int,
-                           dir0_f: np.ndarray, 
-                           dir0_spr: float,
+                           dir0: np.ndarray, 
                            sigma_dir0: float, 
                            norm0: np.ndarray,
                            sigma_norm0: float, 
-                           nrcs_lut: np.ndarray,
-                           dca_lut: np.ndarray, 
-                           imacs_lut: np.ndarray,
-                           iwa_lut: np.ndarray, 
+                           nrcs_lut: xr.DataArray,
+                           dca_lut: xr.DataArray, 
+                           imacs_lut: xr.DataArray,
+                           cut_off_lut: xr.DataArray, 
                            w_u_v: np.ndarray,
                            w_v_v: np.ndarray,
                            progress_bar: Optional[bool] = True,
-                           debug: Optional[bool] = False
                            ) -> Tuple[np.ndarray, np.ndarray, np.ndarray,
                                       np.ndarray, np.ndarray, np.ndarray]:
+
+        # Flatten inputs
+        nrcs_f      = nrcs.reshape((int(nrcs.size/nrcs.shape[-1]),nrcs.shape[-1]))
+        cut_off_f   = cut_off.reshape((int(nrcs.size/nrcs.shape[-1]),nrcs.shape[-1]))
+        imacs_f     = imacs.reshape((int(imacs.size/imacs.shape[-1]),imacs.shape[-1]))
+        norm0_f     = norm0.reshape((int(nrcs.size/nrcs.shape[-1])))
+        dir0_f      = dir0.reshape((int(nrcs.size/nrcs.shape[-1])))
         
         # TODO remove w_u_v
         """Estimate wind using brute force loop."""
@@ -623,256 +317,125 @@ class RetrievalModel(object):
         ww_v = np.zeros((nrcs_f.shape[0]), dtype=np.float64)
         wdir = np.arctan2(w_v_v.reshape((w_v_v.size, 1)),
                           w_u_v.reshape((1, w_u_v.size,)))
-        if debug:
-            j1amat = np.full((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]), np.nan)
-            j1bmat = np.full((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]), np.nan)
-            j1d0mat = np.full((nrcs_f.shape[0], wdir.shape[0], wdir.shape[1]),np.nan)
-        else:
-            j1amat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
-            j1bmat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
-            j1d0mat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
 
-        fdca = np.zeros(nrcs_f.shape)
-        nus = nrcs_lut.shape[3]
-        # pg = progress_bar
-        # for ind in tools.progress(0, nrcs_f.shape[0], step=1,
-        #                           progress_bar=pg):
-        for ind in range(nrcs_f.shape[0]):
-            if dir0_f is None:
-                j1d0 = np.zeros((1, 1))
-            elif norm0 is None:
-                iwa = np.min(iwa_lut)
-                _angle = np.angle(np.exp(1j * (wdir - dir0_f[ind])))
-                j1d0 = np.abs(_angle) > dir0_spr
-                j1d0 = 1e4 / sigma_dir0**2 * j1d0  # .reshape((j1d0.size, 1))
+        
+        j1amat  = np.full((nrcs_f.shape[0], 1, 1), np.nan)
+        j1bmat  = np.full((nrcs_f.shape[0], 1, 1), np.nan)
+        j1d0mat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
+
+        fdca    = np.zeros(nrcs_f.shape)
+        nus     = nrcs_lut.shape[0]
+        
+        # Loop over all pixels
+        pg = progress_bar
+        for ind in tools.progress(0, nrcs_f.shape[0], step=1, progress_bar=pg):
+        # for ind in range(nrcs_f.shape[0]):
+
+            # Do not try to invert NaNs (ie. at the burst edges)
+            if any(np.isnan(nrcs_f[ind])):
+                
+                ww_u[ind] = np.nan
+                ww_v[ind] = np.nan
+                fdca[ind] = np.nan
+
+                j1a = np.nan
+                j1b = np.nan
+                j1d0 = np.nan
+
             else:
-                X = fetch * G / norm0[ind]**2
-                iwa = 0.84 * np.tanh((X / X_0)**0.4)**(-0.75)
-                u0 = norm0[ind] * np.cos(dir0_f[ind])
-                v0 = norm0[ind] * np.sin(dir0_f[ind])
+
+                # This happens when the initial low-res result is a nan, but the current pixel is not,
+                # i.e. at the burst edges
+                if np.isnan(norm0_f[ind]) or np.isnan(dir0_f[ind]):
+                    if ind > 0:
+                        norm0_f[ind] = norm0_f[ind-1]
+                        dir0_f[ind] = dir0_f[ind-1]
+                    else:
+                        norm0_f[ind] = 0.
+                        dir0_f[ind] = 0.
+
+
+                # cost function for first-guess estimate
+                u0 = norm0_f[ind] * np.cos(dir0_f[ind])
+                v0 = norm0_f[ind] * np.sin(dir0_f[ind])
                 w_u_vf = w_u_v.reshape((1, w_u_v.size))
                 w_v_vf = w_v_v.reshape((w_v_v.size, 1))
-                j1d0 = (np.sqrt((w_u_vf - u0)**2 + (w_v_vf - v0)**2)
-                        / sigma_norm0**2)
+                j1d0 = (np.sqrt((w_u_vf - u0)**2 + (w_v_vf - v0)**2) / sigma_norm0**2)
 
-            iwa_diff = np.abs(iwa_lut - iwa)
-            iwa_ind = np.argmin(iwa_diff)
-            nrcs_tv = nrcs_f[ind]
-            imacs_tv = imacs_f[ind]
-            var_nrcs = (sigma_nrcs_scl * nrcs_tv)**2
-            var_imacs = sigma_imacs**2
-            _diff = (nrcs_lut[iwa_ind, pol_ind, inc_ind[ind]] - nrcs_tv)**2
-            j1a = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
-            _diff = (imacs_lut[iwa_ind, pol_ind, inc_ind[ind]] - imacs_tv)**2
-            j1b = np.sum(_diff * weight_imacs**2 / var_imacs, axis=-1)
-            j1 = j1a + j1b + j1d0
-            indind = np.argmin(j1)
-            u_ind = indind % nus
-            v_ind = int(indind / nus)
-            # v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
-            ww_u[ind] = w_u_v[u_ind]
-            ww_v[ind] = w_v_v[v_ind]
-            fdca[ind] = dca_lut[iwa_ind, pol_ind, inc_ind[ind], v_ind, u_ind]
-            if debug:
-                j1amat[ind, :, :] = j1a
-                j1bmat[ind, :, :] = j1b
-                j1d0mat[ind, :, :] = j1d0
-            else:
-                j1amat[ind, 0, 0] = np.nanmin(j1a)
-                j1bmat[ind, 0, 0] = np.nanmin(j1b + j1b)
-                j1d0mat[ind, 0, 0] = np.nanmin(j1a + j1b + j1d0)
+                # in the first guess we assume iwa=0.84 (fully developed) as nrcs has a weak dependence on wave age
+                # we take therefore a cut-off index of 0 (cut-off at fully developed sea)
+                cut_off_ind = 0
+
+                # LUTs have the following indices:
+                #   0: w_v 
+                #   1: w_u 
+                #   2: incidence 
+                #   3: iwa
+                #   4: pol
+                #   5: sat
+
+                # two-step retrieval
+                it_max = 2
+                v_temp = 10
+                for it in range (0,it_max):
+                    cut_off_tv = cut_off_f[ind]
+
+                    # cost function for the NRCS
+                    nrcs_tv = nrcs_f[ind]
+                    var_nrcs = (sigma_nrcs_scl * nrcs_tv) ** 2
+                    _diff = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - nrcs_tv)**2
+                    # _diff = (nrcs_lut[:, :, inc_ind[ind], cut_off_ind, pol_ind, :].values - nrcs_tv)**2
+                    j1a = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
+
+                    # cost function for the iMACS
+                    # in the first round we set the iMACS cost function to nearly zero, because iMACS needs a 'good' IWA
+                    imacs_tv = imacs_f[ind]
+                    var_imacs = sigma_imacs ** 2
+                    _diff = (imacs_lut.isel(incidence=inc_ind[ind], wave_age=cut_off_ind, pol=pol_ind).values - imacs_tv) ** 2
+                    j1b = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
+                    if it == 0:
+                        j1b = np.zeros(j1a.shape)
+                    else:
+                        # FIXME: these settings are a bit arbitrary
+                        if np.logical_and(np.mean(cut_off_tv) < 70,np.mean(cut_off_tv) > 0):
+                            j1b = np.zeros(j1a.shape)
+
+                    # total cost function (NRCS + iMACS + first guess)
+                    j1 = j1a + j1b + j1d0
+                    indind = np.argmin(j1)
+                    u_ind = indind % nus
+                    v_ind = int(indind / nus)
+
+                    # find an updated estimate of the iwa from the cut-off and iterate one more time
+                    if it == 0:
+                        v_temp = np.sqrt(w_u_v[u_ind] ** 2 + w_v_v[v_ind] ** 2)
+                        j2 = np.sum((cut_off_lut.isel(w_v=u_ind, w_u=v_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
+                        # j2 = np.sum((cut_off_lut[v_ind, u_ind, inc_ind[ind], :, pol_ind, :] - cut_off_tv) ** 2, axis=-1)
+                        if np.mean(cut_off_tv) < 70:
+                            j2=np.sum((cut_off_lut.isel(w_v=u_ind, w_u=v_ind, incidence=inc_ind[ind], pol=pol_ind).values - np.ones(3)*70) ** 2, axis=-1)
+                        cut_off_ind = np.argmin(j2)
+
+                        # for whenever you do not want to use the cutoff (in par file set no_iwa=1)
+                        if np.mean(cut_off_tv) == 0:
+                            cut_off_ind = 0
+
+                # get stress-equivalent wind speed
+                #v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
+            
+
+                ww_u[ind] = w_u_v[u_ind]
+                ww_v[ind] = w_v_v[v_ind]
+
+                # get wave-Doppler
+                fdca[ind] = dca_lut.isel(w_v=u_ind, w_u=v_ind, incidence=inc_ind[ind], wave_age=cut_off_ind, pol=pol_ind).values
+                # fdca[ind] = dca_lut[v_ind, u_ind, inc_ind[ind], cut_off_ind, pol_ind, :]
+
+            # Update cost function values
+            j1amat[ind, 0, 0] = np.nanmin(j1a)
+            j1bmat[ind, 0, 0] = np.nanmin(j1b)
+            j1d0mat[ind, 0, 0] = np.nanmin(j1d0)
+
         return ww_u, ww_v, fdca, j1amat, j1bmat, j1d0mat
-
-    def __retr_l1_cart(self, 
-                       nrcs_v: np.ndarray, 
-                       imacs_v: np.ndarray,
-                       fetch: float, 
-                       sigma_nrcs_db: float,
-                       sigma_imacs: float, 
-                       sigma_dir0: float, 
-                       pol_ind: int,
-                       dir0: np.ndarray, 
-                       dir0_spr: float,
-                       window: str, 
-                       debug: bool,
-                       weight_nrcs: Optional[np.ndarray] = np.array([1., 1., 1.]),
-                       weight_imacs: Optional[np.ndarray] = np.array([1., 1., 1.]),
-                       norm0: Optional[np.ndarray] = None,
-                       sigma_norm0: Optional[float] = 7):
-        
-        """Estimate wind from NRCS.
-        TODO: Number of return arrays should not vary in a function
-        TODO: Pass dir0 in radians
-        :param nrcs_v:
-        :param imacs_v:
-        :param dir0: force wind direction to be in half plane defined by dir0
-        :return:
-        """
-        weight_nrcs = np.array(weight_nrcs)
-        weight_imacs = np.array(weight_imacs)
-        if not (self.check_obs_geo() and self.luts_ready):
-            # print("Updating retrieval LUTs")
-            self.prepare_luts()
-        if dir0 is None:
-            dir0d = None
-        else:
-            dir0d = np.radians(dir0)
-        if nrcs_v.ndim > 1:
-            shp_in = nrcs_v.shape
-            nrcs_f = nrcs_v.reshape((int(nrcs_v.size/nrcs_v.shape[-1]),nrcs_v.shape[-1]))
-            dir0_f = dir0d.reshape((int(nrcs_v.size/nrcs_v.shape[-1])))
-            norm0_f = None
-            if norm0 is not None:
-                norm0_f = norm0.reshape((int(nrcs_v.size/nrcs_v.shape[-1])))
-            imacs_f = imacs_v.reshape((int(imacs_v.size / imacs_v.shape[-1]),imacs_v.shape[-1]))
-            sigma_nrcs_scl = (10**(sigma_nrcs_db/10) - 1)
-
-            w_u = np.zeros(nrcs_f.shape[0])
-            w_v = np.zeros(nrcs_f.shape[0])
-            wdir = np.arctan2(self.fwdm.w_v.reshape((self.fwdm.w_v.size, 1)),
-                              self.fwdm.w_u.reshape((1, self.fwdm.w_u.size,)))
-            n_lut = np.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
-            d_lut = np.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
-            i_lut = np.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
-            inc_ind = self.incm_ind_lr + np.zeros_like(nrcs_v[..., 0]).astype(int)
-            inc_ind = inc_ind.flatten()
-            _res = self.__ret_l1_cart_loop(nrcs_f, 
-                                           imacs_f, 
-                                           fetch,
-                                           sigma_nrcs_scl, 
-                                           weight_nrcs,
-                                           sigma_imacs, 
-                                           weight_imacs,
-                                           pol_ind, 
-                                           inc_ind, 
-                                           dir0_f, 
-                                           dir0_spr,
-                                           sigma_dir0, 
-                                           norm0_f, 
-                                           sigma_norm0,
-                                           n_lut, 
-                                           d_lut, 
-                                           i_lut, 
-                                           self.waveage,
-                                           self.fwdm.w_u, 
-                                           self.fwdm.w_v,
-                                           debug=debug)
-            
-            w_u, w_v, fdca, j1a, j1b, j1d0 = _res
-            fdca = fdca.reshape(shp_in)
-            if fdca.ndim == 3:
-                # it is an image
-                # dca_fwd_f = np.zeros_like(fdca)
-                # this is not really correct, we should estimate the wind,
-                # filter it, and then estimate the
-                # dca_fwd, as the wind to dca relation is not linear.
-                # But this should be fine if
-                # it doesn't vary too much around the local mean value
-                if window is not None:
-                    for it in range(shp_in[-1]):
-                        ws = int(np.floor(self.wave_doppler_corr_length / self.grid_spacing))
-                        fdca[:, :, it] = drtls.smooth(fdca[:, :, it], ws, window=window)
-            
-            return (w_u.reshape(shp_in[:-1]), w_v.reshape(shp_in[:-1]), j1a,
-                    j1b, j1d0, fdca)
-
-        else:
-            var_nrcs = ((10**(sigma_nrcs_db/10) - 1) * nrcs_v)**2
-            j1a = np.sum((ret.nrcs_lut[pol_ind] - nrcs_v)**2 / var_nrcs,
-                         axis=-1)
-            # j1b = np.sum((ret.isv_im_lut[pol_ind] - isv_im_v)**2,
-            #              axis=-1) / sigma_isv**2
-            j1 = j1a + j1d0
-            dirind, spdind = np.unravel_index(j1.argmin(), j1.shape)
-            windv = (self.fwdm.wspeedv[spdind], self.fwdm.wdirv[dirind])
-            fdca = self.dca_lut[pol_ind, dirind, spdind]
-            if debug is True:
-                return windv, self.dca_lut[pol_ind, dirind, spdind], j1a, j1b
-            else:
-                return windv[0], windv[1], fdca
-
-    def __retr_l1_polar(self, 
-                        nrcs_v, 
-                        isv_im_v, 
-                        sigma_nrcs_db, 
-                        sigma_isv,
-                        pol_ind, 
-                        dir0, 
-                        dir0_spr,
-                        window, 
-                        debug):
-        """
-        WARNING: this function has not been updated with the varying iwa and
-        wind and is obsolete compared to the cartesian one
-        :param nrcs_v:
-        :param isv_im_v:
-        :param dir0: force wind direction to be in half plane defined by dir0
-        :return:
-        """
-        if not (self.check_obs_geo() and self.luts_ready):
-            # print("Updating retrieval LUTs")
-            self.prepare_luts()
-        if dir0 is None:
-            j1d0 = 0
-        else:
-            # TODO angle in degrees in the code?
-            _angle = np.angle(np.exp(1j * np.radians(self.fwdm.wdirv - dir0)))
-            j1d0 = np.abs(_angle) > dir0_spr
-            j1d0 = 1e4 * j1d0.reshape((j1d0.size, 1))
-        if nrcs_v.ndim > 1:
-            shp_in = nrcs_v.shape
-            nrcs_f = nrcs_v.reshape((int(nrcs_v.size/nrcs_v.shape[-1]),
-                                     nrcs_v.shape[-1]))
-            # isv_im_f = isv_im_v.reshape((int(nrcs_v.size / nrcs_v.shape[-1]),
-            #                              nrcs_v.shape[-1]))
-            sigma_nrcs_scl = (10**(sigma_nrcs_db/10) - 1)
-            wdir = np.zeros(nrcs_f.shape[0])
-            wspd = np.zeros(nrcs_f.shape[0])
-            fdca = np.zeros(nrcs_f.shape)
-
-            for ind in range(nrcs_f.shape[0]):
-                nrcs_tv = nrcs_f[ind]
-                # isv_im_tv = isv_im_f[ind]
-                var_nrcs = (sigma_nrcs_scl * nrcs_tv)**2
-                _diff_lut = (self.nrcs_lut[pol_ind] - nrcs_tv) ** 2
-                j1a = np.sum(_diff_lut / var_nrcs, axis=-1)
-                # j1b = np.sum(np.abs(self.isv_im_lut[pol_ind] - isv_im_tv)**2,
-                #              axis=-1) / sigma_isv ** 2
-                j1 = j1a + j1d0
-                dirind, spdind = np.unravel_index(j1.argmin(), j1.shape)
-                wdir[ind] = self.fwdm.wdirv[dirind]
-                wspd[ind] = self.fwdm.wspeedv[spdind]
-                fdca[ind] = self.dca_lut[pol_ind, dirind, spdind]
-            fdca = fdca.reshape(shp_in)
-            if fdca.ndim == 3:
-                # it is an image
-                # dca_fwd_f = np.zeros_like(fdca)
-                # this is not really correct, we should estimate the wind,
-                # filter it, and then estimate the
-                # dca_fwd, as the wind to dca relation is not linear.
-                # But this should be fine if
-                # it doesn't vary too much around the local mean value
-                if self.wave_doppler_corr_length > 0:
-                    for it in range(shp_in[-1]):
-                        ws = int(np.floor(self.wave_doppler_corr_length / self.grid_spacing))
-                        fdca[:, :, it] = drtls.smooth(fdca[:, :, it], ws, window=window)
-            
-            return wspd.reshape(shp_in[:-1]), wdir.reshape(shp_in[:-1]), fdca
-
-        else:
-            var_nrcs = ((10**(sigma_nrcs_db/10) - 1) * nrcs_v)**2
-            j1a = np.sum(np.abs(ret.nrcs_lut[pol_ind] - nrcs_v)**2 / var_nrcs, axis=-1)
-            j1b = np.sum(np.abs(ret.isv_im_lut[pol_ind] - isv_im_v) ** 2, axis=-1) / sigma_isv**2
-            j1 = j1a + j1b + j1d0
-            
-            dirind, spdind = np.unravel_index(j1.argmin(), j1.shape)
-            windv = (self.fwdm.wspeedv[spdind], self.fwdm.wdirv[dirind])
-            fdca = self.dca_lut[pol_ind, dirind, spdind]
-            
-            if debug:
-                return windv, self.dca_lut[pol_ind, dirind, spdind], j1a, j1b
-            else:
-                return windv[0], windv[1], fdca
 
     def tscv(self, 
              dca_radar: np.ndarray, 
