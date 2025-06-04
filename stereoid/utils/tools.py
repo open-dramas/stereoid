@@ -67,3 +67,15 @@ def print_info_spec(spec_type: str):
             "Local wind used for Kudryavtsev spectrum \n"
             "No transfer functions"
         )
+
+def sort_dataset(ds):
+        
+    # sat
+    order = ['S1','HA','HB']
+    ds = ds.sel(sat=order)
+
+    # pol
+    order = ['m','M']
+    ds = ds.sel(pol=order)
+
+    return ds
