@@ -140,3 +140,15 @@ def interpolate_nans_2d(data, method='nearest'):
     
     interpolated = griddata(points=(x[mask], y[mask]),values=values[mask], xi=(x, y), method='nearest')
     return interpolated.reshape(data.shape)
+
+def sort_dataset(ds):
+        
+    # sat
+    order = ['S1','HA','HB']
+    ds = ds.sel(sat=order)
+
+    # pol
+    order = ['m','M']
+    ds = ds.sel(pol=order)
+
+    return ds

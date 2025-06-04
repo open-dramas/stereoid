@@ -15,6 +15,7 @@ import stereoid.oceans.scene_preparation.read_scenarios as read_scenarios
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 import stereoid.oceans.forward_models.spectrum_tools as spectrum_tools
 import stereoid.oceans.forward_models.backscatter_doppler_tools as bkscatter_doppler
+import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
 import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.oceans.io.write_tools as write_tools
 import stereoid.oceans.io.read_tools as read_tools
@@ -790,40 +791,19 @@ def run_inversion(inv_config_path):
     Returns:
     None
     """
-    import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
+    
 
     # -- Read params
     par             = read_inv_config(inv_config_path)
-    lut_directory   = getattr(par,'lut_directory')
-    lut_pattern     = getattr(par,'lut_pattern')
     run_dir         = getattr(par,'main_out')
-    run_name        = getattr(par,'run_name')
-    norm0           = getattr(par,'norm0')
-    dir0            = getattr(par,'dir0')
     rfac            = getattr(par,'pyramid_factor').astype(int)
-    dau             = getattr(par,'dau')
     
-    # -- Read Lut
-    # logger.info('Read LUT')
-    # list_lut = {}
-    # for key in ('nrcs', 'dop', 'imacs', 'cut_off'):
-    #     lut_file = f'{key}_{lut_pattern}'
-    #     list_lut[key] = {'file': os.path.join(lut_directory, lut_file)}
-    # lut = retrieval_tools.read_lut(list_lut)
-
+    # -- Read LUTs
     lut = retrieval_tools.read_lut_xr(par)
 
     # -- Read L1 data
     logger.info('Read Data')
     l1 = retrieval_tools.read_L1_xr(run_dir,par)
-    
-    # Put read data into form expected by program
-    # FIXME: implement xarray throughout processing
-    dic_l1 = {}
-    dic_l1['nrcs']      = l1['nrcs'].values
-    dic_l1['dop']       = l1['dop'].values
-    dic_l1['cut_off']   = l1['cut_off'].values
-    dic_l1['imacs']     = np.imag(l1['macs'].values) # Reads imag part of overall macs data
 
     # Read some attributes from the fwd model data
     longitude           = l1['lon'].values
@@ -835,11 +815,6 @@ def run_inversion(inv_config_path):
     scenario            = l1.attrs['scenario']
     spec_run            = l1.attrs['spec_run']
 
-    # -- Read Model
-    # logger.info('Read Model')
-    # model_file  = os.path.join(run_dir,'old',f'All_obs_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}_10.pyo')
-    # dic_model   = read_tools.get_model_data(model_file, norm0, dir0, longitude.shape) #type: ignore
-
     # -- Compute Geometry
     logger.info('Compute Geometry')
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
@@ -849,12 +824,12 @@ def run_inversion(inv_config_path):
 
     # -- Retrieve wind
     logger.info('Retrieve wind')
-    wind_u, wind_v, dca = retrieval_tools.retrieve_wind(
+    wind_u, wind_v, wave_dop = retrieval_tools.retrieve_wind(
         l1, 
         retm, 
         fetch=fetch,
-        norm0=5*np.ones_like(dic_l1['nrcs'][:,:,0,0]), #dic_model['wnd_norm'],
-        dir0=np.zeros_like(dic_l1['nrcs'][:,:,0,0]), #dic_model['wnd_dir'],
+        norm0=5*np.ones_like(l1['nrcs'].sel(sat='S1',pol='M').values), #dic_model['wnd_norm'],
+        dir0=np.zeros_like(l1['nrcs'].sel(sat='S1',pol='M').values), #dic_model['wnd_dir'],
         sigma_imacs=getattr(par,'sigma_imacs'),
         sigma_dir0=getattr(par,'sigma_dir0'),
         sigma_norm0=getattr(par,'sigma_norm0'),
@@ -869,36 +844,25 @@ def run_inversion(inv_config_path):
 
     # -- Retrieve current
     logger.info('Retrieve currents')
-    tsc_u, tsc_v, tsc_u_no_wd, tsc_v_no_wd = retrieval_tools.retrieve_tsc(dic_l1, retm, dca)
+    tsc_u, tsc_v, tsc_u_no_wnd, tsc_v_no_wnd = retrieval_tools.retrieve_tsc(l1, retm, wave_dop)
 
     # -- Save output
     logger.info('Save outputs')
     odic = {'wnd_u': wind_u, 
             'wnd_v': wind_v, 
-            'dca': dca, 
+            'dca': wave_dop, 
             'tsc_u': tsc_u,
             'tsc_v': tsc_v, 
-            'tsc_u_no_wd': tsc_u_no_wd,
-            'tsc_v_no_wd': tsc_v_no_wd, 
+            'tsc_u_no_wnd': tsc_u_no_wnd,
+            'tsc_v_no_wnd': tsc_v_no_wnd, 
             'longitude': longitude, 
             'latitude': latitude,
             'az': az,
             'grg': grg,
             'scenario': scenario,
             'spec_run': spec_run
-            }
-    
-    # main_out = getattr(par,'main_out')
-    # out_file = f'L2_{scenario}_{spec_run}_{run_name}_{int(dau/1000)}.nc'
-    # out_path = os.path.join(main_out, out_file)
-    # os.makedirs(main_out, exist_ok=True)
-    # with open(out_path, 'wb') as f:
-    #     pickle.dump(odic, f)
-    # _ = odic.pop('dca')
+            }  
     write_tools.save_L2(odic, par)
-    # _text = f"\nSaved L2 as {out_path}.\n"
-    # logger.info(_text)
-    # print(_text)
 
     # Save a copy of the configuration file for good measure
     t = datetime.now().strftime('%Y-%m-%d_%H%M')

@@ -59,9 +59,7 @@ class FwdModelRIM(object):
         self.fwd_cut_off    = cutoff_data  
               
         self.stereo         = stereo
-        # dimensions
-        # shp = self.fwd_ds.WindSpeed.values.shape
-
+        
         self.wspeedv        = self.fwd_ds.wind_norm.values
         self.wdirv          = self.fwd_ds.wind_direction.values
         self.incv           = self.fwd_ds.incidence.values
@@ -72,9 +70,7 @@ class FwdModelRIM(object):
         self.inc_min        = self.incv.min()
         self.inc_step       = self.incv[1] - self.incv[0]
         self.waveagev       = self.fwd_ds.iwa.values
-        #self.at_distance_v = self.fwd_ds.at_distance.values
-
-        self.nrcsm  = self.fwd_ds
+        self.nrcsm          = self.fwd_ds
 
         self.dop_wspeedv    = self.fwd_dop_ds.wind_norm.values
         self.dop_wdirv      = self.fwd_dop_ds.wind_direction.values
@@ -86,11 +82,9 @@ class FwdModelRIM(object):
         self.dop_inc_min    = self.dop_incv.min()
         self.dop_inc_step   = self.dop_incv[1] - self.incv[0]
         self.dop_waveagev   = self.fwd_dop_ds.iwa.values
-
-        self.dcam = self.fwd_dop_ds
-        
+        self.dcam           = self.fwd_dop_ds
         # FIXME: since this is absent I just make it up, assuming 1 m/s std
-        self.dca_stdm = np.zeros_like(self.dcam) + 2 / 0.054
+        self.dca_stdm       = np.zeros_like(self.dcam) + 2 / 0.054
 
         self.imacs_wspeedv      = self.fwd_imacs.wind_norm.values
         self.imacs_wdirv        = self.fwd_imacs.wind_direction.values
@@ -119,8 +113,7 @@ class FwdModelRIM(object):
         self.cut_off_inc_min    = self.cut_off_incv.min()
         self.cut_off_inc_step   = self.cut_off_incv[1] - self.incv[0]
         self.cut_off_waveagev   = self.fwd_cut_off.iwa.values
-
-        self.cutoffm    = self.fwd_cut_off
+        self.cutoffm            = self.fwd_cut_off
 
         # Geophysical noise model
         self.sigma_nrcs_db  = sigma_nrcs_db
@@ -134,44 +127,12 @@ class FwdModelRIM(object):
         # Resample
         self.__lut_resample(daz, dinc, dspd)
         
-        # Init isv
-        #self.__init_isv(f_isv, daz, dinc, dspd)
-        #self.__isv_lut_pol2cart(dinc, order=3)
-        #self.__isv_lut_resample(daz, dinc, dspd)
-        
         # Set inc to smallest in LUT
         self.inc = 0
         
         # Set wave age to the mean value in LUT
         self.waveage = self.waveagev.mean()
-        #self.at_distance = 300e3
-        self.at_distance_c1_ind = 1
-        self.at_distance_c2_ind = 2
-        self.monostatic_ind = 0
 
-    def __init_isv(self, f_isv, daz, dinc, dspd):
-        self.ncisv = Dataset(f_isv)
-        # dimensions
-        # shp = self.ncfile.variables["windspeed"].shape
-        self.isv_wspeedv    = np.array(self.ncisv.variables["windspeed"])
-        self.isv_wdirv      = np.array(self.ncisv.variables["winddirection"])
-        self.isv_incv       = np.array(self.ncisv.variables["incangle"])
-        self.isv_wspd_min   = self.isv_wspeedv.min()
-        self.isv_wspd_step  = self.isv_wspeedv[1] - self.isv_wspeedv[0]
-        self.isv_wdir_min   = self.isv_wdirv.min()
-        self.isv_wdir_step  = self.isv_wdirv[1] - self.isv_wdirv[0]
-        self.isv_inc_min    = self.isv_incv.min()
-        self.isv_inc_step   = self.isv_incv[1] - self.isv_incv[0]
-        self.isv_waveagev   = np.array(self.ncisv.variables["waveage"])
-
-        # data
-        # FIXME: here I assume that there is only one element in first dimension
-        self.isv_im = np.transpose(
-            np.array(self.ncisv.variables["isvIm"])[0], (0, 1, 4, 2, 3)
-        )
-        self.isv_re = np.transpose(
-            np.array(self.ncisv.variables["isvRe"])[0], (0, 1, 4, 2, 3)
-        )
 
     def __lut_pol2cart(self, dinc, order=3):
         
@@ -209,7 +170,7 @@ class FwdModelRIM(object):
         # An array of polar coordinates is created stacking the previous arrays
         nrcs_coords     = np.vstack((nrcs_wdir, nrcs_wspd))
         dop_coords      = np.vstack((dop_wdir, dop_wspd))
-        imacs_coords    = np.vstack((nrcs_wdir, imacs_wspd))
+        imacs_coords    = np.vstack((imacs_wdir, imacs_wspd))
         cut_off_coords  = np.vstack((cut_off_wdir, cut_off_wspd))
         
         # Initialize cartesian outputs
@@ -375,147 +336,9 @@ class FwdModelRIM(object):
     def waveage(self, waveage):
         self.__waveage = waveage
         self.waveage_ind = np.abs(self.waveagev - waveage).argmin()
-        #self.isv_waveage_ind = np.abs(self.isv_waveagev - waveage).argmin()
-
-    def nrcs_lut(self, pol_ind, cart=False):
-        """Return NRCS LUT for polarization indicated.
-
-        The waveage, along-track separation and incident angle already set.
-
-        Parameters
-        ----------
-        pol_ind : type
-            Description of parameter `pol_ind`.
-        cart : type
-            Description of parameter `cart`.
-
-        Returns
-        -------
-        type
-            Description of returned object.
-
-        """
-        if cart:
-            nrcs = self.nrcs_crt[:, self.waveage_ind, pol_ind, self.inc_ind, :, :]
-
-        else:
-            nrcs = self.nrcsm[:, self.waveage_ind, pol_ind, self.inc_ind, :, :]
-        if self.stereo:
-            return nrcs
-        else:
-            return nrcs[0:2]
-
-    def dca_lut(self, pol_ind, cart=False):
-        """Return DCA LUT for polarization indicated.
-
-        The waveage, along-track separation and incident angle already set.
-
-        Parameters
-        ----------
-        pol_ind : type
-            Description of parameter `pol_ind`.
-        cart : type
-            Description of parameter `cart`.
-
-        Returns
-        -------
-        type
-            Description of returned object.
-        """
-        if cart:
-            dca = self.dca_crt[:, self.waveage_ind, pol_ind, self.inc_ind, :, :]
-        else:
-            dca = self.dcam[:, self.waveage_ind, pol_ind, self.inc_ind, :, :]
-        if self.stereo:
-            return dca
-        else:
-            return dca[0:2]
-
-    def isv_im_lut(self, pol_ind, cart=False):
-        if cart:
-            return self.isv_im_crt[self.waveage_ind, pol_ind, self.inc_ind, :, :]
-        else:
-            return self.isv_im[self.waveage_ind, pol_ind, self.inc_ind, :, :]
-
-    def isv_re_lut(self, pol_ind, cart=False):
-        if cart:
-            return self.isv_re_crt[self.waveage_ind, pol_ind, self.inc_ind, :, :]
-        else:
-            return self.isv_re[self.waveage_ind, pol_ind, self.inc_ind, :, :]
-
-    def nrcs_dca(self, pol_ind, wspd, wdir, inc, sat="mono"):
-        """
-        :param pol_ind:
-        :param wspd:
-        :param wdir:
-        :param inc:
-        :return:
-        """
-        wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
-            self.wspeedv.size,
-        )
-        inc_ind = ind_clip(
-            np.round((inc - self.inc_min) / self.inc_step).astype(int),
-            self.incv.size,
-        )
-
-        wdir_ind = np.mod(
-            np.round((wdir - self.wdir_min) / self.wdir_step).astype(int),
-            self.wdirv.size,
-        )
-        if sat == "cs1":
-            at_ind = self.at_distance_c1_ind
-        elif sat == "cs2":
-            at_ind = self.at_distance_c2_ind
-        else:
-            at_ind = self.monostatic_ind
-
-        nrcs_o = self.nrcsm[
-            at_ind, self.waveage_ind, pol_ind, inc_ind, wdir_ind, wspd_ind
-        ]
-        dca_o = self.dcam[
-            at_ind, self.waveage_ind, pol_ind, inc_ind, wdir_ind, wspd_ind
-        ]
-        # dca_std_o = self.dca_stdm[self.monostatic_ind, :, self.waveage_ind, pol_ind, wdir_ind, wspd_ind, inc_ind]
-        return nrcs_o, dca_o  # , dca_std_o
-
-    def isv_bist(self, pol_ind, wspd, wdir0, inc1, inc2, bist_ang_az):
-        """
-        :param pol_ind: 0 is VV and 1 is HH, for now
-        :param wspd:
-        :param wdir0: wind direction w.r.t. to nonostatic reference
-        :param inc1: Reference, monostatic incident angle
-        :param inc2: receive incident angle
-        :param bist_ang_az: azimuth bistatic angle
-        :return:
-        """
-        # We assume equivalent incident angle is the mean
-        inc = (inc1 + inc2) / 2
-        # We assume that things are as if we where looking monostatically from a slightly different direction
-        wdir = wdir0 - bist_ang_az / 2
-        wspd_ind = ind_clip(
-            np.round((wspd - self.wspd_min) / self.wspd_step).astype(int),
-            self.wspeedv.size,
-        )
-        inc_ind = ind_clip(
-            np.round((inc - self.inc_min) / self.inc_step).astype(int),
-            self.incv.size,
-        )
-
-        wdir_ind = np.mod(
-            np.round((wdir - self.wdir_min) / self.wdir_step).astype(int),
-            self.wdirv.size,
-        )
-
-        isv_re_o = self.isv_re[self.waveage_ind, pol_ind, wdir_ind, wspd_ind, inc_ind]
-        isv_im_o = self.isv_im[self.waveage_ind, pol_ind, wdir_ind, wspd_ind, inc_ind]
-        return isv_re_o, isv_im_o
 
     def fwd(self, pol_ind, wspd, wdir0, incm, incb, bist_ang_az):
         incbeq = (incm + incb) / 2
-        # wdirb1 = np.mod(wdir0 + bist_ang_az/2, 360)
-        # wdirb2 = np.mod(wdir0 - bist_ang_az/2, 360)
         wdir0 = np.mod(wdir0, 360)
         # In this case the LUT already considers the bistatic angle
         wdirb1 = wdir0
@@ -663,82 +486,7 @@ class FwdModelRIM(object):
         )
         return jcn, jcd
 
-    def fwd_crt(self, pol_ind, u, v, incm, incb, bist_ang_az, what="nrcs"):
-        """Short summary.
-
-        Parameters
-        ----------
-        pol_ind : type
-            Description of parameter `pol_ind`.
-        u : type
-            Description of parameter `u`.
-        v : type
-            Description of parameter `v`.
-        incm : type
-            Description of parameter `incm`.
-        incb : type
-            Description of parameter `incb`.
-        bist_ang_az : type
-            Description of parameter `bist_ang_az`.
-        what : type
-            this can be 'nrcs', 'dca', 'isv_im'. It will fall back to 'nrcs'
-
-        Returns
-        -------
-        type
-            Description of returned object.
-
-        """
-        du = self.w_u[1] - self.w_u[0]
-        dv = self.w_v[1] - self.w_v[0]
-        um = self.w_u[0]
-        vm = self.w_v[0]
-        u_ind = (np.round((u - um) / du)).astype(int)
-        v_ind = (np.round((v - vm) / dv)).astype(int)
-        incm_ind = ind_clip(
-            np.round((incm - self.inc_min) / self.inc_step).astype(int),
-            self.incv.size,
-        )
-        if what.lower() == "dca":
-            data = self.dca_crt
-        elif what.lower() == "isv_im":
-            data = self.isv_im_crt
-        elif what.lower() == "isv_re":
-            data = self.isv_re_crt
-        elif what.lower() == "imacs":
-            data = self.imacs_crt
-        elif what.lower() == "cut_off":
-            data = self.cut_off_crt
-        else:
-            data = self.nrcs_crt
-
-        data_o = [
-            data[0, self.waveage_ind, pol_ind, incm_ind, v_ind, u_ind]
-        ]
-        data_o.append(
-            data[
-                1,
-                self.waveage_ind,
-                pol_ind,
-                incm_ind,
-                v_ind,
-                u_ind,
-            ]
-        )
-
-        if self.stereo:
-            data_o.append(
-                data[
-                    2,
-                    self.waveage_ind,
-                    pol_ind,
-                    incm_ind,
-                    v_ind,
-                    u_ind,
-                ]
-            )
-
-        return np.stack(data_o, axis=-1)
+    
 
 
 
@@ -775,9 +523,7 @@ class FwdModel(object):
 
             self.fwd_ds = merge_luts(nrcs_dop_data, model=model)
         self.stereo = stereo
-        # dimensions
-        # shp = self.fwd_ds.WindSpeed.values.shape
-
+        
         self.wspeedv = self.fwd_ds.wind_sp.values
         self.wdirv = self.fwd_ds.wind_dr.values
         self.incv = self.fwd_ds.inc_Tx.values
@@ -808,39 +554,13 @@ class FwdModel(object):
         self.__lut_pol2cart(dinc, order=3)
         # Resample
         self.__lut_resample(daz, dinc, dspd)
-        # Init isv
-        self.__init_isv(f_isv, daz, dinc, dspd)
-        self.__isv_lut_pol2cart(dinc, order=3)
-        self.__isv_lut_resample(daz, dinc, dspd)
+        
         # Set inc to smallest in LUT
         self.inc = 0
         # Set wave age to the mean value in LUT
         self.waveage = self.waveagev.mean()
         self.at_distance = 300e3
 
-    def __init_isv(self, f_isv, daz, dinc, dspd):
-        self.ncisv = Dataset(f_isv)
-        # dimensions
-        # shp = self.ncfile.variables["windspeed"].shape
-        self.isv_wspeedv = np.array(self.ncisv.variables["windspeed"])
-        self.isv_wdirv = np.array(self.ncisv.variables["winddirection"])
-        self.isv_incv = np.array(self.ncisv.variables["incangle"])
-        self.isv_wspd_min = self.isv_wspeedv.min()
-        self.isv_wspd_step = self.isv_wspeedv[1] - self.isv_wspeedv[0]
-        self.isv_wdir_min = self.isv_wdirv.min()
-        self.isv_wdir_step = self.isv_wdirv[1] - self.isv_wdirv[0]
-        self.isv_inc_min = self.isv_incv.min()
-        self.isv_inc_step = self.isv_incv[1] - self.isv_incv[0]
-        self.isv_waveagev = np.array(self.ncisv.variables["waveage"])
-
-        # data
-        # FIXME: here I assume that there is only one element in first dimension
-        self.isv_im = np.transpose(
-            np.array(self.ncisv.variables["isvIm"])[0], (0, 1, 4, 2, 3)
-        )
-        self.isv_re = np.transpose(
-            np.array(self.ncisv.variables["isvRe"])[0], (0, 1, 4, 2, 3)
-        )
 
     def __lut_pol2cart(self, dinc, order=3):
         u_max = self.wspeedv.max() #PC try: /sqrt(2)

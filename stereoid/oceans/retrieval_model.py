@@ -18,30 +18,6 @@ G = 9.81
 X_0 = 22E3
 
 
-def add_dim_pol(lut_shp: Tuple, var_fwdm: np.ndarray, m_ind: int,
-                incm_ind: int, d_c1_ind: int, d_c2_ind: int) -> np.ndarray:
-    var_lut = np.zeros(lut_shp)
-    var_lut[:, :, :, 0] = var_fwdm[m_ind, :, :, incm_ind, :, :].copy()
-    var_lut[:, :, :, 1] = var_fwdm[d_c1_ind, :, :, incm_ind, :, :].copy()
-    if d_c2_ind is not None:
-        var_lut[:, :, :, 2] = var_fwdm[d_c2_ind, :, :, incm_ind, :, :].copy()
-    return var_lut
-
-
-def add_dim_car(lut_shp: tuple, 
-                var_fwdm: np.ndarray, 
-                mono_ind: int,
-                d_c1_ind: int, 
-                d_c2_ind: int) -> np.ndarray:
-    
-    var_lut = np.zeros(lut_shp)
-    var_lut[..., 0] = var_fwdm[mono_ind, :, :, :, :, :].copy()
-    var_lut[..., 1] = var_fwdm[d_c1_ind, :, :, :, :, :].copy()
-    if d_c2_ind is not None:
-        var_lut[..., 2] = var_fwdm[d_c2_ind, :, :, :, :, :].copy()
-    return var_lut
-
-
 class RetrievalModel(object):
     def __init__(self, 
                  fwd_model, 
@@ -72,8 +48,7 @@ class RetrievalModel(object):
         else:
             self.__inc_m_d = np.degrees(self.__inc_m)
         # self.incm_ind = np.abs(self.fwdm.incv - self.__inc_m).argmin()
-        self.incm_ind = ind_clip(np.round((self.__inc_m_d - self.fwdm.inc_min)
-                                          / self.fwdm.inc_step).astype(int),
+        self.incm_ind = ind_clip(np.round((self.__inc_m_d - self.fwdm.inc_min)/ self.fwdm.inc_step).astype(int),
                                  self.fwdm.incv.size)
         self.__inc_b = self.obs_geo_a.inc_b
         self.__inc_b_a = self.obs_geo_a.inc_b
@@ -142,15 +117,20 @@ class RetrievalModel(object):
         #   3: iwa
         #   4: pol
         #   5: sat
+        order = ['w_v','w_u','incidence','iwa','pol','sat']
 
-        self.nrcs_lut       = self.fwdm.nrcs_crt.transpose()
-        self.dca_lut        = self.fwdm.dca_crt.transpose()
-        self.imacs_lut      = self.fwdm.imacs_crt.transpose()
-        self.cut_off_lut    = self.fwdm.cut_off_crt.transpose()
+        self.nrcs_lut       = self.fwdm.nrcs_crt.transpose(*order)
+        self.dca_lut        = self.fwdm.dca_crt.transpose(*order)
+        self.imacs_lut      = self.fwdm.imacs_crt.transpose(*order)
+        self.cut_off_lut    = self.fwdm.cut_off_crt.transpose(*order)
+
+        # Make sure everything is sorted in the correct order
+        self.nrcs_lut       = tools.sort_dataset(self.nrcs_lut)
+        self.dca_lut        = tools.sort_dataset(self.dca_lut)
+        self.imacs_lut      = tools.sort_dataset(self.imacs_lut)
+        self.cut_off_lut    = tools.sort_dataset(self.cut_off_lut)
 
         self.luts_ready = True
-
-    
 
     def retrieval_2(self, 
                     nrcs_v: np.ndarray, 
@@ -159,7 +139,7 @@ class RetrievalModel(object):
                     sigma_nrcs_db: float,
                     sigma_imacs: float,
                     sigma_dir0: float,
-                    pol_ind: int,
+                    pol: str,
                     dir0: np.ndarray,
                     norm0: np.ndarray,
                     sigma_norm0: float,
@@ -180,7 +160,7 @@ class RetrievalModel(object):
             weight_nrcs=weight_nrcs,
             weight_imacs=weight_imacs,
             window=window, 
-            pol_ind=pol_ind)
+            pol=pol)
         
 
     def __retr_l2_cart(
@@ -197,7 +177,7 @@ class RetrievalModel(object):
             weight_nrcs: np.ndarray,
             weight_imacs: np.ndarray,
             window: str,
-            pol_ind: int):
+            pol: str):
         
         """
 
@@ -249,7 +229,7 @@ class RetrievalModel(object):
                 weight_nrcs,
                 sigma_imacs, 
                 weight_imacs,
-                pol_ind, 
+                pol, 
                 inc_ind, 
                 dir0,
                 sigma_dir0, 
@@ -280,7 +260,7 @@ class RetrievalModel(object):
 
 
     @staticmethod
-    # @njit
+    #@njit
     def __ret_l2_cart_loop(nrcs: np.ndarray, 
                            imacs: np.ndarray,
                            cut_off: np.ndarray, 
@@ -288,8 +268,8 @@ class RetrievalModel(object):
                            weight_nrcs: np.ndarray,
                            sigma_imacs: float, 
                            weight_imacs: np.ndarray,
-                           pol_ind: int, 
-                           inc_ind: int,
+                           pol: str, 
+                           inc_ind: np.ndarray,
                            dir0: np.ndarray, 
                            sigma_dir0: float, 
                            norm0: np.ndarray,
@@ -303,7 +283,14 @@ class RetrievalModel(object):
                            progress_bar: Optional[bool] = True,
                            ) -> Tuple[np.ndarray, np.ndarray, np.ndarray,
                                       np.ndarray, np.ndarray, np.ndarray]:
-
+        
+        # Numba does not like xarrays so we have to do this
+        # xarrays/np.arrays should all be correctly sorted before being passed to this function!
+        if pol == 'M':
+            pol_ind = 1
+        else:
+            pol_ind = 0
+        
         # Flatten inputs
         nrcs_f      = nrcs.reshape((int(nrcs.size/nrcs.shape[-1]),nrcs.shape[-1]))
         cut_off_f   = cut_off.reshape((int(nrcs.size/nrcs.shape[-1]),nrcs.shape[-1]))
@@ -391,7 +378,7 @@ class RetrievalModel(object):
                     # in the first round we set the iMACS cost function to nearly zero, because iMACS needs a 'good' IWA
                     imacs_tv = imacs_f[ind]
                     var_imacs = sigma_imacs ** 2
-                    _diff = (imacs_lut.isel(incidence=inc_ind[ind], wave_age=cut_off_ind, pol=pol_ind).values - imacs_tv) ** 2
+                    _diff = (imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - imacs_tv) ** 2
                     j1b = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
                     if it == 0:
                         j1b = np.zeros(j1a.shape)
@@ -406,13 +393,16 @@ class RetrievalModel(object):
                     u_ind = indind % nus
                     v_ind = int(indind / nus)
 
+                    if np.min(j1) > 20:
+                        print('hi')
+
                     # find an updated estimate of the iwa from the cut-off and iterate one more time
                     if it == 0:
                         v_temp = np.sqrt(w_u_v[u_ind] ** 2 + w_v_v[v_ind] ** 2)
-                        j2 = np.sum((cut_off_lut.isel(w_v=u_ind, w_u=v_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
+                        j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
                         # j2 = np.sum((cut_off_lut[v_ind, u_ind, inc_ind[ind], :, pol_ind, :] - cut_off_tv) ** 2, axis=-1)
                         if np.mean(cut_off_tv) < 70:
-                            j2=np.sum((cut_off_lut.isel(w_v=u_ind, w_u=v_ind, incidence=inc_ind[ind], pol=pol_ind).values - np.ones(3)*70) ** 2, axis=-1)
+                            j2=np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - np.ones(3)*70) ** 2, axis=-1)
                         cut_off_ind = np.argmin(j2)
 
                         # for whenever you do not want to use the cutoff (in par file set no_iwa=1)
@@ -427,7 +417,7 @@ class RetrievalModel(object):
                 ww_v[ind] = w_v_v[v_ind]
 
                 # get wave-Doppler
-                fdca[ind] = dca_lut.isel(w_v=u_ind, w_u=v_ind, incidence=inc_ind[ind], wave_age=cut_off_ind, pol=pol_ind).values
+                fdca[ind] = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
                 # fdca[ind] = dca_lut[v_ind, u_ind, inc_ind[ind], cut_off_ind, pol_ind, :]
 
             # Update cost function values

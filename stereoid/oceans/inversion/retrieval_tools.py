@@ -138,6 +138,11 @@ def read_L1_xr(l1_dir: str, par):
     # Filter and resample MACS
     for sat in macs_data['sat']:
         for pol in macs_data['pol']:
+
+            if 'macs' in macs_data.data_vars:
+                macs_data = macs_data.assign({'rmacs': (('az','grg','sat','pol'), macs_data.macs.values['r'])})
+                macs_data = macs_data.assign({'imacs': (('az','grg','sat','pol'), macs_data.macs.values['i'])})
+
             rmacs = macs_data['rmacs'].sel(dict(sat=sat,pol=pol)).values
             imacs = macs_data['imacs'].sel(dict(sat=sat,pol=pol)).values
             
@@ -150,6 +155,11 @@ def read_L1_xr(l1_dir: str, par):
             imacs_resamp = dr_resample.lincongrid2d(imacs, shape_l1b)
             macs = rmacs_resamp + 1j*imacs_resamp
             l1['macs'].loc[dict(sat=sat,pol=pol)] = macs
+
+    # Make sure everything is sorted correctlys
+    l1      = tools.sort_dataset(l1)
+    order   = ['az','grg','sat','pol']
+    l1      = l1.transpose(*order)
 
     return l1
 
@@ -333,6 +343,11 @@ def retrieve_wind(l1,
     
     ''' Wind stress retrieval '''
     
+    # Make sure everything is sorted correctly
+    l1          = tools.sort_dataset(l1)
+    order       = ['az','grg','sat','pol']
+    l1          = l1.transpose(*order)
+
     nrcs        = l1['nrcs'].sel(pol=pol).values
     imacs       = np.imag(l1['macs'].sel(pol=pol).values)
     cut_off     = l1['cut_off'].sel(pol=pol).values
@@ -340,10 +355,6 @@ def retrieve_wind(l1,
     wnd_dir     = dir0.copy()
     wnd_norm    = norm0.copy()
     shape_in    = dir0.shape
-
-    pol_ind = 0
-    if pol == 'V' or pol == 'M':
-        pol_ind = 1
 
     # pyramidal processing, the index goes through the pyramidal levels
     for ind in range(len(sigma_norm0)):
@@ -377,9 +388,9 @@ def retrieve_wind(l1,
             weight_nrcs=weight_nrcs[ind], 
             weight_imacs=weight_imacs[ind],
             window=None,
-            pol_ind=pol_ind)
+            pol=pol)
         
-        w_u, w_v, j1a, j1b, j1d0, dca_fwd = _res
+        w_u, w_v, j1a, j1b, j1d0, wave_dop = _res
 
         # Try to interpolate over the missing values at the burst edges
         if ind == 0:
@@ -405,29 +416,29 @@ def retrieve_wind(l1,
         w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length, threshold_nrcs)
 
     # apply filter to estimated Dopplers
-    filt_dca_fwd = np.full(np.shape(dca_fwd), np.nan)
+    filt_wave_dop = np.full(np.shape(wave_dop), np.nan)
     for ind in range(3):
-        filt_dca_fwd[:, :, ind] = gaussian_filter(dca_fwd[:, :, ind], sigma=sigma_dca)
+        filt_wave_dop[:, :, ind] = gaussian_filter(wave_dop[:, :, ind], sigma=sigma_dca)
 
     # output wind vector and wave-Dopplers
-    return w_u, w_v, filt_dca_fwd
+    return w_u, w_v, filt_wave_dop
 
 
-def retrieve_tsc(dic_l1: dict, retm, dca_fwd: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def retrieve_tsc(l1: xr.Dataset, retm, wave_dop: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     ''' TSC retrieval '''
-    # obsgeo.bist_ang.shape
-    # mskout = np.sum(wind, axis=-1) < 39
-    # dca_fwd = dca_fwd * mskout[:,:, np.newaxis]
-    dca_fwd[dca_fwd == 0] = np.nan
-    dca = dic_l1['dop'][:, :, :, 1]
+    
+    wave_dop[wave_dop == 0] = np.nan
+
+    dca = l1['dop'].sel(pol='M').values
+    # dca = l1['dop'][:, :, :, 1]
     print(dca.shape)
-    print(dca_fwd.shape)
-    tscv, a, b025 = retm.tscv(dca, dca_fwd, s1_weight=0.25)
+    print(wave_dop.shape)
+    tscv, a, b025 = retm.tscv(dca, wave_dop, s1_weight=0.25)
 
     # Run the TSC estimation disregarding any wave-Doppler
     # This approach may be advantageous when considering current gradients (vorticity)
-    tscv_no_wd, _, _ = retm.tscv(dca, 0 * dca_fwd, s1_weight=0.25)
-    return tscv[:, :, 0], tscv[:, :, 1], tscv_no_wd[:, :, 0], tscv_no_wd[:, :, 1]
+    tscv_no_wnd, _, _ = retm.tscv(dca, 0 * wave_dop, s1_weight=0.25)
+    return tscv[:, :, 0], tscv[:, :, 1], tscv_no_wnd[:, :, 0], tscv_no_wnd[:, :, 1]
 
 def resample_l1c(dic_l1,par):
     # the imacs and cutoff have to be resampled as they are generated on a lower resolution than the NRCS
