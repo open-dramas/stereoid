@@ -156,7 +156,7 @@ def read_L1_xr(l1_dir: str, par):
             macs = rmacs_resamp + 1j*imacs_resamp
             l1['macs'].loc[dict(sat=sat,pol=pol)] = macs
 
-    # Make sure everything is sorted correctlys
+    # Make sure everything is sorted correctly
     l1      = tools.sort_dataset(l1)
     order   = ['az','grg','sat','pol']
     l1      = l1.transpose(*order)
@@ -250,17 +250,12 @@ def mask_invalid_retrieval(w_u: np.ndarray,
                            ) -> Tuple[np.ndarray, np.ndarray]:
     """Mask invalid values when values retrieved are outside the range of the
     LUTs"""
-    shape0, shape1 = np.shape(w_u)
-    if logger.getEffectiveLevel() == logging.DEBUG:
-        shape3 = np.shape(j1a)[2]
-        j1a2 = j1a.reshape((shape0, shape1, shape3, shape3))
-        j1d02 = j1d0.reshape((shape0, shape1, shape3, shape3))
-        j1min = np.nanmin(np.nanmin(j1a2 + j1d02, axis=2), axis=2)
-    else:
-        j1min = (j1a + j1b + j1d0).reshape((shape0, shape1))
+    
+    j1min = j1a + j1b + j1d0
         
     w_u[np.where(j1min > threshold_j)] = np.nan
     w_v[np.where(j1min > threshold_j)] = np.nan
+    
     return w_u, w_v
 
 
@@ -357,7 +352,7 @@ def retrieve_wind(l1,
     shape_in    = dir0.shape
 
     # pyramidal processing, the index goes through the pyramidal levels
-    for ind in range(len(sigma_norm0)):
+    for ind in range(len(rfac)):
 
         # filtering applied for the pyramid levels
         print(f'process level {ind} of pyramid with {rfac[ind]} filtering')
@@ -390,10 +385,11 @@ def retrieve_wind(l1,
             window=None,
             pol=pol)
         
-        w_u, w_v, j1a, j1b, j1d0, wave_dop = _res
+        w_u, w_v, wave_dop, j1a, j1b, j1d0 = _res
 
         # Try to interpolate over the missing values at the burst edges
-        if ind == 0:
+        # REVIEW: include wave_dop in here as well?
+        if ind == 0 and np.any(np.isnan(w_u)):
             w_u = tools.interpolate_nans_2d(w_u)
             w_v = tools.interpolate_nans_2d(w_v)
 
@@ -431,13 +427,12 @@ def retrieve_tsc(l1: xr.Dataset, retm, wave_dop: np.ndarray) -> Tuple[np.ndarray
 
     dca = l1['dop'].sel(pol='M').values
     # dca = l1['dop'][:, :, :, 1]
-    print(dca.shape)
-    print(wave_dop.shape)
+    
     tscv, a, b025 = retm.tscv(dca, wave_dop, s1_weight=0.25)
 
     # Run the TSC estimation disregarding any wave-Doppler
     # This approach may be advantageous when considering current gradients (vorticity)
-    tscv_no_wnd, _, _ = retm.tscv(dca, 0 * wave_dop, s1_weight=0.25)
+    tscv_no_wnd, _, _ = retm.tscv(dca, np.zeros_like(wave_dop), s1_weight=0.25)
     return tscv[:, :, 0], tscv[:, :, 1], tscv_no_wnd[:, :, 0], tscv_no_wnd[:, :, 1]
 
 def resample_l1c(dic_l1,par):

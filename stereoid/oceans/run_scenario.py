@@ -797,6 +797,7 @@ def run_inversion(inv_config_path):
     par             = read_inv_config(inv_config_path)
     run_dir         = getattr(par,'main_out')
     rfac            = getattr(par,'pyramid_factor').astype(int)
+    pol             = 'M' # Move to cfg file
     
     # -- Read LUTs
     lut = retrieval_tools.read_lut_xr(par)
@@ -828,8 +829,8 @@ def run_inversion(inv_config_path):
         l1, 
         retm, 
         fetch=fetch,
-        norm0=5*np.ones_like(l1['nrcs'].sel(sat='S1',pol='M').values), #dic_model['wnd_norm'],
-        dir0=np.zeros_like(l1['nrcs'].sel(sat='S1',pol='M').values), #dic_model['wnd_dir'],
+        norm0=10*np.ones_like(l1['nrcs'].sel(sat='S1',pol=pol).values), #dic_model['wnd_norm'],
+        dir0=np.zeros_like(l1['nrcs'].sel(sat='S1',pol=pol).values), #dic_model['wnd_dir'],
         sigma_imacs=getattr(par,'sigma_imacs'),
         sigma_dir0=getattr(par,'sigma_dir0'),
         sigma_norm0=getattr(par,'sigma_norm0'),
@@ -839,7 +840,7 @@ def run_inversion(inv_config_path):
         filter_nrcs_length=getattr(par,'filter_nrcs_length'),
         weight_imacs=getattr(par,'weight_imacs'),
         weight_nrcs=getattr(par,'weight_nrcs'),
-        pol='M'
+        pol=pol
     )
 
     # -- Retrieve current

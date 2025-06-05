@@ -6,6 +6,7 @@ import xarray as xr
 from numba import njit
 from drama import constants as cnst
 import drama.utils as drtls
+import matplotlib.pyplot as plt
 
 import stereoid.utils.tools as tools
 from stereoid.oceans.forward_model import ind_clip
@@ -26,7 +27,6 @@ class RetrievalModel(object):
                  grid_spacing: Optional[float] = 1e3,
                  wave_doppler_corr_length: Optional[float] = 20e3,
                  cartesian: Optional[bool] = True,
-                 pol: Optional[int] = 1,
                  progress_bar: Optional[bool] = True,
                  f0=5.405e9):
         self.progress_bar = progress_bar
@@ -47,7 +47,6 @@ class RetrievalModel(object):
             self.__inc_m_d = self.__inc_m
         else:
             self.__inc_m_d = np.degrees(self.__inc_m)
-        # self.incm_ind = np.abs(self.fwdm.incv - self.__inc_m).argmin()
         self.incm_ind = ind_clip(np.round((self.__inc_m_d - self.fwdm.inc_min)/ self.fwdm.inc_step).astype(int),
                                  self.fwdm.incv.size)
         self.__inc_b = self.obs_geo_a.inc_b
@@ -56,7 +55,6 @@ class RetrievalModel(object):
         # The following is to work with a monostatic equivalent,
         # which should be phased out
         self.__incb_eq = (self.__inc_b + self.__inc_m) / 2
-        # self.incb_ind = np.abs(self.fwdm.incv - self.__incb_eq).argmin()
         self.incb_ind = ind_clip(np.round((self.__incb_eq - self.fwdm.inc_min)/ self.fwdm.inc_step).astype(int), self.fwdm.incv.size)
         self.__bist_ang_az = self.obs_geo_a.bist_ang
         self.__inc_b_a = self.obs_geo_a.inc_b
@@ -68,7 +66,6 @@ class RetrievalModel(object):
         self.luts_ready = False
         self.grid_spacing = grid_spacing
         self.wave_doppler_corr_length = wave_doppler_corr_length
-        self.pol = pol
 
     def check_obs_geo(self):
         uptodate = (np.all(self.obs_geo_a.inc_m == self.__inc_m) and
@@ -111,8 +108,8 @@ class RetrievalModel(object):
     def prepare_luts(self):
         
         # LUTs have the following indices:
-        #   0: w_v 
-        #   1: w_u 
+        #   0: w_u 
+        #   1: w_v 
         #   2: incidence 
         #   3: iwa
         #   4: pol
@@ -242,17 +239,17 @@ class RetrievalModel(object):
                 self.fwdm.w_u, 
                 self.fwdm.w_v)
             
-            w_u, w_v, fdca, j1a, j1b, j1d0 = _res
+            w_u, w_v, wave_dop, j1a, j1b, j1d0 = _res
 
             # apply some filtering if you want
-            fdca = fdca.reshape(shp_in)
-            if fdca.ndim == 3:
+            wave_dop = wave_dop.reshape(shp_in)
+            if wave_dop.ndim == 3:
                 if window is not None:
                     for it in range(shp_in[-1]):
                         ws = int(np.floor(self.wave_doppler_corr_length/self.grid_spacing))
-                        fdca[:, :, it] = drtls.smooth(fdca[:, :, it], ws, window=window)
+                        wave_dop[:, :, it] = drtls.smooth(wave_dop[:, :, it], ws, window=window)
             
-            return (w_u.reshape(shp_in[:-1]), w_v.reshape(shp_in[:-1]), j1a, j1b, j1d0, fdca)
+            return (w_u.reshape(shp_in[:-1]), w_v.reshape(shp_in[:-1]), wave_dop, j1a, j1b, j1d0)
 
         else:
             print("Not implemented!")
@@ -306,9 +303,9 @@ class RetrievalModel(object):
                           w_u_v.reshape((1, w_u_v.size,)))
 
         
-        j1amat  = np.full((nrcs_f.shape[0], 1, 1), np.nan)
-        j1bmat  = np.full((nrcs_f.shape[0], 1, 1), np.nan)
-        j1d0mat = np.full((nrcs_f.shape[0], 1, 1), np.nan)
+        j1amat  = np.full((nrcs_f.shape[0]), np.nan)
+        j1bmat  = np.full((nrcs_f.shape[0]), np.nan)
+        j1d0mat = np.full((nrcs_f.shape[0]), np.nan)
 
         fdca    = np.zeros(nrcs_f.shape)
         nus     = nrcs_lut.shape[0]
@@ -321,13 +318,12 @@ class RetrievalModel(object):
             # Do not try to invert NaNs (ie. at the burst edges)
             if any(np.isnan(nrcs_f[ind])):
                 
-                ww_u[ind] = np.nan
-                ww_v[ind] = np.nan
-                fdca[ind] = np.nan
-
-                j1a = np.nan
-                j1b = np.nan
-                j1d0 = np.nan
+                ww_u[ind]       = np.nan
+                ww_v[ind]       = np.nan
+                fdca[ind]       = np.nan
+                j1amat[ind]     = np.nan
+                j1bmat[ind]     = np.nan
+                j1d0mat[ind]    = np.nan
 
             else:
 
@@ -354,8 +350,8 @@ class RetrievalModel(object):
                 cut_off_ind = 0
 
                 # LUTs have the following indices:
-                #   0: w_v 
-                #   1: w_u 
+                #   0: w_u 
+                #   1: w_v 
                 #   2: incidence 
                 #   3: iwa
                 #   4: pol
@@ -389,16 +385,16 @@ class RetrievalModel(object):
 
                     # total cost function (NRCS + iMACS + first guess)
                     j1 = j1a + j1b + j1d0
-                    indind = np.argmin(j1)
-                    u_ind = indind % nus
-                    v_ind = int(indind / nus)
+                    # indind = np.nanargmin(j1)
+                    # u_ind = indind % nus
+                    # v_ind = int(indind / nus)
+                    v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
 
-                    if np.min(j1) > 20:
+                    if np.nanmin(j1) > 20:
                         print('hi')
 
                     # find an updated estimate of the iwa from the cut-off and iterate one more time
                     if it == 0:
-                        v_temp = np.sqrt(w_u_v[u_ind] ** 2 + w_v_v[v_ind] ** 2)
                         j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
                         # j2 = np.sum((cut_off_lut[v_ind, u_ind, inc_ind[ind], :, pol_ind, :] - cut_off_tv) ** 2, axis=-1)
                         if np.mean(cut_off_tv) < 70:
@@ -410,9 +406,6 @@ class RetrievalModel(object):
                             cut_off_ind = 0
 
                 # get stress-equivalent wind speed
-                #v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
-            
-
                 ww_u[ind] = w_u_v[u_ind]
                 ww_v[ind] = w_v_v[v_ind]
 
@@ -420,10 +413,14 @@ class RetrievalModel(object):
                 fdca[ind] = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
                 # fdca[ind] = dca_lut[v_ind, u_ind, inc_ind[ind], cut_off_ind, pol_ind, :]
 
-            # Update cost function values
-            j1amat[ind, 0, 0] = np.nanmin(j1a)
-            j1bmat[ind, 0, 0] = np.nanmin(j1b)
-            j1d0mat[ind, 0, 0] = np.nanmin(j1d0)
+                # Update cost function values
+                j1amat[ind]  = j1a[v_ind, u_ind]
+                j1bmat[ind]  = j1b[v_ind, u_ind]
+                j1d0mat[ind] = j1d0[v_ind, u_ind]
+
+        j1amat  = np.reshape(j1amat,nrcs.shape[0:2])
+        j1bmat  = np.reshape(j1amat,nrcs.shape[0:2])
+        j1d0mat = np.reshape(j1amat,nrcs.shape[0:2])
 
         return ww_u, ww_v, fdca, j1amat, j1bmat, j1d0mat
 
