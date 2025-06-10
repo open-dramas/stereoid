@@ -103,40 +103,6 @@ def read_scene(
     return model, mean_model
 
 
-def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
-    """Cut scene from Ocean dynamics model to IWS range
-    Parameters:
-    -----------
-    dic_model: dict
-        Model data dictionnary
-    dx: float
-        Resolution in x direction
-    sizeaz: list(min, max)
-        Cut domain in azimuthal direction
-    sizer: list(min, max)
-        Cut domain in range direction
-
-    Returns:
-        dict
-        Input dictionnary on the new domain size
-    """
-    # Cut size to IWS range
-    dy = dx * 1.0
-    slicex = slice(int(sizeaz[0] / dy), int(sizeaz[1] / dy))
-    slicey = slice(int(sizer[0] / dx), int(sizer[1] / dx))
-    dic_out = {}
-    for key, var in dic_model.items():
-        _shp = len(np.shape(var))
-        if _shp == 2:
-            dic_out[key] = dic_model[key][slicex, slicey]
-        elif _shp == 3:
-            dic_out[key] = dic_model[key][slicex, slicey, :]
-        else:
-            logger.debug(f"{key} shape not handled by cut_scene function")
-    # xs = dx * np.arange(tsc.shape[1])
-    # ys = dy * np.arange(tsc.shape[0])
-    return dic_out
-
 def read_scene_xr(
     scn_file: str,
     size_cut: list,

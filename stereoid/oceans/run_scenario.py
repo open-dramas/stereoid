@@ -185,7 +185,9 @@ def run_stereoid_fwd(fwd_config_path):
     # Set the model reader
     model_readers = {"California" : read_scenario_California.read_scenario_California,
                      "DALES": read_scenarios.read_scenario_DALES_KNMI,
-                     "Ifremer": read_scenarios.read_scenario_ifremer}
+                     "Ifremer": read_scenarios.read_scenario_ifremer,
+                     "Med": read_scenarios.read_scenario_med}
+    
     reader = model_readers[getattr(par,'model_reader')]
     
     model, _ = scene_tools.read_scene(scene_file,sizeaz,sizer,reader,rot_angle,l1_resolution)
@@ -194,7 +196,7 @@ def run_stereoid_fwd(fwd_config_path):
     model_shape = model["sst"].shape
     
     # FIXME We need to read WWIII spectra where available
-    if getattr(par,'swan_spectra'):
+    if getattr(par,'spec_model') == 'SWAN':
         if getattr(par,'read_from_netcdf'):
             swan_nc_file = scene_tools.construct_swan_filepath(getattr(par,'swan_file'), getattr(par,'swan_dir'), sizeaz, sizer)
             logger.info(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
@@ -209,9 +211,7 @@ def run_stereoid_fwd(fwd_config_path):
             # nonzero returns a tuple of an array so index twice
             ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
     
-    # At the moment the only two choices for spectra are SWAN and WW3.
-    # If we don't have SWAN spectra then we assume WW3 data.
-    else:
+    elif getattr(par,'spec_model') == 'WW3':
         logger.info(f"Reading WWIII long-wave spectra from netCDF file at {getattr(par,'swan_file')}")
         ws = xr.open_dataset(getattr(par,'swan_file'))
         # if "latitude" not in ws.coords:
@@ -235,6 +235,10 @@ def run_stereoid_fwd(fwd_config_path):
         # match our saved SWAN data.
         ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
         ws = ws.sortby("dir")
+    
+    else:
+        ws = None
+
     
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]

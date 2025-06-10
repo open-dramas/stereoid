@@ -60,6 +60,10 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat='S1', pol='M', fi
     """
     d = xrdata[varname].values[2:-2]
     
+    if 'lat' in xrdata.coords:
+        xrdata['latitude'] = xrdata.lat
+        xrdata['longitude'] = xrdata.lon
+
     # Change pol names
     if sat == 'S1' and pol == 'V':
         pol = 'M'

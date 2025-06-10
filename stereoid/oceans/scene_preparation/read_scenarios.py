@@ -120,6 +120,101 @@ def _resample_model_data(
         extrapolate=True,
     )
 
+def read_scenario_med(ncfile: str, 
+                      smp_out: Optional[float] = 1000.0,
+                      rot_angle: Optional[float] = 0.0
+                     ) -> Tuple[dict, float]:
+    """Read the inputs from Mediteranean CROCO model and return a dictionary variables in the form
+    that the workbench expects.
+
+    Parameters
+    ----------
+    ncfile : string
+        File path to Mediteranean CROCO NetCDF file. 
+
+    smp_out : float
+        The desired spatial sampling period of the output.
+
+    rot_angle : float
+        Rotation angle in degrees.
+
+    Returns
+    -------
+    tuple[Dict[str, npt.NDArray], float]
+        A dictionary containing cleaned input variables in the format
+        expected by the workbench and the spatial sampling period of
+        the output.
+    """
+    data_in = xr.open_dataset(ncfile)
+    t = 10 #FIXME 
+    wnd = np.stack((data_in['uwnd'].isel(time=t).values, data_in['vwnd'].isel(time=t).values),axis=-1)
+    lat = data_in['latitude'].to_numpy()
+    lon = data_in['longitude'].to_numpy()
+
+    # SST is not always provided
+    if 'stt' in data_in.data_vars:
+        sst = data_in['sst'].isel(time=t).to_numpy()
+    else:
+        sst = 25 * np.ones(wnd.shape[0:2])
+
+    # Currents are not always provided
+    if 'utsc' in data_in.data_vars:
+        tsc = np.stack((data_in['utsc'].isel(time=t).values, data_in['vtsc'].isel(time=t).values),axis=-1)
+    else:
+        tsc = np.zeros_like(wnd)
+    
+    # Spatial sampling
+    cos_lat = np.cos(np.radians(lat[0, 0]))
+
+    dx = np.sqrt((np.radians(lon[0, 1] - lon[0, 0]) * cos_lat * cnst.r_earth) ** 2 
+               + (np.radians(lat[0, 1] - lat[0, 0]) * cnst.r_earth) ** 2)
+
+    dy = np.sqrt((np.radians(lon[1, 0] - lon[0, 0]) * cos_lat * cnst.r_earth) ** 2 
+               + (np.radians(lat[1, 0] - lat[0, 0]) * cnst.r_earth) ** 2)
+
+    # Interpolate and resample
+    if smp_out is None:
+        smp_out = dx
+    else:
+        # Resample
+        nxo = int(np.floor(wnd.shape[1] * dx / smp_out))
+        nyo = int(np.floor(wnd.shape[0] * dy / smp_out))
+        xo = np.arange(nxo) * smp_out / dx
+        yo = np.arange(nyo) * smp_out / dy
+
+        wnd = drtls.linresample(drtls.linresample(wnd, xo, axis=1, extrapolate=True), yo, axis=0, extrapolate=True)
+        tsc = drtls.linresample(drtls.linresample(tsc, xo, axis=1, extrapolate=True), yo, axis=0, extrapolate=True)
+        sst = drtls.linresample(drtls.linresample(sst, xo, axis=1, extrapolate=True), yo, axis=0, extrapolate=True)
+        lon = drtls.linresample(drtls.linresample(lon, xo, axis=1, extrapolate=True), yo, axis=0, extrapolate=True)
+        lat = drtls.linresample(drtls.linresample(lat, xo, axis=1, extrapolate=True), yo, axis=0, extrapolate=True)
+
+    # Remove nans
+    wnd[np.isnan(wnd)] = 0
+    tsc[np.isnan(tsc)] = 0
+    sst[np.isnan(sst)] = 25
+
+    # Rotate to align with satellite track
+    # if rot_angle != 0.0:
+    #     wnd[np.isnan(wnd)] = 0
+    #     tsc[np.isnan(tsc)] = 0
+    #     sst[np.isnan(sst)] = 25
+
+    #     wnd = np.stack([ndimage.rotate(wnd[:, :, 0], rot_angle),
+    #                     ndimage.rotate(wnd[:, :, 1], rot_angle)], axis=-1)
+    #     tsc = np.stack([ndimage.rotate(tsc[:, :, 0], rot_angle),
+    #                     ndimage.rotate(tsc[:, :, 1], rot_angle)], axis=-1)
+    #     sst = ndimage.rotate(sst, rot_angle)
+    #     lat = ndimage.rotate(lat, rot_angle)
+    #     lon = ndimage.rotate(lon, rot_angle)
+
+    dic_out = {'tsc': tsc, 
+               'wnd': wnd,
+               'sst': sst,
+               'lon': lon, 
+               'lat': lat,
+               'grid_spacing': smp_out}
+    
+    return dic_out, smp_out
 
 def read_scenario_ifremer(
     ncfiles: Tuple[Path, Path, Path],
