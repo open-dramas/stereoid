@@ -10,8 +10,6 @@ from datetime import datetime
 
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.utils.tools as tools
-import stereoid.oceans.scene_preparation.read_scenario_California as read_scenario_California
-import stereoid.oceans.scene_preparation.read_scenarios as read_scenarios
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 import stereoid.oceans.forward_models.spectrum_tools as spectrum_tools
 import stereoid.oceans.forward_models.backscatter_doppler_tools as bkscatter_doppler
@@ -186,8 +184,6 @@ def run_stereoid_fwd(fwd_config_path):
     sizeaz          = getattr(par,'sizeaz')
     sizer           = getattr(par,'sizer')
     rot_angle       = getattr(par,'rot_angle')
-    scene_file      = getattr(par,'scene_file')
-    l1_resolution   = getattr(par,'l1_resolution')
     lambda_min      = getattr(par,'lambda_min')
     lambda_max      = getattr(par,'lambda_max')
     obs_file        = getattr(par,'obs_file')
@@ -206,17 +202,7 @@ def run_stereoid_fwd(fwd_config_path):
 
     # -- Read model Data and SWAN spectra
     logger.info("Read in model data.")
-    
-    # Set the model reader
-    model_readers = {"California" : read_scenario_California.read_scenario_California,
-                     "DALES": read_scenarios.read_scenario_DALES_KNMI,
-                     "Ifremer": read_scenarios.read_scenario_ifremer,
-                     "xarray": read_scenarios.read_scenario_xarray}
-    reader = model_readers[getattr(par,'model_reader')]
-    
-    model, _ = scene_tools.read_scene(scene_file,sizeaz,sizer,reader,rot_angle,l1_resolution)
-    
-    logger.info(f"Model data loaded using the {reader} reader.")
+    model, _ = scene_tools.read_scene(par)
     model_shape = model["sst"].shape
     
 
@@ -792,7 +778,6 @@ def run_inversion(inv_config_path):
     None
     """
     
-
     # -- Read params
     par             = read_inv_config(inv_config_path)
     run_dir         = getattr(par,'main_out')
@@ -805,16 +790,33 @@ def run_inversion(inv_config_path):
     # -- Read L1 data
     logger.info('Read Data')
     l1 = retrieval_tools.read_L1_xr(run_dir,par)
+    
+    # Read some attributes from the L1 data
+    longitude        = l1['lon'].values
+    latitude         = l1['lat'].values
+    az               = l1['az'].values
+    grg              = l1['grg'].values
+    incidence        = l1['inc'].loc[:,'S1'].values
+    fetch            = l1.attrs['fetch']
+    scenario         = l1.attrs['scenario']
+    spec_run         = l1.attrs['spec_run']
+    
+    # -- Read prior(s)
+    # This is used as an initial guess for the wind direction and speed. 
+    # Operationally this would come from a numerical weather model
+    if getattr(par,'dir0'):
+        par_fwd     = cfg.ConfigFile(getattr(par,'fwd_config_file'))
+        model, _    = scene_tools.read_scene(par_fwd)
+        dir0        = model['wnd_dir']
+    else:
+        dir0 = None
 
-    # Read some attributes from the fwd model data
-    longitude           = l1['lon'].values
-    latitude            = l1['lat'].values
-    az                  = l1['az'].values
-    grg                 = l1['grg'].values
-    incidence           = l1['inc'].loc[:,'S1'].values
-    fetch               = l1.attrs['fetch']
-    scenario            = l1.attrs['scenario']
-    spec_run            = l1.attrs['spec_run']
+    if getattr(par,'norm0'):
+        par_fwd     = cfg.ConfigFile(getattr(par,'fwd_config_file'))
+        model, _    = scene_tools.read_scene(par_fwd)
+        norm0       = model['wnd_norm']
+    else:
+        norm0 = None
 
     # -- Compute Geometry
     logger.info('Compute Geometry')
@@ -829,8 +831,8 @@ def run_inversion(inv_config_path):
         l1, 
         retm, 
         fetch=fetch,
-        norm0=10*np.ones_like(l1['nrcs'].sel(sat='S1',pol=pol).values), #dic_model['wnd_norm'],
-        dir0=np.zeros_like(l1['nrcs'].sel(sat='S1',pol=pol).values), #dic_model['wnd_dir'],
+        norm0=norm0,
+        dir0=dir0,
         sigma_imacs=getattr(par,'sigma_imacs'),
         sigma_dir0=getattr(par,'sigma_dir0'),
         sigma_norm0=getattr(par,'sigma_norm0'),
