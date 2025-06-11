@@ -171,22 +171,22 @@ class FwdModelRIM(object):
         cut_off_coords  = np.vstack((cut_off_wdir, cut_off_wspd))
         
         # Initialize cartesian outputs
-        shpin           = self.nrcsm.shape
-        shpout          = (self.nrcsm.sat.shape[0], self.nrcsm.pol.shape[0], self.nrcsm.iwa.shape[0], self.nrcsm.incidence.shape[0], nu, nu)
-        self.nrcs_crt   = xr.DataArray(
-                            data=np.zeros(shpout),
-                            coords=dict(
-                                sat=self.nrcsm.sat.values,
-                                pol=self.nrcsm.pol.values,
-                                iwa=self.nrcsm.iwa.values,
-                                incidence=self.nrcsm.incidence.values,
-                                w_u=self.w_u,
-                                w_v=self.w_v
+        shpin               = self.nrcsm.shape
+        shpout              = (self.nrcsm.sat.shape[0], self.nrcsm.pol.shape[0], self.nrcsm.iwa.shape[0], self.nrcsm.incidence.shape[0], nu, nu)
+        self.nrcs_crt       = xr.DataArray(
+                                data=np.zeros(shpout),
+                                coords=dict(
+                                    sat=self.nrcsm.sat.values,
+                                    pol=self.nrcsm.pol.values,
+                                    iwa=self.nrcsm.iwa.values,
+                                    incidence=self.nrcsm.incidence.values,
+                                    w_v=self.w_v,
+                                    w_u=self.w_u
+                                    )
                                 )
-                            )
-        self.dca_crt    = xr.zeros_like(self.nrcs_crt)
-        self.imacs_crt  = xr.zeros_like(self.nrcs_crt)
-        self.cut_off_crt = xr.zeros_like(self.nrcs_crt)
+        self.dca_crt        = xr.zeros_like(self.nrcs_crt)
+        self.imacs_crt      = xr.zeros_like(self.nrcs_crt)
+        self.cut_off_crt    = xr.zeros_like(self.nrcs_crt)
         
         # Loop over all variables, interpolate and convert to cartesian
         for sat in self.nrcsm.sat:
@@ -250,14 +250,16 @@ class FwdModelRIM(object):
         :param daz: azimuth resolution
         :return:
         """
+
+        # Interpolate in wind direction
         naz             = int(np.floor(360 / daz))
         daz             = 360 / naz
         nwdirv          = np.arange(naz) * daz
         indout          = nwdirv / self.wdir_step
-        # indout_dop      = nwdirv / self.dop_wdir_step
-        # self.nrcsm      = drtls.linresample(self.nrcsm, indout, axis=4, circular=True)
-        # self.dcam       = drtls.linresample(self.dcam, indout_dop, axis=4, circular=True)
-        # self.dca_stdm = drtls.linresample(self.dca_stdm, indout, axis=2, circular=True)
+        indout_dop      = nwdirv / self.dop_wdir_step
+        # self.nrcsm      = drtls.linresample(self.nrcsm.values, indout, axis=4, circular=True)
+        # self.dcam       = drtls.linresample(self.dcam.values, indout_dop, axis=4, circular=True)
+        # self.dca_stdm   = drtls.linresample(self.dca_stdm.values, indout, axis=2, circular=True)
         self.nrcsm      = self.nrcsm.interp(wind_direction=nwdirv)
         self.dcam       = self.dcam.interp(wind_direction=nwdirv)
         self.wdirv      = nwdirv
