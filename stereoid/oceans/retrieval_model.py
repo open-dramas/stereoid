@@ -385,13 +385,9 @@ class RetrievalModel(object):
 
                     # total cost function (NRCS + iMACS + first guess)
                     j1 = j1a + j1b + j1d0
-                    # indind = np.nanargmin(j1)
-                    # u_ind = indind % nus
-                    # v_ind = int(indind / nus)
-                    v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
 
-                    if np.nanmin(j1) > 20:
-                        print('hi')
+                    # Get best overall fit
+                    v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
 
                     # find an updated estimate of the iwa from the cut-off and iterate one more time
                     if it == 0:

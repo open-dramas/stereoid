@@ -346,6 +346,12 @@ def retrieve_wind(l1,
     nrcs        = l1['nrcs'].sel(pol=pol).values
     imacs       = np.imag(l1['macs'].sel(pol=pol).values)
     cut_off     = l1['cut_off'].sel(pol=pol).values
+    
+    if dir0 is None:
+        dir0=np.zeros_like(l1['nrcs'].sel(sat='S1',pol=pol).values)
+    if norm0 is None:
+        norm0=10*np.ones_like(l1['nrcs'].sel(sat='S1',pol=pol).values)
+    
     dir0        = np.degrees(dir0)
     wnd_dir     = dir0.copy()
     wnd_norm    = norm0.copy()
@@ -426,8 +432,7 @@ def retrieve_tsc(l1: xr.Dataset, retm, wave_dop: np.ndarray) -> Tuple[np.ndarray
     wave_dop[wave_dop == 0] = np.nan
 
     dca = l1['dop'].sel(pol='M').values
-    # dca = l1['dop'][:, :, :, 1]
-    
+   
     tscv, a, b025 = retm.tscv(dca, wave_dop, s1_weight=0.25)
 
     # Run the TSC estimation disregarding any wave-Doppler
