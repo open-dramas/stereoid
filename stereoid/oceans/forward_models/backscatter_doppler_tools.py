@@ -598,7 +598,7 @@ def add_noise(
         dic_geom["fstr_ati"] = fstr_ati
         dic_geom["fstr_s1"] = fstr_s1
     
-    if getattr(par,'mode') == 'WM' or getattr(par,'mode') == 'IWS':
+    if getattr(par,'mode') == 'WM' or getattr(par,'mode') == 'IWS_test':
         # REVIEW I'm only passing one of the two ObsGeos. Should we
         # consider both geometries for the noise?
         radarm = RadarModel(
