@@ -47,9 +47,7 @@ def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> d
     # number
     # k_x = k_min * np.arange(1, n_k + 1)
     # vector of wave numbers (single side)
-    k = 10 ** np.linspace(np.log10(k_min),
-                                           np.log10(k_max), n_k)
-
+    k = 10 ** np.linspace(np.log10(k_min), np.log10(k_max), n_k)
 
     # directions
     nphi = 72
@@ -277,9 +275,9 @@ def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str,
         Nm = np.where(wn["k"] > 0, wn["omega"] / wn["k"] * Sm, 0)
         dN = (
                 mod_transfer["ux"] * model["dudx"][i, j]
-                + mod_transfer["vx"] * model["dvdx"][i, j]
-                + mod_transfer["uy"] * model["dudy"][i, j]
-                + mod_transfer["vy"] * model["dvdy"][i, j]
+              + mod_transfer["vx"] * model["dvdx"][i, j]
+              + mod_transfer["uy"] * model["dudy"][i, j]
+              + mod_transfer["vy"] * model["dvdy"][i, j]
         )
         # wave action after current
         N = Nm + dN
@@ -705,7 +703,7 @@ def make_SAR_spectra(
     return co_spec, cr_spec, macs, cutoff, incidence, coord
 
 
-def spectrum_short_waves_swan(
+def spectrum_short_waves(
         model: dict,
         lambda_min: float,
         lambda_max: float,

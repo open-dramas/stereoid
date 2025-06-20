@@ -7,6 +7,9 @@ import scipy
 import xarray as xr
 from scipy.ndimage import rotate
 
+import stereoid.oceans.scene_preparation.read_scenario_California as read_scenario_California
+import stereoid.oceans.scene_preparation.read_scenarios as read_scenarios
+
 # wavespectra is an optional package
 try:
     import wavespectra
@@ -20,12 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 def read_scene(
-    scn_file: str,
-    size_az: list,
-    size_r: list,
-    read_function,
-    rot_angle: float,
-    l1_resolution: float = 1e3,
+    par
 ):
     """Read california data and SWAN data
     For now set the rotation angle to zero, so that the input grids can be
@@ -52,13 +50,25 @@ def read_scene(
     dict
         model mean dictionnary with sst and wnd_norm mean
     """
-    # TODO: we should refactor this, California cannot be hard coded as only option
-    # AT: REVIEW
-    model_all, dx = read_function(scn_file, smp_out=l1_resolution, rot_angle=rot_angle)
+
+    size_az         = getattr(par,'sizeaz')
+    size_r          = getattr(par,'sizer')
+    rot_angle       = getattr(par,'rot_angle')
+    scene_file      = getattr(par,'scene_file')
+    l1_resolution   = getattr(par,'l1_resolution')
+
+    model_readers = {"California" : read_scenario_California.read_scenario_California,
+                     "DALES": read_scenarios.read_scenario_DALES_KNMI,
+                     "Ifremer": read_scenarios.read_scenario_ifremer,
+                     "xarray": read_scenarios.read_scenario_xarray}
+    read_function = model_readers[getattr(par,'model_reader')]
+
+    model_all, dx = read_function(scene_file, smp_out=l1_resolution, rot_angle=rot_angle)
     
     # Cut model:
     # ToDo: Handle irregular grid
     model = cut_scene(model_all, dx, size_az, size_r)
+    
     for key in list(model.keys()):
         _shp = len(np.shape(model[key]))
         if _shp == 3:
@@ -100,42 +110,11 @@ def read_scene(
     for key in ("sst", "wnd_norm"):
         # variations should not be too big and scene size also not too large
         model[f"{key}_anomaly"] = model[key] - mean_model[key]
+
+    logger.info(f"Model data loaded using the {read_function} reader.")
+
     return model, mean_model
 
-
-def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
-    """Cut scene from Ocean dynamics model to IWS range
-    Parameters:
-    -----------
-    dic_model: dict
-        Model data dictionnary
-    dx: float
-        Resolution in x direction
-    sizeaz: list(min, max)
-        Cut domain in azimuthal direction
-    sizer: list(min, max)
-        Cut domain in range direction
-
-    Returns:
-        dict
-        Input dictionnary on the new domain size
-    """
-    # Cut size to IWS range
-    dy = dx * 1.0
-    slicex = slice(int(sizeaz[0] / dy), int(sizeaz[1] / dy))
-    slicey = slice(int(sizer[0] / dx), int(sizer[1] / dx))
-    dic_out = {}
-    for key, var in dic_model.items():
-        _shp = len(np.shape(var))
-        if _shp == 2:
-            dic_out[key] = dic_model[key][slicex, slicey]
-        elif _shp == 3:
-            dic_out[key] = dic_model[key][slicex, slicey, :]
-        else:
-            logger.debug(f"{key} shape not handled by cut_scene function")
-    # xs = dx * np.arange(tsc.shape[1])
-    # ys = dy * np.arange(tsc.shape[0])
-    return dic_out
 
 def read_scene_xr(
     scn_file: str,
@@ -473,16 +452,12 @@ def generate_wind(nb_points: int, wnd_norm: float) -> dict:
         model dictionnary (wnd_dir, wnd_norm, wnd_u, wnd_v, wnd_anomaly)
     """
     model = {}
-    # model["wnd_norm"] = np.array([np.arange(0, 30, 2),] * nb_points).T
-    model["wnd_dir"] = np.array(
-        [
-            np.arange(0, 361, 10),
-        ]
-        * nb_points
-    ).T
-    model["wnd_dir"] = np.deg2rad(model["wnd_dir"])
-    model["wnd_norm"] = np.full(model["wnd_dir"].shape, wnd_norm)
-    model["wnd_u"] = wnd_norm * np.cos(model["wnd_dir"])
-    model["wnd_v"] = wnd_norm * np.sin(model["wnd_dir"])
-    model["wnd_anomaly"] = model["wnd_norm"] - np.mean(model["wnd_norm"])
+    # model["wnd_norm"]     = np.array([np.arange(0, 30, 2),] * nb_points).T
+    model["wnd_dir"]        = np.array([np.arange(0, 361, 10),]* nb_points).T
+    model["wnd_dir"]        = np.deg2rad(model["wnd_dir"])
+    model["wnd_norm"]       = np.full(model["wnd_dir"].shape, wnd_norm)
+    model["wnd_u"]          = wnd_norm * np.cos(model["wnd_dir"])
+    model["wnd_v"]          = wnd_norm * np.sin(model["wnd_dir"])
+    model["wnd_anomaly"]    = model["wnd_norm"] - np.mean(model["wnd_norm"])
+    
     return model

@@ -374,7 +374,7 @@ class RadarModel(object):
             rx_name=self.txname,
         )
 
-    def add_errors(self, nrcs_v, dca_v, isv_im_v, f0, noise=True, best=True):
+    def add_errors(self, nrcs_v, dca_v, f0, noise=True, best=True):
         if self.obs_geo.degrees:
             t_inc_m = np.radians(self.obs_geo.inc_m)
         else:
@@ -387,14 +387,14 @@ class RadarModel(object):
             tau_ati = None
         if isinstance(nrcs_v, dict):
             return self.add_errors_dict(
-                nrcs_v, dca_v, isv_im_v, t_inc_m, tau_ati, noise=noise, best=best
+                nrcs_v, dca_v, t_inc_m, tau_ati, noise=noise, best=best
             )
         else:
             return self.add_errors_arr(
-                nrcs_v, dca_v, isv_im_v, t_inc_m, tau_ati, noise=noise, best=best
+                nrcs_v, dca_v, t_inc_m, tau_ati, noise=noise, best=best
             )
 
-    def add_errors_arr(self, nrcs_v, dca_v, isv_im_v, t_inc_m, tau_ati, noise=True, best=True):
+    def add_errors_arr(self, nrcs_v, dca_v, t_inc_m, tau_ati, noise=True, best=True):
         """
         Add instrument errors to input data.
         """
@@ -440,18 +440,18 @@ class RadarModel(object):
             nrcs_o = nrcs_v + np.random.randn(*nrcs_v.shape) * self.sigma_nrcs(nrcs_v)
         else:
             nrcs_o = nrcs_v
-        return nrcs_o, dca_o, isv_im_v
+        return nrcs_o, dca_o
 
     def add_errors_dict(
         self,
         nrcs_v: dict,
         dca_v: dict,
-        isv_im_v: dict,
+        #isv_im_v: dict,  # PLD 25/2/2025: this was a MACS-like parameter, now replaced by MACS
         t_inc_m: np.ndarray,
         tau_ati: np.ndarray,
         noise: Optional[bool] = True,
         best: Optional[bool] = True,
-    ) -> Tuple[dict, dict, dict]:
+    ) -> Tuple[dict, dict]:
         """
         Add instrument errors to input data.
         """
@@ -516,7 +516,8 @@ class RadarModel(object):
         else:
             nrcsd_o = nrcs_v
             dopd_o = dca_v
-        return nrcsd_o, dopd_o, isv_im_v
+        
+        return nrcsd_o, dopd_o
 
     def sigma_nrcs(self, nrcs_v):
         """
@@ -559,6 +560,9 @@ class RadarModel(object):
             else:
                 neszs = np.array([nesz_S1, nesz_hrmny, nesz_hrmny]).reshape((1, 3))
         snrs = nrcs_ / neszs
+        # PLD 25/2/2025 there is an error in assuming that the number of looks
+        # for the noise estimation is the same as for the signal estimation
+        # this needs to be fixed some day, when we know better how the noise is estimated
         n_looks = self.prod_res**2 / self.az_res / self.grg_res
         alpha_p = np.sqrt(1 / n_looks * ((1 + 1 / snrs) ** 2 + 1 / snrs**2))
         sigma_nrcs = alpha_p * nrcs_

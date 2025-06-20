@@ -9,19 +9,20 @@ import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 import stereoid.oceans.visualization.geo_plot as gplt
 
 # Radar observables
-nrcsData  = xr.open_dataset("/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/Scenarios/California/nrcs_L1_All_obs_nonoise_California_T01_S03_400_10.nc", engine="netcdf4")
-imacsData = xr.open_dataset("/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/Scenarios/California/imacs_L1_All_obs_California_T01_S03_400_10.nc")
-dopData   = xr.open_dataset("/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/Scenarios/California/dop_L1_All_obs_nonoise_California_T01_S03_400_10.nc")
+nrcsData    = xr.open_dataset("/Users/pconroy/postdoc/projects/develop_swb/RESULTS/cali_full_size_tops/L1b/NRCS_California_T01_cali_full_size_tops_350.nc", engine="netcdf4")
+dopData     = xr.open_dataset("/Users/pconroy/postdoc/projects/develop_swb/RESULTS/cali_full_size_tops/L1b/GDC_California_T01_cali_full_size_tops_350.nc")
+imacsData   = xr.open_dataset("/Users/pconroy/postdoc/projects/develop_swb/RESULTS/cali_full_size_tops/L1c/MACS_California_T01_cali_full_size_tops_350.nc")
+cutoffData  = xr.open_dataset("/Users/pconroy/postdoc/projects/develop_swb/RESULTS/cali_full_size_tops/L1c/cut_off_California_T01_cali_full_size_tops_350.nc")
 
 # Merge datasets to show its possible
 # IMACS has different sampling so I keep it separate
-data      = xr.merge([nrcsData,dopData])
+data        = xr.merge([nrcsData,dopData])
 
 # Modeled ocean state
 #data = xr.open_dataset("/Users/pconroy/postdoc/projects/test_swb/harmony/RESULTS/Scenarios/California/All_obs_California_R13_S01_400_05_model.nc")
 
-lat_range = [data.latitude.values[2:-2].min(), data.latitude.values[2:-2].max()]
-lon_range = [data.longitude.values[2:-2].min(), data.longitude.values[2:-2].max()]
+lat_range = [data.lat.values[2:-2].min(), data.lat.values[2:-2].max()]
+lon_range = [data.lon.values[2:-2].min(), data.lon.values[2:-2].max()]
 
 # Plot NRCS
 vmin = data['nrcs'].min()
