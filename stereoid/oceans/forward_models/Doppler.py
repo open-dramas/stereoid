@@ -49,12 +49,18 @@ def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r, u_10_local=0):
     u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)  # drag velocity
     B = k ** 4 * S
 
+    # determine k_p
+    I_kp = np.argmax(np.sum(S, axis=0))
+    k_p = k[0,I_kp]
+    k_l = 10*k_p
+
     # wavelength of the shortest breaking waves providing radar returns
     d = 1 / 4
     k_np = k_r / 10
     k_wc = k_r / 10
-    k_d = d * k_wc
+    k_np_d = d * k_wc
     k_br = 2 * k_r * np.sin(theta)
+    k_d = k_br * d
     c_np = np.sqrt(co.g / k_np + co.gamma * k_np / co.rho_w)
     c_br = np.sqrt(co.g / k_br + co.gamma * k_br / co.rho_w)
     c = np.where(k > 0, np.sqrt(co.g / k + co.gamma * k / co.rho_w), 0)
@@ -72,7 +78,8 @@ def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r, u_10_local=0):
     # A_wb = 2 * (1 + delta_np) * np.exp(-np.log(2 * (1 + delta_np) / (1 - delta_np)) * (2 * 0 / np.pi) ** 2)
     # A_wb_pi = 2 * (1 + delta_np) * np.exp(-np.log(2 * (1 + delta_np) / (1 - delta_np)) * (2 * np.pi / np.pi) ** 2)
     # from Kudryavtsev et al. (2003/2005) for wave breaking, split into breakers moving towards and away from you
-    I_lims = k < k_wc
+    # I_lims = k < k_wc
+    I_lims = np.logical_and(k > k_l, k < k_wc)
     Lambda_int = np.sum(Lambda[I_lims] * dphi[I_lims] * dk[I_lims])
     A_wb = np.sum(Lambda[I_lims] * dphi[I_lims] * dk[I_lims] * np.cos(-phi[I_lims]))
     I = np.argmin(np.absolute(phi[:, 0]))
@@ -104,7 +111,7 @@ def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r, u_10_local=0):
     Mh_wb = 1 / 4 * co.m_k * (co.n_g + 1) * (1 + 2 * np.cos(phi) ** 2) * (1 - 1j * mu_wc) / (1 + mu_wc ** 2)
 
     # long-wave Doppler
-    I_lim = np.logical_and(k > 0, k < k_br * d)
+    I_lim = np.logical_and(k > 0, k < k_d)
     c_br_vv = np.sum(
         -Mt_br_vv / np.tan(theta) * np.cos(0 - phi[I_lim]) * c[I_lim] * k[I_lim] ** 3 * S[I_lim] * dk[I_lim] * dphi[
             I_lim])
@@ -112,7 +119,7 @@ def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r, u_10_local=0):
         -Mt_br_hh / np.tan(theta) * np.cos(0 - phi[I_lim]) * c[I_lim] * k[I_lim] ** 3 * S[I_lim] * dk[I_lim] * dphi[
             I_lim])
 
-    I_lim = np.logical_and(k > 0, k < k_np / 10)
+    I_lim = np.logical_and(k > 0, k < k_np_d)
     c_wb1 = np.sum(-Mt_wb / np.tan(theta) * np.cos(0 - phi[I_lim]) * c[I_lim] * k[I_lim] ** 3 * S[I_lim] * dk[I_lim] * dphi[I_lim])
     c_wb2 = np.sum(-np.real(Mh_wb[I_lim]) * np.cos(0 - phi[I_lim]) * c[I_lim] * k[I_lim] ** 3 * S[I_lim] * dk[I_lim] * dphi[I_lim])
     c_wb3 = np.sum(np.imag(Mh_wb[I_lim])/np.tan(theta) * c[I_lim] * k[I_lim] ** 3 * S[I_lim] * dk[I_lim] * dphi[I_lim])

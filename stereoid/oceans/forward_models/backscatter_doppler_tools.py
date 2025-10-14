@@ -5,6 +5,7 @@ from typing import Tuple, Optional
 import numpy as np
 from scipy import signal
 import xarray as xr
+from scipy.ndimage import zoom
 from scipy.ndimage import gaussian_filter
 
 import drama.utils.resample as dr_resample
@@ -20,6 +21,7 @@ import stereoid.utils.tools as tools
 from stereoid.instrument import ObsGeoAngles, RadarModel
 from stereoid.polarimetry import pol_rotations as polrot
 import stereoid.instrument.tops_model as TOPS
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
 
 # Define logger level for debug purposes
@@ -65,6 +67,7 @@ def backscatter_doppler(
     rxpol = "mM",
     swell = False,
     spec_type = "SWAN_noneq",
+    spec_model = "SWAN",
     short_wave_spec_type: Optional[str] = 'polar',
     fetch: Optional[float] = 100e3,
     k_l: Optional[float] = None,
@@ -199,11 +202,14 @@ def backscatter_doppler(
                                            model,
                                            SHP,
                                            spec_type,
+                                           spec_model,
                                            mod_transfer, 
                                            (i, j), 
                                            fetch=fetch, 
                                            k_l=k_l,
                                            short_wave_spec_type=short_wave_spec_type)
+
+            # wsplt.plot_wavenumber_spectra(S, wn['k'], wn['phi'])
 
             # - monostatic - #
             # the monostatic wrapper computes monostatic backscatter, Doppler and the wave breaking fraction
@@ -251,6 +257,66 @@ def backscatter_doppler(
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
 
+            test  = (nrcs_mono["Bragg"][i,j] + nrcs_mono["specular"][i,j]) * (1 - q[i,j]) + nrcs_mono["wave_breaking"][i,j] * q[i,j]
+            test2 = (-dop_mono["Bragg"][i,j] - dop_mono["specular"][i,j] - dop_mono["wave_breaking"][i,j]) * k0/np.pi
+            
+            if spec_model == 'WW3':
+                if 'lat' in ws.dims:
+                    E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
+                elif 'lat' in ws.coords:
+                    E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
+                    # This is extremely slow. Need to interplate over whole grid once
+                    # E = spec_tools.interpolate_ws(ws, model['lat'][i,j], model['lon'][i,j])
+                else:
+                    raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
+                
+                # this tells you what is getting indexed (for debugging)
+                lat_vals = ws.lat.values
+                lon_vals = ws.lon.values
+
+                lat_idx = np.argmin(np.abs(lat_vals -  model['lat'][i, j]))
+                lon_idx = np.argmin(np.abs(lon_vals -  model['lon'][i, j]))
+                
+            else: 
+                E =  ws.efth[0, j + i * SHP[1], :, :].values
+            
+            # Check if the magnitudes make sense
+            # Estimate the fetch
+            
+            flat_index = E.argmax()
+            m, n = np.unravel_index(flat_index, E.shape)
+            idxs = {dim: ws[dim][idx].item() for dim, idx in zip(('freq','dir'), (m, n))}
+            omega_max = 2*np.pi*idxs['freq']
+            k_p = omega_max**2 / 9.81
+            lambda_p = 2*np.pi/k_p
+            omega_n = omega_max * nwnd_local / 9.81
+            omega0 = 15
+            qf = -0.275
+            fetch_n = (omega_n/omega0)**(1/qf)
+            fetch = (fetch_n*nwnd_local**2)/9.81
+            
+            # Estimate significant wave height
+            Ef = np.trapz(E, ws.dir.values, axis=1)
+            m0 = np.trapz(Ef, ws.freq.values)
+            Hs = 4 * np.sqrt(m0) 
+
+            q_ww3 = model['wave_breaking'][i,j]
+            
+            if test < 0 or qij > 1:
+                print('hi')
+                
+                q[i, j] = np.nan
+                for key in nrcs_mono.keys():
+                    nrcs_mono[key][i, j] = np.nan * ij_smono[key]
+                    dop_mono[key][i, j] = np.nan *ij_dmono[key]
+
+                # for debugging
+                # B, S = spec_tools.compute_spec(ws,wn,model,SHP,spec_type,mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
+
+                # wsplt.plot_polar_spec(np.log10(S), wn['k'], wn['phi'], k_l=10*k_p, title='merged wave spectrum (wavenumber, trig)', vmin=-5, vmax=0, rad_lims=(0,10))
+                # wsplt.plot_polar_efth(ws,lat=model['lat'][i, j],lon=model['lon'][i, j],figsize=(8,6), rad_lims=(0,0.9),style='nautical')
+                # site=j + i * SHP[1]+1; wsplt.plot_polar_efth(ws,site=site,figsize=(8,6),style='nautical')
+                
 
             # - bistatic heading - #
             # The bistatic scattering is computing by rotating the input spectrum into the ground-range direction
@@ -554,6 +620,16 @@ def backscatter_doppler(
         a[..., 2, 1] = 1 / wl * np.sin(obs_geo_discordia.inc_b) * np.sin(obs_geo_discordia.bist_ang)
         tsc = np.stack([model['tsc_u'], model['tsc_v']], axis=-1)
         tsc_dop = np.einsum('...ij,...j->...i', a, tsc)
+        
+        # Save these for debugging
+        wave_dop = np.zeros((3,2,SHP[0],SHP[1]))
+        wave_dop[0,0,:,:] = dopd["S1"]["H"]
+        wave_dop[0,1,:,:] = dopd["S1"]["V"]
+        wave_dop[1,0,:,:] = dopd["HA"]["m"]
+        wave_dop[1,1,:,:] = dopd["HA"]["M"]
+        wave_dop[2,0,:,:] = dopd["HB"]["m"]
+        wave_dop[2,1,:,:] = dopd["HB"]["M"]
+        
         dopd["S1"]["H"] = dopd["S1"]["H"] + tsc_dop[:, :, 0]
         dopd["S1"]["V"] = dopd["S1"]["V"] + tsc_dop[:, :, 0]
         dopd["HA"]["M"] = dopd["HA"]["M"] + tsc_dop[:, :, 1]
@@ -612,12 +688,18 @@ def add_noise(
         )
         nrcs_o, dop_o = radarm.add_errors(nrcsd, dopd, f0=f0)
 
-        nrcs = tools.dic2xarray(nrcs_o,'nrcs',par)
-        dop = tools.dic2xarray(dop_o,'dop',par)
-        data_out = xr.merge([nrcs,dop])
+        dic_o = {"nrcs": nrcs_o,
+                 "dop": dop_o,
+                 "model": dic_in['model'],
+                 "inc": dic_in['inc'],
+                 "bist_ang": dic_in['bist_ang']}
+
+        nrcs = tools.dic2xarray(dic_o,'nrcs',par)
+        dop = tools.dic2xarray(dic_o,'dop',par)
+        data_out = xr.merge([nrcs,dop],combine_attrs = 'no_conflicts')
     
     else:
-    # -- Simulate the TOPS bursts and artefacts, then re-stitch the bursts back together
+    # -- Simulate the TOPS bursts and artifacts, then re-stitch the bursts back together
 
         # Resample the NRCS data. To see the variation and to actually have more than 
         # ~1 overlap samples between bursts we need to upsample the signal.
@@ -641,7 +723,7 @@ def add_noise(
             dop = tools.dic2xarray(dic_in,'dop',par)
             dop_upsampled, _, _ = resample_l1(dop,'dop',osr)
 
-        l1_upsampled = xr.merge([nrcs_upsampled,dop_upsampled])
+        l1_upsampled = xr.merge([nrcs_upsampled,dop_upsampled],compat='override')
 
         # Get the TOPS aquisition geometry
         latitude = dic_in['model']['latitude']
@@ -670,7 +752,7 @@ def add_noise(
             subswaths_noisy[i-1] = subswaths_noisy[i-1].drop_duplicates('az')
 
         # Recombine subswaths together
-        stitched = xr.concat(subswaths_noisy, dim="grg")
+        stitched = xr.concat(subswaths_noisy, dim="grg",join='outer',data_vars='all',coords='different')
         stitched = stitched.drop_duplicates('grg')
         stitched['sensing_time'] = stitched['sensing_time'].transpose()
         stitched['azimuth_time'] = stitched['azimuth_time'].transpose()
@@ -688,7 +770,7 @@ def add_noise(
             data_out = stitched
 
         else:
-            data_out    = xr.merge([nrcs, dop])
+            data_out    = xr.merge([nrcs, dop],compat='override')
             ml_fac      = int(np.floor(dx/posting))
             shape_init  = [nrcs.sizes['az'],nrcs.sizes['grg']]
         
@@ -717,14 +799,9 @@ def add_noise(
                     sync_err = stitched['ati_sync_err'].sel(sat=sat,pol=pol).to_numpy()
                     data_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
 
-            # Downsample sensing time manually to avoid interpolation over discontinuous jumps
-            ds = int(np.floor(dx/posting))
-            sensing_time = stitched['sensing_time'][::ds,::ds].to_numpy()
-            if sensing_time.shape[0] < shape_init[0]:
-                sensing_time = np.append(sensing_time,stitched['sensing_time'][-1:,::ds].to_numpy(),axis=0)
-            if sensing_time.shape[1] < shape_init[1]:
-                sensing_time = np.append(sensing_time,stitched['sensing_time'][::ds,-1:].to_numpy(),axis=1)
-            data_out = data_out.assign(sensing_time=(("az","grg"), sensing_time))
+            # CHECK: make sure interpolation over discontinuous jumps doesn't mess up, maybe use 'nearest'
+            sensing_time = stitched.sensing_time.interp_like(data_out, method="linear", kwargs={"fill_value": "extrapolate"})
+            data_out = data_out.assign(sensing_time=(("az","grg"), sensing_time.data))
 
             # Azimuth time is independent of range, so only keep a 1D record
             azimuth_time = dr_resample.lincongrid1d(stitched['azimuth_time'][:,0].to_numpy(),shape_init[0])
@@ -732,11 +809,6 @@ def add_noise(
 
         data_out.attrs['noise'] = 1
 
-        # One day we will use xarrays throughout the entire processing chain...
-        # nrcs_o = tools.xarray2dict(data_out,'nrcs')
-        # dop_o = tools.xarray2dict(data_out,'dop')
-
-    # return nrcs_o, dop_o, dic_geom
     return data_out, dic_geom
 
 def resample_l1(data,key,osr):
@@ -745,12 +817,17 @@ def resample_l1(data,key,osr):
     d_grg_new = (grg[1] - grg[0]) / osr
     d_az_new = (az[1] - az[0]) / osr
     data_resampled = data[key].to_numpy()
-    data_resampled, az_new = signal.resample(
-        data_resampled, data_resampled.shape[0] * osr, t=az, axis=0
-    )
-    data_resampled, grg_new = signal.resample(
-        data_resampled, data_resampled.shape[1] * osr, t=grg, axis=1
-    )
+    # data_resampled, az_new = signal.resample(
+    #     data_resampled, data_resampled.shape[0] * osr, t=az, axis=0
+    # )
+    # data_resampled, grg_new = signal.resample(
+    #     data_resampled, data_resampled.shape[1] * osr, t=grg, axis=1
+    # )
+    
+    data_resampled = zoom(data[key].values, (osr,osr,1,1), order=1)
+
+    az_new  = np.linspace(az.min(), az.max(), data_resampled.shape[0])
+    grg_new = np.linspace(grg.min(), grg.max(), data_resampled.shape[1])
 
     data_resampled_ds = data.drop_vars(key)
     data_resampled_ds = data_resampled_ds.interp(
