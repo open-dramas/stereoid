@@ -6,8 +6,10 @@ import shutil
 import numpy as np
 import xarray as xr
 from drama.io import cfg as cfg
+from drama.io.cfg import ConfigFile
 from datetime import datetime
 
+from stereoid.oceans.visualization import wave_spectra_plot
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.utils.tools as tools
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
@@ -52,7 +54,7 @@ def read_fwd_config(fwd_config):
     setattr(par,'f0',f0)
 
     # Azimuth resolution
-    az_res_dct = {"WM": 5, "IWS": 20}
+    az_res_dct = {"WM": 5, "IWS": 20, "IWS_test": 20}
     setattr(par,'az_res',az_res_dct[getattr(par,'mode')])
     setattr(par,'grg_res',5)
 
@@ -200,10 +202,10 @@ def run_stereoid_fwd(fwd_config_path):
     k0 = np.pi * 2 * getattr(par,'f0') / co.c
     fact = k0 / np.pi * np.sin(obs_geo.concordia._inc_m)
 
-    # -- Read model Data and SWAN spectra
+    # -- Read model data and wave spectra
     logger.info("Read in model data.")
     model, _ = scene_tools.read_scene(par)
-    model_shape = model["sst"].shape
+    model_shape = model["wnd_norm"].shape
     
 
     if getattr(par,'spec_model') == 'SWAN':
@@ -211,6 +213,9 @@ def run_stereoid_fwd(fwd_config_path):
             swan_nc_file = scene_tools.construct_swan_filepath(getattr(par,'swan_file'), getattr(par,'swan_dir'), sizeaz, sizer)
             logger.info(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
             ws = xr.open_dataset(swan_nc_file)
+            
+            import matplotlib.pyplot as plt
+            plt.imshow(ws.efth.isel(station=1,time=0).values)
         else:
             logger.info(f"Read SWAN spectra from SWAN model at {getattr(par,'swan_file')}.")
             ws = scene_tools.read_swan_spectra(getattr(par,'swan_file'), sizeaz, sizer,getattr(par,'swan_as_nc'), rot_angle)
@@ -221,7 +226,7 @@ def run_stereoid_fwd(fwd_config_path):
             # nonzero returns a tuple of an array so index twice
             ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
     
-    elif getattr(par,'spec_model') == 'WW3':
+    elif getattr(par,'spec_model') == 'WW3_ifremer':
         logger.info(f"Reading WWIII long-wave spectra from netCDF file at {getattr(par,'swan_file')}")
         ws = xr.open_dataset(getattr(par,'swan_file'))
         # if "latitude" not in ws.coords:
@@ -245,9 +250,29 @@ def run_stereoid_fwd(fwd_config_path):
         # match our saved SWAN data.
         ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
         ws = ws.sortby("dir")
+
+    elif getattr(par,'spec_model') == 'WW3': 
+        logger.info(f"Reading WWIII long-wave spectra from netCDF file at {getattr(par,'swan_file')}")
+        ws = xr.open_dataset(getattr(par,'swan_file'))
     
+        # Change order of dimensions to match those of SWAN.
+        if 'lat' in ws.dims and 'lon' in ws.dims:
+            ws = ws.transpose("lat", "lon", "freq", "dir")
+        elif 'lat' in ws.coords and 'lon' in ws.coords:
+            ws = ws.transpose("station", "freq", "dir")
+
+        # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
+        ws["efth"] = ws.efth * np.pi / 180
+
+        # Convert from the trigonometric convention to the nautical to
+        # match our saved SWAN data.
+        ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
+        ws = ws.sortby("dir")
+        
     else:
         ws = None
+
+    
 
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
@@ -270,7 +295,7 @@ def run_stereoid_fwd(fwd_config_path):
         fetch=getattr(par,'fetch')
     )
 
-    # -- Polarimetric bistatics backscatter and Doppler
+    # -- Polarimetric bistatic backscatter and Doppler
     dic_geometry = {
         "inc": 
             np.stack((
@@ -290,7 +315,15 @@ def run_stereoid_fwd(fwd_config_path):
             np.arange(0, model_shape[0], 1) * model["dy"],
     }
     
-    if any(item in getattr(par,'l1_variables') for item in ("Doppler", "Backscatter")):
+    # main_out    = getattr(par,'main_out')
+    # l1b_out     = os.path.join(main_out,'noiseless')
+    # contents    = os.listdir(l1b_out)
+    # idx         = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
+    # nrcs_file   = contents[idx]
+    # idx         = int(np.where(np.array([s.find('GDC') for s in contents]) == 0)[0])
+    # dop_file    = contents[idx]
+    
+    if any(item in getattr(par,'l1_variables') for item in ("Doppler", "Backscatter")): #and nrcs_file is None and dop_file is None:
         logger.info("Polarimetrics backscatter and Doppler")
         _res = bkscatter_doppler.backscatter_doppler(
             ws,
@@ -303,6 +336,7 @@ def run_stereoid_fwd(fwd_config_path):
             rxpol=getattr(par,'rxpolbase'),
             swell=False,
             spec_type=getattr(par,'spec_type_doppler_backscatter'),
+            spec_model=getattr(par,'spec_model'),
             short_wave_spec_type = 'polar',
             fetch=getattr(par,'fetch'),
             k_l=getattr(par,'k_l'),
@@ -327,68 +361,23 @@ def run_stereoid_fwd(fwd_config_path):
         # isn't.
         # A bit of thinking and validation required.
         
-        polarization = getattr(par,'txpol')
-        cross_pol = "H" if polarization.upper() == "V" else "V" 
-        # -------- # NOTE added Owen ----------
-
-        dic_final = {"wn": wn, "model": model, "nrcs": nrcsd,
-                     "dop": dopd, "cov": covd, 
-                     
-                     # -------- # NOTE added Owen ----------
-                     "q": dict(S1 = {polarization : q, cross_pol : q},
-                                    HA = {'M' : np.nan*np.zeros_like(q), 'm' : np.nan*np.zeros_like(q)},
-                                    HB = {'M' : np.nan*np.zeros_like(q), 'm' : np.nan*np.zeros_like(q)}), 
-                     "nrcs_wb": dict(S1 = {polarization : nrcs_mono['wave_breaking'], cross_pol : nrcs_mono['wave_breaking_cross']},
-                                    HA = {'M' : np.nan*np.zeros_like(nrcs_mono['wave_breaking']), 'm' : np.nan*np.zeros_like(nrcs_mono['wave_breaking_cross'])},
-                                    HB = {'M' : np.nan*np.zeros_like(nrcs_mono['wave_breaking']), 'm' : np.nan*np.zeros_like(nrcs_mono['wave_breaking_cross'])}), 
-                     "nrcs_specular": dict(S1 = {polarization : nrcs_mono['specular'], cross_pol : np.nan*np.zeros_like(nrcs_mono['specular'])},
-                                          HA = {'M' : np.nan*np.zeros_like(nrcs_mono['specular']), 'm' : np.nan*np.zeros_like(nrcs_mono['specular'])},
-                                          HB = {'M' : np.nan*np.zeros_like(nrcs_mono['specular']), 'm' : np.nan*np.zeros_like(nrcs_mono['specular'])}), 
-                     "nrcs_Bragg": dict(S1 = {polarization : nrcs_mono['Bragg'], cross_pol : np.nan*np.zeros_like(nrcs_mono['Bragg'])},
-                                       HA = {'M' : np.nan*np.zeros_like(nrcs_mono['Bragg']), 'm' : np.nan*np.zeros_like(nrcs_mono['Bragg'])},
-                                       HB = {'M' : np.nan*np.zeros_like(nrcs_mono['Bragg']), 'm' : np.nan*np.zeros_like(nrcs_mono['Bragg'])}), 
-                     "dop_wb": dict(S1 = {polarization : fact * dop_mono['wave_breaking'], cross_pol : fact * dop_mono['wave_breaking_cross']},
-                                    HA = {'M' : np.nan*np.zeros_like(dop_mono['wave_breaking']), 'm' : np.nan*np.zeros_like(dop_mono['wave_breaking_cross'])},
-                                    HB = {'M' : np.nan*np.zeros_like(dop_mono['wave_breaking']), 'm' : np.nan*np.zeros_like(dop_mono['wave_breaking_cross'])}), 
-                     "dop_specular": dict(S1 = {polarization : fact * dop_mono['specular'], cross_pol : np.nan*np.zeros_like(dop_mono['specular'])},
-                                          HA = {'M' : np.nan*np.zeros_like(dop_mono['specular']), 'm' : np.nan*np.zeros_like(dop_mono['specular'])},
-                                          HB = {'M' : np.nan*np.zeros_like(dop_mono['specular']), 'm' : np.nan*np.zeros_like(dop_mono['specular'])}), 
-                     "dop_Bragg": dict(S1 = {polarization : fact * dop_mono['Bragg'], cross_pol : np.nan*np.zeros_like(dop_mono['Bragg'])},
-                                       HA = {'M' : np.nan*np.zeros_like(dop_mono['Bragg']), 'm' : np.nan*np.zeros_like(dop_mono['Bragg'])},
-                                       HB = {'M' : np.nan*np.zeros_like(dop_mono['Bragg']), 'm' : np.nan*np.zeros_like(dop_mono['Bragg'])}), 
-                     "dop_tsc": dict(S1 = {polarization : tsc_dop[:, :, 0], cross_pol : tsc_dop[:, :, 0]}, #type: ignore #NOTE does not need multiplication with factor, already done
-                                     HA = {'M' : np.nan*np.zeros_like(tsc_dop[:, :, 0]), 'm' : np.nan*np.zeros_like(tsc_dop[:, :, 0])}, #type: ignore
-                                     HB = {'M' : np.nan*np.zeros_like(tsc_dop[:, :, 0]), 'm' : np.nan*np.zeros_like(tsc_dop[:, :, 0])}) #type: ignore
-                    # -------- # NOTE added Owen ----------
-        } 
-
+        
+        dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd, "cov": covd, "q": q} 
         dic_final |= dic_geometry
-        nfile = f"{getattr(par,'obs_nonoise_file')}.pyo"
-        with open(nfile, "wb") as pf:
-            pickle.dump(dic_final, pf)
-        
-        nfile = f"{getattr(par,'obs_nonoise_file')}.nc"
-        write_tools.save_scene(
-            nfile,
-            [   "nrcs", 
-                "dop", 
-                "q",
-                "nrcs_wb",
-                "nrcs_specular",
-                "nrcs_Bragg",
-                "dop_wb",
-                "dop_specular",
-                "dop_Bragg",
-                "dop_tsc"
-            ], 
-            dic_final,
-            global_attr=par
-        )
-        
-        logger.info(f"\nSaved the NRCS and Doppler in:\n{os.path.dirname(nfile)}.\n")
-        
         write_tools.save_l1b(dic_final,par,noise=0)
 
+    # else:
+        
+    #     nrcs_nn = xr.open_dataset(os.path.join(l1b_out,nrcs_file))
+    #     dop_nn  = xr.open_dataset(os.path.join(l1b_out,dop_file))
+        
+    #     nrcsd = tools.xarray2dict(nrcs_nn,'nrcs')
+    #     dopd  = tools.xarray2dict(dop_nn,'dop')
+        
+    #     dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd} 
+    #     dic_final |= dic_geometry
+        
+    if any(item in getattr(par,'l1_variables') for item in ("Doppler", "Backscatter")):
         if getattr(par,'noise') is True:
             dgeom = {
                 "obs_geo": obs_geo,
@@ -399,44 +388,40 @@ def run_stereoid_fwd(fwd_config_path):
 
             # FIXME: this is initialiting the radar model and running it;
             # that should not be in forward_models.
-            # PC: why not?
             l1_noisy, dgeom = bkscatter_doppler.add_noise(
                 dic_final, 
                 par, 
                 dic_geom = dgeom
             ) 
 
-            nrcsd_o = tools.xarray2dict(l1_noisy,'nrcs')
-            dopd_o = tools.xarray2dict(l1_noisy,'dop')
+            nrcs_o = tools.xarray2dict(l1_noisy,'nrcs')
+            nrcs_std_o = tools.xarray2dict(l1_noisy,'std_nrcs')
+            dop_o = tools.xarray2dict(l1_noisy,'dop')
+            dop_std_o = tools.xarray2dict(l1_noisy,'std_dop')
 
-            dic_final["nrcs"] = nrcsd_o
-            dic_final["dop"] = dopd_o
-
-            nfile = f"{getattr(par,'obs_file')}.pyo"
-            with open(nfile, "wb") as pf:
-                pickle.dump(dic_final, pf)
-            nfile = f"{getattr(par,'obs_file')}.nc"
-            write_tools.save_scene(nfile, ["nrcs", "dop"], dic_final,global_attr=par)
-
-            _str = "\nSaved the NRCS and Doppler with noise"
-            logger.info(f"{_str} in:\n{os.path.dirname(nfile)}.\n")
+            dic_final["nrcs"] = nrcs_o
+            dic_final["nrcs_std"] = nrcs_std_o
+            dic_final["dop"] = dop_o
+            dic_final["dop_std"] = dop_std_o
         
             write_tools.save_l1b(dic_final,par,noise=1)
 
-        # -- Save model data in netcdf
-        nfile = f'{obs_file}_model.nc'
-        setattr(par,'description',"Model interpolated on swath")
-        list_model_key = ("longitude", "latitude", "sst", "tsc_v", "tsc_u", "wnd_u","wnd_v")
+        # # -- Save model data in netcdf
+        # nfile = f'{obs_file}_model.nc'
+        # setattr(par,'description',"Model interpolated on swath")
+        # list_model_key = ("longitude", "latitude", "sst", "tsc_v", "tsc_u", "wnd_u","wnd_v")
 
-        # In case our model outputs come from MARS and WWIII, then add SSHA and Hs to the model variables to save
-        if getattr(par,'model_reader') == "Ifremer":
-            list_model_key = ("ssha", "hs", *list_model_key)
-        dicm = {}
-        for key in list_model_key:
-            dicm[key] = dic_final["model"][key]
+        # # In case our model outputs come from MARS and WWIII, then add SSHA and Hs to the model variables to save
+        # if getattr(par,'model_reader') == "Ifremer":
+        #     list_model_key = ("ssha", "hs", *list_model_key)
+        # dicm = {}
+        # for key in list_model_key:
+        #     if key in dic_final["model"].keys():
+        #         dicm[key] = dic_final["model"][key]
         
-        # FIXME: why is there an L2 product in the forward model?
-        write_tools.save_L2_old(nfile, dicm, global_attr=par)
+        # # FIXME: why is there an L2 product in the forward model?
+        # write_tools.save_L2_old(nfile, dicm, global_attr=par)
+    
     dic_geometry_s = {}
     for key in dic_geometry.keys():
         dic_geometry_s[key] = dic_geometry[key][::int(getattr(par,'spec_samp')[1])]
@@ -458,6 +443,7 @@ def run_stereoid_fwd(fwd_config_path):
             rxpol=getattr(par,'rxpolbase'),
             swell=getattr(par,'swell'),
             spec_type=getattr(par,'spec_type_imacs_cutoff'),
+            spec_model=getattr(par,'spec_model'),
             fetch=getattr(par,'fetch'),
             k_l=getattr(par,'k_l'),
             noise=getattr(par,'SAR_spectra_noise'),
@@ -478,14 +464,14 @@ def run_stereoid_fwd(fwd_config_path):
         
         write_tools.save_l1c(dic_final,par,noise=1)
 
-        nfile = f"{obs_file}_sar.pyo"
-        with open(nfile, "wb") as pf:
-            pickle.dump(dic_final, pf)
+        # nfile = f"{obs_file}_sar.pyo"
+        # with open(nfile, "wb") as pf:
+        #     pickle.dump(dic_final, pf)
         
-        nfile = f"{obs_file}.nc"
-        write_tools.save_scene(nfile, ["imacs", "cut_off"], dic_final,global_attr=par)
-        logger.info(f"\nSaved imacs and cut_off in:\n{os.path.dirname(nfile)}.\n")
-        print(f"Saved imacs and cut_off in:\n{os.path.dirname(nfile)}.")
+        # nfile = f"{obs_file}.nc"
+        # write_tools.save_scene(nfile, ["imacs", "cut_off"], dic_final,global_attr=par)
+        # logger.info(f"\nSaved imacs and cut_off in:\n{os.path.dirname(nfile)}.\n")
+        # print(f"Saved imacs and cut_off in:\n{os.path.dirname(nfile)}.")
 
         # Save a copy of the configuration file for good measure
         t = datetime.now().strftime('%Y-%m-%d_%H%M')
@@ -667,7 +653,7 @@ def worker_lut(*args):
     # Polarimetric bistatics backscatter and Doppler
     if any(ite in list_variable for ite in ("Doppler", "Backscatter")):
         logger.info("Polarimetrics backscatter and Doppler")
-        nrcsd, covd, dopd, _, _, _, _ = bkscatter_doppler.backscatter_doppler(
+        nrcsd, covd, dopd, q, nrcs_mono, dop_mono, _ = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
             obs_geo,
@@ -701,7 +687,8 @@ def worker_lut(*args):
                      "model": model, 
                      "nrcs": nrcsd, 
                      "dop": dopd,
-                     "cov": covd
+                     "cov": covd,
+                     "q": q
                      }
         
         wnd_dir = np.rad2deg(dic_final['model']['wnd_dir'][:, 0])
@@ -764,7 +751,7 @@ def worker_lut(*args):
 
 
 
-def run_inversion(inv_config_path):
+def run_inversion(config_in):
     """Runs the harmony/stereoid inversion based on a user-specified 
     configuration file for L2 product generation. 
     Refer to Harmony Oceans and Air-Sea Interations ATBD for details.
@@ -779,7 +766,17 @@ def run_inversion(inv_config_path):
     """
     
     # -- Read params
-    par             = read_inv_config(inv_config_path)
+    if isinstance(config_in, str):
+        par = read_inv_config(config_in)
+        inv_config_path = config_in
+        
+    elif isinstance(config_in, ConfigFile):
+        par = config_in
+        inv_config_path = getattr(par,'inv_config_path')
+    
+    else:
+        raise TypeError(f"Expected str or ConfigFile, got {type(config_in).__name__}")
+        
     run_dir         = getattr(par,'main_out')
     rfac            = getattr(par,'pyramid_factor').astype(int)
     pol             = 'M' # Move to cfg file
@@ -804,20 +801,22 @@ def run_inversion(inv_config_path):
     # -- Read prior(s)
     # This is used as an initial guess for the wind direction and speed. 
     # Operationally this would come from a numerical weather model
-    if getattr(par,'dir0'):
+    if getattr(par,'dir0') or getattr(par,'norm0'):
         par_fwd     = cfg.ConfigFile(getattr(par,'fwd_config_file'))
         model, _    = scene_tools.read_scene(par_fwd)
-        dir0        = model['wnd_dir']
+        if getattr(par,'dir0'):
+            dir0    = model['wnd_dir']
+        else:
+            dir0    = None
+        
+        if getattr(par,'norm0'):
+            norm0   = model['wnd_norm']
+        else:
+            norm0   = None
     else:
-        dir0 = None
-
-    if getattr(par,'norm0'):
-        par_fwd     = cfg.ConfigFile(getattr(par,'fwd_config_file'))
-        model, _    = scene_tools.read_scene(par_fwd)
-        norm0       = model['wnd_norm']
-    else:
-        norm0 = None
-
+        dir0    = None
+        norm0   = None
+        
     # -- Compute Geometry
     logger.info('Compute Geometry')
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
@@ -827,7 +826,8 @@ def run_inversion(inv_config_path):
 
     # -- Retrieve wind
     logger.info('Retrieve wind')
-    wind_u, wind_v, wave_dop = retrieval_tools.retrieve_wind(
+    wind_u, wind_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res = retrieval_tools.retrieve_wind(
+        par,
         l1, 
         retm, 
         fetch=fetch,
@@ -857,7 +857,14 @@ def run_inversion(inv_config_path):
             'tsc_u': tsc_u,
             'tsc_v': tsc_v, 
             'tsc_u_no_wnd': tsc_u_no_wnd,
-            'tsc_v_no_wnd': tsc_v_no_wnd, 
+            'tsc_v_no_wnd': tsc_v_no_wnd,
+            'j1a': j1a, 
+            'j1b': j1b, 
+            'j1d0': j1d0,
+            'u0_res': u0_res, 
+            'v0_res':v0_res, 
+            'nrcs_res': nrcs_res, 
+            'imacs_res': imacs_res, 
             'longitude': longitude, 
             'latitude': latitude,
             'az': az,
@@ -868,29 +875,125 @@ def run_inversion(inv_config_path):
     write_tools.save_L2(odic, par)
 
     # Save a copy of the configuration file for good measure
-    t = datetime.now().strftime('%Y-%m-%d_%H%M')
-    _, inv_config_file = os.path.split(inv_config_path)
-    config_copy_file = os.path.splitext(inv_config_file)[0] + '_' + t + '.cfg'
-    config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
-    shutil.copy(inv_config_path,config_copy_path)
+    # t = datetime.now().strftime('%Y-%m-%d_%H%M')
+    # _, inv_config_file = os.path.split(inv_config_path)
+    # config_copy_file = os.path.splitext(inv_config_file)[0] + '_' + t + '.cfg'
+    # config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
+    # shutil.copy(inv_config_path,config_copy_path)
 
 
+def run_inversion_new(config_in):
+    """Runs the harmony/stereoid inversion based on a user-specified 
+    configuration file for L2 product generation. 
+    Refer to Harmony Oceans and Air-Sea Interations ATBD for details.
+    -----------
+    Parameters:
+    inv_config_path: string
+        Path to inversion configuration file containing user settings 
+        for the inversion. 
 
+    Returns:
+    None
+    """
+    
+    # -- Read params
+    if isinstance(config_in, str):
+        par = read_inv_config(config_in)
+        inv_config_path = config_in
+        
+    elif isinstance(config_in, ConfigFile):
+        par = config_in
+        inv_config_path = getattr(par,'inv_config_path')
+    
+    else:
+        raise TypeError(f"Expected str or ConfigFile, got {type(config_in).__name__}")
+        
+    run_dir         = getattr(par,'main_out')
+    rfac            = getattr(par,'pyramid_factor').astype(int)
+    pol             = 'M' # Move to cfg file
+    
+    # -- Read LUTs
+    lut_in = retrieval_tools.read_lut_xr(par)
+    if 'w_u' in lut_in.nrcs.dims and 'w_v' in lut_in.nrcs.dims:
+        lut = lut_in
+        print('Using Cartesian LUT found in', getattr(par,'lut_directory'))
+    
+    else:
+        print('Converting polar LUT to Cartesian')
+        lut = retrieval_tools.lut_pol2cart(lut_in, par)
+        lut_pattern = getattr(par,'lut_pattern')
+        lut_path = os.path.join(getattr(par,'lut_directory'),'comb_' + lut_pattern)
+        lut.to_netcdf(lut_path)
+    
+    # -- Read L1 data
+    logger.info('Read Data')
+    l1 = retrieval_tools.read_L1_xr(run_dir,par)
+    
+    # Read some attributes from the L1 data
+    longitude        = l1['lon'].values
+    latitude         = l1['lat'].values
+    az               = l1['az'].values
+    grg              = l1['grg'].values
+    incidence        = l1['inc'].loc[:,'S1'].values
+    fetch            = l1.attrs['fetch']
+    scenario         = l1.attrs['scenario']
+    spec_run         = l1.attrs['spec_run']
+    
+    # -- Compute Geometry
+    logger.info('Compute Geometry')
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
+    
+    # -- Read prior(s)
+    # This is used as an initial guess for the wind direction and speed. 
+    # Operationally this would come from a numerical weather model
+    if getattr(par,'dir0') or getattr(par,'norm0'):
+        par_fwd     = cfg.ConfigFile(getattr(par,'fwd_config_file'))
+        model, _    = scene_tools.read_scene(par_fwd)
+        if getattr(par,'dir0'):
+            dir0    = model['wnd_dir']
+        else:
+            dir0    = None
+        
+        if getattr(par,'norm0'):
+            norm0   = model['wnd_norm']
+        else:
+            norm0   = None
+    else:
+        dir0    = None
+        norm0   = None
 
-# Move this to a different file
-# def run_partition_swan(par, partition: bool):
-#     if partition:
-#         logger.debug('Partitioning the SWAN dataset.')
-#         sizeaz = getattr(par,'sizeaz')
-#         sizer = getattr(par,'sizer')
-#         swan_file = getattr(par,'swan_file')
-#         swan_dir = getattr(par,'swan_dir')
-#         ws = scene_tools.partition_swan_spectra(swan_file,swan_dir,sizeaz, sizer)
-#     else:
-#         import wavespectra
-#         logger.debug('Converting the entire SWAN dataset to netCDF.')
-#         ws = wavespectra.read_swan(par.swan_file, dirorder=True, as_site=True)
-#         out_file = scene_tools.construct_swan_filepath(par.swan_file,par.swan_dir,None, None)
-#         logger.debug(f'Saving output to netcdf at {out_file}')
-#         ws.to_netcdf(out_file)
-#         logger.info('Finished reading SWAN spectra')
+    # -- Retrieve wind
+    logger.info('Retrieve wind')
+    l2 = retrieval_tools.retrieve_wind_2(par, l1, lut, dir0, norm0)
+
+    # -- Retrieve current
+    logger.info('Retrieve currents')
+    tsc_u, tsc_v, tsc_u_no_wnd, tsc_v_no_wnd = retrieval_tools.retrieve_tsc(l1, retm, wave_dop)
+
+    # -- Save output
+    logger.info('Save outputs')
+    odic = {'wnd_u': wind_u, 
+            'wnd_v': wind_v, 
+            'dca': wave_dop, 
+            'tsc_u': tsc_u,
+            'tsc_v': tsc_v, 
+            'tsc_u_no_wnd': tsc_u_no_wnd,
+            'tsc_v_no_wnd': tsc_v_no_wnd,
+            'j1a': j1a, 
+            'j1b': j1b, 
+            'j1d0': j1d0, 
+            'longitude': longitude, 
+            'latitude': latitude,
+            'az': az,
+            'grg': grg,
+            'scenario': scenario,
+            'spec_run': spec_run
+            }  
+    write_tools.save_L2(odic, par)
+
+    # Save a copy of the configuration file for good measure
+    # t = datetime.now().strftime('%Y-%m-%d_%H%M')
+    # _, inv_config_file = os.path.split(inv_config_path)
+    # config_copy_file = os.path.splitext(inv_config_file)[0] + '_' + t + '.cfg'
+    # config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
+    # shutil.copy(inv_config_path,config_copy_path)

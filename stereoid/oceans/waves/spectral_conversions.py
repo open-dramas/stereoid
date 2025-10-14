@@ -89,6 +89,7 @@ def SWAN2Polar( E, f_s, phi_s, k, phi ):
     E_int = np.reshape( E_int, (k.shape) )
 
     # rescaling (the wave height, i.e. spectral energy, should be the same)
+    # Frechot 2006 Realistic simulation of ocean surface using wave spectra.
     k = np.sqrt( kx ** 2 + ky ** 2 )
     I = np.logical_and( E_int == E_int, k != 0 )
     sc = 1 / (2 * k) * np.sqrt( g / k ) * 180 / np.pi / (2 * np.pi)

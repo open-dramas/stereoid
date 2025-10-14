@@ -7,8 +7,10 @@ import scipy
 import xarray as xr
 from scipy.ndimage import rotate
 
+from drama import constants as cnst
 import stereoid.oceans.scene_preparation.read_scenario_California as read_scenario_California
 import stereoid.oceans.scene_preparation.read_scenarios as read_scenarios
+import stereoid.utils.tools as tools
 
 # wavespectra is an optional package
 try:
@@ -60,31 +62,44 @@ def read_scene(
     model_readers = {"California" : read_scenario_California.read_scenario_California,
                      "DALES": read_scenarios.read_scenario_DALES_KNMI,
                      "Ifremer": read_scenarios.read_scenario_ifremer,
-                     "xarray": read_scenarios.read_scenario_xarray}
+                     "xarray": read_scenarios.read_scenario_xarray,
+                     "Med": read_scenarios.read_scenario_med}
+    
     read_function = model_readers[getattr(par,'model_reader')]
 
     model_all, dx = read_function(scene_file, smp_out=l1_resolution, rot_angle=rot_angle)
-    
-    # Cut model:
-    # ToDo: Handle irregular grid
-    model = cut_scene(model_all, dx, size_az, size_r)
+
+    # Cut model
+    model = cut_scene(model_all, l1_resolution, size_az, size_r)
     
     for key in list(model.keys()):
         _shp = len(np.shape(model[key]))
+        
+        # Remove nans
+        if _shp == 2:
+            model[key] = tools.fill_nans_nearest(model[key])
+        
         if _shp == 3:
+            model[key][:, :, 0] = tools.fill_nans_nearest(model[key][:, :, 0])
+            model[key][:, :, 1] = tools.fill_nans_nearest(model[key][:, :, 1])
+            
             model[f"{key}_u"] = model[key][:, :, 0]
             model[f"{key}_v"] = model[key][:, :, 1]
             del model[key]
 
-    wnd_norm = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    # Replace values that give norm less than 1 with values that will
-    # give a norm of at least 4.
-    wnd_norm_less_than_one_index = wnd_norm < 1
-    # Preserve the ratio of the two components so that the direction
-    # of the wind is not changed.
-    model["wnd_u"][wnd_norm_less_than_one_index] = 4
+    
     model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
     model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
+    
+    # Replace values that give norm less than 1 with values that will
+    # give a norm of at least 4.
+    # wnd_norm = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
+    # wnd_norm_less_than_one_index = wnd_norm < 1
+    # Preserve the ratio of the two components so that the direction
+    # of the wind is not changed.
+    # model["wnd_u"][wnd_norm_less_than_one_index] = 4
+    # model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
+    # model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
 
     # Project current to estimate roughly interior currents:
     model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
@@ -98,6 +113,12 @@ def read_scene(
     # compute divergence of currents
     # TODO: recompute accurate divergence and gradient
     # Here dx = dy
+    
+    # For testing wave breaking
+    # Dont forget to turn this back off!!!!
+    # model["tsc_u"] = 0.0 * model["tsc_u"]
+    # model["tsc_v"] = 0.0 * model["tsc_v"]
+    
     model["dudy"], model["dudx"] = np.gradient(model["tsc_u"], dx, dx)
     model["dvdy"], model["dvdx"] = np.gradient(model["tsc_v"], dx, dx)
 
@@ -108,8 +129,11 @@ def read_scene(
 
     # compute SST  and wind norm anomalies
     for key in ("sst", "wnd_norm"):
-        # variations should not be too big and scene size also not too large
-        model[f"{key}_anomaly"] = model[key] - mean_model[key]
+        
+        if key in model.keys():
+            # variations should not be too big and scene size also not too large
+            model[f"{key}_anomaly"] = model[key] - mean_model[key]
+        
 
     logger.info(f"Model data loaded using the {read_function} reader.")
 
@@ -149,11 +173,10 @@ def read_scene_xr(
     dict
         model mean dictionnary with sst and wnd_norm mean
     """
-    # TODO: we should refactor this, California cannot be hard coded as only option
-    # AT: REVIEW
+    
     model_all, dx = read_function(scn_file, smp_out=l1_resolution, rot_angle=rot_angle)
+    
     # Cut model:
-    # ToDo: Handle irregular grid
     model = cut_scene(model_all, dx, size_cut[0], size_cut[1])
     for key in list(model.keys()):
         _shp = len(np.shape(model[key]))
@@ -218,8 +241,14 @@ def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
     """
     # Cut size to IWS range
     dy = dx * 1.0
-    slicex = slice(int(sizeaz[0] / dy), int(sizeaz[1] / dy))
-    slicey = slice(int(sizer[0] / dx), int(sizer[1] / dx))
+    
+    if sizeaz is None or sizer is None:
+        slicex = slice(None)
+        slicey = slice(None)
+    else:
+        slicex = slice(int(sizeaz[0] / dy), int(sizeaz[1] / dy))
+        slicey = slice(int(sizer[0] / dx), int(sizer[1] / dx))
+        
     dic_out = {}
     for key, var in dic_model.items():
         _shp = len(np.shape(var))
@@ -322,6 +351,67 @@ def partition_swan_spectra(
     ws.to_netcdf(out_file)
     return out_file
 
+def resample_ww3_spectra(ws,rot_angle,sizeaz,sizer):
+
+    # Spatial sampling
+    cos_lat = np.cos(np.radians(ws.lat.values[0, 0]))
+
+    dx_in = np.sqrt((np.radians(ws.lon.values[0, 1] - ws.lon.values[0, 0]) * cos_lat * cnst.r_earth) ** 2 
+                  + (np.radians(ws.lat.values[0, 1] - ws.lat.values[0, 0]) * cnst.r_earth) ** 2)
+
+    dy_in = np.sqrt((np.radians(ws.lon.values[1, 0] - ws.lon.values[0, 0]) * cos_lat * cnst.r_earth) ** 2 
+                  + (np.radians(ws.lat.values[1, 0] - ws.lat.values[0, 0]) * cnst.r_earth) ** 2)
+
+    # indices for interpolation/rotation of wave spectra
+    x_loc = np.array(np.arange(ws.lon.values.shape[1]))*dx_in
+    y_loc = np.array(np.arange(ws.lon.values.shape[0]))*dy_in
+    shp = (np.unique(y_loc).shape[0], np.unique(x_loc).shape[0])
+    ix_loc = np.arange(0, shp[1])
+    iy_loc = np.arange(0, shp[0])
+    ix_temp = np.outer(ix_loc, np.ones(shp[0])).T
+    iy_temp = np.outer(iy_loc, np.ones(shp[1]))
+    ix_rot = rotate(ix_temp, rot_angle)
+    iy_rot = rotate(iy_temp, rot_angle)
+    i_rot = np.round(iy_rot) * shp[1] + np.round(ix_rot)
+    i_rot = i_rot.astype(dtype="int")
+    dx = x_loc[1] - x_loc[0]
+    # new x and y radar coordinates
+    SHP = i_rot.shape
+    x_rad = np.arange(SHP[1]) * dx
+    y_rad = np.arange(SHP[0]) * dx
+    Ix = (x_rad >= sizer[0]) & (x_rad < sizer[1])
+    Iy = (y_rad >= sizeaz[0]) & (y_rad < sizeaz[1])
+    x_rad = np.outer(x_rad, np.ones(SHP[0])).T
+    y_rad = np.outer(y_rad, np.ones(SHP[1]))
+    x_rad = x_rad[Iy, :]
+    y_rad = y_rad[Iy, :]
+    i_rad = i_rot[Iy, :]
+    x_rad = x_rad[:, Ix]
+    y_rad = y_rad[:, Ix]
+    i_rad = i_rad[:, Ix]
+    X_vec = x_rad.ravel()
+    Y_vec = y_rad.ravel()
+    I_vec = i_rad.ravel()
+        
+    # create a new dataset
+    efth    = ws["efth"].values.reshape((ws.dir.shape[0],ws.freq.shape[0],shp[0]*shp[1]))
+    
+    # FIXME: whether to add or subtract the rotation angle from the directions is very tricky, check this
+    dir     = np.mod(ws["dir"].values + rot_angle, 360)
+    freq    = ws["freq"].values
+    
+    ws = xr.Dataset({
+            "efth": (("dir", "freq", "site"), efth[:, :, I_vec]),
+            "lon": (("site"), X_vec),
+            "lat": (("site"), Y_vec),},
+        coords={
+            # "time": np.ones(1),
+            "site": range(1, len(X_vec) + 1),
+            "freq": freq,
+            "dir": dir}
+    )
+    ws = ws.expand_dims({'time': 1})
+    return ws
 
 def read_swan_spectra(
     swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True, rot_angle: float = 0
@@ -408,6 +498,8 @@ def read_swan_spectra(
                 "dir": np.mod(ws["dir"].copy() + rot_angle, 360),
             },
         )
+        
+    ws = ws.sortby("dir")    
     return ws
 
 

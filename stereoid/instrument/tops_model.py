@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import numpy.typing as npt
 import scipy.linalg as linalg
-from scipy.interpolate import CubicSpline, RegularGridInterpolator
+from scipy.interpolate import CubicSpline, RegularGridInterpolator, interp1d
 from scipy.signal import butter, filtfilt
 from scipy.fft import fft, fftshift
 from scipy import integrate
@@ -105,10 +105,10 @@ class TOPSAcquisitions:
         >>> burst_data = tops_acqs.get_burst(subswath_data, 2)
         """
         # az_start = subswath.isel(az=0).az.to_numpy()
-        az_start = subswath.starting_az
-        burst_length = self.parameters.burst_length
-        overlap_length = self.parameters.overlap_length
-        cycle_time = 2.75
+        az_start                = subswath.starting_az
+        burst_length            = self.parameters.burst_length
+        overlap_length          = self.parameters.overlap_length
+        cycle_time              = 2.75
         subswath_switching_time = 0.01
 
         # Determine burst boundaries in azimuth
@@ -183,6 +183,7 @@ class TOPSAcquisitions:
 
         if demarc:
             burst["nrcs"] = burst.nrcs.where(~mask_demarc, np.nan)
+            burst["dop"] = burst.dop.where(~mask_demarc, np.nan)
         
         burst = burst.assign(mask_demarc=mask_demarc)
         return burst
@@ -245,6 +246,9 @@ class TOPSAcquisitions:
 
         # FIXME: there are two different obs_geo classes and I dont know what the difference is!
 
+        # if subswath.subswath_number == 3:
+        #     print('hi')
+
         az_res      = getattr(par,'az_res')
         prod_res    = getattr(par,'l1_resolution')
         b_ati       = getattr(par,'b_ati')
@@ -303,7 +307,7 @@ class TOPSAcquisitions:
 
             bursts.append(burst)
         
-        bursts.reverse()
+        # bursts.reverse()
 
         return bursts
 
@@ -359,7 +363,7 @@ class TOPSAcquisitions:
             for i in range(1, nr_of_bursts):
                 bursts[i] = bursts[i].isel(az=slice(samples_overlap, -samples_overlap))
            
-        return xr.concat(bursts, dim="az")
+        return xr.concat(bursts, dim="az", data_vars='all')
     
     def mosaic_from_subswath(
         self,
@@ -793,6 +797,15 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         atipar  = obsgeo.swth_geo.bati2insarpar(incidence, f0=f0, ascending=obsgeo.ascending)
         tau_ati = np.abs(ati_b * atipar["dtdb"])
     
+        # If the swath extends into Drama's buggy nan region this can be incomplete
+        # This is okay because tau_ati is linear in grg
+        for i in range(0,len(burst.sat)):
+            if np.any(np.isnan(tau_ati[:,i])):
+                mask = ~np.isnan(tau_ati[:,i])
+                x = np.arange(len(tau_ati[:,i]))
+                f = interp1d(x[mask], tau_ati[mask,i], kind="linear", fill_value="extrapolate")
+                tau_ati[:,i] = f(x)
+                
         # Determine (loss of) coherence over the swath and dca/ati performance
         k_v     = np.array([-3,2,-1,1,2,3])
         coh     = np.zeros_like(burst.nrcs)
@@ -859,22 +872,36 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
 
         return coh, std_dop, tau_ati
 
-def plot_bursts(bursts,vlim):
-    fig, axs = plt.subplots(len(bursts), 1, figsize=(6, 10), dpi=100, sharex=True)
+def plot_bursts(bursts,sat='S1',pol='M',vlim=[-36,-30]):
+       
+    fig, axs = plt.subplots(len(bursts), 1, figsize=(5, 10), dpi=100, sharex=True)
     
+    centers = []
     for ax, burst in zip(axs, bursts):
         im = ax.pcolormesh(
-            burst.sel(sat="S1", pol="m").grg / 1000,
-            burst.sel(sat="S1", pol="m").az / 1000,
-            10*np.log10(burst.sel(sat="S1", pol="m").nrcs),
+            (burst.sel(sat=sat, pol=pol).grg-bursts[-1].sel(sat=sat, pol=pol).grg[0]) / 1000,
+            (burst.sel(sat=sat, pol=pol).az-bursts[-1].sel(sat=sat, pol=pol).az[0]) / 1000,
+            10*np.log10(burst.sel(sat=sat, pol=pol).nrcs),
+            # burst.sel(sat=sat, pol=pol).dop,
             cmap="bone",
+            # cmap="RdBu",
             vmin=vlim[0],
             vmax=vlim[1],
         )
+        az_km = (burst.sel(sat=sat, pol=pol).az-bursts[-1].sel(sat=sat, pol=pol).az[0]) / 1000
+        center = np.round(float(az_km.min() + (az_km.max() - az_km.min()) / 2))
+        centers.append(center)
+    
+    # Apply ticks: one per burst in the center
+    for ax, center in zip(axs, centers):
+        ax.set_yticks([center])
+        
     fig.colorbar(im, ax=axs.ravel().tolist(), label="NRCS (dB)",fraction=0.046)
+    # fig.colorbar(im, ax=axs.ravel().tolist(), label="Doppler (Hz)",fraction=0.046)
     axs[-1].set_xlabel("Ground range (km)")
-    axs[-1].set_ylabel("Azimuth (km)")
-    fig.suptitle('Bursts from IW'+f'{bursts[0].subswath_number}')
+    idx = np.round(len(bursts)/2).astype(int)-1
+    axs[idx].set_ylabel("Azimuth (km)")
+    # fig.suptitle('Bursts from IW'+f'{bursts[0].subswath_number}')
 
 def plot_subswaths(subswaths):
     fig, axs = plt.subplots(len(subswaths), 1, figsize=(6, 10), dpi=100, sharex=True)

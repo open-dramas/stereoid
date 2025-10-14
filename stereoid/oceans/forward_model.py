@@ -41,9 +41,7 @@ class FwdModelRIM(object):
         sigma_nrcs_db=0.1,
         sigma_isv=0.025e-3,
         sigma_dca=1,
-        pol_hack=1,
         model="RIM",
-        normalise_imacs=False,
     ):
         """
 
@@ -96,12 +94,7 @@ class FwdModelRIM(object):
         self.imacs_inc_min      = self.imacs_incv.min()
         self.imacs_inc_step     = self.imacs_incv[1] - self.incv[0]
         self.imacs_waveagev     = self.fwd_imacs.iwa.values
-
-        if normalise_imacs == False:
-            self.imacsm = self.fwd_imacs
-            
-        else:
-            self.imacsm = self.fwd_imacs/np.max(self.fwd_imacs)
+        self.imacsm             = self.fwd_imacs
 
         self.cut_off_wspeedv    = self.fwd_cut_off.wind_norm.values
         self.cut_off_wdirv      = self.fwd_cut_off.wind_direction.values
