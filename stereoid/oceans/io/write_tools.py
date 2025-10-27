@@ -438,11 +438,41 @@ def save_l1b_new(l1b, par, noise):
     vars_to_drop = ["dop", "std_dop"]
     list_to_drop = [v for v in vars_to_drop if v in l1b]
     nrcs_out = l1b.drop_vars(list_to_drop)
+    nrcs_out.attrs = dict(
+                        dau=dau,
+                        spec_run=spec_run,
+                        spec_samp=spec_samp,
+                        txpol=txpol,
+                        swell=swell,
+                        spec_type_l1b=spec_type_l1b,
+                        spec_type_l1c=spec_type_l1c,
+                        fetch=fetch,
+                        run_name=run_name,
+                        scenario=scenario,
+                        created_time=created_time,
+                        description=description,
+                        noise=noise
+                        )
     
     # Dop dataset        
     vars_to_drop = ["nrcs", "std_nrcs"]
     list_to_drop = [v for v in vars_to_drop if v in l1b]
     dop_out = l1b.drop_vars(list_to_drop)
+    dop_out.attrs = dict(
+                        dau=dau,
+                        spec_run=spec_run,
+                        spec_samp=spec_samp,
+                        txpol=txpol,
+                        swell=swell,
+                        spec_type_l1b=spec_type_l1b,
+                        spec_type_l1c=spec_type_l1c,
+                        fetch=fetch,
+                        run_name=run_name,
+                        scenario=scenario,
+                        created_time=created_time,
+                        description=description,
+                        noise=noise
+                        )
 
     # -- Save data
     # Set the output path
@@ -518,6 +548,7 @@ def save_l1b(data_out: dict, par, noise):
                                data_out['nrcs']['HA']['M'],
                                data_out['nrcs']['HB']['M']],axis=2)],
                      axis=3)
+
     
     nrcs_out = xr.DataArray(nrcs,
                             dims=('az','grg','sat','pol'), 
@@ -549,41 +580,45 @@ def save_l1b(data_out: dict, par, noise):
     )
     nrcs_out = nrcs_out.rename('nrcs')
     nrcs_out = nrcs_out.to_dataset(promote_attrs=True)
-    nrcs_out = nrcs_out.assign({'nrcs_std': (('az','grg','sat','pol'), data_out['nrcs_std'])})
     nrcs_out = nrcs_out.assign({'q': (('az','grg'), data_out['q'])})
     
-    # COV - NRCS Covariance matrices
-    # FIXME: COV product does not look correct
-    # cov = np.stack([data_out['cov']['S1'],
-    #                 data_out['cov']['HA'],
-    #                 data_out['cov']['HB']],axis=2)
+    if noise == 1:
+        nrcs_out = nrcs_out.assign({'nrcs_std': (('az','grg','sat','pol'), data_out['nrcs_std'])})
+        
     
-    # cov_out  = xr.DataArray(cov,
-    #                         dims=('az','grg','sat'), 
-    #                         coords={
-    #                             "az":az, 
-    #                             "grg":grg, 
-    #                             "lat":(("az","grg"),lat), 
-    #                             "lon":(("az","grg"),lon), 
-    #                             "sat":['S1','HA','HB']
-    #                             },
-    #                         attrs=dict(
-    #                             dau=dau,
-    #                             spec_run=spec_run,
-    #                             spec_samp=spec_samp,
-    #                             txpol=txpol,
-    #                             swell=swell,
-    #                             spec_type=spec_type,
-    #                             fetch=fetch,
-    #                             run_name=run_name,
-    #                             scenario=scenario,
-    #                             created_time=created_time,
-    #                             description=description,
-    #                             noise=noise
-    #                         )
-    # )
-    # cov_out = cov_out.rename('cov')
-    # cov_out = cov_out.to_dataset(promote_attrs=True)
+    # COV - NRCS Covariance matrices
+    
+    cov = np.stack([data_out['cov']['S1'],
+                    data_out['cov']['HA'],
+                    data_out['cov']['HB']],axis=2)
+    
+    cov_out  = xr.DataArray(cov,
+                            dims=('az','grg','sat'), 
+                            coords={
+                                "az":az, 
+                                "grg":grg, 
+                                "lat":(("az","grg"),lat), 
+                                "lon":(("az","grg"),lon), 
+                                "sat":['S1','HA','HB']
+                                },
+                            attrs=dict(
+                                dau=dau,
+                                spec_run=spec_run,
+                                spec_samp=spec_samp,
+                                txpol=txpol,
+                                swell=swell,
+                                spec_type_l1b=spec_type_l1b,
+                                spec_type_l1c=spec_type_l1c,
+                                fetch=fetch,
+                                run_name=run_name,
+                                scenario=scenario,
+                                created_time=created_time,
+                                description=description,
+                                noise=noise
+                            )
+    )
+    cov_out = cov_out.rename('cov')
+    cov_out = cov_out.to_dataset(promote_attrs=True)
 
     # GDC - Geophysical Doppler Centroids
     dop = np.stack([np.stack([data_out['dop']['S1']['H'],
@@ -623,10 +658,10 @@ def save_l1b(data_out: dict, par, noise):
     )
     gdc_out = gdc_out.rename('dop')
     gdc_out = gdc_out.to_dataset(promote_attrs=True)
-    gdc_out = gdc_out.assign({'dop_std': (('az','grg','sat','pol'), data_out['dop_std'])})
+    if noise == 1:
+        gdc_out = gdc_out.assign({'dop_std': (('az','grg','sat','pol'), data_out['dop_std'])})
 
     # FIXME: USV product is missing
-
     # -- Save data
     # Filename pattern for output generated by this run
     if noise == 1:
@@ -904,7 +939,7 @@ def save_L2(data_out: dict, par):
     if not os.path.exists(l2_dir):
         os.makedirs(l2_dir)
 
-     # -- Coordinates
+    # -- Coordinates
     grg             = data_out['grg']
     az              = data_out['az']
     lat             = data_out['latitude'] # Downsampled from original lat

@@ -300,7 +300,8 @@ def backscatter_doppler(
             m0 = np.trapz(Ef, ws.freq.values)
             Hs = 4 * np.sqrt(m0) 
 
-            q_ww3 = model['wave_breaking'][i,j]
+            if 'wave_breaking' in model.keys():
+                q_ww3 = model['wave_breaking'][i,j]
             
             if test < 0 or qij > 1:
                 print('hi')
@@ -440,7 +441,7 @@ def backscatter_doppler(
         # - regular (Bragg) scattering
         # - specular type scattering (specular and wave breaking)
         # - cross-pol
-        # Here I have a fixe geometry, i.e. all point are at the same range
+        # Here I have a fixed geometry, i.e. all point are at the same range
         # LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross',
         #          'specular_cross', 'wave_breaking_cross']
         # 1st satellite
@@ -460,17 +461,12 @@ def backscatter_doppler(
         # PLD: we compute a phasor with the amplitude set by the corresponding NRCS
         # and a small phase proportional to the Doppler velocity of the component
         # The factor 100 is arbitrary, but it should be fine
-        wdop_r_MM = sigma_r * np.exp(1j * dop_me1["Bragg_vv"][:, j] / 100)
-        # print("%f" % np.angle(wdop_r_MM[0]))
-        wdop_r_mm = sigma_r * np.exp(1j * dop_me1["Bragg_hh"][:, j] / 100)
-        wdop_s = nrcs_me1["specular"][:, j] * np.exp(
-            1j * dop_me1["specular"][:, j] / 100
-        ) + nrcs_me1["wave_breaking"][:, j] * np.exp(
-            1j * dop_me1["wave_breaking"][:, j] / 100
-        )
-        wdop_cp = nrcs_me1["wave_breaking_cross"][:, j] * np.exp(
-            1j * dop_me1["wave_breaking_cross"][:, j] / 100
-        )
+        wdop_r_MM   = sigma_r * np.exp(1j * dop_me1["Bragg_vv"][:, j] / 100)
+        wdop_r_mm   = sigma_r * np.exp(1j * dop_me1["Bragg_hh"][:, j] / 100)
+        wdop_s      = (nrcs_me1["specular"][:, j] * np.exp(1j * dop_me1["specular"][:, j] / 100 ) 
+                    +  nrcs_me1["wave_breaking"][:, j] * np.exp(1j * dop_me1["wave_breaking"][:, j] / 100))
+        wdop_cp     = (nrcs_me1["wave_breaking_cross"][:, j] * np.exp(1j * dop_me1["wave_breaking_cross"][:, j] / 100))
+        
         xcov_bi1 = polrot.monoeq2bistatic(
             wdop_r_MM,
             wdop_s,
@@ -486,30 +482,19 @@ def backscatter_doppler(
         # NRCS and Doppler come from the (scattering) covariance matrices
         # Note that ground-projected Doppler velocity has to be 'unlogged'
         # The Doppler velocity is then converted to Doppler frequency [Hz]
-        nrcsd["HA"][polbase[0]][:, j] = cov_bi1[:, 0, 0]
-        nrcsd["HA"][polbase[1]][:, j] = cov_bi1[:, 1, 1]
-        dopd["HA"][polbase[0]][:, j] = (
-            np.angle(xcov_bi1[:, 0, 0])
-            * (-100)
-            * kr_c
-            / np.pi
-            * np.sin(inc_me)
-        )
-        dopd["HA"][polbase[1]][:, j] = (
-            np.angle(xcov_bi1[:, 1, 1])
-            * (-100)
-            * kr_c
-            / np.pi
-            * np.sin(inc_me)
-        )
+        nrcsd["HA"][polbase[0]][:, j]   = cov_bi1[:, 0, 0]
+        nrcsd["HA"][polbase[1]][:, j]   = cov_bi1[:, 1, 1]
+        dopd["HA"][polbase[0]][:, j]    = np.angle(xcov_bi1[:, 0, 0]) * (-100) * kr_c / np.pi * np.sin(inc_me)
+        dopd["HA"][polbase[1]][:, j]    = np.angle(xcov_bi1[:, 1, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me)
+        
         covd["HA"][:, j] = cov_bi1[:, 0, 1]
 
         # Polarimetry for the second satellite is equivalent to the first (but with different geometry)
         # 2nd satellite
-        sigma_r = nrcs_me2["Bragg"][:, j]
-        sigma_s = nrcs_me2["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
-        sigma_cp = nrcs_me2["wave_breaking_cross"][:, j]
-        # cov_bi2[:, j, : ,:]
+        sigma_r     = nrcs_me2["Bragg"][:, j]
+        sigma_s     = nrcs_me2["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
+        sigma_cp    = nrcs_me2["wave_breaking_cross"][:, j]
+
         cov_bi2 = polrot.monoeq2bistatic(
             sigma_r,
             sigma_s,
@@ -520,17 +505,12 @@ def backscatter_doppler(
             rxpol=rxpol,
             method="fp",
         )
-        wdop_r_MM = sigma_r * np.exp(1j * dop_me2["Bragg_vv"][:, j] / 100)
-        # print("%f" % np.angle(wdop_r_MM[0]))
-        wdop_r_mm = sigma_r * np.exp(1j * dop_me2["Bragg_hh"][:, j] / 100)
-        wdop_s = nrcs_me2["specular"][:, j] * np.exp(
-            1j * dop_me2["specular"][:, j] / 100
-        ) + nrcs_me2["wave_breaking"][:, j] * np.exp(
-            1j * dop_me2["wave_breaking"][:, j] / 100
-        )
-        wdop_cp = nrcs_me2["wave_breaking_cross"][:, j] * np.exp(
-            1j * dop_me2["wave_breaking_cross"][:, j] / 100
-        )
+        wdop_r_MM   = sigma_r * np.exp(1j * dop_me2["Bragg_vv"][:, j] / 100)
+        wdop_r_mm   = sigma_r * np.exp(1j * dop_me2["Bragg_hh"][:, j] / 100)
+        wdop_s      = (nrcs_me2["specular"][:, j] * np.exp(1j * dop_me2["specular"][:, j] / 100) 
+                    +  nrcs_me2["wave_breaking"][:, j] * np.exp(1j * dop_me2["wave_breaking"][:, j] / 100))
+        wdop_cp     = nrcs_me2["wave_breaking_cross"][:, j] * np.exp(1j * dop_me2["wave_breaking_cross"][:, j] / 100)
+        
         xcov_bi2 = polrot.monoeq2bistatic(
             wdop_r_MM,
             wdop_s,
@@ -541,69 +521,31 @@ def backscatter_doppler(
             txpol=txpol,
             rxpol=rxpol,
             method="fp",
-
         )
 
         # NRCS and Doppler come from the (scattering) covariance matrices
-        nrcsd["HB"][polbase[0]][:, j] = cov_bi2[:, 0, 0]
-        nrcsd["HB"][polbase[1]][:, j] = cov_bi2[:, 1, 1]
-        dopd["HB"][polbase[0]][:, j] = (
-            np.angle(xcov_bi2[:, 0, 0])
-            * (-100)
-            * kr_d
-            / np.pi
-            * np.sin(inc_me_d)
-        )
-        dopd["HB"][polbase[1]][:, j] = (
-            np.angle(xcov_bi2[:, 1, 1])
-            * (-100)
-            * kr_d
-            / np.pi
-            * np.sin(inc_me_d)
-        )
+        nrcsd["HB"][polbase[0]][:, j]   = cov_bi2[:, 0, 0]
+        nrcsd["HB"][polbase[1]][:, j]   = cov_bi2[:, 1, 1]
+        dopd["HB"][polbase[0]][:, j]    = np.angle(xcov_bi2[:, 0, 0]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
+        dopd["HB"][polbase[1]][:, j]    = np.angle(xcov_bi2[:, 1, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
+        
         covd["HB"][:, j] = cov_bi2[:, 0, 1]
         inc_out[j] = inc_tx
 
     # The integral scattering and Doppler for the monostatic
     if txpol == "V" or txpol == "v":
-        nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
-        nrcsd["S1"]["V"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
-                            * (1 - q) + nrcs_mono["wave_breaking"] * q)
-        dopd["S1"]["H"] = (
-            -dop_mono["wave_breaking_cross"]
-            * k0
-            / np.pi
-            * np.sin(obs_geo_concordia._inc_m)
-        )
-        dopd["S1"]["V"] = (
-            (
-                (-dop_mono["Bragg"] - dop_mono["specular"])
-                - dop_mono["wave_breaking"]
-            )
-            * k0
-            / np.pi
-            * np.sin(obs_geo_concordia._inc_m)
-        )
+        nrcsd["S1"]["H"]    = nrcs_mono["wave_breaking_cross"]*q
+        nrcsd["S1"]["V"]    = (nrcs_mono["Bragg"] + nrcs_mono["specular"]) * (1 - q) + nrcs_mono["wave_breaking"] * q
+        dopd["S1"]["H"]     = (-dop_mono["wave_breaking_cross"] * k0 / np.pi * np.sin(obs_geo_concordia._inc_m))
+        dopd["S1"]["V"]     = ((-dop_mono["Bragg"] - dop_mono["specular"]) - dop_mono["wave_breaking"])* k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+        
     else:
         print('Warning! For now only use V transmission!')
-        nrcsd["S1"]["V"] = nrcs_mono["wave_breaking_cross"] * q
-        nrcsd["S1"]["H"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
-                            * (1 - q) + nrcs_mono["wave_breaking"] * q)
-        dopd["S1"]["V"] = (
-            -dop_mono["wave_breaking_cross"]
-            * k0
-            / np.pi
-            * np.sin(obs_geo_concordia._inc_m)
-        )
-        dopd["S1"]["H"] = (
-            (
-                (-dop_mono["Bragg"] - dop_mono["specular"])
-                - dop_mono["wave_breaking"]
-            )
-            * k0
-            / np.pi
-            * np.sin(obs_geo_concordia._inc_m)
-        )
+        nrcsd["S1"]["V"]    = nrcs_mono["wave_breaking_cross"] * q
+        nrcsd["S1"]["H"]    = (nrcs_mono["Bragg"] + nrcs_mono["specular"]) * (1 - q) + nrcs_mono["wave_breaking"] * q
+        dopd["S1"]["V"]     = -dop_mono["wave_breaking_cross"] * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+        dopd["S1"]["H"]     = ((-dop_mono["Bragg"] - dop_mono["specular"]) - dop_mono["wave_breaking"]) * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+    
     nrcsd["incidence"] = inc_out
 
     # The Doppler velocity from the currents are added here

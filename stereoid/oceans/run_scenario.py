@@ -19,6 +19,7 @@ import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
 import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.oceans.io.write_tools as write_tools
 import stereoid.oceans.io.read_tools as read_tools
+import stereoid.oceans.postprocessing as postprocessing
 
 WW3_VARIABLE_NAMES_MAP = {
     "time": "time",
@@ -100,22 +101,6 @@ def read_inv_config(inv_config):
     setattr(par,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
     setattr(par,'f0',f0)
-
-    # FIXME: think of a smart way to find the relevant fwd config file
-    # -- Simulation config
-    # fwd_config  = cfg.ConfigFile(getattr(par,'fwd_config_file'))
-    # spec_run    = getattr(fwd_config,'spec_run')
-    # scenario    = getattr(fwd_config,'scenario')
-    # spec_samp   = getattr(fwd_config,'spec_samp')
-    # txpol       = getattr(fwd_config,'txpol')
-    # swell       = int(getattr(fwd_config,'swell'))
-    # fetch       = getattr(fwd_config,'fetch')
-    # setattr(par,'spec_run',spec_run)
-    # setattr(par,'scenario',scenario)
-    # setattr(par,'spec_samp',spec_samp)
-    # setattr(par,'txpol',txpol)
-    # setattr(par,'swell',swell)
-    # setattr(par,'fetch',fetch)
 
     # -- Set path variables
     # Result directory
@@ -229,9 +214,6 @@ def run_stereoid_fwd(fwd_config_path):
     elif getattr(par,'spec_model') == 'WW3_ifremer':
         logger.info(f"Reading WWIII long-wave spectra from netCDF file at {getattr(par,'swan_file')}")
         ws = xr.open_dataset(getattr(par,'swan_file'))
-        # if "latitude" not in ws.coords:
-        #     ws = ws.rename_vars({"latitude": "latitude_buoy", "longitude": "longitude_buoy"})
-        #     ws = ws.expand_dims({"longitude": model["lon"][0], "latitude": model["lat"][:, 0]})
         
         # Rename the WWIII variable names to match those expected by the SWB
         ws = ws.rename(WW3_VARIABLE_NAMES_MAP)
@@ -270,9 +252,7 @@ def run_stereoid_fwd(fwd_config_path):
         ws = ws.sortby("dir")
         
     else:
-        ws = None
-
-    
+        ws = None   
 
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
@@ -315,14 +295,6 @@ def run_stereoid_fwd(fwd_config_path):
             np.arange(0, model_shape[0], 1) * model["dy"],
     }
     
-    # main_out    = getattr(par,'main_out')
-    # l1b_out     = os.path.join(main_out,'noiseless')
-    # contents    = os.listdir(l1b_out)
-    # idx         = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
-    # nrcs_file   = contents[idx]
-    # idx         = int(np.where(np.array([s.find('GDC') for s in contents]) == 0)[0])
-    # dop_file    = contents[idx]
-    
     if any(item in getattr(par,'l1_variables') for item in ("Doppler", "Backscatter")): #and nrcs_file is None and dop_file is None:
         logger.info("Polarimetrics backscatter and Doppler")
         _res = bkscatter_doppler.backscatter_doppler(
@@ -361,21 +333,9 @@ def run_stereoid_fwd(fwd_config_path):
         # isn't.
         # A bit of thinking and validation required.
         
-        
         dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd, "cov": covd, "q": q} 
         dic_final |= dic_geometry
         write_tools.save_l1b(dic_final,par,noise=0)
-
-    # else:
-        
-    #     nrcs_nn = xr.open_dataset(os.path.join(l1b_out,nrcs_file))
-    #     dop_nn  = xr.open_dataset(os.path.join(l1b_out,dop_file))
-        
-    #     nrcsd = tools.xarray2dict(nrcs_nn,'nrcs')
-    #     dopd  = tools.xarray2dict(dop_nn,'dop')
-        
-    #     dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd} 
-    #     dic_final |= dic_geometry
         
     if any(item in getattr(par,'l1_variables') for item in ("Doppler", "Backscatter")):
         if getattr(par,'noise') is True:
@@ -393,34 +353,9 @@ def run_stereoid_fwd(fwd_config_path):
                 par, 
                 dic_geom = dgeom
             ) 
-
-            nrcs_o = tools.xarray2dict(l1_noisy,'nrcs')
-            nrcs_std_o = tools.xarray2dict(l1_noisy,'std_nrcs')
-            dop_o = tools.xarray2dict(l1_noisy,'dop')
-            dop_std_o = tools.xarray2dict(l1_noisy,'std_dop')
-
-            dic_final["nrcs"] = nrcs_o
-            dic_final["nrcs_std"] = nrcs_std_o
-            dic_final["dop"] = dop_o
-            dic_final["dop_std"] = dop_std_o
-        
-            write_tools.save_l1b(dic_final,par,noise=1)
-
-        # # -- Save model data in netcdf
-        # nfile = f'{obs_file}_model.nc'
-        # setattr(par,'description',"Model interpolated on swath")
-        # list_model_key = ("longitude", "latitude", "sst", "tsc_v", "tsc_u", "wnd_u","wnd_v")
-
-        # # In case our model outputs come from MARS and WWIII, then add SSHA and Hs to the model variables to save
-        # if getattr(par,'model_reader') == "Ifremer":
-        #     list_model_key = ("ssha", "hs", *list_model_key)
-        # dicm = {}
-        # for key in list_model_key:
-        #     if key in dic_final["model"].keys():
-        #         dicm[key] = dic_final["model"][key]
-        
-        # # FIXME: why is there an L2 product in the forward model?
-        # write_tools.save_L2_old(nfile, dicm, global_attr=par)
+            
+            l1_noisy = l1_noisy.assign({'q': (('az','grg'), dic_final['q'])})
+            write_tools.save_l1b_new(l1_noisy,par,noise=1)
     
     dic_geometry_s = {}
     for key in dic_geometry.keys():
@@ -873,127 +808,5 @@ def run_inversion(config_in):
             'spec_run': spec_run
             }  
     write_tools.save_L2(odic, par)
-
-    # Save a copy of the configuration file for good measure
-    # t = datetime.now().strftime('%Y-%m-%d_%H%M')
-    # _, inv_config_file = os.path.split(inv_config_path)
-    # config_copy_file = os.path.splitext(inv_config_file)[0] + '_' + t + '.cfg'
-    # config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
-    # shutil.copy(inv_config_path,config_copy_path)
-
-
-def run_inversion_new(config_in):
-    """Runs the harmony/stereoid inversion based on a user-specified 
-    configuration file for L2 product generation. 
-    Refer to Harmony Oceans and Air-Sea Interations ATBD for details.
-    -----------
-    Parameters:
-    inv_config_path: string
-        Path to inversion configuration file containing user settings 
-        for the inversion. 
-
-    Returns:
-    None
-    """
     
-    # -- Read params
-    if isinstance(config_in, str):
-        par = read_inv_config(config_in)
-        inv_config_path = config_in
-        
-    elif isinstance(config_in, ConfigFile):
-        par = config_in
-        inv_config_path = getattr(par,'inv_config_path')
-    
-    else:
-        raise TypeError(f"Expected str or ConfigFile, got {type(config_in).__name__}")
-        
-    run_dir         = getattr(par,'main_out')
-    rfac            = getattr(par,'pyramid_factor').astype(int)
-    pol             = 'M' # Move to cfg file
-    
-    # -- Read LUTs
-    lut_in = retrieval_tools.read_lut_xr(par)
-    if 'w_u' in lut_in.nrcs.dims and 'w_v' in lut_in.nrcs.dims:
-        lut = lut_in
-        print('Using Cartesian LUT found in', getattr(par,'lut_directory'))
-    
-    else:
-        print('Converting polar LUT to Cartesian')
-        lut = retrieval_tools.lut_pol2cart(lut_in, par)
-        lut_pattern = getattr(par,'lut_pattern')
-        lut_path = os.path.join(getattr(par,'lut_directory'),'comb_' + lut_pattern)
-        lut.to_netcdf(lut_path)
-    
-    # -- Read L1 data
-    logger.info('Read Data')
-    l1 = retrieval_tools.read_L1_xr(run_dir,par)
-    
-    # Read some attributes from the L1 data
-    longitude        = l1['lon'].values
-    latitude         = l1['lat'].values
-    az               = l1['az'].values
-    grg              = l1['grg'].values
-    incidence        = l1['inc'].loc[:,'S1'].values
-    fetch            = l1.attrs['fetch']
-    scenario         = l1.attrs['scenario']
-    spec_run         = l1.attrs['spec_run']
-    
-    # -- Compute Geometry
-    logger.info('Compute Geometry')
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
-    
-    # -- Read prior(s)
-    # This is used as an initial guess for the wind direction and speed. 
-    # Operationally this would come from a numerical weather model
-    if getattr(par,'dir0') or getattr(par,'norm0'):
-        par_fwd     = cfg.ConfigFile(getattr(par,'fwd_config_file'))
-        model, _    = scene_tools.read_scene(par_fwd)
-        if getattr(par,'dir0'):
-            dir0    = model['wnd_dir']
-        else:
-            dir0    = None
-        
-        if getattr(par,'norm0'):
-            norm0   = model['wnd_norm']
-        else:
-            norm0   = None
-    else:
-        dir0    = None
-        norm0   = None
-
-    # -- Retrieve wind
-    logger.info('Retrieve wind')
-    l2 = retrieval_tools.retrieve_wind_2(par, l1, lut, dir0, norm0)
-
-    # -- Retrieve current
-    logger.info('Retrieve currents')
-    tsc_u, tsc_v, tsc_u_no_wnd, tsc_v_no_wnd = retrieval_tools.retrieve_tsc(l1, retm, wave_dop)
-
-    # -- Save output
-    logger.info('Save outputs')
-    odic = {'wnd_u': wind_u, 
-            'wnd_v': wind_v, 
-            'dca': wave_dop, 
-            'tsc_u': tsc_u,
-            'tsc_v': tsc_v, 
-            'tsc_u_no_wnd': tsc_u_no_wnd,
-            'tsc_v_no_wnd': tsc_v_no_wnd,
-            'j1a': j1a, 
-            'j1b': j1b, 
-            'j1d0': j1d0, 
-            'longitude': longitude, 
-            'latitude': latitude,
-            'az': az,
-            'grg': grg,
-            'scenario': scenario,
-            'spec_run': spec_run
-            }  
-    write_tools.save_L2(odic, par)
-
-    # Save a copy of the configuration file for good measure
-    # t = datetime.now().strftime('%Y-%m-%d_%H%M')
-    # _, inv_config_file = os.path.split(inv_config_path)
-    # config_copy_file = os.path.splitext(inv_config_file)[0] + '_' + t + '.cfg'
-    # config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
-    # shutil.copy(inv_config_path,config_copy_path)
+    postprocessing.write_report(par)
