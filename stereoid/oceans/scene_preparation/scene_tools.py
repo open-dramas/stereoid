@@ -126,6 +126,9 @@ def read_scene(
     model["dicvdy"], model["dicvdx"] = np.gradient(model["ic_v"], dx, dx)
     model["longitude"] = model["lon"]
     model["latitude"] = model["lat"]
+    
+    model['az'] = np.arange(size_az[0],size_az[1],l1_resolution)
+    model['grg'] = np.arange(size_r[0],size_r[1],l1_resolution)
 
     # compute SST  and wind norm anomalies
     for key in ("sst", "wnd_norm"):

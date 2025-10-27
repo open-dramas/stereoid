@@ -415,7 +415,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
         set_global_attributes(ofid, list_params_lut, global_attr)
     ofid.close()
 
-def save_l1b_new(l1b, par, noise):
+def save_l1b(l1b, covd, par, noise):
     
     # -- Attributes
     dau             = getattr(par,'dau')
@@ -435,48 +435,50 @@ def save_l1b_new(l1b, par, noise):
        
     # -- Prepare datasets
     # NRCS dataset        
-    vars_to_drop = ["dop", "std_dop"]
-    list_to_drop = [v for v in vars_to_drop if v in l1b]
-    nrcs_out = l1b.drop_vars(list_to_drop)
+    vars_to_keep = ["nrcs", "std_nrs", "q"]
+    list_to_keep = [v for v in vars_to_keep if v in l1b]
+    nrcs_out = l1b[list_to_keep]
+    
     nrcs_out.attrs = dict(
-                        dau=dau,
-                        spec_run=spec_run,
-                        spec_samp=spec_samp,
-                        txpol=txpol,
-                        swell=swell,
-                        spec_type_l1b=spec_type_l1b,
-                        spec_type_l1c=spec_type_l1c,
-                        fetch=fetch,
-                        run_name=run_name,
-                        scenario=scenario,
-                        created_time=created_time,
-                        description=description,
-                        noise=noise
-                        )
+        dau=dau,
+        spec_run=spec_run,
+        spec_samp=spec_samp,
+        txpol=txpol,
+        swell=swell,
+        spec_type_l1b=spec_type_l1b,
+        spec_type_l1c=spec_type_l1c,
+        fetch=fetch,
+        run_name=run_name,
+        scenario=scenario,
+        created_time=created_time,
+        description=description,
+        noise=noise
+        )
     
     # Dop dataset        
-    vars_to_drop = ["nrcs", "std_nrcs"]
-    list_to_drop = [v for v in vars_to_drop if v in l1b]
-    dop_out = l1b.drop_vars(list_to_drop)
+    vars_to_keep = ["dop", "std_dop", "wave_dop", "tsc_dop", "q"]
+    list_to_keep = [v for v in vars_to_keep if v in l1b]
+    dop_out = l1b[list_to_keep]
     dop_out.attrs = dict(
-                        dau=dau,
-                        spec_run=spec_run,
-                        spec_samp=spec_samp,
-                        txpol=txpol,
-                        swell=swell,
-                        spec_type_l1b=spec_type_l1b,
-                        spec_type_l1c=spec_type_l1c,
-                        fetch=fetch,
-                        run_name=run_name,
-                        scenario=scenario,
-                        created_time=created_time,
-                        description=description,
-                        noise=noise
-                        )
+        dau=dau,
+        spec_run=spec_run,
+        spec_samp=spec_samp,
+        txpol=txpol,
+        swell=swell,
+        spec_type_l1b=spec_type_l1b,
+        spec_type_l1c=spec_type_l1c,
+        fetch=fetch,
+        run_name=run_name,
+        scenario=scenario,
+        created_time=created_time,
+        description=description,
+        noise=noise
+        )
 
     # -- Save data
     # Set the output path
     main_out = getattr(par,'main_out')
+    os.makedirs(main_out, exist_ok=True)
     
     # Make folder for l1b/noiseless products
     if noise == 1:
@@ -484,7 +486,7 @@ def save_l1b_new(l1b, par, noise):
         if not os.path.exists(l1b_out):
             os.makedirs(l1b_out)
     else:
-        l1b_out = os.path.join(main_out,'noiseless')
+        l1b_out = os.path.join(main_out,'intermediate')
         if not os.path.exists(l1b_out):
             os.makedirs(l1b_out)
     
@@ -497,8 +499,31 @@ def save_l1b_new(l1b, par, noise):
     # Save
     nrcs_out.to_netcdf(os.path.join(l1b_out,f'NRCS_{pattern}.nc'))
     dop_out.to_netcdf(os.path.join(l1b_out,f'GDC_{pattern}.nc'))
+    
+    # Save COV 
+    
+    # Intermediate variables
+    # This can be expanded by supplying a list of which variables to save
+    if getattr(par, 'save_intermediate_vars') and noise == 0:
+        l1b.attrs = dict(
+        dau=dau,
+        spec_run=spec_run,
+        spec_samp=spec_samp,
+        txpol=txpol,
+        swell=swell,
+        spec_type_l1b=spec_type_l1b,
+        spec_type_l1c=spec_type_l1c,
+        fetch=fetch,
+        run_name=run_name,
+        scenario=scenario,
+        created_time=created_time,
+        description=description,
+        noise=noise
+        )
+        l1b.to_netcdf(os.path.join(l1b_out,f'intermediate_vars_{pattern}.nc'))
+        
 
-def save_l1b(data_out: dict, par, noise):
+def save_l1b_old(data_out: dict, par, noise):
     
     # -- Set the output path
     main_out = getattr(par,'main_out')

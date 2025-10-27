@@ -295,9 +295,17 @@ def run_stereoid_fwd(fwd_config_path):
             np.arange(0, model_shape[0], 1) * model["dy"],
     }
     
+    # -- Co and cross backscatter and Doppler
+    # TODO we ll use the monoeq2bistatic function to create the covariance
+    # matrices with the correct correlation between the polarizations
+    # We ll also have to think a bit how we treat the noise, which is now
+    # implemented for the diagonal elements of the covariance but not for
+    # the cross terms, where the expected value is zero but the variance
+    # isn't.
+    
     if any(item in getattr(par,'l1_variables') for item in ("Doppler", "Backscatter")): #and nrcs_file is None and dop_file is None:
         logger.info("Polarimetrics backscatter and Doppler")
-        _res = bkscatter_doppler.backscatter_doppler(
+        l1_sim, covd = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
             obs_geo, #type: ignore
@@ -316,28 +324,9 @@ def run_stereoid_fwd(fwd_config_path):
             progress_bar=getattr(par,'progress_bar'),
         )
         
-        if getattr(par,'add_current_Doppler'):
-            nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop = _res
-        else:
-            nrcsd, covd, dopd, q, nrcs_mono, dop_mono, _ = _res
-            tsc_dop = np.nan*np.ones_like(dop_mono)
-        
-        os.makedirs(getattr(par,'main_out'), exist_ok=True)
-        
-        # -- Co and cross backscatter and Doppler
-        # TODO we ll use the monoeq2bistatic function to create the covariance
-        # matrices with the correct correlation between the polarizations
-        # We ll also have to think a bit how we treat the noise, which is now
-        # implemented for the diagonal elements of the covariance but not for
-        # the cross terms, where the expected value is zero but the variance
-        # isn't.
-        # A bit of thinking and validation required.
-        
-        dic_final = {"wn": wn, "model": model, "nrcs": nrcsd, "dop": dopd, "cov": covd, "q": q} 
-        dic_final |= dic_geometry
-        write_tools.save_l1b(dic_final,par,noise=0)
-        
-    if any(item in getattr(par,'l1_variables') for item in ("Doppler", "Backscatter")):
+        # Save noise-free L1b data
+        write_tools.save_l1b(l1_sim,covd,par,noise=0)
+    
         if getattr(par,'noise') is True:
             dgeom = {
                 "obs_geo": obs_geo,
@@ -346,16 +335,11 @@ def run_stereoid_fwd(fwd_config_path):
                 "fstr_s1": fstr_s1,
             }
 
-            # FIXME: this is initialiting the radar model and running it;
-            # that should not be in forward_models.
-            l1_noisy, dgeom = bkscatter_doppler.add_noise(
-                dic_final, 
-                par, 
-                dic_geom = dgeom
-            ) 
+            # Simulate system noise
+            l1_noisy, dgeom = bkscatter_doppler.add_noise(l1_sim, model, par, dic_geom=dgeom) 
             
-            l1_noisy = l1_noisy.assign({'q': (('az','grg'), dic_final['q'])})
-            write_tools.save_l1b_new(l1_noisy,par,noise=1)
+            # Save noisy L1b data
+            write_tools.save_l1b(l1_noisy, covd, par, noise=1)
     
     dic_geometry_s = {}
     for key in dic_geometry.keys():
@@ -398,15 +382,6 @@ def run_stereoid_fwd(fwd_config_path):
         dic_final |= dic_geometry_s
         
         write_tools.save_l1c(dic_final,par,noise=1)
-
-        # nfile = f"{obs_file}_sar.pyo"
-        # with open(nfile, "wb") as pf:
-        #     pickle.dump(dic_final, pf)
-        
-        # nfile = f"{obs_file}.nc"
-        # write_tools.save_scene(nfile, ["imacs", "cut_off"], dic_final,global_attr=par)
-        # logger.info(f"\nSaved imacs and cut_off in:\n{os.path.dirname(nfile)}.\n")
-        # print(f"Saved imacs and cut_off in:\n{os.path.dirname(nfile)}.")
 
         # Save a copy of the configuration file for good measure
         t = datetime.now().strftime('%Y-%m-%d_%H%M')
