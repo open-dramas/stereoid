@@ -305,7 +305,7 @@ def run_stereoid_fwd(fwd_config_path):
     
     if any(item in getattr(par,'l1_variables') for item in ("Doppler", "Backscatter")): #and nrcs_file is None and dop_file is None:
         logger.info("Polarimetrics backscatter and Doppler")
-        l1_sim, covd = bkscatter_doppler.backscatter_doppler(
+        l1_sim = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
             obs_geo, #type: ignore
@@ -325,7 +325,7 @@ def run_stereoid_fwd(fwd_config_path):
         )
         
         # Save noise-free L1b data
-        write_tools.save_l1b(l1_sim,covd,par,noise=0)
+        write_tools.save_l1b(l1_sim,par,noise=0)
     
         if getattr(par,'noise') is True:
             dgeom = {
@@ -339,7 +339,7 @@ def run_stereoid_fwd(fwd_config_path):
             l1_noisy, dgeom = bkscatter_doppler.add_noise(l1_sim, model, par, dic_geom=dgeom) 
             
             # Save noisy L1b data
-            write_tools.save_l1b(l1_noisy, covd, par, noise=1)
+            write_tools.save_l1b(l1_noisy, par, noise=1)
     
     dic_geometry_s = {}
     for key in dic_geometry.keys():

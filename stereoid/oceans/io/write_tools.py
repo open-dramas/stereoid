@@ -3,10 +3,10 @@ import re
 import sys
 import datetime
 import logging
-
 import netCDF4
 import numpy as np
 import xarray as xr
+import stereoid.utils.tools as tools
 
 DIM_DIRECTION = 'wind_direction'
 DIM_INCIDENCE = 'incidence'
@@ -415,7 +415,7 @@ def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
         set_global_attributes(ofid, list_params_lut, global_attr)
     ofid.close()
 
-def save_l1b(l1b, covd, par, noise):
+def save_l1b(l1b, par, noise):
     
     # -- Attributes
     dau             = getattr(par,'dau')
@@ -474,6 +474,26 @@ def save_l1b(l1b, covd, par, noise):
         description=description,
         noise=noise
         )
+    
+    # COV dataset        
+    vars_to_keep = ["cov_r", "cov_i", "q"]
+    list_to_keep = [v for v in vars_to_keep if v in l1b]
+    cov_out = l1b[list_to_keep]
+    cov_out.attrs = dict(
+        dau=dau,
+        spec_run=spec_run,
+        spec_samp=spec_samp,
+        txpol=txpol,
+        swell=swell,
+        spec_type_l1b=spec_type_l1b,
+        spec_type_l1c=spec_type_l1c,
+        fetch=fetch,
+        run_name=run_name,
+        scenario=scenario,
+        created_time=created_time,
+        description=description,
+        noise=noise
+        )
 
     # -- Save data
     # Set the output path
@@ -499,8 +519,13 @@ def save_l1b(l1b, covd, par, noise):
     # Save
     nrcs_out.to_netcdf(os.path.join(l1b_out,f'NRCS_{pattern}.nc'))
     dop_out.to_netcdf(os.path.join(l1b_out,f'GDC_{pattern}.nc'))
+    cov_out.to_netcdf(os.path.join(l1b_out,f'COV_{pattern}.nc'))    
     
-    # Save COV 
+    if noise == 1:
+        print(f'Saved L1b data to {l1b_out}')
+    else:
+        print(f'Saved noise-free L1b data to {l1b_out}')
+        
     
     # Intermediate variables
     # This can be expanded by supplying a list of which variables to save
@@ -521,6 +546,8 @@ def save_l1b(l1b, covd, par, noise):
         noise=noise
         )
         l1b.to_netcdf(os.path.join(l1b_out,f'intermediate_vars_{pattern}.nc'))
+    
+        print(f'Saved intermediate data to {l1b_out}')
         
 
 def save_l1b_old(data_out: dict, par, noise):

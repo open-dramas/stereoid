@@ -488,7 +488,7 @@ def plot_wave_breaking(S, k, phi, u_10):
     plt.axvline(x=4*k_p, color='red', linestyle='--', linewidth=2)
     plt.axvline(x=10*k_p, color='red', linestyle='--', linewidth=2)
     plt.axvline(x=k_wb_r, color='black', linestyle='--', linewidth=2)
-    plt.ylabel('$c_q * \ int \Lambda dk$')  # type: ignore
+    plt.ylabel(r'$c_q * \ int \Lambda dk$')
     plt.ylim((0,0.1))
     plt.grid()
     plt.title(f'Wave breaking q = {q:.3f}, U10 = {u_10:2.1f}')
