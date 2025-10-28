@@ -157,6 +157,7 @@ def read_scene(par):
                 'rot_angle': getattr(par,'rot_angle'),
             }
         )
+        
         # Set the output path
         main_out = getattr(par,'main_out')
         os.makedirs(main_out, exist_ok=True)
