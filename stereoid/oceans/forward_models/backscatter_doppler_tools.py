@@ -547,11 +547,15 @@ def backscatter_doppler(
         dopd["S1"]["H"]     = ((-dop_mono["Bragg"] - dop_mono["specular"]) - dop_mono["wave_breaking"]) * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
     
     # Define the output dataset
-    incidence = np.squeeze(obs_geo_trio.concordia.inc_m)
-    bist_ang = np.squeeze(np.stack((
-        np.zeros_like(obs_geo_trio.concordia.bist_ang), 
-        obs_geo_trio.concordia.bist_ang,
-        obs_geo_trio.discordia.bist_ang), axis=-1))
+    incidence = np.stack((
+        obs_geo_trio.concordia.inc_m[0], 
+        obs_geo_trio.concordia.inc_b[0],
+        obs_geo_trio.discordia.inc_b[0]), axis=-1)
+    
+    bist_ang = np.stack((
+        np.zeros_like(obs_geo_trio.concordia.bist_ang[0]), 
+        obs_geo_trio.concordia.bist_ang[0],
+        obs_geo_trio.discordia.bist_ang[0]), axis=-1)
 
     nrcs_dop_out = xr.Dataset(  
         data_vars={
@@ -577,7 +581,7 @@ def backscatter_doppler(
             "pol": ['m','M'],
             "latitude":(("az","grg"),model['lat']), 
             "longitude":(("az","grg"),model['lon']),
-            "inc": (("grg"), incidence),
+            "inc": (("grg","sat"), incidence),
             "bist_ang": (("grg","sat"), bist_ang),
         },
     )
@@ -759,7 +763,7 @@ def add_noise(l1_in, model, par, dic_geom: dict):
             subswaths_noisy[i-1] = subswaths_noisy[i-1].drop_duplicates('az')
 
         # Recombine subswaths together
-        stitched = xr.concat(subswaths_noisy, dim="grg",join='outer',data_vars='all',coords='different')
+        stitched = xr.concat(subswaths_noisy, dim="grg",join='outer',data_vars='all',coords='different',compat="equals")
         stitched = stitched.drop_duplicates('grg')
         stitched['sensing_time'] = stitched['sensing_time'].transpose()
         stitched['azimuth_time'] = stitched['azimuth_time'].transpose()

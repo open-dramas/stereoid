@@ -788,7 +788,7 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         _, PRFs, _, _, _, _, _, _, _ = mode_from_conf(sys_cfg, mode)
 
         # Incidence angles
-        incidence = burst.inc.values
+        incidence = burst.inc
 
         # Get ATI parameters
         atipar  = obsgeo.swth_geo.bati2insarpar(incidence, f0=f0, ascending=obsgeo.ascending)
