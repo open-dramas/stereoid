@@ -119,7 +119,10 @@ def backscatter_doppler(
     nrcs_mono, dop_mono, q = wrappers.make_grids_mono(SHP)
 
     # bistatic (heading)
-    nrcs_me1, dop_me1, qb1 = wrappers.make_grids_bistatic(SHP)
+    nrcs_me1, dop_me1, _ = wrappers.make_grids_bistatic(SHP)
+    
+    # bistatic (trailing)
+    nrcs_me2, dop_me2, _ = wrappers.make_grids_bistatic(SHP)
     
     # Products as specified in Product Specification Document.
     nrcsd = {"S1": {}, "HA": {}, "HB": {}}
@@ -141,18 +144,12 @@ def backscatter_doppler(
             nrcsd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
             dopd[key]  = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
 
-    # bistatic (trailing)
-    nrcs_me2, dop_me2, qb2 = wrappers.make_grids_bistatic(SHP)
-
-
     # Change reference for direction of waves from SWAN:
     nwnd_mean = np.mean(model["wnd_norm"])
     tools.print_info_spec(spec_type)
-    (obs_geo_concordia, obs_geo_discordia) = (
-        obs_geo_trio.concordia,
-        obs_geo_trio.discordia,
-    )
+    (obs_geo_concordia, obs_geo_discordia) = (obs_geo_trio.concordia,obs_geo_trio.discordia)
     inc_out = np.zeros((SHP[1]))
+    
     # loop over all pixels
     # goes over each column (x-direction)
     k0 = np.pi * 2 * f0 / co.c
@@ -549,8 +546,12 @@ def backscatter_doppler(
         dopd["S1"]["V"]     = -dop_mono["wave_breaking_cross"] * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
         dopd["S1"]["H"]     = ((-dop_mono["Bragg"] - dop_mono["specular"]) - dop_mono["wave_breaking"]) * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
     
-    # nrcsd["incidence"] = inc_out
-
+    # Define the output dataset
+    incidence = np.squeeze(obs_geo_trio.concordia.inc_m)
+    bist_ang = np.squeeze(np.stack((
+        np.zeros_like(obs_geo_trio.concordia.bist_ang), 
+        obs_geo_trio.concordia.bist_ang,
+        obs_geo_trio.discordia.bist_ang), axis=-1))
 
     nrcs_dop_out = xr.Dataset(  
         data_vars={
@@ -576,7 +577,8 @@ def backscatter_doppler(
             "pol": ['m','M'],
             "latitude":(("az","grg"),model['lat']), 
             "longitude":(("az","grg"),model['lon']),
-            # "inc_tx": (("az","grg"), inc_out)
+            "inc": (("grg"), incidence),
+            "bist_ang": (("grg","sat"), bist_ang),
         },
     )
     
@@ -588,7 +590,7 @@ def backscatter_doppler(
     nrcs_dop_out['nrcs'].loc[{'sat':'HB','pol':'M'}] = nrcsd["HB"]["M"]
     nrcs_dop_out['nrcs'].loc[{'sat':'HB','pol':'m'}] = nrcsd["HB"]["m"]
     
-    # Monstatic equivalents/components
+    # NRCS monstatic equivalents & components
     nrcs_dop_out['nrcs_bragg'].loc[{'sat':'S1'}] = nrcs_mono["Bragg"]
     nrcs_dop_out['nrcs_bragg'].loc[{'sat':'HA'}] = nrcs_me1["Bragg"]
     nrcs_dop_out['nrcs_bragg'].loc[{'sat':'HB'}] = nrcs_me2["Bragg"]
@@ -602,7 +604,7 @@ def backscatter_doppler(
     nrcs_dop_out['nrcs_wb_cross'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking_cross"]
     nrcs_dop_out['nrcs_wb_cross'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking_cross"]
     
-    # Bistatic NRCS    
+    # Bistatic Doppler    
     nrcs_dop_out['dop'].loc[{'sat':'S1','pol':'M'}] = dopd["S1"]["V"]
     nrcs_dop_out['dop'].loc[{'sat':'S1','pol':'m'}] = dopd["S1"]["H"]
     nrcs_dop_out['dop'].loc[{'sat':'HA','pol':'M'}] = dopd["HA"]["M"]
@@ -610,7 +612,7 @@ def backscatter_doppler(
     nrcs_dop_out['dop'].loc[{'sat':'HB','pol':'M'}] = dopd["HB"]["M"]
     nrcs_dop_out['dop'].loc[{'sat':'HB','pol':'m'}] = dopd["HB"]["m"]
     
-    # Monstatic equivalents/components
+    # Doppler monostatic equivalents/components
     nrcs_dop_out['dop_bragg'].loc[{'sat':'S1'}] = dop_mono["Bragg"]
     nrcs_dop_out['dop_bragg_vv'].loc[{'sat':'HA'}] = dop_me1["Bragg_vv"]
     nrcs_dop_out['dop_bragg_vv'].loc[{'sat':'HB'}] = dop_me2["Bragg_vv"]
@@ -723,10 +725,10 @@ def add_noise(l1_in, model, par, dic_geom: dict):
 
         else:
             # nrcs = tools.dic2xarray(dic_in,'nrcs',par)
-            nrcs_upsampled, d_grg_new, d_az_new = resample_l1(nrcs,'nrcs',osr)
+            nrcs_upsampled, d_grg_new, d_az_new = resample_l1(nrcs,osr)
 
             # dop = tools.dic2xarray(dic_in,'dop',par)
-            dop_upsampled, _, _ = resample_l1(dop,'dop',osr)
+            dop_upsampled, _, _ = resample_l1(dop,osr)
 
         l1_upsampled = xr.merge([nrcs_upsampled,dop_upsampled],compat='override')
 
@@ -816,53 +818,45 @@ def add_noise(l1_in, model, par, dic_geom: dict):
 
     return data_out, dic_geom
 
-def resample_l1(data,key,osr):
-    grg = data.grg.to_numpy()
-    az = data.az.to_numpy()
-    d_grg_new = (grg[1] - grg[0]) / osr
-    d_az_new = (az[1] - az[0]) / osr
-    data_resampled = data[key].to_numpy()
-    # data_resampled, az_new = signal.resample(
-    #     data_resampled, data_resampled.shape[0] * osr, t=az, axis=0
-    # )
-    # data_resampled, grg_new = signal.resample(
-    #     data_resampled, data_resampled.shape[1] * osr, t=grg, axis=1
-    # )
+def resample_l1(data,osr):
+    grg             = data.grg.to_numpy()
+    az              = data.az.to_numpy()
+    d_grg_new       = (grg[1] - grg[0]) / osr
+    d_az_new        = (az[1] - az[0]) / osr
     
-    data_resampled = zoom(data[key].values, (osr,osr,1,1), order=1)
+    data_resampled  = data.to_numpy()
+    data_resampled  = zoom(data.values, (osr,osr,1,1), order=1)
 
-    az_new  = np.linspace(az.min(), az.max(), data_resampled.shape[0])
-    grg_new = np.linspace(grg.min(), grg.max(), data_resampled.shape[1])
+    az_new  = np.linspace(az.min(), az.max(), data_resampled.shape[0]) # type: ignore
+    grg_new = np.linspace(grg.min(), grg.max(), data_resampled.shape[1]) # type: ignore
 
-    data_resampled_ds = data.drop_vars(key)
-    data_resampled_ds = data_resampled_ds.interp(
-        grg=grg_new, az=az_new, method="linear", kwargs={"fill_value": "extrapolate"}
-    )
+    da_resampled    = data.interp(grg=grg_new, az=az_new, method="linear", kwargs={"fill_value": "extrapolate"})
+    da_resampled[:] = data_resampled
     
-    # This is a sin
-    if key == 'nrcs':
-        data_resampled_ds = data_resampled_ds.assign(
-            nrcs=(["az", "grg", "sat", "pol"], data_resampled)
-        )
-    elif key == 'dop':
-        data_resampled_ds = data_resampled_ds.assign(
-            dop=(["az", "grg", "sat", "pol"], data_resampled)
-        )
-    elif key == 'imacs':
-        data_resampled_ds = data_resampled_ds.assign(
-            imacs=(["az", "grg", "sat", "pol"], data_resampled)
-        )
-    elif key == 'rmacs':
-        data_resampled_ds = data_resampled_ds.assign(
-            rmacs=(["az", "grg", "sat", "pol"], data_resampled)
-        )
-    elif key == 'cut_off':
-        data_resampled_ds = data_resampled_ds.assign(
-            cut_off=(["az", "grg", "sat", "pol"], data_resampled)
-        )
+    # # This is a sin
+    # if key == 'nrcs':
+    #     data_resampled_ds = data_resampled_ds.assign(
+    #         nrcs=(["az", "grg", "sat", "pol"], data_resampled)
+    #     )
+    # elif key == 'dop':
+    #     data_resampled_ds = data_resampled_ds.assign(
+    #         dop=(["az", "grg", "sat", "pol"], data_resampled)
+    #     )
+    # elif key == 'imacs':
+    #     data_resampled_ds = data_resampled_ds.assign(
+    #         imacs=(["az", "grg", "sat", "pol"], data_resampled)
+    #     )
+    # elif key == 'rmacs':
+    #     data_resampled_ds = data_resampled_ds.assign(
+    #         rmacs=(["az", "grg", "sat", "pol"], data_resampled)
+    #     )
+    # elif key == 'cut_off':
+    #     data_resampled_ds = data_resampled_ds.assign(
+    #         cut_off=(["az", "grg", "sat", "pol"], data_resampled)
+    #     )
 
-    data_resampled_ds = data_resampled_ds.assign_attrs(
-        resolution=1000, resolution_units="m", posting=d_az_new, posting_units="m"
+    da_resampled = da_resampled.assign_attrs(
+        resolution=(az[1] - az[0]), resolution_units="m", posting=d_az_new, posting_units="m"
     )
-    return data_resampled_ds, d_grg_new, d_az_new
+    return da_resampled, d_grg_new, d_az_new
 
