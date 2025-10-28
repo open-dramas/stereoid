@@ -246,9 +246,6 @@ class TOPSAcquisitions:
 
         # FIXME: there are two different obs_geo classes and I dont know what the difference is!
 
-        # if subswath.subswath_number == 3:
-        #     print('hi')
-
         az_res      = getattr(par,'az_res')
         prod_res    = getattr(par,'l1_resolution')
         b_ati       = getattr(par,'b_ati')
@@ -520,7 +517,7 @@ class TOPSAcquisitions:
         for sat in ['HA','HB']:
             # Start with AWGN and LPF it
             noise_in    = np.random.randn(t.shape[0])
-            b, a        = butter(6, cutoff, btype='low', analog=False, fs=fs)
+            b, a        = butter(6, cutoff, btype='low', analog=False, fs=fs) # type: ignore
             noise_filt  = filtfilt(b, a, noise_in)
 
             # Calculate required gain

@@ -79,8 +79,8 @@ def dic2xarray(dic_in,key,par):
     az          = np.arange(sizeaz[0],sizeaz[1],l1_res)
     lat         = dic_in['model']['lat']
     lon         = dic_in['model']['lon']
-    inc         = dic_in['inc']
-    bist_ang    = dic_in['bist_ang']
+    # inc         = dic_in['inc']
+    # bist_ang    = dic_in['bist_ang']
 
 
     data = np.stack([np.stack([ dic_in[key]['S1']['H'],
@@ -100,8 +100,8 @@ def dic2xarray(dic_in,key,par):
                                 "lon":(("az","grg"),lon), 
                                 "sat":['S1','HA','HB'],
                                 "pol":['m','M'],
-                                "inc":(("grg","sat"),inc),
-                                "bist_ang":(("grg","sat"),bist_ang)
+                                # "inc":(("grg","sat"),inc),
+                                # "bist_ang":(("grg","sat"),bist_ang)
                             },
     )
     xr_out = xr_out.rename(key)
