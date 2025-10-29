@@ -830,7 +830,7 @@ def add_noise(l1_in, model, par, dic_geom: dict):
 
         data_out.attrs['noise'] = 1
 
-    return data_out, dic_geom
+    return data_out
 
 def resample_l1(data,osr):
     grg             = data.grg.to_numpy()

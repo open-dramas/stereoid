@@ -74,13 +74,13 @@ def read_fwd_config(fwd_config):
     spec_run = getattr(par,'spec_run')
     spec_samp = [int(getattr(par,'spec_samp')[0]),int(getattr(par,'spec_samp')[1])]
     setattr(par,'spec_samp',spec_samp)
-    pattern = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
+    # pattern = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
 
-    setattr(par,'sigma_file',os.path.join(old_out, f'Backscatter_{pattern}.nc'))
-    setattr(par,'Doppler_file',os.path.join(old_out, f'Doppler_{pattern}.nc'))
-    setattr(par,'spectra_file',os.path.join(old_out, f'Spectra_{pattern}_{spec_samp[0]:02d}.nc'))
-    setattr(par,'obs_file',os.path.join(old_out, f'All_obs_{pattern}_{spec_samp[0]:02d}'))
-    setattr(par,'obs_nonoise_file',os.path.join(old_out, f'All_obs_nonoise_{pattern}_{spec_samp[0]:02d}'))
+    # setattr(par,'sigma_file',os.path.join(old_out, f'Backscatter_{pattern}.nc'))
+    # setattr(par,'Doppler_file',os.path.join(old_out, f'Doppler_{pattern}.nc'))
+    # setattr(par,'spectra_file',os.path.join(old_out, f'Spectra_{pattern}_{spec_samp[0]:02d}.nc'))
+    # setattr(par,'obs_file',os.path.join(old_out, f'All_obs_{pattern}_{spec_samp[0]:02d}'))
+    # setattr(par,'obs_nonoise_file',os.path.join(old_out, f'All_obs_nonoise_{pattern}_{spec_samp[0]:02d}'))
 
     if not os.path.exists(main_out):
         os.makedirs(main_out)
@@ -173,26 +173,21 @@ def run_stereoid_fwd(fwd_config_path):
     rot_angle       = getattr(par,'rot_angle')
     lambda_min      = getattr(par,'lambda_min')
     lambda_max      = getattr(par,'lambda_max')
-    obs_file        = getattr(par,'obs_file')
     f0              = getattr(par,'f0')
+    k0              = 2 * np.pi * f0 / co.c
 
     # -- Observation geometry
     logger.info("Build observation and geometry")
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau)
 
-    # -- Observation Performance
-    fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
-
-    # -------- # NOTE added Owen ----------
-    k0 = np.pi * 2 * getattr(par,'f0') / co.c
-    fact = k0 / np.pi * np.sin(obs_geo.concordia._inc_m)
-
+    # -- Radar performance model
+    fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   
+    
     # -- Read model data and wave spectra
     logger.info("Read in model data.")
     model, _ = scene_tools.read_scene(par)
     model_shape = model["wnd_norm"].shape
     
-
     if getattr(par,'spec_model') == 'SWAN':
         if getattr(par,'read_from_netcdf'):
             swan_nc_file = scene_tools.construct_swan_filepath(getattr(par,'swan_file'), getattr(par,'swan_dir'), sizeaz, sizer)
@@ -263,7 +258,6 @@ def run_stereoid_fwd(fwd_config_path):
     obs_geo.discordia.set_swath(inc_near, _spac)
 
     # -- Spectrum for short waves
-    logger.info("Spectrum for short waves")
     # The next line computes the transfer functions that will be used later to  model
     # the effect of surface currrent gradients and wind variations on the small waves
     # with some assumptions (transfer functions computed on mean wind)
@@ -275,27 +269,7 @@ def run_stereoid_fwd(fwd_config_path):
         fetch=getattr(par,'fetch')
     )
 
-    # -- Polarimetric bistatic backscatter and Doppler
-    dic_geometry = {
-        "inc": 
-            np.stack((
-                obs_geo.concordia.inc_m[0],
-                obs_geo.concordia.inc_b[0],
-                obs_geo.discordia.inc_b[0]
-            ),axis=-1),
-        "bist_ang": 
-            np.stack((
-                np.zeros_like(obs_geo.concordia.bist_ang[0]),
-                obs_geo.concordia.bist_ang[0],
-                obs_geo.discordia.bist_ang[0]
-            ),axis=-1),
-        "grg": 
-            obs_geo.concordia.gr[0],
-        "az": 
-            np.arange(0, model_shape[0], 1) * model["dy"],
-    }
-    
-    # -- Co and cross backscatter and Doppler
+    # -- Bistatic backscatter, covariances and Doppler
     # TODO we ll use the monoeq2bistatic function to create the covariance
     # matrices with the correct correlation between the polarizations
     # We ll also have to think a bit how we treat the noise, which is now
@@ -303,9 +277,9 @@ def run_stereoid_fwd(fwd_config_path):
     # the cross terms, where the expected value is zero but the variance
     # isn't.
     
-    if any(item in getattr(par,'l1_variables') for item in ("Doppler", "Backscatter")): #and nrcs_file is None and dop_file is None:
+    if any(item in getattr(par,'l1_variables') for item in ("COV", "NRCS", "GDC")): 
         logger.info("Polarimetrics backscatter and Doppler")
-        l1_sim = bkscatter_doppler.backscatter_doppler(
+        l1b_sim = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
             obs_geo, #type: ignore
@@ -325,7 +299,7 @@ def run_stereoid_fwd(fwd_config_path):
         )
         
         # Save noise-free L1b data
-        write_tools.save_l1b(l1_sim,par,noise=0)
+        write_tools.save_l1b(l1b_sim,par,noise=0)
     
         if getattr(par,'noise') is True:
             dgeom = {
@@ -336,52 +310,28 @@ def run_stereoid_fwd(fwd_config_path):
             }
 
             # Simulate system noise
-            l1_noisy, dgeom = bkscatter_doppler.add_noise(l1_sim, model, par, dic_geom=dgeom) 
+            l1b_noisy = bkscatter_doppler.add_noise(l1b_sim, model, par, dic_geom=dgeom) 
             
             # Save noisy L1b data
-            write_tools.save_l1b(l1_noisy, par, noise=1)
+            write_tools.save_l1b(l1b_noisy, par, noise=1)
     
-    dic_geometry_s = {}
-    for key in dic_geometry.keys():
-        dic_geometry_s[key] = dic_geometry[key][::int(getattr(par,'spec_samp')[1])]
     
-    # -- Polarimetric SAR co-spectra, cross-spectra imacs and cut_off
-    if any(item in getattr(par,'l1_variables') for item in ["imacs", "cut_off"]):
+    # -- SAR co-spectra, cross-spectra imacs and cutoff
+    if any(item in getattr(par,'l1_variables') for item in ["ICSM", "MACS", "cutoff"]):
         logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
-        co_spec, cr_spec, macs, cutoff, incidence, coords = spectrum_tools.make_SAR_spectra(
+        l1c_out = spectrum_tools.make_SAR_spectra(
             ws,
             model,
             obs_geo, #type: ignore
             mod_transfer,
             wn,
-            spec_samp=getattr(par,'spec_samp'),
-            lambda_max=getattr(par,'SAR_spectra_lambda_max'),
-            n=getattr(par,'SAR_spectra_looks'),
+            par,
             k_r=k0,
-            pol=getattr(par,'txpol'),
-            rxpol=getattr(par,'rxpolbase'),
-            swell=getattr(par,'swell'),
-            spec_type=getattr(par,'spec_type_imacs_cutoff'),
-            spec_model=getattr(par,'spec_model'),
-            fetch=getattr(par,'fetch'),
-            k_l=getattr(par,'k_l'),
-            noise=getattr(par,'SAR_spectra_noise'),
             progress_bar=True,
         )
-
-        model["longitude"] = coords["longitude"]
-        model["latitude"]  = coords["latitude"]
         
-        dic_final = {"wn": wn, 
-                     "model": model, 
-                     "cospectrum": co_spec,
-                     "cross-spectrum": cr_spec,
-                     "imacs": macs, 
-                     "cut_off": cutoff
-                    }
-        dic_final |= dic_geometry_s
-        
-        write_tools.save_l1c(dic_final,par,noise=1)
+        # Save L1c data
+        write_tools.save_l1c(l1c_out,par)
 
         # Save a copy of the configuration file for good measure
         t = datetime.now().strftime('%Y-%m-%d_%H%M')

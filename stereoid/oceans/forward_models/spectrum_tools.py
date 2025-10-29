@@ -1,10 +1,11 @@
 import logging
 from collections import namedtuple
 from typing import Tuple, Optional
-
 import numpy as np
 from scipy.signal import convolve2d
 import numpy.typing as npt
+import xarray as xr
+
 import stereoid.oceans.waves.wave_spectra as swave_spectra
 import stereoid.oceans.waves.spectral_conversions as spectral_conv
 import stereoid.oceans.waves.high_resolution_var as hr_var
@@ -175,7 +176,10 @@ def rotation_cutoff(HX_angles, wn_grid: dict
 def compute_swh(grid_wn: dict) -> float:
     dkx = grid_wn["k_x"][0, 1] - grid_wn["k_x"][0, 0]
     dky = grid_wn["k_y"][1, 0] - grid_wn["k_x"][0, 0]
-    Hs = np.sum(np.sum(grid_wn["S"] * dkx, axis=1) * dky, axis=0)
+    
+    # PC: chamged Hs to m0
+    m0 = np.sum(np.sum(grid_wn["S"] * dkx, axis=1) * dky, axis=0)
+    Hs = 4*np.sqrt(m0)
     return Hs
 
 # This function provides four options to construct the wave spectrum:
@@ -539,19 +543,8 @@ def make_SAR_spectra(
         obs_geo_trio: ObsGeoTrio,
         mod_transfer: dict,
         wn: dict,
-        spec_samp: list,
-        lambda_max: float,
-        n: int,
+        par,
         k_r: float, 
-        pol: Optional[str] = "V",
-        rxpol: Optional[str] = "mM",
-        swell: Optional[bool] = False,
-        spec_type: Optional[str] = "SWAN_noneq",
-        spec_model: Optional[str] = "SWAN",
-        short_wave_spec_type: Optional[str] = "polar",
-        fetch: Optional[float] = 100e3,
-        noise: Optional[bool] = True,
-        k_l: Optional[float] = None,
         progress_bar: Optional[bool] = True,
 ): #-> tuple[npt.ArrayLike]:
     # override (maybe not necessary, check this)
@@ -600,6 +593,24 @@ def make_SAR_spectra(
     [dict, dict, dict, dict, array]
         Cospectra, Cross-spectra, imacs, cut-off, incidence
     """
+    
+    spec_samp   = getattr(par,'spec_samp')
+    lambda_max  = getattr(par,'SAR_spectra_lambda_max')
+    n           = getattr(par,'SAR_spectra_looks')
+    pol         = getattr(par,'txpol')
+    rxpol       = getattr(par,'rxpolbase')
+    swell       = getattr(par,'swell')
+    spec_type   = getattr(par,'spec_type_imacs_cutoff')
+    spec_model  = getattr(par,'spec_model')
+    fetch       = getattr(par,'fetch')
+    k_l         = getattr(par,'k_l')
+    noise       = getattr(par,'SAR_spectra_noise')
+    sizeaz      = getattr(par,'sizeaz')
+    sizer       = getattr(par,'sizer')
+    
+    # FIXME: add to param file
+    short_wave_spec_type = 'polar'
+
     model_shp = model["wnd_norm"].shape
     mshp = (int(np.ceil(model_shp[0] / spec_samp[0])),
             int(np.ceil(model_shp[1] / spec_samp[1])))
@@ -639,9 +650,25 @@ def make_SAR_spectra(
 
     # Polarimetry for rotations
     rxpol, polbase = obs_tools.set_polarization(rxpol)
+    
     # compute one SAR spectrum per [spec_samp] km x [spec_samp] km
     wn_grid = wave_number_grids_sar(lambda_max)
     kshp = wn_grid["k"].shape
+    
+    # az and grg grid for averaged spectra
+    az      = model['az']
+    grg     = model['grg']
+    daz     = az[1]-az[0]
+    dgrg    = grg[1]-grg[0]
+    az_ds   = np.arange(sizeaz[0], sizeaz[1], spec_samp[0]*daz) + spec_samp[0]*daz/2
+    grg_ds  = np.arange(sizer[0], sizer[1], spec_samp[1]*dgrg) + spec_samp[1]*dgrg/2
+    
+    # Save kx and ky as sorted vectors
+    kx = np.sort(wn_grid['k_x'],axis=1)[0,:]
+    ky = np.sort(wn_grid['k_y'],axis=0)[:,0]
+    
+    wn_grid['kx_vec'] = kx
+    wn_grid['ky_vec'] = ky
     pg = progress_bar
 
     # co-spectra and cross=spectra
@@ -661,48 +688,98 @@ def make_SAR_spectra(
     # some dictionaries for the output of spectra and derived parameters
     # shp = kx.shape
     SHPshp = (mshp[0], mshp[1], kshp[0], kshp[1])
-    incidence = np.zeros((mshp[1]))
+    
     swh = np.zeros(mshp)
     lon = np.zeros(mshp)
     lat = np.zeros(mshp)
+    
+    incidence = np.stack((
+        obs_geo_trio.concordia.inc_m[0][::int(spec_samp[1])],
+        obs_geo_trio.concordia.inc_b[0][::int(spec_samp[1])],
+        obs_geo_trio.discordia.inc_b[0][::int(spec_samp[1])]), axis=-1)
+    
+    bist_ang = np.stack((
+        np.zeros_like(obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])]), 
+        obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])],
+        obs_geo_trio.discordia.bist_ang[0][::int(spec_samp[1])]), axis=-1)
+    
+    spec_out = xr.Dataset(
+        data_vars={
+            'cospec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
+            'cospec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
+            'crspec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
+            'crspec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
+            'rmacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
+            'imacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
+            'cutoff': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
+            'Hs': (('az','grg'),  np.zeros((mshp[0],mshp[1])))
+        },
+        coords={
+            'az': az_ds,
+            'grg': grg_ds,
+            'sat': ['S1', 'HA', 'HB'],
+            'pol': ['m', 'M'],
+            'kx': kx,
+            'ky': ky,
+            'latitude': (('az', 'grg'), lat),
+            'longitude': (('az', 'grg'), lon),
+            'inc': (('grg', 'sat'), incidence),
+            'bist_ang': (('grg', 'sat'), bist_ang),
+        }
+    )
+    
     for key in listsat:
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
-            co_spec[key] = {"H": np.zeros(SHPshp), "V": np.zeros(SHPshp)}
-            cr_spec[key] = {"H": np.zeros(SHPshp, dtype='complex'),
-                            "V": np.zeros(SHPshp, dtype='complex')}
-            macs[key] = {"H": np.zeros(mshp, dtype='complex'),
-                         "V": np.zeros(mshp, dtype='complex')}
-            cutoff[key] = {"H": np.zeros(mshp), "V": np.zeros(mshp)}
+            co_spec[key] = {
+                "H": np.zeros(SHPshp), 
+                "V": np.zeros(SHPshp)}
+            
+            cr_spec[key] = {
+                "H": np.zeros(SHPshp, dtype='complex'),
+                "V": np.zeros(SHPshp, dtype='complex')}
+            
+            macs[key] = {
+                "H": np.zeros(mshp, dtype='complex'),
+                "V": np.zeros(mshp, dtype='complex')}
+            
+            cutoff[key] = {
+                "H": np.zeros(mshp), 
+                "V": np.zeros(mshp)}
+            
         else:
-            co_spec[key] = {polbase[0]: np.zeros(SHPshp),
-                            polbase[1]: np.zeros(SHPshp)}
-            cr_spec[key] = {polbase[0]: np.zeros(SHPshp, dtype='complex'),
-                            polbase[1]: np.zeros(SHPshp, dtype='complex')}
-            macs[key] = {polbase[0]: np.zeros(mshp, dtype='complex'),
-                         polbase[1]: np.zeros(mshp, dtype='complex')}
-            cutoff[key] = {polbase[0]: np.zeros(mshp),
-                           polbase[1]: np.zeros(mshp)}
+            co_spec[key] = {
+                polbase[0]: np.zeros(SHPshp),
+                polbase[1]: np.zeros(SHPshp)}
+        
+            cr_spec[key] = {
+                polbase[0]: np.zeros(SHPshp, dtype='complex'),
+                polbase[1]: np.zeros(SHPshp, dtype='complex')}
+        
+            macs[key] = {
+                polbase[0]: np.zeros(mshp, dtype='complex'),
+                polbase[1]: np.zeros(mshp, dtype='complex')}
+        
+            cutoff[key] = {
+                polbase[0]: np.zeros(mshp),
+                polbase[1]: np.zeros(mshp)}
 
     tools.print_info_spec(spec_type)
     # look in two directions through the scene
     for j in tools.progress(0, model_shp[1], step=spec_samp[1], progress_bar=pg): # this goes through the 'x-direction'
 
-        # observations geometry
-        (obs_geo_c_angles_j, obs_geo_d_angles_j,
-         ) = obs_geo_trio.concordia.get_angles_at_index(
-            [0, j]
-        ), obs_geo_trio.discordia.get_angles_at_index(
-            [0, j]
-        )
-        inc_tx = obs_geo_c_angles_j.inc_m
-        inc_rxc = obs_geo_c_angles_j.inc_b
-        inc_rxd = obs_geo_d_angles_j.inc_b
-        bist_c = obs_geo_c_angles_j.bist_ang
-        bist_d = obs_geo_d_angles_j.bist_ang
-        S1_angles = ObsGeoAngles(inc_tx, inc_tx, 0)
-        HA_angles = ObsGeoAngles(inc_tx, inc_rxc, bist_c)
-        HB_angles = ObsGeoAngles(inc_tx, inc_rxd, bist_d)
+        # observation geometry
+        obs_geo_c_angles_j = obs_geo_trio.concordia.get_angles_at_index([0, j]) 
+        obs_geo_d_angles_j = obs_geo_trio.discordia.get_angles_at_index([0, j])
+        
+        inc_tx      = obs_geo_c_angles_j.inc_m
+        inc_rxc     = obs_geo_c_angles_j.inc_b
+        inc_rxd     = obs_geo_d_angles_j.inc_b
+        bist_c      = obs_geo_c_angles_j.bist_ang
+        bist_d      = obs_geo_d_angles_j.bist_ang
+        S1_angles   = ObsGeoAngles(inc_tx, inc_tx, 0)
+        HA_angles   = ObsGeoAngles(inc_tx, inc_rxc, bist_c)
+        HB_angles   = ObsGeoAngles(inc_tx, inc_rxd, bist_d)
 
         # rotations for cutoff computations (heading satellite)
         vtx_h, wts_h = rotation_cutoff(HA_angles, wn_grid)
@@ -716,8 +793,20 @@ def make_SAR_spectra(
 
             # This computes a local wind-wave spectrum for SAR transfer function
             # The wind-wave spectrum S_ku is computed on a logaritmic wave number grid
-            B, S_ku = compute_spec(ws, wn, model, model_shp, spec_type, spec_model,
-                                   mod_transfer, (i, j), fetch=fetch, swell=swell, short_wave_spec_type=short_wave_spec_type, k_l=k_l)
+            B, S_ku = compute_spec(
+                ws, 
+                wn, 
+                model, 
+                model_shp, 
+                spec_type, 
+                spec_model,
+                mod_transfer, 
+                (i, j), 
+                fetch=fetch, 
+                swell=swell, 
+                short_wave_spec_type=short_wave_spec_type, 
+                k_l=k_l)
+            
             rwnd_dir = model["wnd_dir"][i, j]
             nwnd_local = model["wnd_norm"][i, j]
 
@@ -797,26 +886,49 @@ def make_SAR_spectra(
             # Wind-wave spectrum for transfer functions
             wn["S"] = S_ku
             # This function computes the polarimetric transfer functions, the cross-covariance functions and eventually the spectra
-            cospec_tmp, crspec_tmp = SAR_model.run_spectra_SWB(obs_geo_trio,
-                                                               inc_tx, wn_grid,
-                                                               wn, nwnd_local,
-                                                               rwnd_dir, n,
-                                                               k_r=k_r,
-                                                               cross=True,
-                                                               noise=noise,
-                                                               nord=4,
-                                                               pol=pol,
-                                                               polbase=rxpol,
-                                                               fetch=fetch,
-                                                               short_wave_spec_type='polar')
+            cospec_tmp, crspec_tmp = SAR_model.run_spectra_SWB(
+                obs_geo_trio,
+                inc_tx, 
+                wn_grid,
+                wn, 
+                nwnd_local,
+                rwnd_dir, 
+                n,
+                k_r=k_r,
+                cross=True,
+                noise=noise,
+                nord=4,
+                pol=pol,
+                polbase=rxpol,
+                fetch=fetch,
+                short_wave_spec_type='polar')
 
             # store co-spectra and cross-spectra
+            # PC: added fft shift to the spectra
             for sat in cospec_tmp.keys():
                 for pol in cospec_tmp[sat].keys():
+                    
+                    # PC: We use m/M for everything, with the understanding that m=H and M=V for S1
+                    pol_ = pol
+                    if pol == 'H':
+                        pol_ = 'm'
+                    if pol == 'V':
+                        pol_ = 'M'
+                    
                     # co-spectra
-                    co_spec[sat][pol][ii, jj, :, :] = cospec_tmp[sat][pol][:, :]
+                    # co_spec[sat][pol][ii, jj, :, :] = cospec_tmp[sat][pol][:, :]
+                    spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp[sat][pol]))
+                    spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp[sat][pol]))
+                    
                     # cr-spectra
-                    cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
+                    # cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
+                    spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp[sat][pol]))
+                    spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp[sat][pol]))
+
+            # for debugging
+            # import matplotlib.pyplot as plt
+            # plt.figure(); plt.imshow(np.fft.fftshift(np.abs(cospec_tmp[sat][pol][:, :])),origin='lower'); plt.colorbar(); plt.title(f'cospec {sat}, {pol}')
+            # plt.figure(); plt.imshow(np.fft.fftshift(np.abs(crspec_tmp[sat][pol][:, :])),origin='lower'); plt.colorbar(); plt.title(f'cross-spec {sat}, {pol}')
 
             # cut-off and macs
             dic_angles = {"S1": S1_angles, "HA": HA_angles, "HB": HB_angles}
@@ -832,13 +944,30 @@ def make_SAR_spectra(
                     _wts = wts_t
                 else:
                     logger.error(f"Unknown satellite name {sat}")
+                
+                # Get MACS and cutoff from cross-spec
                 for pol in crspec_tmp[sat].keys():
-                    wn_grid["S"] = crspec_tmp[sat][pol][:, :]
-                    _res = SAR_model.cutoff_and_macs(wn_grid, dic_angles[sat],
-                                                     compute_macs=True,
-                                                     compute_cutoff=True,
-                                                     vtx=_vtx, wts=_wts)
-                    cutoff[sat][pol][ii, jj], macs[sat][pol][ii, jj] = _res
+                    
+                    # PC: We use m/M for everything, with the understanding that m=H and M=V for S1
+                    pol_ = pol
+                    if pol == 'H':
+                        pol_ = 'm'
+                    if pol == 'V':
+                        pol_ = 'M'
+                    
+                    wn_grid["S"] = crspec_tmp[sat][pol]
+                    _res = SAR_model.cutoff_and_macs(
+                        wn_grid, 
+                        dic_angles[sat],
+                        compute_macs=True,
+                        compute_cutoff=True,
+                        vtx=_vtx, 
+                        wts=_wts)
+                    
+                    # cutoff[sat][pol][ii, jj], macs[sat][pol][ii, jj] = _res
+                    spec_out['cutoff'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = _res[0]
+                    spec_out['rmacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(_res[1])
+                    spec_out['imacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(_res[1])
                     
             if 'longitude' in model.keys():
                 lon[ii, jj] = model['longitude'][i, j]
@@ -855,8 +984,12 @@ def make_SAR_spectra(
             # wsplt.plot_polar_efth(ws,lat=model['lat'][i, j],lon=model['lon'][i, j],figsize=(8,6), rad_lims=(0,0.9), plotVec=phi_macs_HA)
             # wsplt.plot_polar_efth(ws,lat=model['lat'][i, j],lon=model['lon'][i, j],figsize=(8,6), rad_lims=(0,0.9), plotVec=phi_macs_HB)
 
-    coord = {'longitude': lon, 'latitude': lat}
-    return co_spec, cr_spec, macs, cutoff, incidence, coord
+    # Update swh and downsampled lat/lon coords
+    spec_out["Hs"]        = (('az','grg'), swh)
+    spec_out["latitude"]  = (('az','grg'), lat)
+    spec_out["longitude"] = (('az','grg'), lon)
+    
+    return spec_out
 
 
 def spectrum_short_waves(
