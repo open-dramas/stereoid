@@ -181,6 +181,8 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat='S1', pol='M', fi
             ax.text(0.05, 0.98, txt, transform=ax.transAxes, fontsize=14,
                     verticalalignment='top', bbox=props, zorder=6)
 
+    return fig
+
 def conv2(x, y, mode='same'):
     return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
 
@@ -312,6 +314,7 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
             ax.text(0.05, 0.98, txt, transform=ax.transAxes, fontsize=14,
                     verticalalignment='top', bbox=props, zorder=6)
 
+    return fig
 #%%
 if __name__ == '__main__':
 

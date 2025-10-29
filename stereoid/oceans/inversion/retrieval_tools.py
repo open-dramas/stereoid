@@ -417,6 +417,7 @@ def mask_invalid_nrcs(w_u: np.ndarray,
 
 
 def filter_nrcs(nrcs: np.ndarray,
+                nrcs_std: np.ndarray,
                 dop: np.ndarray, 
                 wnd_dir: np.ndarray, 
                 wnd_norm: np.ndarray,
@@ -424,11 +425,12 @@ def filter_nrcs(nrcs: np.ndarray,
                 cut_off: np.ndarray, 
                 incm: np.ndarray, 
                 rfac: int
-                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     
     shp_nrcs    = (np.round(nrcs.shape[0] / rfac), np.round(nrcs.shape[1] / rfac))
     shape       = (int(shp_nrcs[0]), int(shp_nrcs[1]), nrcs.shape[2], 2) # az, grg, sat, pol
     lr_nrcs     = np.full(shape, np.nan)
+    lr_nrcs_std = np.full(shape, np.nan)
     lr_dop      = np.full(shape, np.nan)
     lr_imacs    = np.full(shape, np.nan)  
     lr_cut_off  = np.full(shape, np.nan)
@@ -437,6 +439,9 @@ def filter_nrcs(nrcs: np.ndarray,
         
         tmp = gaussian_filter(nrcs[:, :, ind], sigma=(rfac / 2))
         lr_nrcs[:, :, ind, :] = tmp[::rfac, ::rfac]
+        
+        tmp = gaussian_filter(nrcs_std[:, :, ind], sigma=(rfac / 2))
+        lr_nrcs_std[:, :, ind, :] = tmp[::rfac, ::rfac]
         
         tmp = gaussian_filter(dop[:, :, ind], sigma=(rfac / 2))
         lr_dop[:, :, ind, :] = tmp[::rfac, ::rfac]
@@ -455,7 +460,7 @@ def filter_nrcs(nrcs: np.ndarray,
     
     lr_incm = + incm[::rfac]
     
-    return lr_nrcs, lr_dop, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
+    return lr_nrcs, lr_nrcs_std, lr_dop, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
 
 
 def retrieve_wind(par,
@@ -487,7 +492,9 @@ def retrieve_wind(par,
     l1          = l1.transpose(*order)
 
     nrcs        = l1['nrcs'].values
+    nrcs_std    = l1['std_nrcs'].values
     dop         = l1['dop'].values
+    dop_std     = l1['std_dop'].values
     cut_off     = l1['cut_off'].values
     
     if getattr(par,'normalise_imacs'):
@@ -515,9 +522,8 @@ def retrieve_wind(par,
         logger.info(f'process level {ind} of pyramid with {rfac[ind]} filtering')
         
         if rfac[ind] != 1:
-            # _res = filter_nrcs(nrcs, dop, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind, rfac[ind])
-            _res = filter_nrcs(nrcs, dop, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind, rfac[ind])
-            lr_nrcs, lr_dop, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr, lr_cut_off = _res
+            _res = filter_nrcs(nrcs, nrcs_std, dop, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind, rfac[ind])
+            lr_nrcs, lr_nrcs_std, lr_dop, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr, lr_cut_off = _res
         
             if dir0 is None:
                 lr_wnd_dir = None
@@ -526,6 +532,7 @@ def retrieve_wind(par,
         
         else:
             lr_nrcs = nrcs.copy()
+            lr_nrcs_std = nrcs_std.copy()
             lr_dop = dop.copy()
             lr_wnd_dir = wnd_dir.copy()
             lr_wnd_norm = wnd_norm.copy()
@@ -540,7 +547,7 @@ def retrieve_wind(par,
             lr_cut_off, 
             dir0=lr_wnd_dir,
             norm0=lr_wnd_norm, 
-            sigma_nrcs_db=np.array([0.7, 0.2]), # (m, M)
+            sigma_nrcs_db=lr_nrcs_std, # order: (m, M)
             sigma_imacs=sigma_imacs[ind],
             sigma_dir0=sigma_dir0[ind],
             sigma_norm0=sigma_norm0[ind],
@@ -577,14 +584,12 @@ def retrieve_wind(par,
 
     # apply filter to estimated Dopplers
     max_filt_len = int(np.floor(retm.wave_doppler_corr_length / retm.grid_spacing))
-    # filt_len = int(max_filt_len/5)
     filt_len = max_filt_len
     filt_wave_dop = np.full(np.shape(wave_dop), np.nan)
     for ind in range(3):
         filt_wave_dop[:, :, ind] = gaussian_filter(wave_dop[:, :, ind], sigma=filt_len)
 
     # output wind vector and wave-Dopplers
-    # return w_u, w_v, filt_wave_dop, j1a, j1b, j1d0
     return w_u, w_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res
 
 

@@ -137,10 +137,6 @@ class RetrievalModel(object):
         self.dca_lut        = dca_lut
         self.imacs_lut      = imacs_lut
         self.cut_off_lut    = cut_off_lut
-        # self.nrcs_lut       = nrcs_lut.values
-        # self.dca_lut        = dca_lut.values
-        # self.imacs_lut      = imacs_lut.values
-        # self.cut_off_lut    = cut_off_lut.values
 
         self.luts_ready = True
 
@@ -229,8 +225,6 @@ class RetrievalModel(object):
         
         if nrcs.ndim > 1:
             
-            sigma_nrcs_scl = (10**(sigma_nrcs_db/10) - 1)
-
             # Take care of NaNs
             n_lut = xr.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
             d_lut = xr.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
@@ -245,7 +239,7 @@ class RetrievalModel(object):
                 dop, 
                 imacs, 
                 cut_off,
-                sigma_nrcs_scl, 
+                sigma_nrcs_db, 
                 weight_nrcs,
                 sigma_imacs, 
                 weight_imacs,
@@ -285,7 +279,7 @@ class RetrievalModel(object):
                            dop: np.ndarray, 
                            imacs: np.ndarray,
                            cut_off: np.ndarray, 
-                           sigma_nrcs_scl: np.ndarray,
+                           sigma_nrcs: np.ndarray,
                            weight_nrcs: np.ndarray,
                            sigma_imacs: float, 
                            weight_imacs: np.ndarray,
@@ -313,6 +307,7 @@ class RetrievalModel(object):
         
         # Flatten inputs, per sat, per polarization
         nrcs_f      = nrcs.reshape((int(nrcs.size/(nrcs.shape[-2]*nrcs.shape[-1])),nrcs.shape[-2],nrcs.shape[-1]))
+        nrcs_std_f  = sigma_nrcs.reshape((int(nrcs.size/(nrcs.shape[-2]*nrcs.shape[-1])),nrcs.shape[-2],nrcs.shape[-1]))
         dop_f       = dop.reshape((int(nrcs.size/(nrcs.shape[-2]*nrcs.shape[-1])),nrcs.shape[-2],nrcs.shape[-1]))
         cut_off_f   = cut_off.reshape((int(nrcs.size/(nrcs.shape[-2]*nrcs.shape[-1])),nrcs.shape[-2],nrcs.shape[-1]))
         imacs_f     = imacs.reshape((int(imacs.size/(imacs.shape[-2]*imacs.shape[-1])),imacs.shape[-2],imacs.shape[-1]))
@@ -343,7 +338,6 @@ class RetrievalModel(object):
         # Loop over all pixels
         pg = progress_bar
         for ind in tools.progress(0, nrcs_f.shape[0], step=1, progress_bar=pg):
-        # for ind in range(nrcs_f.shape[0]):
 
             # Do not try to invert NaNs (ie. at the burst edges)
             if np.any(np.isnan(nrcs_f[ind])):
@@ -399,7 +393,7 @@ class RetrievalModel(object):
 
                     # cost function for the NRCS
                     nrcs_tv     = nrcs_f[ind]
-                    nrcs_var    = (sigma_nrcs_scl * nrcs_tv) ** 2
+                    nrcs_var    = nrcs_std_f[ind]**2 + (10**(np.array([0.6, 0.2])/10) - 1)**2
                     nrcs_res    = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values - nrcs_tv)
                     j1a         = np.sum((nrcs_res * weight_nrcs[:,np.newaxis])**2 / nrcs_var, axis=(-2,-1))
 
@@ -409,8 +403,6 @@ class RetrievalModel(object):
                     imacs_var   = sigma_imacs ** 2
                     imacs_res   = (imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - imacs_tv[:,1])
                     j1b         = np.sum((imacs_res * weight_imacs) ** 2 / imacs_var, axis=-1)
-                    # imacs_res   = (imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values - imacs_tv)
-                    # j1b         = np.sum((imacs_res * weight_imacs[:,np.newaxis]) ** 2 / imacs_var, axis=(-2,-1))
                     
                     if it == 0:
                         j1b = np.zeros(j1a.shape)
@@ -419,15 +411,6 @@ class RetrievalModel(object):
                         if np.logical_and(np.mean(cut_off_tv) < 70,np.mean(cut_off_tv) > 0):
                             j1b = np.zeros(j1a.shape)
                     
-
-                    # test using dopler
-                    # sigma_dop = np.array([30, 5, 5]) # i just made this up
-                    # dop_tv = dop_f[ind]
-                    # var_dop = sigma_dop ** 2
-                    # _diff = (dca_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - dop_tv) ** 2
-                    # j1c = np.nansum(_diff * weight_imacs ** 2 / var_dop, axis=-1)
-                    
-
                     # total cost function (NRCS + iMACS + first guess)
                     j1 = j1a + j1b + j1d0
 
@@ -468,19 +451,6 @@ class RetrievalModel(object):
                 else:
                     ww_u[ind] = w_u_v[u_ind]
                     ww_v[ind] = w_v_v[v_ind]
-
-                    # Try getting direction from macs ratio
-                    # wind_vec = ww_u[ind] + 1j*ww_v[ind]
-                    # wind_dir = np.angle(wind_vec)
-                    # wind_nrm = np.abs(wind_vec)
-                    # macs_dir = np.mean(np.arctan2(np.imag(imacs_f[ind]),np.real(imacs_f[ind])))
-                    # # Rotate the wind vec to get the "equivalent aligned wind" 
-                    # wind_vec_new = np.abs(wind_vec) * np.exp(1j*macs_dir)
-                    # u_wave = np.real(wind_vec_new)
-                    # v_wave = np.imag(wind_vec_new)
-                    # u_wave_ind = np.argmin(np.abs(w_u_v - u_wave))
-                    # v_wave_ind = np.argmin(np.abs(w_v_v - v_wave))
-                    # wave_dop[ind] = dca_lut.isel(w_v=v_wave_ind, w_u=u_wave_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
 
                     # get wave-Doppler
                     wave_dop[ind,:,:] = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind).values

@@ -119,8 +119,12 @@ def backscatter_doppler(
     nrcs_mono, dop_mono, q = wrappers.make_grids_mono(SHP)
 
     # bistatic (heading)
-    nrcs_me1, dop_me1, qb1 = wrappers.make_grids_bistatic(SHP)
-    # Products as specified in Product Specification Document. xarrays would be better
+    nrcs_me1, dop_me1, _ = wrappers.make_grids_bistatic(SHP)
+    
+    # bistatic (trailing)
+    nrcs_me2, dop_me2, _ = wrappers.make_grids_bistatic(SHP)
+    
+    # Products as specified in Product Specification Document.
     nrcsd = {"S1": {}, "HA": {}, "HB": {}}
     dopd  = {"S1": {}, "HA": {}, "HB": {}}
     geom  = {"S1": {}, "HA": {}, "HB": {}}
@@ -129,6 +133,7 @@ def backscatter_doppler(
              "HA": np.zeros(SHP, dtype=complex),
              "HB": np.zeros(SHP, dtype=complex),
     }
+    
     for key in nrcsd.keys():
         geom[key] = {"incidence": np.zeros((SHP[0])), "other": np.zeros((SHP[0]))}
         if key == "S1":
@@ -139,18 +144,12 @@ def backscatter_doppler(
             nrcsd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
             dopd[key]  = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
 
-    # bistatic (trailing)
-    nrcs_me2, dop_me2, qb2 = wrappers.make_grids_bistatic(SHP)
-
-
     # Change reference for direction of waves from SWAN:
     nwnd_mean = np.mean(model["wnd_norm"])
     tools.print_info_spec(spec_type)
-    (obs_geo_concordia, obs_geo_discordia) = (
-        obs_geo_trio.concordia,
-        obs_geo_trio.discordia,
-    )
+    (obs_geo_concordia, obs_geo_discordia) = (obs_geo_trio.concordia,obs_geo_trio.discordia)
     inc_out = np.zeros((SHP[1]))
+    
     # loop over all pixels
     # goes over each column (x-direction)
     k0 = np.pi * 2 * f0 / co.c
@@ -300,7 +299,8 @@ def backscatter_doppler(
             m0 = np.trapz(Ef, ws.freq.values)
             Hs = 4 * np.sqrt(m0) 
 
-            q_ww3 = model['wave_breaking'][i,j]
+            if 'wave_breaking' in model.keys():
+                q_ww3 = model['wave_breaking'][i,j]
             
             if test < 0 or qij > 1:
                 print('hi')
@@ -440,7 +440,7 @@ def backscatter_doppler(
         # - regular (Bragg) scattering
         # - specular type scattering (specular and wave breaking)
         # - cross-pol
-        # Here I have a fixe geometry, i.e. all point are at the same range
+        # Here I have a fixed geometry, i.e. all point are at the same range
         # LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross',
         #          'specular_cross', 'wave_breaking_cross']
         # 1st satellite
@@ -460,17 +460,12 @@ def backscatter_doppler(
         # PLD: we compute a phasor with the amplitude set by the corresponding NRCS
         # and a small phase proportional to the Doppler velocity of the component
         # The factor 100 is arbitrary, but it should be fine
-        wdop_r_MM = sigma_r * np.exp(1j * dop_me1["Bragg_vv"][:, j] / 100)
-        # print("%f" % np.angle(wdop_r_MM[0]))
-        wdop_r_mm = sigma_r * np.exp(1j * dop_me1["Bragg_hh"][:, j] / 100)
-        wdop_s = nrcs_me1["specular"][:, j] * np.exp(
-            1j * dop_me1["specular"][:, j] / 100
-        ) + nrcs_me1["wave_breaking"][:, j] * np.exp(
-            1j * dop_me1["wave_breaking"][:, j] / 100
-        )
-        wdop_cp = nrcs_me1["wave_breaking_cross"][:, j] * np.exp(
-            1j * dop_me1["wave_breaking_cross"][:, j] / 100
-        )
+        wdop_r_MM   = sigma_r * np.exp(1j * dop_me1["Bragg_vv"][:, j] / 100)
+        wdop_r_mm   = sigma_r * np.exp(1j * dop_me1["Bragg_hh"][:, j] / 100)
+        wdop_s      = (nrcs_me1["specular"][:, j] * np.exp(1j * dop_me1["specular"][:, j] / 100 ) 
+                    +  nrcs_me1["wave_breaking"][:, j] * np.exp(1j * dop_me1["wave_breaking"][:, j] / 100))
+        wdop_cp     = (nrcs_me1["wave_breaking_cross"][:, j] * np.exp(1j * dop_me1["wave_breaking_cross"][:, j] / 100))
+        
         xcov_bi1 = polrot.monoeq2bistatic(
             wdop_r_MM,
             wdop_s,
@@ -486,30 +481,20 @@ def backscatter_doppler(
         # NRCS and Doppler come from the (scattering) covariance matrices
         # Note that ground-projected Doppler velocity has to be 'unlogged'
         # The Doppler velocity is then converted to Doppler frequency [Hz]
-        nrcsd["HA"][polbase[0]][:, j] = cov_bi1[:, 0, 0]
-        nrcsd["HA"][polbase[1]][:, j] = cov_bi1[:, 1, 1]
-        dopd["HA"][polbase[0]][:, j] = (
-            np.angle(xcov_bi1[:, 0, 0])
-            * (-100)
-            * kr_c
-            / np.pi
-            * np.sin(inc_me)
-        )
-        dopd["HA"][polbase[1]][:, j] = (
-            np.angle(xcov_bi1[:, 1, 1])
-            * (-100)
-            * kr_c
-            / np.pi
-            * np.sin(inc_me)
-        )
+        nrcsd["HA"][polbase[0]][:, j]   = cov_bi1[:, 0, 0]
+        # nrcs_dop_out['nrcs'].loc[sat='HA','pol'=polbase[0]] = cov_bi1[:, 0, 0]
+        nrcsd["HA"][polbase[1]][:, j]   = cov_bi1[:, 1, 1]
+        dopd["HA"][polbase[0]][:, j]    = np.angle(xcov_bi1[:, 0, 0]) * (-100) * kr_c / np.pi * np.sin(inc_me)
+        dopd["HA"][polbase[1]][:, j]    = np.angle(xcov_bi1[:, 1, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me)
+        
         covd["HA"][:, j] = cov_bi1[:, 0, 1]
 
         # Polarimetry for the second satellite is equivalent to the first (but with different geometry)
         # 2nd satellite
-        sigma_r = nrcs_me2["Bragg"][:, j]
-        sigma_s = nrcs_me2["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
-        sigma_cp = nrcs_me2["wave_breaking_cross"][:, j]
-        # cov_bi2[:, j, : ,:]
+        sigma_r     = nrcs_me2["Bragg"][:, j]
+        sigma_s     = nrcs_me2["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
+        sigma_cp    = nrcs_me2["wave_breaking_cross"][:, j]
+
         cov_bi2 = polrot.monoeq2bistatic(
             sigma_r,
             sigma_s,
@@ -520,17 +505,12 @@ def backscatter_doppler(
             rxpol=rxpol,
             method="fp",
         )
-        wdop_r_MM = sigma_r * np.exp(1j * dop_me2["Bragg_vv"][:, j] / 100)
-        # print("%f" % np.angle(wdop_r_MM[0]))
-        wdop_r_mm = sigma_r * np.exp(1j * dop_me2["Bragg_hh"][:, j] / 100)
-        wdop_s = nrcs_me2["specular"][:, j] * np.exp(
-            1j * dop_me2["specular"][:, j] / 100
-        ) + nrcs_me2["wave_breaking"][:, j] * np.exp(
-            1j * dop_me2["wave_breaking"][:, j] / 100
-        )
-        wdop_cp = nrcs_me2["wave_breaking_cross"][:, j] * np.exp(
-            1j * dop_me2["wave_breaking_cross"][:, j] / 100
-        )
+        wdop_r_MM   = sigma_r * np.exp(1j * dop_me2["Bragg_vv"][:, j] / 100)
+        wdop_r_mm   = sigma_r * np.exp(1j * dop_me2["Bragg_hh"][:, j] / 100)
+        wdop_s      = (nrcs_me2["specular"][:, j] * np.exp(1j * dop_me2["specular"][:, j] / 100) 
+                    +  nrcs_me2["wave_breaking"][:, j] * np.exp(1j * dop_me2["wave_breaking"][:, j] / 100))
+        wdop_cp     = nrcs_me2["wave_breaking_cross"][:, j] * np.exp(1j * dop_me2["wave_breaking_cross"][:, j] / 100)
+        
         xcov_bi2 = polrot.monoeq2bistatic(
             wdop_r_MM,
             wdop_s,
@@ -541,73 +521,134 @@ def backscatter_doppler(
             txpol=txpol,
             rxpol=rxpol,
             method="fp",
-
         )
 
         # NRCS and Doppler come from the (scattering) covariance matrices
-        nrcsd["HB"][polbase[0]][:, j] = cov_bi2[:, 0, 0]
-        nrcsd["HB"][polbase[1]][:, j] = cov_bi2[:, 1, 1]
-        dopd["HB"][polbase[0]][:, j] = (
-            np.angle(xcov_bi2[:, 0, 0])
-            * (-100)
-            * kr_d
-            / np.pi
-            * np.sin(inc_me_d)
-        )
-        dopd["HB"][polbase[1]][:, j] = (
-            np.angle(xcov_bi2[:, 1, 1])
-            * (-100)
-            * kr_d
-            / np.pi
-            * np.sin(inc_me_d)
-        )
+        nrcsd["HB"][polbase[0]][:, j]   = cov_bi2[:, 0, 0]
+        nrcsd["HB"][polbase[1]][:, j]   = cov_bi2[:, 1, 1]
+        dopd["HB"][polbase[0]][:, j]    = np.angle(xcov_bi2[:, 0, 0]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
+        dopd["HB"][polbase[1]][:, j]    = np.angle(xcov_bi2[:, 1, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
+        
         covd["HB"][:, j] = cov_bi2[:, 0, 1]
         inc_out[j] = inc_tx
 
     # The integral scattering and Doppler for the monostatic
     if txpol == "V" or txpol == "v":
-        nrcsd["S1"]["H"] = nrcs_mono["wave_breaking_cross"] * q
-        nrcsd["S1"]["V"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
-                            * (1 - q) + nrcs_mono["wave_breaking"] * q)
-        dopd["S1"]["H"] = (
-            -dop_mono["wave_breaking_cross"]
-            * k0
-            / np.pi
-            * np.sin(obs_geo_concordia._inc_m)
-        )
-        dopd["S1"]["V"] = (
-            (
-                (-dop_mono["Bragg"] - dop_mono["specular"])
-                - dop_mono["wave_breaking"]
-            )
-            * k0
-            / np.pi
-            * np.sin(obs_geo_concordia._inc_m)
-        )
+        nrcsd["S1"]["H"]    = nrcs_mono["wave_breaking_cross"]*q
+        nrcsd["S1"]["V"]    = (nrcs_mono["Bragg"] + nrcs_mono["specular"]) * (1 - q) + nrcs_mono["wave_breaking"] * q
+        dopd["S1"]["H"]     = (-dop_mono["wave_breaking_cross"] * k0 / np.pi * np.sin(obs_geo_concordia._inc_m))
+        dopd["S1"]["V"]     = ((-dop_mono["Bragg"] - dop_mono["specular"]) - dop_mono["wave_breaking"])* k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+        
     else:
         print('Warning! For now only use V transmission!')
-        nrcsd["S1"]["V"] = nrcs_mono["wave_breaking_cross"] * q
-        nrcsd["S1"]["H"] = ((nrcs_mono["Bragg"] + nrcs_mono["specular"])
-                            * (1 - q) + nrcs_mono["wave_breaking"] * q)
-        dopd["S1"]["V"] = (
-            -dop_mono["wave_breaking_cross"]
-            * k0
-            / np.pi
-            * np.sin(obs_geo_concordia._inc_m)
-        )
-        dopd["S1"]["H"] = (
-            (
-                (-dop_mono["Bragg"] - dop_mono["specular"])
-                - dop_mono["wave_breaking"]
-            )
-            * k0
-            / np.pi
-            * np.sin(obs_geo_concordia._inc_m)
-        )
-    nrcsd["incidence"] = inc_out
+        nrcsd["S1"]["V"]    = nrcs_mono["wave_breaking_cross"] * q
+        nrcsd["S1"]["H"]    = (nrcs_mono["Bragg"] + nrcs_mono["specular"]) * (1 - q) + nrcs_mono["wave_breaking"] * q
+        dopd["S1"]["V"]     = -dop_mono["wave_breaking_cross"] * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+        dopd["S1"]["H"]     = ((-dop_mono["Bragg"] - dop_mono["specular"]) - dop_mono["wave_breaking"]) * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+    
+    # Define the output dataset
+    incidence = np.stack((
+        obs_geo_trio.concordia.inc_m[0], 
+        obs_geo_trio.concordia.inc_b[0],
+        obs_geo_trio.discordia.inc_b[0]), axis=-1)
+    
+    bist_ang = np.stack((
+        np.zeros_like(obs_geo_trio.concordia.bist_ang[0]), 
+        obs_geo_trio.concordia.bist_ang[0],
+        obs_geo_trio.discordia.bist_ang[0]), axis=-1)
+
+    l1b_out = xr.Dataset(  
+        data_vars={
+            'nrcs': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
+            'nrcs_bragg': (('az','grg','sat'), np.zeros((SHP[0], SHP[1], 3))),
+            'nrcs_specular': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'nrcs_wb': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'nrcs_wb_cross': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
+            'wave_dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
+            'dop_bragg': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_bragg_vv': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_bragg_hh': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_specular': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_wb': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_wb_cross': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'cov_r': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'cov_i': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'q': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
+        },
+        coords={
+            "az": model['az'], 
+            "grg": model['grg'], 
+            "sat": ['S1','HA','HB'],
+            "pol": ['m','M'],
+            "latitude":(("az","grg"),model['lat']), 
+            "longitude":(("az","grg"),model['lon']),
+            "inc": (("grg","sat"), incidence),
+            "bist_ang": (("grg","sat"), bist_ang),
+        },
+    )
+    
+    # Bistatic NRCS    
+    l1b_out['nrcs'].loc[{'sat':'S1','pol':'M'}] = nrcsd["S1"]["V"]
+    l1b_out['nrcs'].loc[{'sat':'S1','pol':'m'}] = nrcsd["S1"]["H"]
+    l1b_out['nrcs'].loc[{'sat':'HA','pol':'M'}] = nrcsd["HA"]["M"]
+    l1b_out['nrcs'].loc[{'sat':'HA','pol':'m'}] = nrcsd["HA"]["m"]
+    l1b_out['nrcs'].loc[{'sat':'HB','pol':'M'}] = nrcsd["HB"]["M"]
+    l1b_out['nrcs'].loc[{'sat':'HB','pol':'m'}] = nrcsd["HB"]["m"]
+    
+    # NRCS monstatic equivalents & components
+    l1b_out['nrcs_bragg'].loc[{'sat':'S1'}] = nrcs_mono["Bragg"]
+    l1b_out['nrcs_bragg'].loc[{'sat':'HA'}] = nrcs_me1["Bragg"]
+    l1b_out['nrcs_bragg'].loc[{'sat':'HB'}] = nrcs_me2["Bragg"]
+    l1b_out['nrcs_specular'].loc[{'sat':'S1'}] = nrcs_mono["specular"]
+    l1b_out['nrcs_specular'].loc[{'sat':'HA'}] = nrcs_me1["specular"]
+    l1b_out['nrcs_specular'].loc[{'sat':'HB'}] = nrcs_me2["specular"]
+    l1b_out['nrcs_wb'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking"]
+    l1b_out['nrcs_wb'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking"]
+    l1b_out['nrcs_wb'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking"]
+    l1b_out['nrcs_wb_cross'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking_cross"]
+    l1b_out['nrcs_wb_cross'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking_cross"]
+    l1b_out['nrcs_wb_cross'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking_cross"]
+    
+    # Bistatic Doppler    
+    l1b_out['dop'].loc[{'sat':'S1','pol':'M'}] = dopd["S1"]["V"]
+    l1b_out['dop'].loc[{'sat':'S1','pol':'m'}] = dopd["S1"]["H"]
+    l1b_out['dop'].loc[{'sat':'HA','pol':'M'}] = dopd["HA"]["M"]
+    l1b_out['dop'].loc[{'sat':'HA','pol':'m'}] = dopd["HA"]["m"]
+    l1b_out['dop'].loc[{'sat':'HB','pol':'M'}] = dopd["HB"]["M"]
+    l1b_out['dop'].loc[{'sat':'HB','pol':'m'}] = dopd["HB"]["m"]
+    
+    # Doppler monostatic equivalents/components
+    l1b_out['dop_bragg'].loc[{'sat':'S1'}] = dop_mono["Bragg"]
+    l1b_out['dop_bragg_vv'].loc[{'sat':'HA'}] = dop_me1["Bragg_vv"]
+    l1b_out['dop_bragg_vv'].loc[{'sat':'HB'}] = dop_me2["Bragg_vv"]
+    l1b_out['dop_bragg_hh'].loc[{'sat':'HA'}] = dop_me1["Bragg_hh"]
+    l1b_out['dop_bragg_hh'].loc[{'sat':'HB'}] = dop_me2["Bragg_hh"]
+    l1b_out['dop_specular'].loc[{'sat':'S1'}] = dop_mono["specular"]
+    l1b_out['dop_specular'].loc[{'sat':'HA'}] = dop_me1["specular"]
+    l1b_out['dop_specular'].loc[{'sat':'HB'}] = dop_me2["specular"]
+    l1b_out['dop_wb'].loc[{'sat':'S1'}] = dop_mono["wave_breaking"]
+    l1b_out['dop_wb'].loc[{'sat':'HA'}] = dop_me1["wave_breaking"]
+    l1b_out['dop_wb'].loc[{'sat':'HB'}] = dop_me2["wave_breaking"]
+    l1b_out['dop_wb_cross'].loc[{'sat':'S1'}] = dop_mono["wave_breaking_cross"]
+    l1b_out['dop_wb_cross'].loc[{'sat':'HA'}] = dop_me1["wave_breaking_cross"]
+    l1b_out['dop_wb_cross'].loc[{'sat':'HB'}] = dop_me2["wave_breaking_cross"]
+    
+    # COV
+    l1b_out['cov_r'].loc[{'sat':'S1'}] = np.real(covd["S1"])
+    l1b_out['cov_i'].loc[{'sat':'S1'}] = np.imag(covd["S1"])
+    l1b_out['cov_r'].loc[{'sat':'HA'}] = np.real(covd["HA"])
+    l1b_out['cov_i'].loc[{'sat':'HA'}] = np.imag(covd["HA"])
+    l1b_out['cov_r'].loc[{'sat':'HB'}] = np.real(covd["HB"])
+    l1b_out['cov_i'].loc[{'sat':'HB'}] = np.imag(covd["HB"])
+    
+    # Other variables
+    l1b_out['q'] = (['az', 'grg'], q)
 
     # The Doppler velocity from the currents are added here
     # We assume it doesn't carry any polarimetric signature
+    tsc_dop = np.zeros((SHP[0], SHP[1], 3))
+    
     if add_current_Doppler:
         # Add TSC Doppler
         wl = 2 * np.pi / k0
@@ -620,48 +661,28 @@ def backscatter_doppler(
         a[..., 2, 1] = 1 / wl * np.sin(obs_geo_discordia.inc_b) * np.sin(obs_geo_discordia.bist_ang)
         tsc = np.stack([model['tsc_u'], model['tsc_v']], axis=-1)
         tsc_dop = np.einsum('...ij,...j->...i', a, tsc)
-        
-        # Save these for debugging
-        wave_dop = np.zeros((3,2,SHP[0],SHP[1]))
-        wave_dop[0,0,:,:] = dopd["S1"]["H"]
-        wave_dop[0,1,:,:] = dopd["S1"]["V"]
-        wave_dop[1,0,:,:] = dopd["HA"]["m"]
-        wave_dop[1,1,:,:] = dopd["HA"]["M"]
-        wave_dop[2,0,:,:] = dopd["HB"]["m"]
-        wave_dop[2,1,:,:] = dopd["HB"]["M"]
-        
-        dopd["S1"]["H"] = dopd["S1"]["H"] + tsc_dop[:, :, 0]
-        dopd["S1"]["V"] = dopd["S1"]["V"] + tsc_dop[:, :, 0]
-        dopd["HA"]["M"] = dopd["HA"]["M"] + tsc_dop[:, :, 1]
-        dopd["HA"]["m"] = dopd["HA"]["m"] + tsc_dop[:, :, 1]
-        dopd["HB"]["M"] = dopd["HB"]["M"] + tsc_dop[:, :, 2]
-        dopd["HB"]["m"] = dopd["HB"]["m"] + tsc_dop[:, :, 2]
 
-        return nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop
-    
-    tsc_dop = np.nan
-    return nrcsd, covd, dopd, q, nrcs_mono, dop_mono, tsc_dop
+    l1b_out['wave_dop']    = l1b_out['dop']
+    l1b_out['tsc_dop']     = (['az', 'grg', 'sat'], tsc_dop)
+    l1b_out['dop']         = l1b_out['wave_dop'] + l1b_out['tsc_dop']
+
+    return l1b_out
 
 
 # FIXME move this to instrument/something
-def add_noise(
-    dic_in: dict, 
-    par,
-    dic_geom: dict
-):
+def add_noise(l1_in, model, par, dic_geom: dict):
     
-    nrcsd = dic_in['nrcs']
-    dopd = dic_in['dop']
-    dx = getattr(par,'l1_resolution')
-    f0 = getattr(par,'f0')
+    nrcs    = l1_in['nrcs']
+    dop     = l1_in['dop']
+    dx      = getattr(par,'l1_resolution')
+    f0      = getattr(par,'f0')
 
-    nrcsd.pop("incidence", None)
     if "obs_geo" in dic_geom.keys():
         obs_geo = dic_geom["obs_geo"]
     else:
-        # REVIEW recall that build_geometry returns two ObsGeos, one for each
+        # REVIEW recall that build_geometry returns three ObsGeos, one for each
         # companion but for now we are only using one for the noise
-        obs_geo, _ = obs_tools.build_geometry(par.parfile, par.incident_angle,dau=par.dau)
+        obs_geo, _, _ = obs_tools.build_geometry(par.parfile, par.incident_angle,dau=par.dau)
         dic_geom["obs_geo"] = obs_geo
 
     if "frstr_dual" in dic_geom.keys():
@@ -686,13 +707,13 @@ def add_noise(
             prod_res=dx,
             b_ati=getattr(par,'b_ati'),
         )
-        nrcs_o, dop_o = radarm.add_errors(nrcsd, dopd, f0=f0)
+        nrcs_o, dop_o = radarm.add_errors(nrcs.values, dop.values, f0=f0)
 
-        dic_o = {"nrcs": nrcs_o,
-                 "dop": dop_o,
-                 "model": dic_in['model'],
-                 "inc": dic_in['inc'],
-                 "bist_ang": dic_in['bist_ang']}
+        dic_o = {
+            "nrcs": nrcs_o,
+            "dop": dop_o,
+            "model": model,
+        }
 
         nrcs = tools.dic2xarray(dic_o,'nrcs',par)
         dop = tools.dic2xarray(dic_o,'dop',par)
@@ -710,23 +731,23 @@ def add_noise(
         osr = int(np.round(dx/posting))
 
         if osr <= 1:
-            nrcs = tools.dic2xarray(dic_in,'nrcs',par)
-            dop = tools.dic2xarray(dic_in,'dop',par)
+            # nrcs = tools.dic2xarray(dic_in,'nrcs',par)
+            # dop = tools.dic2xarray(dic_in,'dop',par)
 
             nrcs_upsampled = nrcs
             dop_upsampled = dop
 
         else:
-            nrcs = tools.dic2xarray(dic_in,'nrcs',par)
-            nrcs_upsampled, d_grg_new, d_az_new = resample_l1(nrcs,'nrcs',osr)
+            # nrcs = tools.dic2xarray(dic_in,'nrcs',par)
+            nrcs_upsampled, d_grg_new, d_az_new = resample_l1(nrcs,osr)
 
-            dop = tools.dic2xarray(dic_in,'dop',par)
-            dop_upsampled, _, _ = resample_l1(dop,'dop',osr)
+            # dop = tools.dic2xarray(dic_in,'dop',par)
+            dop_upsampled, _, _ = resample_l1(dop,osr)
 
         l1_upsampled = xr.merge([nrcs_upsampled,dop_upsampled],compat='override')
 
         # Get the TOPS aquisition geometry
-        latitude = dic_in['model']['latitude']
+        latitude = model['latitude']
         parameters = TOPS.tops_parameters(latitude, getattr(par,'mission_config_file'))
         tops_acqs = TOPS.TOPSAcquisitions(parameters, 0)
 
@@ -752,7 +773,7 @@ def add_noise(
             subswaths_noisy[i-1] = subswaths_noisy[i-1].drop_duplicates('az')
 
         # Recombine subswaths together
-        stitched = xr.concat(subswaths_noisy, dim="grg",join='outer',data_vars='all',coords='different')
+        stitched = xr.concat(subswaths_noisy, dim="grg",join='outer',data_vars='all',coords='different',compat="equals")
         stitched = stitched.drop_duplicates('grg')
         stitched['sensing_time'] = stitched['sensing_time'].transpose()
         stitched['azimuth_time'] = stitched['azimuth_time'].transpose()
@@ -809,55 +830,47 @@ def add_noise(
 
         data_out.attrs['noise'] = 1
 
-    return data_out, dic_geom
+    return data_out
 
-def resample_l1(data,key,osr):
-    grg = data.grg.to_numpy()
-    az = data.az.to_numpy()
-    d_grg_new = (grg[1] - grg[0]) / osr
-    d_az_new = (az[1] - az[0]) / osr
-    data_resampled = data[key].to_numpy()
-    # data_resampled, az_new = signal.resample(
-    #     data_resampled, data_resampled.shape[0] * osr, t=az, axis=0
-    # )
-    # data_resampled, grg_new = signal.resample(
-    #     data_resampled, data_resampled.shape[1] * osr, t=grg, axis=1
-    # )
+def resample_l1(data,osr):
+    grg             = data.grg.to_numpy()
+    az              = data.az.to_numpy()
+    d_grg_new       = (grg[1] - grg[0]) / osr
+    d_az_new        = (az[1] - az[0]) / osr
     
-    data_resampled = zoom(data[key].values, (osr,osr,1,1), order=1)
+    data_resampled  = data.to_numpy()
+    data_resampled  = zoom(data.values, (osr,osr,1,1), order=1)
 
-    az_new  = np.linspace(az.min(), az.max(), data_resampled.shape[0])
-    grg_new = np.linspace(grg.min(), grg.max(), data_resampled.shape[1])
+    az_new  = np.linspace(az.min(), az.max(), data_resampled.shape[0]) # type: ignore
+    grg_new = np.linspace(grg.min(), grg.max(), data_resampled.shape[1]) # type: ignore
 
-    data_resampled_ds = data.drop_vars(key)
-    data_resampled_ds = data_resampled_ds.interp(
-        grg=grg_new, az=az_new, method="linear", kwargs={"fill_value": "extrapolate"}
-    )
+    da_resampled    = data.interp(grg=grg_new, az=az_new, method="linear", kwargs={"fill_value": "extrapolate"})
+    da_resampled[:] = data_resampled
     
-    # This is a sin
-    if key == 'nrcs':
-        data_resampled_ds = data_resampled_ds.assign(
-            nrcs=(["az", "grg", "sat", "pol"], data_resampled)
-        )
-    elif key == 'dop':
-        data_resampled_ds = data_resampled_ds.assign(
-            dop=(["az", "grg", "sat", "pol"], data_resampled)
-        )
-    elif key == 'imacs':
-        data_resampled_ds = data_resampled_ds.assign(
-            imacs=(["az", "grg", "sat", "pol"], data_resampled)
-        )
-    elif key == 'rmacs':
-        data_resampled_ds = data_resampled_ds.assign(
-            rmacs=(["az", "grg", "sat", "pol"], data_resampled)
-        )
-    elif key == 'cut_off':
-        data_resampled_ds = data_resampled_ds.assign(
-            cut_off=(["az", "grg", "sat", "pol"], data_resampled)
-        )
+    # # This is a sin
+    # if key == 'nrcs':
+    #     data_resampled_ds = data_resampled_ds.assign(
+    #         nrcs=(["az", "grg", "sat", "pol"], data_resampled)
+    #     )
+    # elif key == 'dop':
+    #     data_resampled_ds = data_resampled_ds.assign(
+    #         dop=(["az", "grg", "sat", "pol"], data_resampled)
+    #     )
+    # elif key == 'imacs':
+    #     data_resampled_ds = data_resampled_ds.assign(
+    #         imacs=(["az", "grg", "sat", "pol"], data_resampled)
+    #     )
+    # elif key == 'rmacs':
+    #     data_resampled_ds = data_resampled_ds.assign(
+    #         rmacs=(["az", "grg", "sat", "pol"], data_resampled)
+    #     )
+    # elif key == 'cut_off':
+    #     data_resampled_ds = data_resampled_ds.assign(
+    #         cut_off=(["az", "grg", "sat", "pol"], data_resampled)
+    #     )
 
-    data_resampled_ds = data_resampled_ds.assign_attrs(
-        resolution=1000, resolution_units="m", posting=d_az_new, posting_units="m"
+    da_resampled = da_resampled.assign_attrs(
+        resolution=(az[1] - az[0]), resolution_units="m", posting=d_az_new, posting_units="m"
     )
-    return data_resampled_ds, d_grg_new, d_az_new
+    return da_resampled, d_grg_new, d_az_new
 

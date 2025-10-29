@@ -24,9 +24,7 @@ except ModuleNotFoundError:
 logger = logging.getLogger(__name__)
 
 
-def read_scene(
-    par
-):
+def read_scene(par):
     """Read california data and SWAN data
     For now set the rotation angle to zero, so that the input grids can be
     aligned properly
@@ -126,16 +124,47 @@ def read_scene(
     model["dicvdy"], model["dicvdx"] = np.gradient(model["ic_v"], dx, dx)
     model["longitude"] = model["lon"]
     model["latitude"] = model["lat"]
+    
+    model['az'] = np.arange(size_az[0],size_az[1],l1_resolution)
+    model['grg'] = np.arange(size_r[0],size_r[1],l1_resolution)
 
     # compute SST  and wind norm anomalies
     for key in ("sst", "wnd_norm"):
-        
         if key in model.keys():
             # variations should not be too big and scene size also not too large
             model[f"{key}_anomaly"] = model[key] - mean_model[key]
         
 
-    logger.info(f"Model data loaded using the {read_function} reader.")
+    print(f"Model data loaded using the {read_function} reader.")
+
+    if getattr(par,'save_input_scene'):
+        model_out = xr.Dataset(
+            data_vars = {
+                'wnd_u': (('az','grg'), model['wnd_u']),
+                'wnd_v': (('az','grg'), model['wnd_v']),
+                'tsc_u': (('az','grg'), model['tsc_u']),
+                'tsc_v': (('az','grg'), model['tsc_v']),
+                # 'sst': (('az','grg'), model['sst']),
+            },
+            coords = {
+                "az": model['az'], 
+                "grg": model['grg'], 
+                "latitude": (("az","grg"),model['lat']), 
+                "longitude": (("az","grg"),model['lon']),
+            },
+            attrs= {
+                'scenario': getattr(par,'scenario'),
+                'rot_angle': getattr(par,'rot_angle'),
+            }
+        )
+        
+        # Set the output path
+        main_out = getattr(par,'main_out')
+        os.makedirs(main_out, exist_ok=True)
+        scene_dir = os.path.join(main_out,'input_scene')
+        os.makedirs(scene_dir, exist_ok=True)
+        model_out.to_netcdf(os.path.join(scene_dir,f'input_scene.nc'))
+        
 
     return model, mean_model
 

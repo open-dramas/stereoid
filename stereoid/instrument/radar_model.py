@@ -757,9 +757,14 @@ class SpectralNoiseModel(object):
 
         # spectral mask
         bsgeo = self.obs_geo_bist
-        specmask = bsgeo.spectral_mask(inc_m, self.az_res, drg=self.grg_res,
-                                       baseband=False, ascending=True,
-                                       Nx=shp[1], Ny=shp[0])
+        specmask = bsgeo.spectral_mask(
+            inc_m, 
+            self.az_res, 
+            drg=self.grg_res,
+            baseband=False, 
+            ascending=True,
+            Nx=shp[1], 
+            Ny=shp[0])
 
         # the pyramid should be convoluted with the spectrum S
         # FIXME: carefully check this normalization and the ifft vs fft order
