@@ -1,3 +1,6 @@
+# Harmony Ocean Scientific Workbench
+# Main run script, alternative to command line
+
 import stereoid.oceans.run_scenario as run_scenario
 
 # Run the forward model

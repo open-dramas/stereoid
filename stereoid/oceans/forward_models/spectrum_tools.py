@@ -709,6 +709,8 @@ def make_SAR_spectra(
             'cospec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
             'crspec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
             'crspec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
+            'cospec_std': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
+            'crspec_std': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
             'rmacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
             'imacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
             'cutoff': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
@@ -886,7 +888,7 @@ def make_SAR_spectra(
             # Wind-wave spectrum for transfer functions
             wn["S"] = S_ku
             # This function computes the polarimetric transfer functions, the cross-covariance functions and eventually the spectra
-            cospec_tmp, crspec_tmp = SAR_model.run_spectra_SWB(
+            cospec_tmp, crspec_tmp, cospec_tmp_std, crspec_tmp_std = SAR_model.run_spectra_SWB(
                 obs_geo_trio,
                 inc_tx, 
                 wn_grid,
@@ -919,11 +921,13 @@ def make_SAR_spectra(
                     # co_spec[sat][pol][ii, jj, :, :] = cospec_tmp[sat][pol][:, :]
                     spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp[sat][pol]))
                     spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp[sat][pol]))
+                    spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = cospec_tmp_std[sat][pol]
                     
                     # cr-spectra
                     # cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
                     spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp[sat][pol]))
                     spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp[sat][pol]))
+                    spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = crspec_tmp_std[sat][pol]
 
             # for debugging
             # import matplotlib.pyplot as plt
