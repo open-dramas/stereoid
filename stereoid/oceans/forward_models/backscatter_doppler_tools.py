@@ -449,22 +449,36 @@ def backscatter_doppler(
         # PLD: we compute a phasor with the amplitude set by the corresponding NRCS
         # and a small phase proportional to the Doppler velocity of the component
         # The factor 100 is arbitrary, but it should be fine
-        wdop_r_MM   = sigma_r * np.exp(1j * dop_me1["Bragg_vv"][:, j] / 100)
-        wdop_r_mm   = sigma_r * np.exp(1j * dop_me1["Bragg_hh"][:, j] / 100)
-        wdop_s      = (nrcs_me1["specular"][:, j] * np.exp(1j * dop_me1["specular"][:, j] / 100 ) 
-                    +  nrcs_me1["wave_breaking"][:, j] * np.exp(1j * dop_me1["wave_breaking"][:, j] / 100))
-        wdop_cp     = (nrcs_me1["wave_breaking_cross"][:, j] * np.exp(1j * dop_me1["wave_breaking_cross"][:, j] / 100))
+        # wdop_r_MM   = sigma_r * np.exp(1j * dop_me1["Bragg_vv"][:, j] / 100)
+        # wdop_r_mm   = sigma_r * np.exp(1j * dop_me1["Bragg_hh"][:, j] / 100)
+        # wdop_s      = (nrcs_me1["specular"][:, j] * np.exp(1j * dop_me1["specular"][:, j] / 100 ) 
+        #             +  nrcs_me1["wave_breaking"][:, j] * np.exp(1j * dop_me1["wave_breaking"][:, j] / 100))
+        # wdop_cp     = (nrcs_me1["wave_breaking_cross"][:, j] * np.exp(1j * dop_me1["wave_breaking_cross"][:, j] / 100))
+        # PLD (29/10/2025): Alternative way to compute the phase contributions
+        # We compute the phases and pass them to monoeq2bistatic, which now take them as input
+        # and applies them internally
         
+        dphase_vv_r = dop_me1["Bragg_vv"][:, j] / 100
+        dphase_hh_r = dop_me1["Bragg_hh"][:, j] / 100
+        dphase_s    = (nrcs_me1["specular"][:, j] * dop_me1["specular"][:, j]  +  
+                       nrcs_me1["wave_breaking"][:, j] * dop_me1["wave_breaking"][:, j]) / (nrcs_me1["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]) / 100
+        
+        dphase_cp   = dop_me1["wave_breaking_cross"][:, j] / 100
+
+
         xcov_bi1 = polrot.monoeq2bistatic(
-            wdop_r_MM,
-            wdop_s,
-            wdop_cp,
+            sigma_r,
+            sigma_s,
+            sigma_cp,
             inc_tx,
             obs_geo_concordia.swth_geo,
-            sigma_hh_r=wdop_r_mm,  # PLD: This should work, buit it is evil.
             txpol=txpol,
             rxpol=rxpol,
             method="fp",
+            dphase_hh_r=dphase_hh_r,
+            dphase_vv_r=dphase_vv_r,
+            dphase_s=dphase_s,
+            dphase_cp=dphase_cp,
         )
 
         # NRCS and Doppler come from the (scattering) covariance matrices
@@ -494,22 +508,30 @@ def backscatter_doppler(
             rxpol=rxpol,
             method="fp",
         )
-        wdop_r_MM   = sigma_r * np.exp(1j * dop_me2["Bragg_vv"][:, j] / 100)
-        wdop_r_mm   = sigma_r * np.exp(1j * dop_me2["Bragg_hh"][:, j] / 100)
-        wdop_s      = (nrcs_me2["specular"][:, j] * np.exp(1j * dop_me2["specular"][:, j] / 100) 
-                    +  nrcs_me2["wave_breaking"][:, j] * np.exp(1j * dop_me2["wave_breaking"][:, j] / 100))
-        wdop_cp     = nrcs_me2["wave_breaking_cross"][:, j] * np.exp(1j * dop_me2["wave_breaking_cross"][:, j] / 100)
+        # wdop_r_MM   = sigma_r * np.exp(1j * dop_me2["Bragg_vv"][:, j] / 100)
+        # wdop_r_mm   = sigma_r * np.exp(1j * dop_me2["Bragg_hh"][:, j] / 100)
+        # wdop_s      = (nrcs_me2["specular"][:, j] * np.exp(1j * dop_me2["specular"][:, j] / 100) 
+        #             +  nrcs_me2["wave_breaking"][:, j] * np.exp(1j * dop_me2["wave_breaking"][:, j] / 100))
+        # wdop_cp     = nrcs_me2["wave_breaking_cross"][:, j] * np.exp(1j * dop_me2["wave_breaking_cross"][:, j] / 100)
+        dphase_vv_r = dop_me2["Bragg_vv"][:, j] / 100
+        dphase_hh_r = dop_me2["Bragg_hh"][:, j] / 100
+        dphase_s    = (nrcs_me2["specular"][:, j] * dop_me2["specular"][:, j]  +  
+                       nrcs_me2["wave_breaking"][:, j] * dop_me2["wave_breaking"][:, j]) / (nrcs_me2["specular"][:, j] + nrcs_me2["wave_breaking"][:, j]) / 100
         
+        dphase_cp   = dop_me2["wave_breaking_cross"][:, j] / 100
         xcov_bi2 = polrot.monoeq2bistatic(
-            wdop_r_MM,
-            wdop_s,
-            wdop_cp,
+            sigma_r,
+            sigma_s,
+            sigma_cp,
             inc_tx,
             obs_geo_discordia.swth_geo,
-            sigma_hh_r=wdop_r_mm,  # PLD: This should work, buit it is evil.
             txpol=txpol,
             rxpol=rxpol,
             method="fp",
+            dphase_hh_r=dphase_hh_r,
+            dphase_vv_r=dphase_vv_r,
+            dphase_s=dphase_s,
+            dphase_cp=dphase_cp,
         )
 
         # NRCS and Doppler come from the (scattering) covariance matrices
