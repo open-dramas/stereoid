@@ -469,8 +469,8 @@ def backscatter_doppler(
         # We compute the phases and pass them to monoeq2bistatic, which now take them as input
         # and applies them internally
         
-        dphase_vv_r = dop_me1["Bragg_vv"][:, j] / 100)
-        dphase_hh_r = dop_me1["Bragg_hh"][:, j] / 100)
+        dphase_vv_r = dop_me1["Bragg_vv"][:, j] / 100
+        dphase_hh_r = dop_me1["Bragg_hh"][:, j] / 100
         dphase_s    = (nrcs_me1["specular"][:, j] * dop_me1["specular"][:, j]  +  
                        nrcs_me1["wave_breaking"][:, j] * dop_me1["wave_breaking"][:, j]) / (nrcs_me1["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]) / 100
         
@@ -524,8 +524,8 @@ def backscatter_doppler(
         # wdop_s      = (nrcs_me2["specular"][:, j] * np.exp(1j * dop_me2["specular"][:, j] / 100) 
         #             +  nrcs_me2["wave_breaking"][:, j] * np.exp(1j * dop_me2["wave_breaking"][:, j] / 100))
         # wdop_cp     = nrcs_me2["wave_breaking_cross"][:, j] * np.exp(1j * dop_me2["wave_breaking_cross"][:, j] / 100)
-        dphase_vv_r = dop_me2["Bragg_vv"][:, j] / 100)
-        dphase_hh_r = dop_me2["Bragg_hh"][:, j] / 100)
+        dphase_vv_r = dop_me2["Bragg_vv"][:, j] / 100
+        dphase_hh_r = dop_me2["Bragg_hh"][:, j] / 100
         dphase_s    = (nrcs_me2["specular"][:, j] * dop_me2["specular"][:, j]  +  
                        nrcs_me2["wave_breaking"][:, j] * dop_me2["wave_breaking"][:, j]) / (nrcs_me2["specular"][:, j] + nrcs_me2["wave_breaking"][:, j]) / 100
         
