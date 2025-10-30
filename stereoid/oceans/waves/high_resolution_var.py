@@ -7,7 +7,7 @@ import stereoid.oceans.waves.wave_spectra as wave_spectra
 import numpy as np
 
 # This in an implementation of Rascle et al. (2014), eq. 3
-def Rascle2014_currents( S, k, phi, u_10, fetch, m_star = 1, mtf_type='reduced' ):
+def Rascle2014_currents( S, k, phi, u_10, fetch, m_star = 1.0, mtf_type='reduced' ):
     '''
 
     Parameters
@@ -88,7 +88,7 @@ def Rascle2014_currents( S, k, phi, u_10, fetch, m_star = 1, mtf_type='reduced' 
     return Tux, Tvx, Tuy, Tvy
 
 # This in an implementation of Rascle et al. (2017), eq. 5
-def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
+def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1.0 ):
     # S: wave spectrum
     # kx: two-dimensional wave number in the cross-track direction
     # ky: two-dimensional wave number in the along-track direction
@@ -150,7 +150,7 @@ def Rascle2017_currents( S, kx, ky, u_10, fetch, m_star = 1 ):
     return Tux, Tvx, Tuy, Tvy
 
 # This is the local response to wind only (assumption that wind variations are on a large scale than the relaxation)
-def Johannessen2005_wind( kx, ky, u_10, phi_w, m_star = 1 ):
+def Johannessen2005_wind( kx, ky, u_10, phi_w, m_star = 1.0 ):
     # S: wave spectrum
     # kx: two-dimensional wave number in the cross-track direction
     # ky: two-dimensional wave number in the along-track direction

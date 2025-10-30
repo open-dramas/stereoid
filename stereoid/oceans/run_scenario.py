@@ -176,7 +176,7 @@ def run_stereoid_fwd(fwd_config_path):
             import matplotlib.pyplot as plt
             plt.imshow(ws.efth.isel(station=1,time=0).values)
         else:
-            print(f"Read SWAN spectra from {getattr(par,'spec_file')}.")
+            print(f"Read SWAN spectra from {getattr(par,'spec_file')}")
             ws = scene_tools.read_swan_spectra(getattr(par,'spec_file'), sizeaz, sizer,getattr(par,'swan_as_nc'), rot_angle)
             ind = np.isnan(ws['efth'][0, :, 0, 0].values)
             ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
@@ -261,20 +261,10 @@ def run_stereoid_fwd(fwd_config_path):
         l1b_sim = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
-            obs_geo, #type: ignore
+            obs_geo, 
             mod_transfer,
             wn,
-            f0=f0,
-            txpol=getattr(par,'txpol'),
-            rxpol=getattr(par,'rxpolbase'),
-            swell=False,
-            spec_type=getattr(par,'spec_type_doppler_backscatter'),
-            spec_model=getattr(par,'spec_model'),
-            short_wave_spec_type = 'polar',
-            fetch=getattr(par,'fetch'),
-            k_l=getattr(par,'k_l'),
-            add_current_Doppler=getattr(par,'add_current_Doppler'),
-            progress_bar=getattr(par,'progress_bar'),
+            par,
         )
         
         # Save noise-free L1b data
@@ -352,7 +342,6 @@ def compute_lut(lut_cfg_path):
     # pool = multiprocessing.Pool(THREADS)
 
     # Observation geometry
-    logger.info("Build observation and geometry")
     inc_near = np.deg2rad(getattr(par,'inc_near'))
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=getattr(par,'dau'))
 
@@ -371,7 +360,7 @@ def compute_lut(lut_cfg_path):
     wind_sweep      = tools.arange_phil(lut_wind_range[0], lut_wind_range[1],lut_wind_range[2])
 
     # Prepare jobs
-    logger.debug("Prepare jobs")
+    print("Prepare jobs")
     list_key_param = ["lambda_min", "lambda_max", "n_k", "txpol", "rxpolbase",
                       "progress_bar", "res_dir", "spec_samp", "list_variable",
                       "SAR_spectra_lambda_max", "SAR_spectra_looks", "k_l"]
@@ -470,7 +459,6 @@ def worker_lut(*args):
     model = scene_tools.generate_wind(nb_points, _wnd_norm)
 
     # Spectrum for short waves
-    logger.info("Spectrum for short waves")
     mod_transfer, wn = spectrum_tools.spectrum_short_waves(
         model, lambda_min, lambda_max, n_k, fetch=fetch
     )
@@ -491,7 +479,7 @@ def worker_lut(*args):
 
     # Polarimetric bistatics backscatter and Doppler
     if any(ite in list_variable for ite in ("Doppler", "Backscatter")):
-        logger.info("Polarimetrics backscatter and Doppler")
+        print("Polarimetrics backscatter and Doppler")
         nrcsd, covd, dopd, q, nrcs_mono, dop_mono, _ = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
@@ -520,7 +508,6 @@ def worker_lut(*args):
         # isn't.
 
         incidence = np.rad2deg(nrcsd["incidence"])  #type: ignore
-        nrcsd.pop("incidence", None)
 
         dic_final = {"wn": wn, 
                      "model": model, 
@@ -624,7 +611,7 @@ def run_inversion(config_in):
     lut = retrieval_tools.read_lut_xr(par)
 
     # -- Read L1 data
-    logger.info('Read Data')
+    print('Read Data')
     l1 = retrieval_tools.read_L1_xr(run_dir,par)
     
     # Read some attributes from the L1 data
@@ -657,14 +644,14 @@ def run_inversion(config_in):
         norm0   = None
         
     # -- Compute Geometry
-    logger.info('Compute Geometry')
+    print('Compute Geometry')
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
 
     # -- Initialize retrieval
     _, retm = retrieval_tools.fwd_model_rim(lut, obs_geo, par)
 
     # -- Retrieve wind
-    logger.info('Retrieve wind')
+    print('Retrieve wind')
     wind_u, wind_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res = retrieval_tools.retrieve_wind(
         par,
         l1, 
@@ -685,32 +672,33 @@ def run_inversion(config_in):
     )
 
     # -- Retrieve current
-    logger.info('Retrieve currents')
+    print('Retrieve currents')
     tsc_u, tsc_v, tsc_u_no_wnd, tsc_v_no_wnd = retrieval_tools.retrieve_tsc(l1, retm, wave_dop)
 
     # -- Save output
-    logger.info('Save outputs')
-    odic = {'wnd_u': wind_u, 
-            'wnd_v': wind_v, 
-            'dca': wave_dop, 
-            'tsc_u': tsc_u,
-            'tsc_v': tsc_v, 
-            'tsc_u_no_wnd': tsc_u_no_wnd,
-            'tsc_v_no_wnd': tsc_v_no_wnd,
-            'j1a': j1a, 
-            'j1b': j1b, 
-            'j1d0': j1d0,
-            'u0_res': u0_res, 
-            'v0_res':v0_res, 
-            'nrcs_res': nrcs_res, 
-            'imacs_res': imacs_res, 
-            'longitude': longitude, 
-            'latitude': latitude,
-            'az': az,
-            'grg': grg,
-            'scenario': scenario,
-            'spec_run': spec_run
-            }  
+    print('Save outputs')
+    odic = {
+        'wnd_u': wind_u, 
+        'wnd_v': wind_v, 
+        'dca': wave_dop, 
+        'tsc_u': tsc_u,
+        'tsc_v': tsc_v, 
+        'tsc_u_no_wnd': tsc_u_no_wnd,
+        'tsc_v_no_wnd': tsc_v_no_wnd,
+        'j1a': j1a, 
+        'j1b': j1b, 
+        'j1d0': j1d0,
+        'u0_res': u0_res, 
+        'v0_res':v0_res, 
+        'nrcs_res': nrcs_res, 
+        'imacs_res': imacs_res, 
+        'longitude': longitude, 
+        'latitude': latitude,
+        'az': az,
+        'grg': grg,
+        'scenario': scenario,
+        'spec_run': spec_run}
+      
     write_tools.save_L2(odic, par)
     
     postprocessing.write_report(par)

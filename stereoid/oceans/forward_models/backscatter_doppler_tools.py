@@ -58,21 +58,11 @@ def rotation_companion(obs_geo, inc_tx: float, ws: dict
 
 def backscatter_doppler(
     ws,
-    model: dict,
-    obs_geo_trio: ObsGeoTrio,
-    mod_transfer: dict,
-    wn: dict,
-    f0: float, 
-    txpol = "V",
-    rxpol = "mM",
-    swell = False,
-    spec_type = "SWAN_noneq",
-    spec_model = "SWAN",
-    short_wave_spec_type: Optional[str] = 'polar',
-    fetch: Optional[float] = 100e3,
-    k_l: Optional[float] = None,
-    add_current_Doppler = False,
-    progress_bar: Optional[bool] = True,
+    model,
+    obs_geo_trio,
+    mod_transfer,
+    wn,
+    par,
 ):
     """Polarimetric bistatic backscatter and Doppler
     Parameters:
@@ -109,7 +99,18 @@ def backscatter_doppler(
     # in name of file, also wrappers is questionable probably the wrappers
     # should go to the forward_models directory, as they are part of the
     # RIM
-    # AT: REVIEW (moved to oceans.forward_models.wrappers)
+    
+    f0                      = getattr(par,'f0')
+    txpol                   = getattr(par,'txpol')
+    rxpol                   = getattr(par,'rxpolbase')
+    swell                   = False
+    spec_type               = getattr(par,'spec_type_doppler_backscatter')
+    spec_model              = getattr(par,'spec_model')
+    short_wave_spec_type    = 'polar'
+    fetch                   = getattr(par,'fetch')
+    k_l                     = getattr(par,'k_l')
+    add_current_Doppler     = getattr(par,'add_current_Doppler')
+    progress_bar            = getattr(par,'progress_bar')
 
     # polarimetry for rotations
     # pol='V'
@@ -196,17 +197,18 @@ def backscatter_doppler(
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
             # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
-            B, S = spec_tools.compute_spec(ws,
-                                           wn,
-                                           model,
-                                           SHP,
-                                           spec_type,
-                                           spec_model,
-                                           mod_transfer, 
-                                           (i, j), 
-                                           fetch=fetch, 
-                                           k_l=k_l,
-                                           short_wave_spec_type=short_wave_spec_type)
+            B, S = spec_tools.compute_spec(
+                ws,
+                wn,
+                model,
+                SHP,
+                spec_type,
+                spec_model,
+                mod_transfer, 
+                (i, j), 
+                fetch=fetch, 
+                k_l=k_l,
+                short_wave_spec_type=short_wave_spec_type)
 
             # wsplt.plot_wavenumber_spectra(S, wn['k'], wn['phi'])
 
@@ -256,16 +258,11 @@ def backscatter_doppler(
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
 
-            test  = (nrcs_mono["Bragg"][i,j] + nrcs_mono["specular"][i,j]) * (1 - q[i,j]) + nrcs_mono["wave_breaking"][i,j] * q[i,j]
-            test2 = (-dop_mono["Bragg"][i,j] - dop_mono["specular"][i,j] - dop_mono["wave_breaking"][i,j]) * k0/np.pi
-            
             if spec_model == 'WW3':
                 if 'lat' in ws.dims:
                     E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
                 elif 'lat' in ws.coords:
                     E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
-                    # This is extremely slow. Need to interplate over whole grid once
-                    # E = spec_tools.interpolate_ws(ws, model['lat'][i,j], model['lon'][i,j])
                 else:
                     raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
                 
@@ -280,8 +277,7 @@ def backscatter_doppler(
                 E =  ws.efth[0, j + i * SHP[1], :, :].values
             
             # Check if the magnitudes make sense
-            # Estimate the fetch
-            
+            # Estimate the fetch and SWH
             flat_index = E.argmax()
             m, n = np.unravel_index(flat_index, E.shape)
             idxs = {dim: ws[dim][idx].item() for dim, idx in zip(('freq','dir'), (m, n))}
@@ -300,25 +296,18 @@ def backscatter_doppler(
             Hs = 4 * np.sqrt(m0) 
 
             if 'wave_breaking' in model.keys():
-                q_ww3 = model['wave_breaking'][i,j]
+                q_model = model['wave_breaking'][i,j]
             
-            if test < 0 or qij > 1:
-                print('hi')
-                
-                q[i, j] = np.nan
-                for key in nrcs_mono.keys():
-                    nrcs_mono[key][i, j] = np.nan * ij_smono[key]
-                    dop_mono[key][i, j] = np.nan *ij_dmono[key]
 
-                # for debugging
-                # B, S = spec_tools.compute_spec(ws,wn,model,SHP,spec_type,mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
+            # for debugging
+            # B, S = spec_tools.compute_spec(ws,wn,model,SHP,spec_type,mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
 
-                # wsplt.plot_polar_spec(np.log10(S), wn['k'], wn['phi'], k_l=10*k_p, title='merged wave spectrum (wavenumber, trig)', vmin=-5, vmax=0, rad_lims=(0,10))
-                # wsplt.plot_polar_efth(ws,lat=model['lat'][i, j],lon=model['lon'][i, j],figsize=(8,6), rad_lims=(0,0.9),style='nautical')
-                # site=j + i * SHP[1]+1; wsplt.plot_polar_efth(ws,site=site,figsize=(8,6),style='nautical')
+            # wsplt.plot_polar_spec(np.log10(S), wn['k'], wn['phi'], k_l=10*k_p, title='merged wave spectrum (wavenumber, trig)', vmin=-5, vmax=0, rad_lims=(0,10))
+            # wsplt.plot_polar_efth(ws,lat=model['lat'][i, j],lon=model['lon'][i, j],figsize=(8,6), rad_lims=(0,0.9),style='nautical')
+            # site=j + i * SHP[1]+1; wsplt.plot_polar_efth(ws,site=site,figsize=(8,6),style='nautical')
                 
 
-            # - bistatic heading - #
+            # - bistatic leading (HA) - #
             # The bistatic scattering is computing by rotating the input spectrum into the ground-range direction
             # Note that the associated wind direction should also be rotated
             # Input into the wrapper requires the monostatic equivalent geometry and the projected/scaled radar wave number
@@ -379,7 +368,7 @@ def backscatter_doppler(
             for key in dop_me1.keys():
                 dop_me1[key][i, j] = ij_dbi[key]
 
-            # - bistatic trailing - #
+            # - bistatic trailing (HB) - #
             # Analog to the bistatic heading scatter and Doppler
             # rotate the spectrum
             if short_wave_spec_type == 'polar':
