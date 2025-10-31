@@ -7,8 +7,7 @@ import matplotlib.pyplot as plt
 from drama import utils as utls
 from drama.io import cfg
 from drama import geo as sargeo
-from drama.geo.bistatic_pol import CompanionPolarizations
-
+from drama.geo.bistatic_pol import CompanionPolarizations, elfouhaily
 
 def fullpol_rotation_matrix(dphi_p, dphi_q):
     """Comptes rotation matrix to change pol covariance matrix from one basis into
@@ -88,24 +87,31 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_
 
     # Amplitude reference for equivalent monostatic case
     theta_i_me = polgeo.inc2me_inc(theta_i)
-    from drama.geo.bistatic_pol import elfouhaily
-    (rot_ang_1, rot_ang_2, rot_ang_tot,
-     Ps_KA_mono, Ps2, Ps_2nd_mono) = elfouhaily(np.pi/2, 0,
-                                                theta_i_me, 0,
-                                                theta_i_me)
+    
+    (rot_ang_1, rot_ang_2, rot_ang_tot, Ps_KA_mono, Ps2, Ps_2nd_mono) = elfouhaily(
+        np.pi/2, 
+        0,
+        theta_i_me, 
+        0,
+        theta_i_me)
+    
     phi_p = polgeo.inc2PTProt(theta_i, ascending=ascending)
     phi_q = polgeo.inc2PRProt(theta_i, ascending=ascending)
+    
     if rxpol == 'mM':
         r_fp = fullpol_rotation_matrix(-phi_p, 0)
     else:
         phi_IO = polgeo.inc2IOrot(theta_i, ascending=ascending)
         r_fp = fullpol_rotation_matrix(-phi_p, -(phi_q - phi_IO))
-    if not dphase_hh_r is None:
+    
+    if not dphase_vv_r is None:
         complexcov = True
-        cov_mM = np.zeros(sigma_vv_r.shape + (4,4), dtype=complex)
+        # cov_mM = np.zeros(sigma_vv_r.shape + (4,4), dtype=complex)
+        cov_mM = np.zeros(dphase_vv_r.shape + (4,4), dtype=complex)
     else:
         complexcov = False
         cov_mM = np.zeros(sigma_vv_r.shape + (4,4))
+    
     # Add Bragg-like component
     sigma_norm_vv_r = sigma_vv_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
     if sigma_hh_r is None:
@@ -114,6 +120,7 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_
         # This is conceptually wrong and will only work if the user knows what he/she is doing
         # it is intended to for Doppler computations.
         sigma_norm_hh_r = sigma_hh_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
+    
     # We assume that either all phases are given or none
     if dphase_hh_r is None:
         cov_mM[...,0, 0] = sigma_norm_hh_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='m', ascending=ascending)**2)

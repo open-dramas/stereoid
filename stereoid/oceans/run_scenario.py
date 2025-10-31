@@ -35,10 +35,16 @@ WW3_VARIABLES_TO_KEEP = set(WW3_VARIABLE_NAMES_MAP.values())
 def read_fwd_config(fwd_config):
     par = cfg.ConfigFile(fwd_config)
     
+    # Clean inputs
     # FIXME: this is a bit stupid
     if type(getattr(par,'k_l')) is str:
         if getattr(par,'k_l') == 'None':
             setattr(par,'k_l',None)
+
+    l1_variables = getattr(par,'l1_variables')
+    l1_variables = [s.lstrip() for s in l1_variables]
+    setattr(par,'l1_variables',l1_variables)
+
 
     # Mission config
     mission_config = cfg.ConfigFile(getattr(par,'mission_config_file'))
@@ -249,13 +255,8 @@ def run_stereoid_fwd(fwd_config_path):
     )
 
     # -- Bistatic backscatter, covariances and Doppler
-    # TODO we ll use the monoeq2bistatic function to create the covariance
-    # matrices with the correct correlation between the polarizations
-    # We ll also have to think a bit how we treat the noise, which is now
-    # implemented for the diagonal elements of the covariance but not for
-    # the cross terms, where the expected value is zero but the variance
-    # isn't.
-    
+    # TODO: Implement noise model for off-diagonal elements of bistatic covariance matrices, 
+    # where the expected value is zero but the varianceisn't.
     if any(item in getattr(par,'l1_variables') for item in ("COV", "NRCS", "GDC")): 
         print("Simulating backscatter and Doppler (L1b)")
         l1b_sim = bkscatter_doppler.backscatter_doppler(
@@ -268,7 +269,7 @@ def run_stereoid_fwd(fwd_config_path):
         )
         
         # Save noise-free L1b data
-        write_tools.save_l1b(l1b_sim,par,noise=0)
+        write_tools.save_l1b(l1b_sim, par, noise=0)
     
         if getattr(par,'noise') is True:
             dgeom = {
@@ -291,7 +292,7 @@ def run_stereoid_fwd(fwd_config_path):
         l1c_out = spectrum_tools.make_SAR_spectra(
             ws,
             model,
-            obs_geo, #type: ignore
+            obs_geo,
             mod_transfer,
             wn,
             par,
@@ -302,12 +303,10 @@ def run_stereoid_fwd(fwd_config_path):
         # Save L1c data
         write_tools.save_l1c(l1c_out,par)
 
-        # Save a copy of the configuration file for good measure
-        t = datetime.now().strftime('%Y-%m-%d_%H%M')
-        _, fwd_config_file = os.path.split(fwd_config_path)
-        config_copy_file = os.path.splitext(fwd_config_file)[0] + '_' + t + '.cfg'
-        config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
-        shutil.copy(fwd_config_path,config_copy_path)
+    # Save report
+    # This is not needed if you are also running the inversion, which contains all the same information
+    if getattr(par,'save_report'):
+        postprocessing.write_report_fwd(par)
 
 def compute_lut(lut_cfg_path):
     """Runs the harmony/stereoid forward model with a simplified
@@ -701,4 +700,4 @@ def run_inversion(config_in):
       
     write_tools.save_L2(odic, par)
     
-    postprocessing.write_report(par)
+    postprocessing.write_report_inv(par)

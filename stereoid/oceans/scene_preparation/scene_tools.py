@@ -133,9 +133,6 @@ def read_scene(par):
         if key in model.keys():
             # variations should not be too big and scene size also not too large
             model[f"{key}_anomaly"] = model[key] - mean_model[key]
-        
-
-    print(f"Model data loaded using the {read_function} reader.")
 
     if getattr(par,'save_input_scene'):
         model_out = xr.Dataset(

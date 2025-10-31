@@ -546,18 +546,14 @@ def compute_spec(ws,
 
 def make_SAR_spectra(
         ws,
-        model: dict,
-        obs_geo_trio: ObsGeoTrio,
-        mod_transfer: dict,
-        wn: dict,
+        model,
+        obs_geo_trio,
+        mod_transfer,
+        wn,
         par,
-        k_r: float, 
-        progress_bar: Optional[bool] = True,
-): #-> tuple[npt.ArrayLike]:
-    # override (maybe not necessary, check this)
-    # obs_geo.set_swath(
-    # incm, np.arange(tsc.shape[1]).reshape((1, tsc.shape[1])) * grid_spacing
-    # )
+        k_r, 
+        progress_bar = True,
+):
     """
     Compute co-spectrum and cross spectrum, imacs and cut-off
     Parameters:
@@ -928,18 +924,20 @@ def make_SAR_spectra(
                     # co_spec[sat][pol][ii, jj, :, :] = cospec_tmp[sat][pol][:, :]
                     spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp[sat][pol]))
                     spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp[sat][pol]))
-                    spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = cospec_tmp_std[sat][pol]
+                    spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol])
                     
                     # cr-spectra
                     # cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
                     spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp[sat][pol]))
                     spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp[sat][pol]))
-                    spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = crspec_tmp_std[sat][pol]
+                    spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol])
 
             # for debugging
             # import matplotlib.pyplot as plt
             # plt.figure(); plt.imshow(np.fft.fftshift(np.abs(cospec_tmp[sat][pol][:, :])),origin='lower'); plt.colorbar(); plt.title(f'cospec {sat}, {pol}')
             # plt.figure(); plt.imshow(np.fft.fftshift(np.abs(crspec_tmp[sat][pol][:, :])),origin='lower'); plt.colorbar(); plt.title(f'cross-spec {sat}, {pol}')
+            # plt.figure(); plt.imshow(np.fft.fftshift(cospec_tmp_std[sat][pol][:, :]),origin='lower'); plt.colorbar(); plt.title(f'cross-spec std {sat}, {pol}')
+            # plt.figure(); plt.imshow(np.fft.fftshift(crspec_tmp_std[sat][pol][:, :]),origin='lower'); plt.colorbar(); plt.title(f'cross-spec std {sat}, {pol}')
 
             # cut-off and macs
             dic_angles = {"S1": S1_angles, "HA": HA_angles, "HB": HB_angles}

@@ -167,29 +167,35 @@ def backscatter_doppler(
         # this is required for the correct computation of backscatter and Doppler (which includes a rotation of the spectrum)
         # relevant variables are:
         # - 'bistatic_angle_me(_d)': wrongly named, it is the angle between the ground-range direction and 'cross-track'
-        # - 'in_me(_d)': monostatic equivalent incident angle
+        # - 'inc_me(_d)': monostatic equivalent incidence angle
         # - 'kr_c/d': the effective range-projected wavelength (will not change too much)
         inc_tx = obs_geo_c_angles_j.inc_m
-        inc_me = obs_geo_concordia.swth_geo.inc2me_inc(
-            inc_tx
-        )
+        
+        # HA/Concordia (leading): monstatic equivalent angles and wavenumbers
+        inc_me = obs_geo_concordia.swth_geo.inc2me_inc(inc_tx)
+        
         if short_wave_spec_type != 'polar':
             bistatic_angle_me, vtx_h, wts_h = rotation_companion(obs_geo_concordia, inc_tx,  wn)
         else:
             inc_rx = obs_geo_c_angles_j.inc_b
             bist_ang = obs_geo_c_angles_j.bist_ang
             bistatic_angle_me = np.arctan2(np.sin(bist_ang) * np.sin(inc_rx),
-                                              (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
+                                          (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
+        
         obs_geo_me_angles = ObsGeoAngles(inc_me, None, bistatic_angle_me)
         kr_c = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
+        
+        # HB/Discordia (trailing): monstatic equivalent angles and wavenumbers
         inc_me_d = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx)
+        
         if short_wave_spec_type != 'polar':
             bistatic_angle_me_d, vtx_t, wts_t = rotation_companion(obs_geo_discordia, inc_tx,  wn)
         else:
             inc_rx = obs_geo_d_angles_j.inc_b
             bist_ang = obs_geo_d_angles_j.bist_ang
             bistatic_angle_me_d = np.arctan2(np.sin(bist_ang) * np.sin(inc_rx),
-                                              (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
+                                            (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
+        
         obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
         kr_d = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
 
@@ -313,6 +319,7 @@ def backscatter_doppler(
             # Input into the wrapper requires the monostatic equivalent geometry and the projected/scaled radar wave number
             # Note also that inside the monostatic equivalent wrapper the multiplication with wave breaking fraction q is already done
             # rotate the spectrum
+            # FIXME: why is this implemented differently than for S-1 (where q is applied, etc)
             if short_wave_spec_type == 'polar':
                 wn["S"] = S
                 Sb=obs_tools.compute_rotation_polar(bistatic_angle_me, wn)
@@ -432,7 +439,8 @@ def backscatter_doppler(
         # Here I have a fixed geometry, i.e. all point are at the same range
         # LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross',
         #          'specular_cross', 'wave_breaking_cross']
-        # 1st satellite
+        
+        # --- HA ---
         sigma_r = nrcs_me1["Bragg"][:, j]
         sigma_s = nrcs_me1["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
         sigma_cp = nrcs_me1["wave_breaking_cross"][:, j]
@@ -492,8 +500,8 @@ def backscatter_doppler(
         
         covd["HA"][:, j] = cov_bi1[:, 0, 1]
 
-        # Polarimetry for the second satellite is equivalent to the first (but with different geometry)
-        # 2nd satellite
+        # --- HB ---
+        # Polarimetry for HB is equivalent to the first (but with different geometry)
         sigma_r     = nrcs_me2["Bragg"][:, j]
         sigma_s     = nrcs_me2["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
         sigma_cp    = nrcs_me2["wave_breaking_cross"][:, j]
@@ -568,6 +576,8 @@ def backscatter_doppler(
         obs_geo_trio.concordia.bist_ang[0],
         obs_geo_trio.discordia.bist_ang[0]), axis=-1)
 
+    # Note, we use pol incides 'm' and 'M' in the dataset, with the understanding that 
+    # 'm' = 'H' and 'M' = 'V' for S-1
     l1b_out = xr.Dataset(  
         data_vars={
             'nrcs': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),

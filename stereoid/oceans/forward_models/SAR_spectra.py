@@ -473,13 +473,24 @@ def func_spectrum(
 
     T_sp, T_br_hh, T_br_vv, T_wb = _res
 
-    # polarimetry (I think this will only work without any cross-terms,
-    # which we do not use)
-    T_r_MM = s_me['Bragg'] * np.exp(1j * np.absolute(T_br_vv) / magic_num)
-    T_r_mm = s_me['Bragg'] * np.exp(1j * np.absolute(T_br_hh) / magic_num)
-    T_s = (s_me["specular"] * np.exp(1j * np.absolute(T_sp) / magic_num)
-           + s_me["wave_breaking"] * np.exp(1j * np.absolute(T_wb) / magic_num))
-    T_cp = s_me["wave_breaking_cross"] * np.exp(1j * np.absolute(T_wb) / magic_num)
+    # polarimetry (I think this will only work without any cross-terms, which we do not use)
+    # T_r_MM = s_me['Bragg'] * np.exp(1j * np.absolute(T_br_vv) / magic_num)
+    # T_r_mm = s_me['Bragg'] * np.exp(1j * np.absolute(T_br_hh) / magic_num)
+    # T_s = (s_me["specular"] * np.exp(1j * np.absolute(T_sp) / magic_num) + s_me["wave_breaking"] * np.exp(1j * np.absolute(T_wb) / magic_num))
+    # T_cp = s_me["wave_breaking_cross"] * np.exp(1j * np.absolute(T_wb) / magic_num)
+    
+    T_r_MM      = s_me['Bragg']
+    T_r_mm      = s_me['Bragg']
+    T_s         = s_me["specular"] + s_me["wave_breaking"]
+    T_cp        = s_me["wave_breaking_cross"]
+    
+    dphase_vv_r = np.absolute(T_br_vv) / magic_num
+    dphase_hh_r = np.absolute(T_br_hh) / magic_num
+    dphase_s    = ((s_me["specular"]*(np.absolute(T_sp) / magic_num) + s_me["wave_breaking"]*(np.absolute(T_wb) / magic_num)) 
+                /  (s_me["specular"] + s_me["wave_breaking"]))
+    dphase_cp   = np.absolute(T_wb) / magic_num
+    
+    
     xcov_bi2 = polrot.monoeq2bistatic(
         T_r_MM,
         T_s,
@@ -490,8 +501,12 @@ def func_spectrum(
         txpol=pol,
         rxpol=rxpol,
         method="fp",
+        dphase_vv_r=dphase_vv_r, 
+        dphase_hh_r=dphase_hh_r, 
+        dphase_s=dphase_s, 
+        dphase_cp=dphase_cp
     )
-    # we haFIXME: at the Bragg transfer functions there is a line at kx=0,
+    # FIXME: at the Bragg transfer functions there is a line at kx=0,
     # we have to check what this is
 
     # compute co-spectra
