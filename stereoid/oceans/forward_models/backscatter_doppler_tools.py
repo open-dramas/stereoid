@@ -493,12 +493,10 @@ def backscatter_doppler(
         # Note that ground-projected Doppler velocity has to be 'unlogged'
         # The Doppler velocity is then converted to Doppler frequency [Hz]
         nrcsd["HA"][polbase[0]][:, j]   = cov_bi1[:, 0, 0]
-        # nrcs_dop_out['nrcs'].loc[sat='HA','pol'=polbase[0]] = cov_bi1[:, 0, 0]
         nrcsd["HA"][polbase[1]][:, j]   = cov_bi1[:, 1, 1]
         dopd["HA"][polbase[0]][:, j]    = np.angle(xcov_bi1[:, 0, 0]) * (-100) * kr_c / np.pi * np.sin(inc_me)
         dopd["HA"][polbase[1]][:, j]    = np.angle(xcov_bi1[:, 1, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me)
-        
-        covd["HA"][:, j] = cov_bi1[:, 0, 1]
+        covd["HA"][:, j]                = cov_bi1[:, 0, 1]
 
         # --- HB ---
         # Polarimetry for HB is equivalent to the first (but with different geometry)
@@ -547,9 +545,7 @@ def backscatter_doppler(
         nrcsd["HB"][polbase[1]][:, j]   = cov_bi2[:, 1, 1]
         dopd["HB"][polbase[0]][:, j]    = np.angle(xcov_bi2[:, 0, 0]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
         dopd["HB"][polbase[1]][:, j]    = np.angle(xcov_bi2[:, 1, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
-        
-        covd["HB"][:, j] = cov_bi2[:, 0, 1]
-        inc_out[j] = inc_tx
+        covd["HB"][:, j]                = cov_bi2[:, 0, 1]
 
     # The integral scattering and Doppler for the monostatic
     if txpol == "V" or txpol == "v":
@@ -850,6 +846,17 @@ def add_noise(l1_in, model, par, dic_geom: dict):
             data_out = data_out.assign_coords(azimuth_time=("az", azimuth_time))
 
         data_out.attrs['noise'] = 1
+
+    # Estimate noise in the cross-pol COV term
+    # This assumes full correlation between polarizations. Not true, but consistent with the 
+    # cov calculation in backscatter_doppler. 
+    cov         = l1_in['cov_r'].values + 1j*l1_in['cov_i'].values
+    cov_std     = np.sqrt(data_out['std_nrcs'].sel(pol='m').values * data_out['std_nrcs'].sel(pol='M').values)
+    cov_noisy   = cov + np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2) + 1j*np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2)
+
+    data_out['cov_r'] = (('az','grg','sat'), np.real(cov_noisy))
+    data_out['cov_i'] = (('az','grg','sat'), np.imag(cov_noisy))
+    data_out = data_out.assign({'cov_std': (('az','grg','sat'), cov_std)})
 
     return data_out
 

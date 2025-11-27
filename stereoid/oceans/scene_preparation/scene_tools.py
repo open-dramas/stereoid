@@ -61,14 +61,20 @@ def read_scene(par):
                      "DALES": read_scenarios.read_scenario_DALES_KNMI,
                      "Ifremer": read_scenarios.read_scenario_ifremer,
                      "xarray": read_scenarios.read_scenario_xarray,
-                     "Med": read_scenarios.read_scenario_med}
+                     "Med": read_scenarios.read_scenario_med,
+                     "swath": read_scenarios.read_scenario_swath}
     
     read_function = model_readers[getattr(par,'model_reader')]
 
-    model_all, dx = read_function(scene_file, smp_out=l1_resolution, rot_angle=rot_angle)
-
-    # Cut model
-    model = cut_scene(model_all, l1_resolution, size_az, size_r)
+    if getattr(par,'model_reader') == 'swath':
+        model, dx = read_function(scene_file, par)
+    
+    else:
+        model_all, dx = read_function(scene_file, smp_out=l1_resolution, rot_angle=rot_angle)
+        # crop
+        model = cut_scene(model_all, l1_resolution, size_az, size_r)
+        model['az'] = np.arange(size_az[0],size_az[1],l1_resolution)
+        model['grg'] = np.arange(size_r[0],size_r[1],l1_resolution)
     
     for key in list(model.keys()):
         _shp = len(np.shape(model[key]))
@@ -124,9 +130,6 @@ def read_scene(par):
     model["dicvdy"], model["dicvdx"] = np.gradient(model["ic_v"], dx, dx)
     model["longitude"] = model["lon"]
     model["latitude"] = model["lat"]
-    
-    model['az'] = np.arange(size_az[0],size_az[1],l1_resolution)
-    model['grg'] = np.arange(size_r[0],size_r[1],l1_resolution)
 
     # compute SST  and wind norm anomalies
     for key in ("sst", "wnd_norm"):
@@ -151,9 +154,15 @@ def read_scene(par):
             },
             attrs= {
                 'scenario': getattr(par,'scenario'),
-                'rot_angle': getattr(par,'rot_angle'),
             }
         )
+        
+        if getattr(par,'model_reader') == 'swath':
+            model_out.attrs['track'] = int(getattr(par,'orbit_num'))
+            model_out.attrs['ascending'] = int(getattr(par,'ascending'))
+            
+        else:
+            model_out.attrs['rot_angle'] = getattr(par,'rot_angle')
         
         # Set the output path
         main_out = getattr(par,'main_out')

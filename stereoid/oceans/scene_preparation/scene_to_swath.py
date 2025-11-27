@@ -11,8 +11,13 @@ from drama.performance.sar import SARModeFromCfg
 
 
 
-def data2swath(par_file, data_ocn_wnd, n_track, 
-               epoch='2022-04-21T18:00:00', grg_smp=500, ascending=True, az_smp=None, mode="IWS"):
+def data2swath(par_file, 
+               data_in, 
+               n_track, 
+            #    epoch='2022-04-21T18:00:00', 
+               grg_smp=500, ascending=True, 
+               az_smp=None, 
+               mode="IWS"):
     """Interpolates and rotates ocean and wind data to swath grid. It will fail if the swath does not cover the data area.
 
     Args:
@@ -31,11 +36,11 @@ def data2swath(par_file, data_ocn_wnd, n_track,
     print(f"Generating swath for orbit {n_track}")
     mode = SARModeFromCfg(cfg.ConfigFile(par_file), mode)
     swth = SingleSwath(inc_angle=[mode.incs[0,0],mode.incs[-1,-1]], par_file=par_file, n_current_orbit=n_track, grg_smp=grg_smp, t_smp=1)
-    t_ind = np.argmin(np.abs(data_ocn_wnd.time.values - np.datetime64(epoch)))
+    # t_ind = np.argmin(np.abs(data_ocn_wnd.time.values - np.datetime64(epoch)))
     if az_smp is None:
         az_smp = swth.grg_smp
-    lat_min = data_ocn_wnd.lat.values.min()
-    lat_max = data_ocn_wnd.lat.values.max()
+    lat_min = data_in.lat.values.min()
+    lat_max = data_in.lat.values.max()
     if ascending:
         swth.track_direction = 'ascending'
         ind_min = np.argmin(np.abs(swth.lats[:,0]-lat_min))+1
@@ -63,49 +68,94 @@ def data2swath(par_file, data_ocn_wnd, n_track,
     else:
         sw_northing = drtls.linresample(swth.northing[ind_min:ind_max], azind, axis=0)
     sw_inc = drtls.linresample(swth.master_incident[ind_min:ind_max], azind, axis=0)
-    print("Interpolaating and rotating fields")
-    # define interpolators on regular grid
-    f_u = interpolate.RegularGridInterpolator((data_ocn_wnd.lat.values, data_ocn_wnd.lon.values), data_ocn_wnd.u.values[t_ind,0], bounds_error=False, fill_value=np.nan)
-    f_v = interpolate.RegularGridInterpolator((data_ocn_wnd.lat.values, data_ocn_wnd.lon.values), data_ocn_wnd.v.values[t_ind,0], bounds_error=False, fill_value=np.nan)
-    f_z = interpolate.RegularGridInterpolator((data_ocn_wnd.lat.values, data_ocn_wnd.lon.values), data_ocn_wnd.zeta.values[t_ind], bounds_error=False, fill_value=np.nan)
-    f_wu = interpolate.RegularGridInterpolator((data_ocn_wnd.lat.values, data_ocn_wnd.lon.values), data_ocn_wnd.uwnd.values[t_ind,0], bounds_error=False, fill_value=np.nan)
-    f_wv = interpolate.RegularGridInterpolator((data_ocn_wnd.lat.values, data_ocn_wnd.lon.values), data_ocn_wnd.vwnd.values[t_ind,0], bounds_error=False, fill_value=np.nan)
-
-    # prepare target points (flatten)
-    pts = np.column_stack((sw_lats.ravel(), sw_lons.ravel()))
-
-    # interpolate
-    u_interp = f_u(pts).reshape(sw_lons.shape)
-    v_interp = f_v(pts).reshape(sw_lons.shape)
-    z_interp = f_z(pts).reshape(sw_lons.shape)
-    uw_interp = f_wu(pts).reshape(sw_lons.shape)
-    vw_interp = f_wv(pts).reshape(sw_lons.shape)
+    
+    print("Interpolating and rotating fields")
+    
+    # define the rotation matrix
     # rotate to along-track/cross-track
     rot_m = np.zeros(sw_northing.shape + (2,2))
     rot_angle = sw_northing + np.pi/2
     rot_m[:,:,0,0] =  np.cos(rot_angle)
-    rot_m[:,:,0,1] =  -np.sin(rot_angle)
-    rot_m[:,:,1,0] = np.sin(rot_angle)
+    rot_m[:,:,0,1] = -np.sin(rot_angle)
+    rot_m[:,:,1,0] =  np.sin(rot_angle)
     rot_m[:,:,1,1] =  np.cos(rot_angle)
-    tsc = np.einsum("...ij,...j->...i", rot_m, np.stack([u_interp, v_interp], axis=-1))
+    
+    # prepare target points (flatten)
+    pts = np.column_stack((sw_lats.ravel(), sw_lons.ravel()))
+    
+    # interpolate wind vectors (must be present in dataset)
+    f_wu = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.uwnd.values, bounds_error=False, fill_value=np.nan)
+    f_wv = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.vwnd.values, bounds_error=False, fill_value=np.nan)
+    uw_interp = f_wu(pts).reshape(sw_lons.shape)
+    vw_interp = f_wv(pts).reshape(sw_lons.shape)
     wnd = np.einsum("...ij,...j->...i", rot_m, np.stack([uw_interp, vw_interp], axis=-1))
-    # tsc = np.einsum("lk,ijk->ijl", rot_m, tsc)
-    ds_interp = xr.Dataset(
+    
+    scene_out = xr.Dataset(
         data_vars=dict(
-            tsc=(["az", "grg", "uv"], tsc),
-            wnd=(["az", "grg", "uv"], wnd),
-            #v=(["az", "grg"], v_interp),
-            z=(["az", "grg"], z_interp),
+            wnd_u=(["az", "grg"], wnd[:,:,0]),
+            wnd_v=(["az", "grg"], wnd[:,:,1]),
             northing = (["az", "grg"], sw_northing),
-            tx_inc = (["az", "grg"], sw_inc),
         ),
         coords=dict(
-            grg=(["grg"], np.arange(sw_lats.shape[1]) * swth.grg_smp),
-            az=(["az"], np.arange(tsc.shape[0]) * az_smp),
-            lat=(["az", "grg"], sw_lats),
-            lon=(["az", "grg"], sw_lons),
-            uv=(["uv"], ["along", "cross"])
+            grg = (["grg"], np.arange(sw_lats.shape[1]) * swth.grg_smp),
+            az  = (["az"], np.arange(wnd.shape[0]) * az_smp),
+            lat = (["az", "grg"], sw_lats),
+            lon = (["az", "grg"], sw_lons),
+            inc = (["az", "grg"], sw_inc),
         ),
         attrs=dict(description="Interpolated fields on target grid"),
     )
-    return ds_interp
+    
+    # Now check for other variables present and add them to the dataset
+    # if currents in dataset
+    if 'u' in data_in.data_vars:
+        f_u = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.u.values, bounds_error=False, fill_value=np.nan)
+        f_v = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.v.values, bounds_error=False, fill_value=np.nan)
+        u_interp = f_u(pts).reshape(sw_lons.shape)
+        v_interp = f_v(pts).reshape(sw_lons.shape)
+        tsc = np.einsum("...ij,...j->...i", rot_m, np.stack([u_interp, v_interp], axis=-1))
+        scene_out['tsc_u'] = (('az', 'grg'), tsc[:,:,0])
+        scene_out['tsc_v'] = (('az', 'grg'), tsc[:,:,1])
+   
+    # if sst in dataset
+    if 'sst' in data_in.data_vars:
+        f_sst = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.sst.values, bounds_error=False, fill_value=np.nan)
+        sst_interp = f_sst(pts).reshape(sw_lons.shape)
+        scene_out['sst'] = (('az', 'grg'), sst_interp)
+
+    # if salinity in dataset
+    if 'zeta' in data_in.data_vars:
+        f_zeta = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.zeta.values, bounds_error=False, fill_value=np.nan)
+        zeta_interp = f_zeta(pts).reshape(sw_lons.shape)
+        scene_out['zeta'] = (('az', 'grg'), zeta_interp)
+        
+    # if wave breaking fraction in dataset
+    if 'wbt' in data_in.data_vars:
+        f_wbt = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.wbt.values, bounds_error=False, fill_value=np.nan)
+        wbt_interp = f_wbt(pts).reshape(sw_lons.shape)
+        scene_out['wave_breaking'] = (('az', 'grg'), wbt_interp)
+    
+    # if depth in dataset
+    if 'depth' in data_in.data_vars:
+        f_depth = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.depth.values, bounds_error=False, fill_value=np.nan)
+        depth_interp = f_depth(pts).reshape(sw_lons.shape)
+        scene_out['depth'] = (('az', 'grg'), depth_interp)
+    
+    return scene_out
+
+def orbs_from_aqs(aqs_asc, aqs_dsc, longrid):
+    asc_orb_lons = {}
+    dsc_orb_lons = {}
+    for acq, lon in zip(aqs_asc.flatten(), longrid.flatten()):
+        for orb in acq.orbnum:
+            if not orb in asc_orb_lons.keys():
+                asc_orb_lons[orb] = [lon, lon]
+            else:
+                asc_orb_lons[orb] = [np.min([asc_orb_lons[orb][0], lon]), np.max([asc_orb_lons[orb][1], lon])]
+    for acq, lon in zip(aqs_dsc.flatten(), longrid.flatten()):
+        for orb in acq.orbnum:
+            if not orb in dsc_orb_lons.keys():
+                dsc_orb_lons[orb] = [lon, lon]
+            else:
+                dsc_orb_lons[orb] = [np.min([dsc_orb_lons[orb][0], lon]), np.max([dsc_orb_lons[orb][1], lon])]    
+    return  dict(sorted(asc_orb_lons.items())), dict(sorted(dsc_orb_lons.items()))

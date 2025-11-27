@@ -37,12 +37,11 @@ def sarperf_files(main_dir, rxname, mode="IWS",
 
     savedirr = os.path.join(main_dir, 'RESULTS', 'SARPERF', sysid)
     savedirr = os.path.join(savedirr, f'{dau_km:03d}km')
-      #
-    # mode = "stripmap"
-
-    (incs, PRFs, proc_bw,
-     steering_rates,
-     burst_lengths, short_name, proc_tap, tau_p, bw_p) = mode_from_conf(conf, mode)
+    
+    mode_out = mode_from_conf(conf, mode)
+    PRFs = mode_out[1]
+    short_name = mode_out[5]
+    
     n_swath = PRFs.size
     aasr_files = []
     rasr_files = []

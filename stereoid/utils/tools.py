@@ -144,11 +144,28 @@ def interpolate_nans_2d(data, method='nearest'):
 def fill_nans_nearest(arr):
     # Fill nans in a 2D array with nearest value
     
-    mask = np.isnan(arr)
-    idx = np.where(~mask,np.arange(mask.shape[1]),0)
-    np.maximum.accumulate(idx,axis=1, out=idx)
-    out = arr[np.arange(idx.shape[0])[:,None], idx]
+    # mask = np.isnan(arr)
+    # idx = np.where(~mask,np.arange(mask.shape[1]),0)
+    # np.maximum.accumulate(idx,axis=1, out=idx)
+    # out = arr[np.arange(idx.shape[0])[:,None], idx]
     
+    mask = np.isnan(arr)
+    cols = arr.shape[1]
+
+    fwd = np.where(~mask, np.arange(cols), 0)
+    np.maximum.accumulate(fwd, axis=1, out=fwd)
+
+    bwd = np.where(~mask, np.arange(cols), cols-1)
+    np.minimum.accumulate(bwd[:, ::-1], axis=1, out=bwd[:, ::-1])
+
+    # Use forward index unless the original position was NaN AND no forward value existed.
+    # A forward "no value" case is when arr[row, fwd[row,col]] is still NaN.
+    # In that case, use backward.
+    pick_fwd = ~np.isnan(arr[np.arange(arr.shape[0])[:, None], fwd])
+    idx = np.where(pick_fwd, fwd, bwd)
+
+    out = arr[np.arange(arr.shape[0])[:, None], idx]
+
     return out
 
 def sort_dataset(ds):

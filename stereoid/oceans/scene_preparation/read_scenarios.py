@@ -5,17 +5,23 @@ import math
 import os
 from pathlib import Path
 from typing import Dict, Optional, Tuple
-
 import numpy as np
 import numpy.ma as ma
 import numpy.typing as npt
-import scipy.io as spio
 import xarray as xr
-from drama import constants as cnst
-from drama import utils as drtls
 from matplotlib import pyplot as plt
 from scipy import ndimage
 from scipy.interpolate import RegularGridInterpolator, griddata
+import scipy.io as spio
+
+from drama import constants as cnst
+from drama import utils as drtls
+from drama.io import cfg
+from drama.performance.sar import SARModeFromCfg
+from drama.mission.timeline import LatLonTimeline
+from drama.geo.swath_geo import SingleSwath
+from stereoid.oceans.scene_preparation.scene_to_swath import data2swath
+from stereoid.oceans.scene_preparation.scene_to_swath import orbs_from_aqs
 
 
 def haversine(
@@ -119,6 +125,79 @@ def _resample_model_data(
         axis=0,
         extrapolate=True,
     )
+
+def read_scenario_swath(
+    scene_file: str, 
+    par
+    ) -> Tuple[dict, float]:
+    """Reads the inputs from a given input scene and swath parameters and returns a dictionary variables in the form
+    that the workbench expects. Follows the conventions in 'red_scenario_med'
+
+    Parameters
+    ----------
+    par : cfg
+        input config object
+
+    Returns
+    -------
+    tuple[Dict[str, npt.NDArray], float]
+        A dictionary containing cleaned input variables in the format
+        expected by the workbench and the spatial sampling period of
+        the output.
+    """
+
+    scene_file      = getattr(par,'scene_file')
+    track           = int(getattr(par,'orbit_num'))
+    mode            = getattr(par,'mode')
+    sys_cfg_file    = getattr(par,'mission_config_file')
+    l1_resolution   = getattr(par,'l1_resolution')
+    ascending       = getattr(par,'ascending')
+    
+    data_in         = xr.open_dataset(scene_file)
+   
+    # Cut out swath of the given orbit, resample, and rotate
+    scene           = data2swath(sys_cfg_file, data_in, track, grg_smp=l1_resolution, ascending=ascending, mode=mode)
+    
+    #FIXME: In the future, just return this xarray. For now convert to dictionary to match the other model readers
+    wnd_u   = scene['wnd_u'].values
+    wnd_v   = scene['wnd_v'].values
+    lat     = scene['lat'].values
+    lon     = scene['lon'].values
+
+    dic_out = {
+        'wnd': np.stack([wnd_u,wnd_v],axis=-1),
+        'lon': lon, 
+        'lat': lat,
+        'az': scene.az.values,
+        'grg': scene.grg.values,
+        'grid_spacing': l1_resolution}
+
+    # Currents are not always provided
+    if 'tsc_u' in scene.data_vars:
+        tsc = np.stack([scene['tsc_u'].values, scene['tsc_v'].values],axis=-1)
+        dic_out |= {'tsc': tsc}
+    
+    else:
+        Warning('No current data found!')
+        tsc = np.zeros_like(dic_out['wnd'])
+        dic_out |= {'tsc': tsc}
+    
+    # Sea surface temperature
+    if 'sst' in scene.data_vars:    
+        sst = scene['sst'].values
+        dic_out |= {'sst': sst}
+    
+    # Wave model wave breaking probability/fraction
+    if 'wave_breaking' in scene.data_vars:
+        wave_breaking = scene['wave_breaking'].values
+        dic_out |= {'wave_breaking': wave_breaking}
+        
+    # Water depth
+    if 'depth' in scene.data_vars:
+        depth = scene['depth'].values
+        dic_out |= {'depth': depth}
+    
+    return dic_out, l1_resolution
 
 def read_scenario_med(ncfile: str, 
                       smp_out = 1000.0,

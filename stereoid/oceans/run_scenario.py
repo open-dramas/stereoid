@@ -255,8 +255,6 @@ def run_stereoid_fwd(fwd_config_path):
     )
 
     # -- Bistatic backscatter, covariances and Doppler
-    # TODO: Implement noise model for off-diagonal elements of bistatic covariance matrices, 
-    # where the expected value is zero but the varianceisn't.
     if any(item in getattr(par,'l1_variables') for item in ("COV", "NRCS", "GDC")): 
         print("Simulating backscatter and Doppler (L1b)")
         l1b_sim = bkscatter_doppler.backscatter_doppler(
@@ -354,15 +352,25 @@ def compute_lut(lut_cfg_path):
     # Set up parameter sweep
     lut_iwa_range   = getattr(par,'lut_iwa_range')
     lut_wind_range  = getattr(par,'lut_wind_range')
-
-    iwa_sweep       = tools.arange_phil(lut_iwa_range[0], lut_iwa_range[1],lut_iwa_range[2])
-    wind_sweep      = tools.arange_phil(lut_wind_range[0], lut_wind_range[1],lut_wind_range[2])
+    iwa_sweep       = tools.arange_phil(lut_iwa_range[0], lut_iwa_range[1], lut_iwa_range[2])
+    wind_sweep      = tools.arange_phil(lut_wind_range[0], lut_wind_range[1], lut_wind_range[2])
 
     # Prepare jobs
     print("Prepare jobs")
-    list_key_param = ["lambda_min", "lambda_max", "n_k", "txpol", "rxpolbase",
-                      "progress_bar", "res_dir", "spec_samp", "list_variable",
-                      "SAR_spectra_lambda_max", "SAR_spectra_looks", "k_l"]
+    list_key_param = [
+        "lambda_min", 
+        "lambda_max", 
+        "n_k", 
+        "txpol", 
+        "rxpolbase",
+        "progress_bar", 
+        "res_dir", 
+        "spec_samp", 
+        "list_variable",
+        "SAR_spectra_lambda_max", 
+        "SAR_spectra_looks", 
+        "k_l"]
+    
     from_param = {}
     for key in list_key_param:
         from_param[key] = getattr(par, key)
@@ -397,25 +405,27 @@ def compute_lut(lut_cfg_path):
     file_out        = r'wind_(?P<wind>\d{2,3})_iwa_(?P<iwa>\d{3}).nc'
     list_variable   = getattr(par,'list_variable')
 
-    if "Doppler" in list_variable:
+    if "GDC" in getattr(par,'l1_variables'):
         file_in = f'dop_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
-    if "Backscatter" in list_variable:
+    if "NRCS" in getattr(par,'l1_variables'):
         file_in = f'nrcs_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
-    if "imacs" in list_variable:
+    if "MACS" in getattr(par,'l1_variables'):
         file_in = f'imacs_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
-    if "cut_off" in list_variable:
+    if "cutoff" in getattr(par,'l1_variables'):
         file_in = f'cut_off_{pattern_in}'
         write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
 
 
 def worker_lut(*args):
-    """Called by compute_lut() :
+    """Called by compute_lut() : This is essentially a simplified version of the forward model, 
+    designed to run with an Elfouhaily spectrum and a set wind speed, iwa, etc. Each result of one of these
+    runs is tabulated within the LUT. 
     -----------
     Parameters:
     _wnd_norm: float
@@ -441,7 +451,21 @@ def worker_lut(*args):
     lambda_min      = getattr(par,'lambda_min')
     lambda_max      = getattr(par,'lambda_max')
     n_k             = getattr(par,'n_k')
-    list_variable   = getattr(par,'list_variable')
+    l1_variables    = getattr(par,'l1_variables')
+
+    # Ensure the following params are set
+    setattr(par,'spec_type_doppler_backscatter','LUT')
+    setattr(par,'spec_type_imacs_cutoff','LUT')
+    setattr(par,'progress_bar',False)
+
+    # File naming pattern
+    date        = getattr(par,'date')
+    daun        = int(np.round(dau/1000))
+    iwn         = int(np.round(_wnd_norm*10))
+    wan         = int(np.round(_iwa*100))
+    pattern     = 'lut_' + date + f'_companion{daun:03d}km_'
+    out_file    = f"{pattern}wind_{iwn:02d}_iwa_{wan:03d}.nc"
+    out_path    = os.path.join(res_dir,out_file)
 
     # Compute fetch from iwa
     X_0     = 22E3 # dimensionless fetch scalar
@@ -459,7 +483,11 @@ def worker_lut(*args):
 
     # Spectrum for short waves
     mod_transfer, wn = spectrum_tools.spectrum_short_waves(
-        model, lambda_min, lambda_max, n_k, fetch=fetch
+        model, 
+        lambda_min, 
+        lambda_max, 
+        n_k, 
+        fetch=fetch
     )
 
     # override model transfer functions
@@ -469,110 +497,45 @@ def worker_lut(*args):
     mod_transfer['vx'] = np.zeros(mod_transfer['ux'].shape)
     mod_transfer['vy'] = np.zeros(mod_transfer['ux'].shape)
 
-    # File naming pattern
-    date    = getattr(par,'date')
-    daun    = int(np.round(dau/1000))
-    iwn     = int(np.round(_wnd_norm*10))
-    wan     = int(np.round(_iwa*100))
-    pattern = 'lut_' + date + f'_companion{daun:03d}km_'
-
     # Polarimetric bistatics backscatter and Doppler
-    if any(ite in list_variable for ite in ("Doppler", "Backscatter")):
-        print("Polarimetrics backscatter and Doppler")
-        nrcsd, covd, dopd, q, nrcs_mono, dop_mono, _ = bkscatter_doppler.backscatter_doppler(
+    if any(item in l1_variables for item in ("NRCS", "GDC")):
+        print("Polarimetric backscatter and Doppler")
+        lut = bkscatter_doppler.backscatter_doppler(
+            ws,
+            model,
+            obs_geo, 
+            mod_transfer,
+            wn,
+            par,
+        )
+        
+        lut = lut.assign_coords(
+            {'iwa': _iwa}
+        )
+        
+        # Save output
+        write_tools.save_lut(lut, out_path, ["NRCS", "GDC"], par)
+    
+    # Compute IMACS and cut-off
+    if any(item in l1_variables for item in ("MACS", "cutoff")):
+        print("SAR co-spectra, cross-spectra, MACS and Cut Off")
+        lut = spectrum_tools.make_SAR_spectra(
             ws,
             model,
             obs_geo,
             mod_transfer,
             wn,
-            f0=getattr(par,'f0'),
-            txpol=getattr(par,'txpol'),
-            rxpol=getattr(par,'rxpolbase'),
-            swell=False,
-            spec_type="LUT",
-            short_wave_spec_type="polar",
-            fetch=fetch,
-            k_l=getattr(par,'k_l'),
-            add_current_Doppler = False,
-            progress_bar=getattr(par,'progress_bar')
-        )
-
-        # Co and cross backscatter and Doppler
-        # TODO we will use the monoeq2bistatic function to create the
-        # covariance matrices with the correct correlation between the
-        # polarizations
-        # We will also have to think a bit how we treat the noise, which is now
-        # implemented for the diagonal elements of the covariance but not for
-        # the cross terms, where the expected value is zero but the variance
-        # isn't.
-
-        incidence = np.rad2deg(nrcsd["incidence"])  #type: ignore
-
-        dic_final = {"wn": wn, 
-                     "model": model, 
-                     "nrcs": nrcsd, 
-                     "dop": dopd,
-                     "cov": covd,
-                     "q": q
-                     }
-        
-        wnd_dir = np.rad2deg(dic_final['model']['wnd_dir'][:, 0])
-        dic_dim = {'wind_direction': wnd_dir,
-                   'incidence': incidence,
-                   'wind_norm': dic_final['model']['wnd_norm'][0, 0],
-                   'fetch': fetch,
-                   'wave_age': _iwa,
-                   }
-        
-        # Save output
-        out_file = f"{pattern}wind_{iwn:02d}_iwa_{wan:03d}.nc"
-        out_path = os.path.join(res_dir,out_file)
-        write_tools.save_lut(out_path, dic_final, dic_dim, ["nrcs", "dop"])
-    
-    # Compute IMACS and cut-off
-    if any(item in list_variable for item in ("imacs", "cut_off")):
-        logger.info("SAR co-spectra, cross-spectra, iMACS and Cut Off")
-        
-        _specres = spectrum_tools.make_SAR_spectra(
-            ws, 
-            model, 
-            obs_geo, 
-            mod_transfer, 
-            wn,
-            spec_samp=getattr(par,'spec_samp'), 
-            lambda_max=getattr(par,'SAR_spectra_lambda_max'),
-            n=getattr(par,'SAR_spectra_looks'), 
-            k_r=np.pi * 2 * co.f_c / co.c, 
-            pol=getattr(par,'txpol'),
-            rxpol=getattr(par,'rxpolbase'), 
-            swell=False,
-            spec_type="LUT", 
-            fetch=fetch, 
-            k_l=getattr(par,'k_l'),
-            noise=False, 
-            progress_bar=True
+            par,
+            k_r=2*np.pi * co.f_c / co.c,
+            progress_bar=False,
         )
         
-        dic_final = {"wn": wn, 
-                     "model": model, 
-                     "cospectrum": _specres[0],
-                     "cross-spectrum": _specres[1],
-                     "imacs": _specres[2], 
-                     "cut_off": _specres[3]
-                     }
-        
-        wnd_dir = np.rad2deg(dic_final['model']['wnd_dir'][:, 0])
-        dic_dim = {'wind_direction': wnd_dir,
-                   'incidence': np.rad2deg(_specres[4]),
-                   'wind_norm': dic_final['model']['wnd_norm'][0, 0],
-                   'fetch': fetch,
-                   'wave_age': _iwa,
-                   }
+        lut = lut.assign_coords(
+            {'iwa': _iwa}
+        )
         
         # Save output
-        out_file = f"{pattern}wind_{iwn:03d}_iwa_{wan:03d}.nc"
-        out_path = os.path.join(res_dir,out_file)
-        write_tools.save_lut(out_path, dic_final, dic_dim, ["imacs", "cut_off"])
+        write_tools.save_lut(lut, out_path, ["MACS", "cutoff"], par)
 
 
 

@@ -135,8 +135,81 @@ def set_attributes():
                          'fill_value': FILL_VALUE}
     return dic_attr
 
+def save_lut(data_out, filename, var_out, par):
+    
+    txpol           = getattr(par,'txpol')
+    dau             = getattr(par,'dau')
+    lambda_min      = getattr(par,'lambda_min')
+    lambda_max      = getattr(par,'lambda_max')
+    n_k             = getattr(par,'n_k')
+    created_time    = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
+    description     = "Look up tables for Harmony project build using stereoid tools"
+    
+    if 'NRCS' in var_out:
+        vars_to_keep = ["nrcs"]
+        list_to_keep = [v for v in vars_to_keep if v in data_out]
+        nrcs_out = data_out[list_to_keep]
+        nrcs_out.attrs = dict(
+            dau=dau,
+            txpol=txpol,
+            lambda_min=lambda_min,
+            lambda_max=lambda_max,
+            n_k=n_k,
+            spec_type_l1b='LUT',
+            spec_type_l1c='LUT',
+            created_time=created_time,
+            description=description)
+        nrcs_out.to_netcdf(f'nrcs_{filename}')
+        
+    if 'GDC' in var_out:
+        vars_to_keep = ["dop"]
+        list_to_keep = [v for v in vars_to_keep if v in data_out]
+        dop_out = data_out[list_to_keep]
+        dop_out.attrs = dict(
+            dau=dau,
+            txpol=txpol,
+            lambda_min=lambda_min,
+            lambda_max=lambda_max,
+            n_k=n_k,
+            spec_type_l1b='LUT',
+            spec_type_l1c='LUT',
+            created_time=created_time,
+            description=description)
+        dop_out.to_netcdf(f'gdc_{filename}')
+        
+    if 'MACS' in var_out:
+        vars_to_keep = ["MACS"]
+        list_to_keep = [v for v in vars_to_keep if v in data_out]
+        macs_out = data_out[list_to_keep]
+        macs_out.attrs = dict(
+            dau=dau,
+            txpol=txpol,
+            lambda_min=lambda_min,
+            lambda_max=lambda_max,
+            n_k=n_k,
+            spec_type_l1b='LUT',
+            spec_type_l1c='LUT',
+            created_time=created_time,
+            description=description)
+        macs_out.to_netcdf(f'macs_{filename}')
+        
+    if 'cutoff' in var_out:
+        vars_to_keep = ["cutoff"]
+        list_to_keep = [v for v in vars_to_keep if v in data_out]
+        cutoff_out = data_out[list_to_keep]
+        cutoff_out.attrs = dict(
+            dau=dau,
+            txpol=txpol,
+            lambda_min=lambda_min,
+            lambda_max=lambda_max,
+            n_k=n_k,
+            spec_type_l1b='LUT',
+            spec_type_l1c='LUT',
+            created_time=created_time,
+            description=description)
+        cutoff_out.to_netcdf(f'cutoff_{filename}')
 
-def save_lut(filename: str, dic: dict, dic_dim: dict, list_var: list):
+def save_lut_old(filename: str, dic: dict, dic_dim: dict, list_var: list):
     # : fetch: float, incidence: np.array):
     _path, _bn = os.path.split(filename)
     for phyvar in list_var:
@@ -230,86 +303,6 @@ def search_file(pattern: str, path: str, key: str):
     listwind = np.array(listwind)[_ind]
     listkey = np.array(listkey)[_ind]
     return listfile, listwind, listkey
-
-
-def aggregate_luts_fetch(_pat: str, _pattern: str, path: str):
-
-    ofile = os.path.join(path, f'{_pat}.nc')
-    try:
-        os.remove(ofile)
-    except OSError:
-        pass
-
-    pattern = _pattern
-    listfile, listwind, listfetch = search_file(pattern, path, "fetch")
-
-    _tmpdic = {}
-    first = True
-    if not listfile.size:
-        logger.error(f'no file {pattern} found in {path}')
-        sys.exit(1)
-    for filename in listfile:
-        handler = netCDF4.Dataset(os.path.join(path, filename), 'r')
-        for key in handler.variables.keys():
-            if first:
-                _tmpdic[key] = {}
-                _tmpdic[key]['array'] = []
-                _tmpdic[key]['mask'] = []
-            _var = np.ma.array(handler[key][:])
-            if "dop" in key or "nrcs" in key:
-                _shape = np.shape(_var)
-            _mask = np.ma.getmaskarray(_var)
-            _var = np.ma.masked_where((_mask | np.isnan(_var)), _var)
-            _tmpdic[key]['array'].append(_var)
-            _tmpdic[key]['mask'].append(_mask)
-        if first:
-            for attrname in handler[key].ncattrs():
-                _tmpdic[key][attrname] = getattr(handler[key], attrname)
-            metadata = {}
-            for attrname in handler.ncattrs():
-                metadata[attrname] = getattr(handler, attrname)
-            listkey = list(handler.variables.keys())
-        handler.close()
-        first = False
-    ddict = {}
-    for key in listkey:
-        ddict[key] = {}
-        ddict[key]['_FillValue'] = FILL_VALUE
-        ddict[key]['array'] = np.stack(_tmpdic[key]["array"])
-        ddict[key]['array'][np.isnan(ddict[key]['array'])] = FILL_VALUE
-        for attrname in _tmpdic[key].keys():
-            if attrname == 'array' or attrname == 'mask':
-                continue
-            ddict[key][attrname] = _tmpdic[key][attrname]
-    for key in ("incidence", "wind_direction"):
-        ddict[key]["array"] = _tmpdic[key]["array"][0]
-    ofid = netCDF4.Dataset(ofile, 'w')
-    for key, value in metadata.items():
-        setattr(ofid, key, value)
-    for key in ddict.keys():
-        _var = ddict[key]['array']
-        if len(_var.shape) == 1 or _var.shape[1] == 1:
-            if _var.shape[0] == _shape[1]:
-                odim = ('incidence',)
-            elif _var.shape[0] == _shape[0]:
-                odim = ('direction',)
-            elif _var.shape[0] == len(listfile):
-                odim = ('wind_fetch')
-        else:
-            odim = ('wind_fetch', 'direction', 'incidence')
-        if '_FillValue' in ddict[key].keys():
-            fv = ddict[key]['_FillValue']
-        else:
-            fv = False
-        _tmp = ofid.createVariable(key, _var.dtype, odim, fill_value=fv)
-        for k, v in ddict[key].items():
-            if k != 'array' and k != '_FillValue':
-                setattr(_tmp, k, v)
-        if _shape[1] == 1:
-            _tmp[:] = _var[:, 0]
-        else:
-            _tmp[:] = _var
-    ofid.close()
 
 
 def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
@@ -498,7 +491,7 @@ def save_l1b(l1b, par, noise):
     
     # COV dataset
     if 'COV' in l1_variables:        
-        vars_to_keep = ["cov_r", "cov_i", "q"]
+        vars_to_keep = ["nrcs", "cov_r", "cov_i", "q"]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         cov_out = l1b[list_to_keep]
         cov_out.attrs = dict(
@@ -640,126 +633,6 @@ def save_l1c(l1c, par):
     print(f'Saved L1c data to {l1c_path}')
 
 
-def save_scene(filename: str, list_var: list, dic: dict, global_attr = None):
-    try:
-        os.remove(filename)
-    except OSError:
-        pass
-    _path, _bn = os.path.split(filename)
-    secondary_variables = ('longitude', 'latitude', 'inc', 'bist_ang')
-    dicattr = set_attributes()
-
-    for phyvar in list_var:
-        _filename = os.path.join(_path, f"{phyvar}_L1_{_bn}")
-        if phyvar == 'nrcs':
-            _shp = dic['nrcs']['HB']['M'].shape
-            unit = 'Linear'
-            long_name = 'Backscatter for satellite'
-        elif phyvar == 'dop':
-            _shp = dic['dop']['HB']['M'].shape
-            unit = 'Hz'
-            long_name = 'Doppler for satellite'
-        elif phyvar == 'imacs':
-            _shp = dic['imacs']['HB']['M'].shape
-            unit = ''
-            long_name = 'imacs'
-        elif phyvar == 'cut_off':
-            _shp = dic['cut_off']['HB']['M'].shape
-            unit = ''
-            long_name = 'Cut-Off'
-        # -------- # NOTE changed Owen ----------
-        elif phyvar == 'q': 
-            _shp = dic['q']['S1']['V'].shape
-            unit = '-'
-            long_name = 'fraction wave breaking'
-        elif phyvar == 'nrcs_wb':
-            _shp = dic['nrcs_wb']['S1']['V'].shape
-            unit = 'linear'
-            long_name = 'nrcs from wave breaking'
-        elif phyvar == 'nrcs_specular':
-            _shp = dic['nrcs_specular']['S1']['V'].shape
-            unit = 'linear'
-            long_name = 'nrcs from specular reflection'
-        elif phyvar == 'nrcs_Bragg':
-            _shp = dic['nrcs_Bragg']['S1']['V'].shape
-            unit = 'linear'
-            long_name = 'nrcs Bragg resonant scattering'
-        elif phyvar == 'dop_wb': 
-            _shp = dic['dop_wb']['S1']['V'].shape
-            unit = 'Hz'
-            long_name = 'Doppler from wave-breaking'
-        elif phyvar == 'dop_specular':
-            _shp = dic['dop_specular']['S1']['V'].shape
-            unit = 'Hz'
-            long_name = 'Doppler from specular reflection'
-        elif phyvar == 'dop_Bragg':
-            _shp = dic['dop_Bragg']['S1']['V'].shape
-            unit = 'Hz'
-            long_name = 'Doppler from Bragg resonant scattering'
-        elif phyvar == 'dop_tsc':
-            _shp = dic['dop_tsc']['S1']['V'].shape
-            unit = 'Hz'
-            long_name = 'Doppler from total surface current'
-        # -------- # NOTE changed Owen ----------
-        else:
-            unit = ''
-            long_name = phyvar
-        handler = netCDF4.Dataset(_filename, 'w')
-        # Create the dimensions
-        handler.createDimension(DIM_AZ, _shp[0])
-        handler.createDimension(DIM_GRG, _shp[1])
-        handler.createDimension(DIM_1, 1)
-        handler.createDimension(DIM_SAT, 3)
-        handler.createDimension(DIM_POL, 2)
-        # Create the corresponding coordinate variables
-        az = handler.createVariable(DIM_AZ, "f4", DIM_AZ)
-        az[:] = dic[DIM_AZ]
-        grg = handler.createVariable(DIM_GRG, "f4", DIM_GRG)
-        grg[:] = dic[DIM_GRG]
-        sat = handler.createVariable(DIM_SAT, np.dtype("U2"), DIM_SAT)
-        phyvar_keys = list(dic[phyvar].keys())
-        if "incidence" in phyvar_keys:
-            phyvar_keys.remove("incidence")
-        sat[:] = np.array(phyvar_keys, np.dtype("U2"))
-        # breakpoint()
-        pol = handler.createVariable(DIM_POL, np.dtype("U1"), DIM_POL)
-        # breakpoint()
-        pol[:] = np.array(tuple(dic[phyvar][phyvar_keys[1]]), np.dtype("U1"))
-        current_ncvar = handler.createVariable(phyvar, 'f4', (DIM_AZ, DIM_GRG, DIM_SAT, DIM_POL))
-        current_ncvar.unit = unit
-        current_ncvar.long_name = long_name
-        # FIXME: this is a dirty way to store the real part of the macs also
-        if phyvar == "imacs":
-            phyvar2="rmacs"
-            current_ncvar2 = handler.createVariable(phyvar2, 'f4', (DIM_AZ, DIM_GRG, DIM_SAT, DIM_POL))
-            current_ncvar2.unit = unit
-            current_ncvar2.long_name = long_name
-        for (i_sat, sat) in enumerate(dic[phyvar].keys()):
-            if sat == "incidence":
-                continue
-            for (i_pol, pol) in enumerate(dic[phyvar][sat].keys()):
-                if phyvar == "imacs":
-                    current_ncvar[..., i_sat, i_pol] = np.imag(dic[phyvar][sat][pol])
-                    current_ncvar2[..., i_sat, i_pol] = np.real(dic[phyvar][sat][pol])
-                else:
-                    current_ncvar[..., i_sat, i_pol] = dic[phyvar][sat][pol]
-        for key in secondary_variables:
-            _tmp = handler.createVariable(key, dicattr[key]['type'],
-                                          dicattr[key]['dimension'])
-            _tmp.unit = dicattr[key]['unit']
-            _tmp.long_name = dicattr[key]['long_name']
-            if key in ('longitude', 'latitude'):
-                _tmp[:] = dic['model'][key]
-            else:
-                _tmp[:] = dic[key]
-
-        handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
-        handler.description = "L1 for Harmony project build using stereoid tools"
-        if global_attr is not None:
-            set_global_attributes(handler, list_params_fwd, global_attr)
-        logger.info(f"Saved {phyvar} in {_filename}\n")
-        handler.close()
-
 def save_L2(data_out: dict, par):
     
     # -- Set the output path
@@ -863,27 +736,3 @@ def save_L2(data_out: dict, par):
     print(f'Saved residual data to {path_out}')
      
     return
-
-def save_L2_old(filename: str, dic: dict, global_attr = None):
-    try:
-        os.remove(filename)
-    except OSError:
-        pass
-    _path, _bn = os.path.split(filename)
-    dicattr = set_attributes()
-    handler = netCDF4.Dataset(filename, 'w')
-    # Create the dimensions
-    _shp = np.shape(dic['longitude'])
-    handler.createDimension(DIM_AZ, _shp[0])
-    handler.createDimension(DIM_GRG, _shp[1])
-    for key in dic.keys():
-        current_ncvar = handler.createVariable(key, 'f4', dicattr[key]['dimension'])
-        current_ncvar[:] = dic[key][:]
-        if key in dicattr.keys():
-            current_ncvar.unit = dicattr[key]['unit']
-            current_ncvar.long_name = dicattr[key]['long_name']
-    handler.created_time = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
-    handler.description = "L2 for Harmony mission build using stereoid tools"
-    if global_attr is not None:
-        set_global_attributes(handler, list_params_fwd, global_attr)
-    handler.close()
