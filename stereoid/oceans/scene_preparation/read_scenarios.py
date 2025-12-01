@@ -13,6 +13,7 @@ from matplotlib import pyplot as plt
 from scipy import ndimage
 from scipy.interpolate import RegularGridInterpolator, griddata
 import scipy.io as spio
+import datetime
 
 from drama import constants as cnst
 from drama import utils as drtls
@@ -152,8 +153,9 @@ def read_scenario_swath(
     sys_cfg_file    = getattr(par,'mission_config_file')
     l1_resolution   = getattr(par,'l1_resolution')
     ascending       = getattr(par,'ascending')
+    time            = datetime.datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
     
-    data_in         = xr.open_dataset(scene_file)
+    data_in         = xr.open_dataset(scene_file).sel(time=time)
    
     # Cut out swath of the given orbit, resample, and rotate
     scene           = data2swath(sys_cfg_file, data_in, track, grg_smp=l1_resolution, ascending=ascending, mode=mode)
