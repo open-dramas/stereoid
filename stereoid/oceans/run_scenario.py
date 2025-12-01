@@ -217,6 +217,11 @@ def run_stereoid_fwd(fwd_config_path):
         print(f"Reading WWIII long-wave spectra from {getattr(par,'spec_file')}")
         ws = xr.open_dataset(getattr(par,'spec_file'))
     
+        # Select time
+        if 'time' in ws.coords:
+            time = datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
+            ws = ws.sel(time=time).squeeze()
+    
         # Change order of dimensions to match those of SWAN.
         if 'lat' in ws.dims and 'lon' in ws.dims:
             ws = ws.transpose("lat", "lon", "freq", "dir")
@@ -230,11 +235,7 @@ def run_stereoid_fwd(fwd_config_path):
         # match our saved SWAN data.
         ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
         ws = ws.sortby("dir")
-        
-        # Select time
-        if 'time' in ws.coords:
-            time = datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
-            ws = ws.sel(time=time)
+
         
     else:
         ws = None   
