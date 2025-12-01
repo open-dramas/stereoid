@@ -16,7 +16,7 @@ import stereoid.oceans.forward_models.spectrum_tools as spectrum_tools
 import stereoid.oceans.forward_models.backscatter_doppler_tools as bkscatter_doppler
 import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
 import stereoid.oceans.tools.observation_tools as obs_tools
-import stereoid.oceans.io.write_tools as write_tools
+import stereoid.oceans.io.write_tools as write_toolsa
 import stereoid.oceans.postprocessing as postprocessing
 
 WW3_VARIABLE_NAMES_MAP = {
@@ -230,6 +230,11 @@ def run_stereoid_fwd(fwd_config_path):
         # match our saved SWAN data.
         ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
         ws = ws.sortby("dir")
+        
+        # Select time
+        if 'time' in ws.coords:
+            time = datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
+            ws = ws.sel(time=time)
         
     else:
         ws = None   

@@ -83,6 +83,8 @@ def data2swath(par_file,
     # prepare target points (flatten)
     pts = np.column_stack((sw_lats.ravel(), sw_lons.ravel()))
     
+    uwnd = data_in.wnd * np.cos(data_in.wnddir)
+    
     # interpolate wind vectors (must be present in dataset)
     f_wu = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.uwnd.values, bounds_error=False, fill_value=np.nan)
     f_wv = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.vwnd.values, bounds_error=False, fill_value=np.nan)
