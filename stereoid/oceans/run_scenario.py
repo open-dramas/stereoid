@@ -16,7 +16,7 @@ import stereoid.oceans.forward_models.spectrum_tools as spectrum_tools
 import stereoid.oceans.forward_models.backscatter_doppler_tools as bkscatter_doppler
 import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
 import stereoid.oceans.tools.observation_tools as obs_tools
-import stereoid.oceans.io.write_tools as write_toolsa
+import stereoid.oceans.io.write_tools as write_tools
 import stereoid.oceans.postprocessing as postprocessing
 
 WW3_VARIABLE_NAMES_MAP = {
