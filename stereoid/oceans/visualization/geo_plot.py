@@ -203,6 +203,11 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
     :param pproj: map projection used
     :return:
     """
+    
+    if 'lat' in xrdata and 'latitude' not in xrdata:
+        xrdata = xrdata.rename({"lat": "latitude"})
+        xrdata = xrdata.rename({"lon": "longitude"})
+    
     # FIXME: override this function, it is not clear why it gives NaN's
     d = np.zeros_like(field)
     mask = np.linalg.norm(field, axis=-1) > 0
