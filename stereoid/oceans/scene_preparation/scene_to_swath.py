@@ -14,8 +14,8 @@ from drama.performance.sar import SARModeFromCfg
 def data2swath(par_file, 
                data_in, 
                n_track, 
-            #    epoch='2022-04-21T18:00:00', 
-               grg_smp=500, ascending=True, 
+               grg_smp=500, 
+               ascending=True, 
                az_smp=None, 
                mode="IWS"):
     """Interpolates and rotates ocean and wind data to swath grid. It will fail if the swath does not cover the data area.

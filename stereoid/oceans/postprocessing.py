@@ -593,30 +593,35 @@ def write_report_fwd(params_fwd):
     # === Read data ===
     
     # Input scene
-    model, _  = scene_tools.read_scene(params_fwd)
-    modelData = xr.Dataset(
-        data_vars=dict(
-            wnd_u       = (["az", "grg"], model['wnd_u']),
-            wnd_v       = (["az", "grg"], model['wnd_v']),
-            wnd_norm    = (["az", "grg"], model['wnd_norm']),
-            wnd_dir     = (["az", "grg"], model['wnd_dir']),
-            tsc_u       = (["az", "grg"], model['tsc_u']),
-            tsc_v       = (["az", "grg"], model['tsc_v']),
-            tsc_dir     = (['az','grg'], np.arctan2(model['tsc_v'], model['tsc_u'])),
-        ),
-        coords=dict(
-            longitude   = (["az", "grg"], model['longitude']),
-            latitude    = (["az", "grg"], model['latitude'])
-        ),
-        attrs=dict(
-            dx          = model['dx'],
-            dy          = model['dy'],
+    if getattr(params_fwd,'save_input_scene'):
+        scene_dir = os.path.join(run_dir,'input_scene')
+        modelData = xr.open_dataset(os.path.join(scene_dir,'input_scene.nc'))
+        
+    else:
+        model, _  = scene_tools.read_scene(params_fwd)
+        modelData = xr.Dataset(
+            data_vars=dict(
+                wnd_u       = (["az", "grg"], model['wnd_u']),
+                wnd_v       = (["az", "grg"], model['wnd_v']),
+                wnd_norm    = (["az", "grg"], model['wnd_norm']),
+                wnd_dir     = (["az", "grg"], model['wnd_dir']),
+                tsc_u       = (["az", "grg"], model['tsc_u']),
+                tsc_v       = (["az", "grg"], model['tsc_v']),
+                tsc_dir     = (['az','grg'], np.arctan2(model['tsc_v'], model['tsc_u'])),
+            ),
+            coords=dict(
+                longitude   = (["az", "grg"], model['longitude']),
+                latitude    = (["az", "grg"], model['latitude'])
+            ),
+            attrs=dict(
+                dx          = model['dx'],
+                dy          = model['dy'],
+            )
         )
-    )
-    if 'wave_breaking' in model.keys():
-        modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
-    if 'depth' in model.keys():
-        modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
+        if 'wave_breaking' in model.keys():
+            modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
+        if 'depth' in model.keys():
+            modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
 
     # === Input scene ===
     # Title

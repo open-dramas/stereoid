@@ -169,7 +169,7 @@ def read_scene(par):
         os.makedirs(run_dir, exist_ok=True)
         scene_dir = os.path.join(run_dir,'input_scene')
         os.makedirs(scene_dir, exist_ok=True)
-        model_out.to_netcdf(os.path.join(scene_dir,f'input_scene.nc'))
+        model_out.to_netcdf(os.path.join(scene_dir,'input_scene.nc'))
         
 
     return model, mean_model

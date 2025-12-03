@@ -154,11 +154,14 @@ def read_scenario_swath(
     l1_resolution   = getattr(par,'l1_resolution')
     ascending       = getattr(par,'ascending')
     time            = datetime.datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
-    
     data_in         = xr.open_dataset(scene_file).sel(time=time)
    
     # Cut out swath of the given orbit, resample, and rotate
-    scene           = data2swath(sys_cfg_file, data_in, track, grg_smp=l1_resolution, ascending=ascending, mode=mode)
+    scene   = data2swath(sys_cfg_file, data_in, track, grg_smp=l1_resolution, ascending=ascending, mode=mode)
+    
+    # Filter land areas
+    tsc     = np.sqrt(scene.tsc_u**2 + scene.tsc_v**2)
+    scene   = scene.where(tsc>0.001)
     
     #FIXME: In the future, just return this xarray. For now convert to dictionary to match the other model readers
     wnd_u   = scene['wnd_u'].values
