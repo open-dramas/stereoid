@@ -34,7 +34,7 @@ def write_report_inv(params_inv):
     spec_run        = getattr(params_fwd,'spec_run')
     
     # Paths
-    run_dir         = getattr(params_inv,'main_out')
+    run_dir         = getattr(params_inv,'run_dir')
     output_pdf      = os.path.join(run_dir,f'swb_report_{tnowshort}.pdf')
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     
@@ -566,7 +566,7 @@ def write_report_fwd(params_fwd):
     spec_run        = getattr(params_fwd,'spec_run')
     
     # Paths
-    run_dir         = getattr(params_fwd,'main_out')
+    run_dir         = getattr(params_fwd,'run_dir')
     output_pdf      = os.path.join(run_dir,f'swb_report_fwd_{tnowshort}.pdf')
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     
