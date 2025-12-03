@@ -80,12 +80,12 @@ def read_scene(par):
         _shp = len(np.shape(model[key]))
         
         # Remove nans
-        if _shp == 2:
-            model[key] = tools.fill_nans_nearest(model[key])
+        # if _shp == 2:
+        #     model[key] = tools.fill_nans_nearest(model[key])
         
         if _shp == 3:
-            model[key][:, :, 0] = tools.fill_nans_nearest(model[key][:, :, 0])
-            model[key][:, :, 1] = tools.fill_nans_nearest(model[key][:, :, 1])
+            # model[key][:, :, 0] = tools.fill_nans_nearest(model[key][:, :, 0])
+            # model[key][:, :, 1] = tools.fill_nans_nearest(model[key][:, :, 1])
             
             model[f"{key}_u"] = model[key][:, :, 0]
             model[f"{key}_v"] = model[key][:, :, 1]
