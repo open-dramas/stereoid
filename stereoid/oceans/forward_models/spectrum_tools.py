@@ -779,7 +779,7 @@ def make_SAR_spectra(
 
     tools.print_info_spec(spec_type)
     # look in two directions through the scene
-    for j in tools.progress(0, model_shp[1], step=spec_samp[1], progress_bar=pg): # this goes through the 'x-direction'
+    for j in tools.progress(0, model_shp[1], step=spec_samp[1], progress_bar=pg): # this goes through the 'x-direction' (range)
 
         # observation geometry
         obs_geo_c_angles_j = obs_geo_trio.concordia.get_angles_at_index([0, j]) 
@@ -800,7 +800,7 @@ def make_SAR_spectra(
         # rotations for cutoff computations (trailing satellite)
         vtx_t, wts_t = rotation_cutoff(HB_angles, wn_grid)
 
-        for i in range(0, model_shp[0], spec_samp[0]):  # this goes through the 'y-direction'
+        for i in range(0, model_shp[0], spec_samp[0]):  # this goes through the 'y-direction' (azimuth)
 
             #print('Az spectrum ' + str(i+1) + ' of ' + str(model_shp[0]))
 

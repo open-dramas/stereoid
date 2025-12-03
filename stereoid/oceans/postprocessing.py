@@ -556,7 +556,7 @@ def write_report_fwd(params_fwd):
     
     tnowshort       = datetime.now().strftime("%Y%m%dT%H%M")
     tnowlong        = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    commit_hash     = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"]).strip().decode()
+    # commit_hash     = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"]).strip().decode()
 
         
     # Attributes
@@ -586,7 +586,7 @@ def write_report_fwd(params_fwd):
     elements.append(Paragraph("Harmony SWB Report", styles["Title"]))
     elements.append(Paragraph(f'Run name: {run_name}', styles["BodyText"]))
     elements.append(Paragraph(f'Created on {tnowlong}', styles["BodyText"]))
-    elements.append(Paragraph(f'SWB version: {commit_hash}', styles["BodyText"]))
+    # elements.append(Paragraph(f'SWB version: {commit_hash}', styles["BodyText"]))
     elements.append(Spacer(1, 10))
 
 
