@@ -269,10 +269,10 @@ def run_stereoid_fwd(fwd_config_path):
         run_name = getattr(par,'run_name')
         run_dir  = getattr(par,'run_dir')
         
-        nrcs_file = os.path.join(run_dir,'intermediate',f'NRCS_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
+        nrcs_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
         
         if os.path.isfile(nrcs_file):
-            l1_sim = retrieval_tools.read_L1_xr(run_dir,par)
+            l1_sim = xr.open_dataset(run_dir)
         
         else:
             l1b_sim = bkscatter_doppler.backscatter_doppler(
