@@ -785,7 +785,8 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         posting         = (burst.az[1]-burst.az[0]).to_numpy()
         sys_coh         = 0.98 #FIXME: this number should be justified
     
-        _, PRFs, _, _, _, _, _, _, _ = mode_from_conf(sys_cfg, mode)
+        modefromconf = mode_from_conf(sys_cfg, mode)
+        PRFs = modefromconf[1]
 
         # Incidence angles
         incidence = burst.inc

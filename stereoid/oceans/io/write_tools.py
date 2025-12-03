@@ -427,16 +427,16 @@ def save_l1b(l1b, par, noise):
     description     = "Simulated L1 Harmony product based on stereoid tools"
     
     # Set the output path
-    main_out = getattr(par,'main_out')
-    os.makedirs(main_out, exist_ok=True)
+    run_dir = getattr(par,'run_dir')
+    os.makedirs(run_dir, exist_ok=True)
     
     # Make folder for l1b/noiseless products
     if noise == 1:
-        l1b_path = os.path.join(main_out,'L1b')
+        l1b_path = os.path.join(run_dir,'L1b')
         if not os.path.exists(l1b_path):
             os.makedirs(l1b_path)
     else:
-        l1b_path = os.path.join(main_out,'intermediate')
+        l1b_path = os.path.join(run_dir,'intermediate')
         if not os.path.exists(l1b_path):
             os.makedirs(l1b_path)
     
@@ -556,10 +556,10 @@ def save_l1c(l1c, par):
     description     = "Simulated L1 Harmony product based on stereoid tools"
 
     # -- Set the output path
-    main_out = getattr(par,'main_out')
+    run_dir = getattr(par,'run_dir')
     
     # Make folder for l1b products
-    l1c_path = os.path.join(main_out,'L1c')
+    l1c_path = os.path.join(run_dir,'L1c')
     if not os.path.exists(l1c_path):
         os.makedirs(l1c_path)
 
@@ -636,10 +636,10 @@ def save_l1c(l1c, par):
 def save_L2(data_out: dict, par):
     
     # -- Set the output path
-    main_out = getattr(par,'main_out')
+    run_dir = getattr(par,'run_dir')
     
     # Make folder for l1b products
-    l2_dir = os.path.join(main_out,'L2')
+    l2_dir = os.path.join(run_dir,'L2')
     if not os.path.exists(l2_dir):
         os.makedirs(l2_dir)
 

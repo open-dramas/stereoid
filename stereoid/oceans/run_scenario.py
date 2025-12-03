@@ -272,7 +272,9 @@ def run_stereoid_fwd(fwd_config_path):
         int_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
         
         if os.path.isfile(int_file):
-            l1_sim = xr.open_dataset(int_file)
+            print('Reading intermediate file.')
+            l1b_sim = xr.open_dataset(int_file)
+            setattr(par, 'save_intermediate_vars', False)
         
         else:
             l1b_sim = bkscatter_doppler.backscatter_doppler(
