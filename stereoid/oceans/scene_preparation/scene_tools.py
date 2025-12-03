@@ -165,9 +165,9 @@ def read_scene(par):
             model_out.attrs['rot_angle'] = getattr(par,'rot_angle')
         
         # Set the output path
-        main_out = getattr(par,'main_out')
-        os.makedirs(main_out, exist_ok=True)
-        scene_dir = os.path.join(main_out,'input_scene')
+        run_dir = getattr(par,'run_dir')
+        os.makedirs(run_dir, exist_ok=True)
+        scene_dir = os.path.join(run_dir,'input_scene')
         os.makedirs(scene_dir, exist_ok=True)
         model_out.to_netcdf(os.path.join(scene_dir,f'input_scene.nc'))
         
