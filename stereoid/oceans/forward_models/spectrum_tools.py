@@ -705,6 +705,13 @@ def make_SAR_spectra(
         obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])],
         obs_geo_trio.discordia.bist_ang[0][::int(spec_samp[1])]), axis=-1)
     
+    print('az: ',az.shape)
+    print('az_ds: ',az_ds.shape)
+    print('grg: ',grg.shape)
+    print('grg_ds: ',grg_ds.shape)
+    print('inc: ',obs_geo_trio.concordia.inc_m[0].shape)
+    print('inc_ds: ',incidence[:,0].shape)
+    
     spec_out = xr.Dataset(
         data_vars={
             'cospec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
