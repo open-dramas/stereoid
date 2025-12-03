@@ -615,9 +615,7 @@ def make_SAR_spectra(
     short_wave_spec_type = 'polar'
 
     model_shp = model["wnd_norm"].shape
-    mshp = (int(np.ceil(model_shp[0] / spec_samp[0])),
-            int(np.ceil(model_shp[1] / spec_samp[1])))
-
+    
     # we will take low-pass filtered input grids to compute the spectra
     # FIXME: we assume that for real scenes spec_samp is never 1, but for the LUT it is. You do not want any filtering applied for the LUT.
     if spec_samp[0] != 1: # this lives under the assumption that both directions it is not 1
@@ -665,6 +663,7 @@ def make_SAR_spectra(
     dgrg    = grg[1]-grg[0]
     az_ds   = np.arange(sizeaz[0], sizeaz[1], spec_samp[0]*daz) + spec_samp[0]*daz/2
     grg_ds  = np.arange(sizer[0], sizer[1], spec_samp[1]*dgrg) + spec_samp[1]*dgrg/2
+    mshp    = (az_ds.shape[0], grg_ds.shape[0])
     
     # Save kx and ky as sorted vectors
     kx = np.sort(wn_grid['k_x'],axis=1)[0,:]
