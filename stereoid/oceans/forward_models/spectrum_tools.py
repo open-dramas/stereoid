@@ -661,7 +661,10 @@ def make_SAR_spectra(
     grg     = model['grg']
     daz     = az[1]-az[0]
     dgrg    = grg[1]-grg[0]
-    az_ds   = np.arange(sizeaz[0], sizeaz[1], spec_samp[0]*daz) + spec_samp[0]*daz/2
+    # az_ds   = np.arange(sizeaz[0], sizeaz[1], spec_samp[0]*daz) + spec_samp[0]*daz/2
+    # grg_ds  = np.arange(sizer[0], sizer[1], spec_samp[1]*dgrg) + spec_samp[1]*dgrg/2
+    az_ds   = az[::spec_samp[0]] + spec_samp[0]*daz/2
+    grg_ds  = grg[::spec_samp[1]] + spec_samp[0]*daz/2
     grg_ds  = np.arange(sizer[0], sizer[1], spec_samp[1]*dgrg) + spec_samp[1]*dgrg/2
     mshp    = (az_ds.shape[0], grg_ds.shape[0])
     
