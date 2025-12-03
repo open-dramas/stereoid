@@ -664,9 +664,25 @@ def make_SAR_spectra(
     # az_ds   = np.arange(sizeaz[0], sizeaz[1], spec_samp[0]*daz) + spec_samp[0]*daz/2
     # grg_ds  = np.arange(sizer[0], sizer[1], spec_samp[1]*dgrg) + spec_samp[1]*dgrg/2
     az_ds   = az[::spec_samp[0]] + spec_samp[0]*daz/2
-    grg_ds  = grg[::spec_samp[1]] + spec_samp[0]*daz/2
-    grg_ds  = np.arange(sizer[0], sizer[1], spec_samp[1]*dgrg) + spec_samp[1]*dgrg/2
+    grg_ds  = grg[::spec_samp[1]] + spec_samp[1]*dgrg/2
     mshp    = (az_ds.shape[0], grg_ds.shape[0])
+    
+    incidence = np.stack((
+        obs_geo_trio.concordia.inc_m[0][::int(spec_samp[1])],
+        obs_geo_trio.concordia.inc_b[0][::int(spec_samp[1])],
+        obs_geo_trio.discordia.inc_b[0][::int(spec_samp[1])]), axis=-1)
+    
+    bist_ang = np.stack((
+        np.zeros_like(obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])]), 
+        obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])],
+        obs_geo_trio.discordia.bist_ang[0][::int(spec_samp[1])]), axis=-1)
+    
+    print('az: ',az.shape)
+    print('az_ds: ',az_ds.shape)
+    print('grg: ',grg.shape)
+    print('grg_ds: ',grg_ds.shape)
+    print('inc: ',obs_geo_trio.concordia.inc_m[0].shape)
+    print('inc_ds: ',incidence[:,0].shape)
     
     # Save kx and ky as sorted vectors
     kx = np.sort(wn_grid['k_x'],axis=1)[0,:]
@@ -697,23 +713,6 @@ def make_SAR_spectra(
     swh = np.zeros(mshp)
     lon = np.zeros(mshp)
     lat = np.zeros(mshp)
-    
-    incidence = np.stack((
-        obs_geo_trio.concordia.inc_m[0][::int(spec_samp[1])],
-        obs_geo_trio.concordia.inc_b[0][::int(spec_samp[1])],
-        obs_geo_trio.discordia.inc_b[0][::int(spec_samp[1])]), axis=-1)
-    
-    bist_ang = np.stack((
-        np.zeros_like(obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])]), 
-        obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])],
-        obs_geo_trio.discordia.bist_ang[0][::int(spec_samp[1])]), axis=-1)
-    
-    print('az: ',az.shape)
-    print('az_ds: ',az_ds.shape)
-    print('grg: ',grg.shape)
-    print('grg_ds: ',grg_ds.shape)
-    print('inc: ',obs_geo_trio.concordia.inc_m[0].shape)
-    print('inc_ds: ',incidence[:,0].shape)
     
     spec_out = xr.Dataset(
         data_vars={
