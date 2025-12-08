@@ -75,6 +75,10 @@ def data2swath(par_file,
     # rotate to along-track/cross-track
     rot_m = np.zeros(sw_northing.shape + (2,2))
     rot_angle = sw_northing + np.pi/2
+    
+    if not ascending:
+       rot_angle = rot_angle + np.pi
+
     rot_m[:,:,0,0] =  np.cos(rot_angle)
     rot_m[:,:,0,1] = -np.sin(rot_angle)
     rot_m[:,:,1,0] =  np.sin(rot_angle)
