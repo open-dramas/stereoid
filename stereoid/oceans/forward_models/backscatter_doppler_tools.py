@@ -712,7 +712,7 @@ def add_noise(l1_in, model, par, dic_geom: dict):
         dic_geom["fstr_ati"] = fstr_ati
         dic_geom["fstr_s1"] = fstr_s1
     
-    if getattr(par,'mode') == 'WM' or getattr(par,'mode') == 'IWS_test':
+    if getattr(par,'mode') == 'WM':
         # REVIEW I'm only passing one of the two ObsGeos. Should we
         # consider both geometries for the noise?
         radarm = RadarModel(
@@ -724,17 +724,10 @@ def add_noise(l1_in, model, par, dic_geom: dict):
             prod_res=dx,
             b_ati=getattr(par,'b_ati'),
         )
-        nrcs_o, dop_o = radarm.add_errors(nrcs.values, dop.values, f0=f0)
-
-        dic_o = {
-            "nrcs": nrcs_o,
-            "dop": dop_o,
-            "model": model,
-        }
-
-        nrcs = tools.dic2xarray(dic_o,'nrcs',par)
-        dop = tools.dic2xarray(dic_o,'dop',par)
-        data_out = xr.merge([nrcs,dop],combine_attrs = 'no_conflicts')
+        
+        #FIXME: No synchronization error considered in wave mode
+        nrcs, dop = radarm.add_errors(nrcs, dop, f0=f0)
+        data_out = xr.merge([nrcs,dop], compat='override')
     
     else:
     # -- Simulate the TOPS bursts and artifacts, then re-stitch the bursts back together

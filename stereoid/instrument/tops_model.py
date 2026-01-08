@@ -733,6 +733,7 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         nrcs_noisy  = nrcs_noisy - neszs
 
         return sigma_nrcs, neszs, nrcs_noisy
+
     
     def sigma_nrcs_old(self, nrcs_v):
         """

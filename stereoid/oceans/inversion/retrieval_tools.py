@@ -97,7 +97,7 @@ def read_lut(list_lut: dict) -> dict:
 def read_L1_xr(l1_dir: str, par):
     ''' Read L1 data from pickle or dictionnary'''
     
-    filt_dop    = getattr(par,'filt_dop')
+    filt_dop    = None #getattr(par,'filt_dop')
     filt_cutoff = getattr(par,'filt_cutoff')
     filt_macs   = getattr(par,'filt_macs')
     
@@ -416,7 +416,7 @@ def mask_invalid_nrcs(w_u: np.ndarray,
     return w_u, w_v
 
 
-def filter_nrcs(nrcs: np.ndarray,
+def filter_nrcs_dualpol(nrcs: np.ndarray,
                 nrcs_std: np.ndarray,
                 dop: np.ndarray, 
                 wnd_dir: np.ndarray, 
@@ -462,6 +462,43 @@ def filter_nrcs(nrcs: np.ndarray,
     
     return lr_nrcs, lr_nrcs_std, lr_dop, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
 
+def filter_nrcs(nrcs: np.ndarray, 
+                wnd_dir: np.ndarray, 
+                wnd_norm: np.ndarray,
+                imacs: np.ndarray, 
+                cut_off: np.ndarray, 
+                incm: np.ndarray, 
+                rfac: int
+                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    
+    shp_nrcs    = (np.round(nrcs.shape[0] / rfac), np.round(nrcs.shape[1] / rfac))
+    shape       = (int(shp_nrcs[0]), int(shp_nrcs[1]), nrcs.shape[2])
+    lr_nrcs     = np.full(shape, np.nan)
+    lr_imacs    = np.full(shape, np.nan)
+    lr_cut_off  = np.full(shape, np.nan)
+
+    for ind in range(3):
+        # tmp = gaussian_filter(drtls.db(nrcs[:, :, ind]), sigma=(rfac / 2))
+        # lr_nrcs[:, :, ind] = 10**(tmp[::rfac, ::rfac] / 10)
+        tmp = gaussian_filter(nrcs[:, :, ind], sigma=(rfac / 2))
+        lr_nrcs[:, :, ind] = tmp[::rfac, ::rfac]
+
+        tmp = gaussian_filter(imacs[:, :, ind], sigma=(rfac / 2))
+        lr_imacs[:, :, ind] = + tmp[::rfac, ::rfac]
+
+        tmp = gaussian_filter(cut_off[:, :, ind], sigma=(rfac / 2))
+        lr_cut_off[:, :, ind] = + tmp[::rfac, ::rfac]
+
+    tmp = gaussian_filter(wnd_dir[:, :], sigma=(rfac / 2))
+    lr_wnd_dir = + tmp[::rfac, ::rfac]
+    
+    tmp = gaussian_filter(wnd_norm[:, :], sigma=(rfac / 2))
+    lr_wnd_norm = + tmp[::rfac, ::rfac]
+    
+    lr_incm = + incm[::rfac]
+    
+    return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
+
 
 def retrieve_wind(par,
                   l1,
@@ -470,7 +507,7 @@ def retrieve_wind(par,
                   dir0,
                   norm0,
                   sigma_norm0: list = [1.7, 0.8],
-                  sigma_imacs: list = [0.03e-4, 0.08e-4],
+                  sigma_imacs: list = [8e-6, 8e-6], #[0.03e-4, 0.08e-4],
                   sigma_dir0: list = [1, 10],
                   sigma_dca: float = 5,
                   rfac: list = [10, 1],
@@ -482,6 +519,7 @@ def retrieve_wind(par,
                   retrieval_type: Optional[str] = 'two_step',
                   mask_invalid: Optional[bool] = True,
                   pol: str = 'M',
+                  dual_pol: bool = False
                   ):
     
     ''' Wind stress retrieval '''
@@ -491,16 +529,21 @@ def retrieve_wind(par,
     order       = ['az','grg','sat','pol']
     l1          = l1.transpose(*order)
 
-    nrcs        = l1['nrcs'].values
-    nrcs_std    = l1['std_nrcs'].values
-    dop         = l1['dop'].values
-    dop_std     = l1['std_dop'].values
-    cut_off     = l1['cut_off'].values
+    # nrcs        = l1['nrcs'].values
+    # nrcs_std    = l1['std_nrcs'].values
+    # dop         = l1['dop'].values
+    # dop_std     = l1['std_dop'].values
+    # cut_off     = l1['cut_off'].values
+    nrcs        = l1['nrcs'].sel(pol='M').values
+    # nrcs_std    = l1['std_nrcs'].sel(pol='M').values
+    dop         = l1['dop'].sel(pol='M').values
+    # dop_std     = l1['std_dop'].sel(pol='M').values
+    cut_off     = l1['cut_off'].sel(pol='M').values
     
     if getattr(par,'normalise_imacs'):
         imacs = l1['imacs'].values/l1['rmacs'].values
     else:
-        imacs = l1['imacs'].values
+        imacs = l1['imacs'].sel(pol='M').values
     
     if dir0 is not None:
         dir0        = np.degrees(dir0)
@@ -522,8 +565,10 @@ def retrieve_wind(par,
         logger.info(f'process level {ind} of pyramid with {rfac[ind]} filtering')
         
         if rfac[ind] != 1:
-            _res = filter_nrcs(nrcs, nrcs_std, dop, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind, rfac[ind])
-            lr_nrcs, lr_nrcs_std, lr_dop, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr, lr_cut_off = _res
+            # _res = filter_nrcs(nrcs, nrcs_std, dop, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind, rfac[ind])
+            # lr_nrcs, lr_nrcs_std, lr_dop, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr, lr_cut_off = _res
+            _res = filter_nrcs(nrcs, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind, rfac[ind])
+            lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr, lr_cut_off = _res
         
             if dir0 is None:
                 lr_wnd_dir = None
@@ -532,22 +577,39 @@ def retrieve_wind(par,
         
         else:
             lr_nrcs = nrcs.copy()
-            lr_nrcs_std = nrcs_std.copy()
-            lr_dop = dop.copy()
+            # lr_nrcs_std = nrcs_std.copy()
+            # lr_dop = dop.copy()
             lr_wnd_dir = wnd_dir.copy()
             lr_wnd_norm = wnd_norm.copy()
             lr_imacs = imacs.copy()
             lr_cut_off = cut_off.copy()
             retm.incm_ind_lr = retm.incm_ind.copy()
 
+        # _res = retm.retrieval_2(
+        #     lr_nrcs,
+        #     lr_dop, 
+        #     lr_imacs, 
+        #     lr_cut_off, 
+        #     dir0=lr_wnd_dir,
+        #     norm0=lr_wnd_norm, 
+        #     sigma_nrcs_db=lr_nrcs_std, # order: (m, M)
+        #     sigma_imacs=sigma_imacs[ind],
+        #     sigma_dir0=sigma_dir0[ind],
+        #     sigma_norm0=sigma_norm0[ind],
+        #     weight_nrcs=weight_nrcs[ind], 
+        #     weight_imacs=weight_imacs[ind],
+        #     window=None,
+        #     pol=pol,
+        #     dual_pol=dual_pol)
+        # w_u, w_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res = _res
+        
         _res = retm.retrieval_2(
-            lr_nrcs,
-            lr_dop, 
+            lr_nrcs, 
             lr_imacs, 
             lr_cut_off, 
             dir0=lr_wnd_dir,
             norm0=lr_wnd_norm, 
-            sigma_nrcs_db=lr_nrcs_std, # order: (m, M)
+            sigma_nrcs_db=0.2,
             sigma_imacs=sigma_imacs[ind],
             sigma_dir0=sigma_dir0[ind],
             sigma_norm0=sigma_norm0[ind],
@@ -555,8 +617,8 @@ def retrieve_wind(par,
             weight_imacs=weight_imacs[ind],
             window=None,
             pol=pol)
-        
-        w_u, w_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res = _res
+
+        w_u, w_v, wave_dop, j1a, j1b, j1d0 = _res
 
         # Try to interpolate over the missing values at the burst edges
         # REVIEW: include wave_dop in here as well?
@@ -590,8 +652,8 @@ def retrieve_wind(par,
         filt_wave_dop[:, :, ind] = gaussian_filter(wave_dop[:, :, ind], sigma=filt_len)
 
     # output wind vector and wave-Dopplers
-    return w_u, w_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res
-
+    # return w_u, w_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res
+    return w_u, w_v, wave_dop, j1a, j1b, j1d0
 
 def retrieve_wind_pyramid(par,l1,lut,dir0=None,norm0=None):
     

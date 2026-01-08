@@ -6,6 +6,7 @@ from typing import Optional, Union, Tuple, TypeVar, Type
 import numpy as np
 import numpy.typing as npt
 import scipy.interpolate as interp
+import xarray as xr
 
 import drama.utils as drtls
 from drama.performance.sar import NESZdata
@@ -374,7 +375,11 @@ class RadarModel(object):
             rx_name=self.txname,
         )
 
-    def add_errors(self, nrcs_v, dca_v, f0, noise=True, best=True):
+    def add_errors(self, nrcs, dop, f0, noise=True):
+        """
+        Add instrument errors to input data.
+        """
+        
         if self.obs_geo.degrees:
             t_inc_m = np.radians(self.obs_geo.inc_m)
         else:
@@ -385,32 +390,22 @@ class RadarModel(object):
             tau_ati = self.b_ati * atipar["dtdb"]
         except:
             tau_ati = None
-        if isinstance(nrcs_v, dict):
-            return self.add_errors_dict(
-                nrcs_v, dca_v, t_inc_m, tau_ati, noise=noise, best=best
-            )
-        else:
-            return self.add_errors_arr(
-                nrcs_v, dca_v, t_inc_m, tau_ati, noise=noise, best=best
-            )
-
-    def add_errors_arr(self, nrcs_v, dca_v, t_inc_m, tau_ati, noise=True, best=True):
-        """
-        Add instrument errors to input data.
-        """
-        if (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim == 4):
+        
+        if (nrcs.shape[-1] == 2) and (nrcs.ndim == 4):
             # The nrcs has n_az x n_rg x n_sat x pol dimensions
-            nshp = nrcs_v[..., 0, :].shape
+            nshp = nrcs[..., 0, :].shape
         else:
             # Assume the nrcs has n_az x n_rg x s_sat dimensions
-            nshp = nrcs_v[..., 0].shape
-        shp = nrcs_v.shape
-        n_sat = shp[2]
-        dca_o = np.zeros_like(dca_v)
-
+            nshp = nrcs[..., 0].shape
+        
+        nrcs_out                = xr.zeros_like(nrcs).to_dataset(name="nrcs")
+        dop_out                 = xr.zeros_like(dop).to_dataset(name="dop")
+        nrcs_out['std_nrcs']    = xr.zeros_like(nrcs)
+        dop_out['std_dop']      = xr.zeros_like(dop)
+        
         if noise:
             t_inc_m_degrees = np.degrees(t_inc_m)
-            if (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim == 4):
+            if (nrcs.pol.shape[0] == 2) and (nrcs.ndim == 4):
                 # Add a singleton dimension. When this is passed to
                 # DCAPerf's sigma_dop it is fed to the NESZ 1D
                 # interpolator. The interpolator respects the input
@@ -420,104 +415,29 @@ class RadarModel(object):
                 # of NRCS to NESZ is used to find the SNR they
                 # broadcast to n_az x n_rg x n_pol.
                 t_inc_m_degrees = t_inc_m_degrees[..., np.newaxis]
-            s_dop = self.s1_dca_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 0]))
-            dca_o[:, :, 0] = dca_v[:, :, 0] + s_dop * np.random.randn(*nshp)
-            s_dop1 = self.ati_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 1]), tau=tau_ati)
-            s_dop2 = self.dca_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 1]))
-            if best:
-                s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
-            else:
-                s_dop = s_dop1
-            dca_o[:, :, 1] = dca_v[:, :, 1] + s_dop * np.random.randn(*nshp)
-            if n_sat == 3:
-                s_dop1 = self.ati_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 2]), tau=tau_ati)
-                s_dop2 = self.dca_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs_v[:, :, 2]))
-                if best:
-                    s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
+            
+            
+            
+            for sat in dop.sat:
+                if sat == 'S1':
+                    sigma_dop = self.s1_dca_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs.sel(sat='S1')))
+                    dop_out['std_dop'].loc[{'sat':sat}] = sigma_dop
+                    dop_out['dop'].loc[{'sat':sat}] = dop.sel(sat=sat) + sigma_dop * np.random.randn(*nshp)
+            
                 else:
-                    s_dop = s_dop1
-                dca_o[:, :, 2] = dca_v[:, :, 2] + s_dop * np.random.randn(*nshp)
-            nrcs_o = nrcs_v + np.random.randn(*nrcs_v.shape) * self.sigma_nrcs(nrcs_v)
-        else:
-            nrcs_o = nrcs_v
-        return nrcs_o, dca_o
-
-    def add_errors_dict(
-        self,
-        nrcs_v: dict,
-        dca_v: dict,
-        #isv_im_v: dict,  # PLD 25/2/2025: this was a MACS-like parameter, now replaced by MACS
-        t_inc_m: np.ndarray,
-        tau_ati: np.ndarray,
-        noise: Optional[bool] = True,
-        best: Optional[bool] = True,
-    ) -> Tuple[dict, dict]:
-        """
-        Add instrument errors to input data.
-        """
-        # listkey = list(nrcs_v.keys())
-        # nshp = nrcs_v[listkey[0]].shape
-        # dca_f = dca_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
-        # nrcs_f = nrcs_v.reshape((int(dca_v.size / shp[-1]), shp[-1]))
-        nrcsd_o = {}  # {"S1": {}, "HA": {}, "HB": {}}
-        dopd_o = {}  # {"S1": {}, "HA": {}, "HB": {}}
-        covd_o = (
-            {}
-        )  # {"S1": numpy.zeros(SHP, dtype=complex), "HA": numpy.zeros(SHP, dtype=complex), "HB": numpy.zeros(SHP, dtype=complex)}
-        # for key in nrcsd.keys():
-        #     if key == "S1":
-        #         # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
-        #         nrcsd[key] = {"H" : numpy.zeros(SHP), "V" : numpy.zeros(SHP)}
-        #         dopd[key] = {"H" : numpy.zeros(SHP), "V" : numpy.zeros(SHP)}
-        #     else:
-        #         nrcsd[key] = {"I" : numpy.zeros(SHP), "O" : numpy.zeros(SHP)}
-        #         dopd[key] = {"I" : numpy.zeros(SHP), "O" : numpy.zeros(SHP)}
-        if noise:
-            for satkey in nrcs_v.keys():
-                dopd_o[satkey] = {}
-                nrcsd_o[satkey] = {}
-                if satkey == "S1":
-                    for polkey in nrcs_v["S1"].keys():
-                        nshp = nrcs_v[satkey][polkey].shape
-                        s_dop = self.s1_dca_perf.sigma_dop(
-                            np.degrees(t_inc_m), drtls.db(nrcs_v["S1"][polkey])
-                        )
-                        dopd_o["S1"][polkey] = dca_v["S1"][
-                            polkey
-                        ] + s_dop * np.random.randn(*nshp)
-                        s_nrcs = self.sigma_nrcs_single(
-                            nrcs_v["S1"][polkey], satkey, polkey
-                        )
-                        nrcsd_o["S1"][polkey] = nrcs_v["S1"][
-                            polkey
-                        ] + s_nrcs * np.random.randn(*nshp)
-                else:
-                    for polkey in nrcs_v[satkey].keys():
-                        nshp = nrcs_v[satkey][polkey].shape
-                        s_dop1 = self.ati_perf.sigma_dop(
-                            np.degrees(t_inc_m), drtls.db(nrcs_v[satkey][polkey]), tau=tau_ati
-                        )
-                        s_dop2 = self.dca_perf.sigma_dop(
-                            np.degrees(t_inc_m), drtls.db(nrcs_v[satkey][polkey])
-                        )
-                        if best:
-                            s_dop = np.stack([s_dop1, s_dop2]).min(axis=0)
-                        else:
-                            s_dop = s_dop1
-                        dopd_o[satkey][polkey] = dca_v[satkey][
-                            polkey
-                        ] + s_dop * np.random.randn(*nshp)
-                        s_nrcs = self.sigma_nrcs_single(
-                            nrcs_v[satkey][polkey], satkey, polkey
-                        )
-                        nrcsd_o[satkey][polkey] = nrcs_v[satkey][
-                            polkey
-                        ] + s_nrcs * np.random.randn(*nshp)
-        else:
-            nrcsd_o = nrcs_v
-            dopd_o = dca_v
+                    sigma_dop = self.ati_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs.sel(sat=sat)), tau=tau_ati)
+                    dop_out['std_dop'].loc[{'sat':sat}] = sigma_dop
+                    dop_out['dop'].loc[{'sat':sat}] = dop.sel(sat=sat) + sigma_dop * np.random.randn(*nshp)
+            
+            nrcs_noisy, sigma_nrcs = self.sigma_nrcs(nrcs)
+            nrcs_out['nrcs'] = (('az','grg','sat','pol'), nrcs_noisy.values)
+            nrcs_out['std_nrcs'] = (('az','grg','sat','pol'), sigma_nrcs.values)
         
-        return nrcsd_o, dopd_o
+        else:
+            nrcs_out = nrcs
+        
+        return nrcs_out, dop_out
+
 
     def sigma_nrcs(self, nrcs_v):
         """
@@ -534,39 +454,39 @@ class RadarModel(object):
         ndarray
             NRCS measurement uncertainties, with same dimensions as nrcs_v.
         """
-        # if self.obs_geo.degrees:
-        #     t_inc_m = self.obs_geo.inc_m
-        # else:
-        #     t_inc_m = np.degrees(self.obs_geo.inc_m)
+        
         shp = nrcs_v.shape
         rshp = (int(nrcs_v.size / shp[-1]), shp[-1])
         cind = int(self.dual_nesz.nesz.shape[0] / 2)
-        nesz_hrmny = 10 ** (self.inc2dual_nesz(self.obs_geo.inc_m)[cind] / 10)
-        # incind = np.abs(self.dual_nesz.inc_v - self.obs_geo.inc_m).argmin()
-        # nesz_hrmny = np.mean(10**(self.dual_nesz.nesz[:, incind] / 10))
-        # nesz_S1 = np.mean(10**(self.s1_nesz.nesz[:, incind]/10))
-        nesz_S1 = 10 ** (self.inc2s1_nesz(self.obs_geo.inc_m)[cind] / 10)
-        if isinstance(nesz_hrmny, np.ndarray):
-            if nrcs_v.shape[-1] == 2:
-                neszs = np.stack((nesz_S1, nesz_hrmny), axis=-1)
-            else:
-                neszs = np.stack((nesz_S1, nesz_hrmny, nesz_hrmny), axis=-1)
-            nrcs_ = nrcs_v
+        
+        nesz_hrmny  = 10 ** (self.inc2dual_nesz(self.obs_geo.inc_m)[cind] / 10)
+        nesz_S1     = 10 ** (self.inc2s1_nesz(self.obs_geo.inc_m)[cind] / 10)
+        
+        if (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim <= 3):
+            neszs = np.stack((nesz_S1, nesz_hrmny), axis=-1)
+        
+        elif (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim == 4):
+            # In this case the nrcs has n_az x n_grg x n_sat x pol dimensions, so
+            # stack the neszs of S-1 and the companions and add a singleton
+            # dimension to broadcast over the polarisations.
+            neszs = np.stack((nesz_S1, nesz_hrmny, nesz_hrmny), axis=-1)
+            neszs = neszs[..., np.newaxis]
         else:
-            nrcs_ = nrcs_v.reshape(rshp)
-            neszs = np.zeros(nesz_S1.shape + (nrcs_v.shape[-1],))
-            if nrcs_v.shape[-1] == 2:
-                neszs = np.array([nesz_S1, nesz_hrmny]).reshape((1, 2))
-            else:
-                neszs = np.array([nesz_S1, nesz_hrmny, nesz_hrmny]).reshape((1, 3))
-        snrs = nrcs_ / neszs
-        # PLD 25/2/2025 there is an error in assuming that the number of looks
-        # for the noise estimation is the same as for the signal estimation
-        # this needs to be fixed some day, when we know better how the noise is estimated
+            neszs = np.stack((nesz_S1, nesz_hrmny, nesz_hrmny), axis=-1)
+        
+        # Multilooking
         n_looks = self.prod_res**2 / self.az_res / self.grg_res
-        alpha_p = np.sqrt(1 / n_looks * ((1 + 1 / snrs) ** 2 + 1 / snrs**2))
-        sigma_nrcs = alpha_p * nrcs_
-        return sigma_nrcs.reshape(nrcs_v.shape)
+        
+        # Noise and speckle model
+        # sigma_nrcs = overall uncertainty in the NRCS measurement
+        # Does not include uncertainty in NESZ determination
+        sigma_nrcs  = (nrcs_v + neszs)/np.sqrt(n_looks)
+        nrcs_noisy  = nrcs_v + neszs + sigma_nrcs * np.random.normal(0,1,nrcs_v.shape)
+
+        # "Denoising": in real life you would need to estimate the noise levels
+        nrcs_noisy  = nrcs_noisy - neszs
+        
+        return nrcs_noisy, sigma_nrcs
 
     def sigma_nrcs_single(
         self, nrcs_v: np.ndarray, satkey: str, polkey: str

@@ -677,12 +677,13 @@ def make_SAR_spectra(
         obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])],
         obs_geo_trio.discordia.bist_ang[0][::int(spec_samp[1])]), axis=-1)
     
-    print('az: ',az.shape)
-    print('az_ds: ',az_ds.shape)
-    print('grg: ',grg.shape)
-    print('grg_ds: ',grg_ds.shape)
-    print('inc: ',obs_geo_trio.concordia.inc_m[0].shape)
-    print('inc_ds: ',incidence[:,0].shape)
+    # For debugging
+    # print('az: ',az.shape)
+    # print('az_ds: ',az_ds.shape)
+    # print('grg: ',grg.shape)
+    # print('grg_ds: ',grg_ds.shape)
+    # print('inc: ',obs_geo_trio.concordia.inc_m[0].shape)
+    # print('inc_ds: ',incidence[:,0].shape)
     
     # Save kx and ky as sorted vectors
     kx = np.sort(wn_grid['k_x'],axis=1)[0,:]

@@ -59,6 +59,18 @@ def read_fwd_config(fwd_config):
     az_res_dct = {"WM": 5, "IWS": 20, "IWS_test": 20}
     setattr(par,'az_res',az_res_dct[getattr(par,'mode')])
     setattr(par,'grg_res',5)
+    
+    # If wave mode, make sure sampling is correct
+    if getattr(par,'mode') == 'WM':
+        if np.abs((getattr(par,'sizer')[1] - getattr(par,'sizer')[0]) - 20e3) > 0.1:
+            print('Warning: Wave mode selected but range extent does not match.')
+            
+        if np.abs((getattr(par,'sizeaz')[1] - getattr(par,'sizeaz')[0]) - 20e3) > 0.1:
+            print('Warning: Wave mode selected but azimuth extent does not match.')
+            
+        if np.any(getattr(par,'spec_samp')) != 20.0:
+            print('Warning: Wave mode selected but sampling parameters do not match, overriding.')
+            setattr(par,'spec_samp',[20,20])
 
     # -- Set path variables
     # Result directory
@@ -269,25 +281,25 @@ def run_stereoid_fwd(fwd_config_path):
         run_name = getattr(par,'run_name')
         run_dir  = getattr(par,'run_dir')
         
-        int_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
+        # int_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
         
-        if os.path.isfile(int_file):
-            print('Reading intermediate file.')
-            l1b_sim = xr.open_dataset(int_file)
-            setattr(par, 'save_intermediate_vars', False)
+        # if os.path.isfile(int_file):
+        #     print('Reading intermediate file.')
+        #     l1b_sim = xr.open_dataset(int_file)
+        #     setattr(par, 'save_intermediate_vars', False)
         
-        else:
-            l1b_sim = bkscatter_doppler.backscatter_doppler(
-                ws,
-                model,
-                obs_geo, 
-                mod_transfer,
-                wn,
-                par,
-            )
-            
-            # Save noise-free L1b data
-            write_tools.save_l1b(l1b_sim, par, noise=0)
+        # else:
+        l1b_sim = bkscatter_doppler.backscatter_doppler(
+            ws,
+            model,
+            obs_geo, 
+            mod_transfer,
+            wn,
+            par,
+        )
+        
+        # Save noise-free L1b data
+        write_tools.save_l1b(l1b_sim, par, noise=0)
     
         if getattr(par,'noise') is True:
             dgeom = {
@@ -610,7 +622,7 @@ def run_inversion(config_in):
     # This is used as an initial guess for the wind direction and speed. 
     # Operationally this would come from a numerical weather model
     if getattr(par,'dir0') or getattr(par,'norm0'):
-        par_fwd     = cfg.ConfigFile(getattr(par,'fwd_config_file'))
+        par_fwd     = read_fwd_config(getattr(par,'fwd_config_file'))
         model, _    = scene_tools.read_scene(par_fwd)
         if getattr(par,'dir0'):
             dir0    = model['wnd_dir']
@@ -634,7 +646,8 @@ def run_inversion(config_in):
 
     # -- Retrieve wind
     print('Retrieve wind')
-    wind_u, wind_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res = retrieval_tools.retrieve_wind(
+    # wind_u, wind_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res = retrieval_tools.retrieve_wind(
+    wind_u, wind_v, wave_dop, j1a, j1b, j1d0 = retrieval_tools.retrieve_wind(
         par,
         l1, 
         retm, 
@@ -670,10 +683,10 @@ def run_inversion(config_in):
         'j1a': j1a, 
         'j1b': j1b, 
         'j1d0': j1d0,
-        'u0_res': u0_res, 
-        'v0_res':v0_res, 
-        'nrcs_res': nrcs_res, 
-        'imacs_res': imacs_res, 
+        # 'u0_res': u0_res, 
+        # 'v0_res':v0_res, 
+        # 'nrcs_res': nrcs_res, 
+        # 'imacs_res': imacs_res, 
         'longitude': longitude, 
         'latitude': latitude,
         'az': az,

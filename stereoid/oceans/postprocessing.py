@@ -416,12 +416,12 @@ def write_report_inv(params_inv):
     cutoff_path = os.path.join(run_dir,'L1c',cutoff_file)
     cutoffData = xr.open_dataset(cutoff_path)
     
-    cutoffHAm = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (m)"])
-    cutoffS1m = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (H)"])
-    cutoffHBm = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (m)"])
-    cutoffHAM = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (M)"])
-    cutoffS1M = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (V)"])
-    cutoffHBM = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (M)"])
+    cutoffHAm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (m)"])
+    cutoffS1m = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (H)"])
+    cutoffHBm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (m)"])
+    cutoffHAM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (M)"])
+    cutoffS1M = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (V)"])
+    cutoffHBM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (M)"])
 
     cutoffHAm_i = add_fig_to_pdf(cutoffHAm, max_width=width)
     cutoffS1m_i = add_fig_to_pdf(cutoffS1m, max_width=width)
@@ -471,7 +471,7 @@ def write_report_inv(params_inv):
         [Paragraph("sizeaz", normal), Paragraph(f'{getattr(params_fwd,'sizeaz')}', normal)],
         [Paragraph("sizer", normal), Paragraph(f'{getattr(params_fwd,'sizer')}', normal)],
         [Paragraph("add_current_Doppler", normal), Paragraph(f'{getattr(params_fwd,'add_current_Doppler')}', normal)],
-        [Paragraph("time", normal), Paragraph(f'{getattr(params_fwd,'time')}', normal)],
+        # [Paragraph("time", normal), Paragraph(f'{getattr(params_fwd,'time')}', normal)],
         [Paragraph("spec_run", normal), Paragraph(getattr(params_fwd,'spec_run'), normal)],
         [Paragraph("spec_model", normal), Paragraph(getattr(params_fwd,'spec_model'), normal)],
         # [Paragraph("read_from_netcdf", normal), Paragraph(getattr(params_fwd,'read_from_netcdf'), normal)],
@@ -575,6 +575,7 @@ def write_report_fwd(params_fwd):
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
+    icsm_file       = f'ICSM_{pattern}.nc'
 
     # === Set up PDF document ===
     doc         = SimpleDocTemplate(output_pdf, pagesize=A4, leftMargin=1*cm,rightMargin=1*cm,topMargin=1.5*cm,bottomMargin=1*cm)
@@ -774,7 +775,7 @@ def write_report_fwd(params_fwd):
 
 
     # IMACS
-    if 'MACS' in getattr(params_fwd,'l1_variables'):
+    if 'MACS' in getattr(params_fwd,'l1_variables') and getattr(params_fwd,'mode') == 'IWS':
         elements.append(PageBreak())
         elements.append(Paragraph("IMACS", styles['Heading2']))
     
@@ -810,19 +811,19 @@ def write_report_fwd(params_fwd):
         elements.append(table)
 
     #Cut-off
-    if 'cutoff' in getattr(params_fwd,'l1_variables'):
+    if 'cutoff' in getattr(params_fwd,'l1_variables') and getattr(params_fwd,'mode') == 'IWS':
         elements.append(PageBreak())
         elements.append(Paragraph("Azimuth cut-off", styles['Heading2']))
     
         cutoff_path = os.path.join(run_dir,'L1c',cutoff_file)
         cutoffData = xr.open_dataset(cutoff_path)
     
-        cutoffHAm = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (m)"])
-        cutoffS1m = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (H)"])
-        cutoffHBm = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (m)"])
-        cutoffHAM = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (M)"])
-        cutoffS1M = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (V)"])
-        cutoffHBM = gplt.geoplot(cutoffData, "cutoff", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (M)"])
+        cutoffHAm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (m)"])
+        cutoffS1m = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (H)"])
+        cutoffHBm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (m)"])
+        cutoffHAM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (M)"])
+        cutoffS1M = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (V)"])
+        cutoffHBM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (M)"])
 
         cutoffHAm_i = add_fig_to_pdf(cutoffHAm, max_width=width)
         cutoffS1m_i = add_fig_to_pdf(cutoffS1m, max_width=width)
@@ -831,8 +832,55 @@ def write_report_fwd(params_fwd):
         cutoffS1M_i = add_fig_to_pdf(cutoffS1M, max_width=width)
         cutoffHBM_i = add_fig_to_pdf(cutoffHBM, max_width=width)
     
-        # Create a two row table for dop images
+        # Create a two row table for cutoff images
         data = [[cutoffHAm_i, cutoffS1m_i, cutoffHBm_i],[cutoffHAM_i, cutoffS1M_i, cutoffHBM_i]]
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+    
+    # SAR spectra    
+    if 'ICSM' in getattr(params_fwd,'l1_variables') and getattr(params_fwd,'mode') == 'WM':
+        elements.append(PageBreak())
+        elements.append(Paragraph("Cross-spectra (ICSM)", styles['Heading2']))
+    
+        icsm_path       = os.path.join(run_dir,'L1c',icsm_file)
+        icsmData        = xr.open_dataset(icsm_path).squeeze()
+        
+        kx_min          = icsmData.kx.min().values
+        kx_max          = icsmData.kx.max().values
+        ky_min          = icsmData.ky.min().values
+        ky_max          = icsmData.ky.max().values
+        
+        xspecHAm        = np.abs(icsmData.crspec_r.sel(sat='HA',pol='m') + 1j*icsmData.crspec_i.sel(sat='HA',pol='m'))
+        xspecS1m        = np.abs(icsmData.crspec_r.sel(sat='S1',pol='m') + 1j*icsmData.crspec_i.sel(sat='S1',pol='m'))
+        xspecHBm        = np.abs(icsmData.crspec_r.sel(sat='HB',pol='m') + 1j*icsmData.crspec_i.sel(sat='HB',pol='m'))
+        xspecHAM        = np.abs(icsmData.crspec_r.sel(sat='HA',pol='M') + 1j*icsmData.crspec_i.sel(sat='HA',pol='M'))
+        xspecS1M        = np.abs(icsmData.crspec_r.sel(sat='S1',pol='M') + 1j*icsmData.crspec_i.sel(sat='S1',pol='M'))
+        xspecHBM        = np.abs(icsmData.crspec_r.sel(sat='HB',pol='M') + 1j*icsmData.crspec_i.sel(sat='HB',pol='M'))
+        
+        xspecHAm_fig    = plt.figure(); plt.imshow(xspecHAm,extent=[kx_min,kx_max,ky_min,ky_max],origin='lower'); plt.title('HA, m'); plt.xlabel('k_x'); plt.ylabel('k_y'); plt.colorbar()
+        xspecS1m_fig    = plt.figure(); plt.imshow(xspecS1m,extent=[kx_min,kx_max,ky_min,ky_max],origin='lower'); plt.title('S1, m'); plt.xlabel('k_x'); plt.ylabel('k_y'); plt.colorbar()
+        xspecHBm_fig    = plt.figure(); plt.imshow(xspecHBm,extent=[kx_min,kx_max,ky_min,ky_max],origin='lower'); plt.title('HB, m'); plt.xlabel('k_x'); plt.ylabel('k_y'); plt.colorbar()
+        xspecHAM_fig    = plt.figure(); plt.imshow(xspecHAM,extent=[kx_min,kx_max,ky_min,ky_max],origin='lower'); plt.title('HA, M'); plt.xlabel('k_x'); plt.ylabel('k_y'); plt.colorbar()
+        xspecS1M_fig    = plt.figure(); plt.imshow(xspecS1M,extent=[kx_min,kx_max,ky_min,ky_max],origin='lower'); plt.title('S1, M'); plt.xlabel('k_x'); plt.ylabel('k_y'); plt.colorbar()
+        xspecHBM_fig    = plt.figure(); plt.imshow(xspecHBM,extent=[kx_min,kx_max,ky_min,ky_max],origin='lower'); plt.title('HB, M'); plt.xlabel('k_x'); plt.ylabel('k_y'); plt.colorbar()
+    
+        xspecHAm_i      = add_fig_to_pdf(xspecHAm_fig, max_width=width)
+        xspecS1m_i      = add_fig_to_pdf(xspecS1m_fig, max_width=width)
+        xspecHBm_i      = add_fig_to_pdf(xspecHBm_fig, max_width=width)
+        xspecHAM_i      = add_fig_to_pdf(xspecHAM_fig, max_width=width)
+        xspecS1M_i      = add_fig_to_pdf(xspecS1M_fig, max_width=width)
+        xspecHBM_i      = add_fig_to_pdf(xspecHBM_fig, max_width=width)
+    
+        # Create a two row table for spec images
+        data = [[xspecHAm_i, xspecS1m_i, xspecHBm_i],[xspecHAM_i, xspecS1M_i, xspecHBM_i]]
         table = Table(data, colWidths=[width, width, width])  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
