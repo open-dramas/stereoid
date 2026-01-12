@@ -146,7 +146,7 @@ def read_lut_cfg(lut_cfg_path):
 
     return par
 
-def run_stereoid_fwd(fwd_config_path):
+def run_stereoid_fwd(fwd_config_path, overrides=None):
     """Runs the harmony/stereoid forward model to simulate all 
     observations in the level-1 product tree in netcdf format:
     -----------
@@ -160,18 +160,24 @@ def run_stereoid_fwd(fwd_config_path):
     """
     
     # -- Read parameter config file
-    par             = read_fwd_config(fwd_config_path)
+    par         = read_fwd_config(fwd_config_path)
+    
+    # -- Check for parameter overrides (for modifying params in batch scripts)
+    if overrides is not None:
+        for key, value in overrides.items():
+                setattr(par, key, value)
+                print(f'Overriding config option {key}: {value}')
     
     # Save some params that are used a lot
-    dau             = getattr(par,'dau')
-    inc_near        = np.deg2rad(getattr(par,'inc_near'))
-    sizeaz          = getattr(par,'sizeaz')
-    sizer           = getattr(par,'sizer')
-    rot_angle       = getattr(par,'rot_angle')
-    lambda_min      = getattr(par,'lambda_min')
-    lambda_max      = getattr(par,'lambda_max')
-    f0              = getattr(par,'f0')
-    k0              = 2 * np.pi * f0 / co.c
+    dau         = getattr(par,'dau')
+    inc_near    = np.deg2rad(getattr(par,'inc_near'))
+    sizeaz      = getattr(par,'sizeaz')
+    sizer       = getattr(par,'sizer')
+    rot_angle   = getattr(par,'rot_angle')
+    lambda_min  = getattr(par,'lambda_min')
+    lambda_max  = getattr(par,'lambda_max')
+    f0          = getattr(par,'f0')
+    k0          = 2 * np.pi * f0 / co.c
 
     # -- Observation geometry
     print("Build observation and geometry")
@@ -337,6 +343,7 @@ def run_stereoid_fwd(fwd_config_path):
     # This is not needed if you are also running the inversion, which contains all the same information
     if getattr(par,'save_report'):
         postprocessing.write_report_fwd(par)
+
 
 def compute_lut(lut_cfg_path):
     """Runs the harmony/stereoid forward model with a simplified
@@ -602,7 +609,10 @@ def run_inversion(config_in):
     pol             = 'M' # Move to cfg file
     
     # -- Read LUTs
-    lut = retrieval_tools.read_lut_xr(par)
+    lut_in = retrieval_tools.read_lut_xr(par)
+    
+    # -- Convert LUT to cartesian
+    lut = retrieval_tools.lut_pol2cart(lut_in, par, order=3)
 
     # -- Read L1 data
     print('Read Data')
@@ -613,7 +623,7 @@ def run_inversion(config_in):
     latitude         = l1['lat'].values
     az               = l1['az'].values
     grg              = l1['grg'].values
-    incidence        = l1['inc'].loc[:,'S1'].values
+    incidence        = l1['inc'].sel(sat='S1').values
     fetch            = l1.attrs['fetch']
     scenario         = l1.attrs['scenario']
     spec_run         = l1.attrs['spec_run']
@@ -642,29 +652,36 @@ def run_inversion(config_in):
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
 
     # -- Initialize retrieval
-    _, retm = retrieval_tools.fwd_model_rim(lut, obs_geo, par)
+    # _, retm = retrieval_tools.fwd_model_rim(lut, obs_geo, par)
 
     # -- Retrieve wind
     print('Retrieve wind')
     # wind_u, wind_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res = retrieval_tools.retrieve_wind(
-    wind_u, wind_v, wave_dop, j1a, j1b, j1d0 = retrieval_tools.retrieve_wind(
-        par,
+    # wind_u, wind_v, wave_dop, j1a, j1b, j1d0 = retrieval_tools.retrieve_wind(
+    #     par,
+    #     l1, 
+    #     retm, 
+    #     fetch=fetch,
+    #     norm0=norm0,
+    #     dir0=dir0,
+    #     sigma_imacs=getattr(par,'sigma_imacs'),
+    #     sigma_dir0=getattr(par,'sigma_dir0'),
+    #     sigma_norm0=getattr(par,'sigma_norm0'),
+    #     rfac=rfac,
+    #     threshold_j=getattr(par,'threshold_cost'),
+    #     threshold_nrcs=getattr(par,'threshold_nrcs'),
+    #     filter_nrcs_length=getattr(par,'filter_nrcs_length'),
+    #     weight_imacs=getattr(par,'weight_imacs'),
+    #     weight_nrcs=getattr(par,'weight_nrcs'),
+    #     pol=pol
+    # )
+
+    l2 = retrieval_tools.retrieve_wind_pyramid(
+        par, 
         l1, 
-        retm, 
-        fetch=fetch,
-        norm0=norm0,
-        dir0=dir0,
-        sigma_imacs=getattr(par,'sigma_imacs'),
-        sigma_dir0=getattr(par,'sigma_dir0'),
-        sigma_norm0=getattr(par,'sigma_norm0'),
-        rfac=rfac,
-        threshold_j=getattr(par,'threshold_cost'),
-        threshold_nrcs=getattr(par,'threshold_nrcs'),
-        filter_nrcs_length=getattr(par,'filter_nrcs_length'),
-        weight_imacs=getattr(par,'weight_imacs'),
-        weight_nrcs=getattr(par,'weight_nrcs'),
-        pol=pol
-    )
+        lut, 
+        norm0=norm0, 
+        dir0=dir0)
 
     # -- Retrieve current
     print('Retrieve currents')

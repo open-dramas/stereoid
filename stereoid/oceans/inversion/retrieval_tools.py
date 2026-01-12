@@ -478,8 +478,7 @@ def filter_nrcs(nrcs: np.ndarray,
     lr_cut_off  = np.full(shape, np.nan)
 
     for ind in range(3):
-        # tmp = gaussian_filter(drtls.db(nrcs[:, :, ind]), sigma=(rfac / 2))
-        # lr_nrcs[:, :, ind] = 10**(tmp[::rfac, ::rfac] / 10)
+        
         tmp = gaussian_filter(nrcs[:, :, ind], sigma=(rfac / 2))
         lr_nrcs[:, :, ind] = tmp[::rfac, ::rfac]
 
@@ -541,7 +540,7 @@ def retrieve_wind(par,
     cut_off     = l1['cut_off'].sel(pol='M').values
     
     if getattr(par,'normalise_imacs'):
-        imacs = l1['imacs'].values/l1['rmacs'].values
+        imacs = l1['imacs'].sel(pol='M').values/l1['rmacs'].sel(pol='M').values
     else:
         imacs = l1['imacs'].sel(pol='M').values
     
@@ -674,17 +673,6 @@ def retrieve_wind_pyramid(par,l1,lut,dir0=None,norm0=None):
     lut     = tools.sort_dataset(lut)
     lut     = xr.where(np.isnan(lut), 1e3, lut)
     
-    # Check for prior estimate
-    if dir0 is not None:
-        dir0        = np.degrees(dir0)
-        wnd_dir     = dir0.copy()
-    else:
-        wnd_dir     = None
-        
-    if norm0 is not None:
-        wnd_norm    = norm0.copy()
-    else:
-        wnd_norm    = None
 
     ### --- pyramidal processing, the index goes through the pyramidal levels  
     for ind in range(len(rfac)):
@@ -692,45 +680,34 @@ def retrieve_wind_pyramid(par,l1,lut,dir0=None,norm0=None):
         # filtering applied for the pyramid levels
         print(f'process level {ind} of pyramid with {rfac[ind]} filtering')
         
-        if rfac[ind] != 1:
-            if dir0 is None:
-                lr_wnd_dir = None
-            else:
-                l1 = l1.assign({'dir0': (('az', 'grg'), dir0)})
+        if dir0 is not None:
+            l1 = l1.assign({'dir0': (('az', 'grg'), dir0)})
             
-            if norm0 is None:
-                lr_wnd_norm = None
-            else:
-                l1 = l1.assign({'norm0': (('az', 'grg'), norm0)})
+        if norm0 is not None:
+            l1 = l1.assign({'norm0': (('az', 'grg'), norm0)})
         
+        if rfac[ind] != 1:
+            # Apply Gaussian filter to all input vars
             l1_in = downsample_dataset(l1, rfac[ind])
         
         else:
             l1_in = l1
 
         # Run the retrieval
-        wnd_u, wnd_v, wave_dop, j1a, j1b, j1d0 = retrieve_u10s(l1_in,lut)
+        l2, wave_dop = retrieve_u10s(par, l1_in, lut, ind, progress_bar=True)
 
         # Try to interpolate over the missing values at the burst edges
         # REVIEW: include wave_dop in here as well?
-        if ind == 0 and np.any(np.isnan(wnd_u)):
-            wnd_u = tools.interpolate_nans_2d(wnd_u,method='linear')
-            wnd_v = tools.interpolate_nans_2d(wnd_v,method='linear')
-            
-            ## Test this to make sure there are no nans anywhere
-
-        # temporary storage for pyramidal retrieval
-        if rfac[ind] != 1:
-            w_u_tmp = np.repeat(np.repeat(wnd_u, rfac[ind], axis=0), rfac[ind], axis=1)
-            w_v_tmp = np.repeat(np.repeat(wnd_v, rfac[ind], axis=0), rfac[ind], axis=1)
-
-        else:
-            w_u_tmp = wnd_u
-            w_v_tmp = wnd_v
+        # if ind == 0 and np.any(np.isnan(l2['wnd_u_est'])):
+        #     wnd_u = tools.interpolate_nans_2d(l2['wnd_u_est'].values,method='linear')
+        #     wnd_v = tools.interpolate_nans_2d(l2['wnd_v_est'].values,method='linear')
 
         # update first-guess wind speed and direction
-        dir0    = np.rad2deg(np.arctan2(w_v_tmp, w_u_tmp))
-        norm0   = np.sqrt(w_u_tmp**2 + w_v_tmp**2)
+        wnd_u   = np.repeat(np.repeat(l2['wnd_u_est'].values, rfac[ind], axis=0), rfac[ind], axis=1)
+        wnd_v   = np.repeat(np.repeat(l2['wnd_v_est'].values, rfac[ind], axis=0), rfac[ind], axis=1)
+        
+        dir0    = np.rad2deg(np.arctan2(wnd_v, wnd_u))
+        norm0   = np.sqrt(wnd_u**2 + wnd_v**2)
 
     # clear NaNs
     if mask_invalid == True:
@@ -749,7 +726,7 @@ def retrieve_wind_pyramid(par,l1,lut,dir0=None,norm0=None):
     # return w_u, w_v, filt_wave_dop, j1a, j1b, j1d0
     return l2 
 
-def retrieve_u10s(par, l1, lut, progress_bar=True):
+def retrieve_u10s(par, l1, lut, ind_pyramid, progress_bar=True):
     """Estimate wind using brute force loop."""
         
     # Numba does not like xarrays so we have to do without
@@ -760,47 +737,52 @@ def retrieve_u10s(par, l1, lut, progress_bar=True):
     pol         = 'M'
     
     # Observation uncertainties
-    sigma_nrcs  = getattr(par,'sigma_nrcs')
-    sigma_dop   = getattr(par,'sigma_dop')
-    sigma_macs  = getattr(par,'sigma_imacs')
-    sigma_norm0 = getattr(par,'sigma_norm0')
-    sigma_dir0  = getattr(par,'sigma_dir0')
+    sigma_nrcs  = 10**(0.2/10) #getattr(par,'sigma_nrcs')
+    sigma_macs  = getattr(par,'sigma_imacs')[ind_pyramid]
+    sigma_norm0 = getattr(par,'sigma_norm0')[ind_pyramid]
+    sigma_dir0  = getattr(par,'sigma_dir0')[ind_pyramid]
     
     # Observation weighting
-    weight_nrcs = getattr(par,'weight_nrcs')
-    weight_macs = getattr(par,'weight_imacs')
+    weight_nrcs = getattr(par,'weight_nrcs')[ind_pyramid]
+    weight_macs = getattr(par,'weight_imacs')[ind_pyramid]
     
     # Solution grid
-    wnd_u_grid  = lut.w_u.values
-    wnd_v_grid  = lut.w_v.values
+    wnd_u_grid, wnd_v_grid = np.meshgrid(lut.w_u.values,lut.w_v.values)
         
     # Initialize output
     grg_grid    = l1.grg.values
     az_grid     = l1.az.values
-    l2          = xr.Dataset() 
-    l2          = l2.assign({'wnd_u_est': (('az, grg'), np.nan*np.ones((grg_grid.shape[0], az_grid.shape[0])))})
-    l2          = l2.assign({'wnd_v_est': (('az, grg'), np.nan*np.ones((grg_grid.shape[0], az_grid.shape[0])))})
-    l2          = l2.assign({'wave_dop': (('az, grg'), np.nan*np.ones((grg_grid.shape[0], az_grid.shape[0])))})
-
-    # Initialize cost function grid
-    l2          = l2.assign({'j_nrcs': (('az, grg'), np.nan*np.ones((grg_grid.shape[0], az_grid.shape[0])))})
-    l2          = l2.assign({'j_dop': (('az, grg'), np.nan*np.ones((grg_grid.shape[0], az_grid.shape[0])))})
-    l2          = l2.assign({'j_prior': (('az, grg'), np.nan*np.ones((grg_grid.shape[0], az_grid.shape[0])))})
-    l2          = l2.assign({'j_iwa': (('az, grg'), np.nan*np.ones((grg_grid.shape[0], az_grid.shape[0])))})
+    wave_dop    = np.zeros([az_grid.size,grg_grid.size,3])
+    l2          = xr.Dataset( 
+                    data_vars={
+                        'wnd_u_est': (('az', 'grg'), np.nan*np.ones((az_grid.shape[0], grg_grid.shape[0]))),
+                        'wnd_v_est': (('az', 'grg'), np.nan*np.ones((az_grid.shape[0], grg_grid.shape[0]))),
+                        'wave_dop':  (('az', 'grg'), np.nan*np.ones((az_grid.shape[0], grg_grid.shape[0]))),
+                        'j_nrcs':    (('az', 'grg'), np.nan*np.ones((az_grid.shape[0], grg_grid.shape[0]))),
+                        'j_macs':    (('az', 'grg'), np.nan*np.ones((az_grid.shape[0], grg_grid.shape[0]))),
+                        'j_prior':   (('az', 'grg'), np.nan*np.ones((az_grid.shape[0], grg_grid.shape[0]))),
+                        'j_iwa':     (('az', 'grg'), np.nan*np.ones((az_grid.shape[0], grg_grid.shape[0]))),
+                    },
+                    coords={
+                        'az': az_grid,
+                        'grg': grg_grid,
+                    }
+    )
 
     # Loop over all pixels
     pg = progress_bar
     for i in tools.progress(0, az_grid.shape[0], step=1, progress_bar=pg):
         for j in range(0,grg_grid.shape[0]):    
+            
             # Do not try to invert NaNs (ie. at the burst edges)
             if not np.any(np.isnan(l1.nrcs.isel(az=i,grg=j))):
                 
-                incidence = l1.incidence.isel(grg=j)
+                incidence = l1['inc'].sel(sat='S1').isel(grg=j).values
                 
                 # cost function for first-guess estimate
-                if 'norm0' in l1.vars() and 'dir0' in l1.vars():
-                    wnd_u0  = l1.norm0.isel(az=i,grg=j) * np.cos(l1.dir0.isel(az=i,grg=j)) # make sure this is in radians
-                    wnd_v0  = l1.norm0.isel(az=i,grg=j) * np.sin(l1.dir0.isel(az=i,grg=j))
+                if 'norm0' in l1 and 'dir0' in l1:
+                    wnd_u0  = l1.norm0.isel(az=i,grg=j).values * np.cos(l1.dir0.isel(az=i,grg=j)).values # make sure this is in radians
+                    wnd_v0  = l1.norm0.isel(az=i,grg=j).values * np.sin(l1.dir0.isel(az=i,grg=j)).values
                     
                     j_prior = (np.sqrt((wnd_u_grid - wnd_u0)**2 + (wnd_v_grid - wnd_v0)**2) / sigma_norm0**2)
                 
@@ -827,7 +809,7 @@ def retrieve_u10s(par, l1, lut, progress_bar=True):
                     # cost function for the NRCS
                     nrcs_obs    = l1.nrcs.isel(az=i,grg=j).sel(pol=pol)
                     var_nrcs    = (sigma_nrcs * nrcs_obs) ** 2 # scale by nrcs for speckle
-                    nrcs_diff   = (lut.nrcs.sel(incidence=incidence,method='nearest').isel(iwa=cut_off_ind) - nrcs_obs)**2
+                    nrcs_diff   = (lut.nrcs.sel(incidence=incidence,method='nearest').sel(pol=pol).isel(iwa=cut_off_ind) - nrcs_obs)**2
                     j_nrcs      = np.sum(nrcs_diff * weight_nrcs**2 / var_nrcs, axis=-1)
 
                     # cost function for the MACS
@@ -867,13 +849,14 @@ def retrieve_u10s(par, l1, lut, progress_bar=True):
                         u_ind = -9999    
                         
                     # find an updated estimate of the iwa from the cut-off and iterate one more time
-                    if it == 0:
+                    cut_off_ind = 0
+                    if it == 0 and v_ind !=-9999:
                         j2 = np.sum((lut.cut_off.sel(incidence=incidence,method='nearest').sel(pol=pol).isel(w_v=v_ind, w_u=u_ind) - cut_off_obs) ** 2, axis=-1)
                         
                         if np.mean(cut_off_obs) < 70:
                             j2=np.sum((lut.cut_off.sel(incidence=incidence,method='nearest').sel(pol=pol).isel(w_v=v_ind, w_u=u_ind) - np.ones(3)*70) ** 2, axis=-1)
                             
-                        cut_off_ind = np.argmin(j2)
+                        cut_off_ind = np.argmin(j2.values)
 
                         # for whenever you do not want to use the cutoff (in par file set no_iwa=1)
                         if getattr(par,'no_iwa') == 1:
@@ -884,17 +867,17 @@ def retrieve_u10s(par, l1, lut, progress_bar=True):
                     print('Could not find solution')
                     
                 else:
-                    l2['wnd_u_est'].iloc[{'az':i, 'grg':j}] = wnd_u_grid[u_ind]
-                    l2['wnd_v_est'].iloc[{'az':i, 'grg':j}] = wnd_v_grid[v_ind]
-                    l2['j_nrcs'].iloc[{'az':i, 'grg':j}]    = wnd_v_grid[v_ind,u_ind]
-                    l2['j_macs'].iloc[{'az':i, 'grg':j}]    = wnd_v_grid[v_ind,u_ind]
-                    l2['j_prior'].iloc[{'az':i, 'grg':j}]   = wnd_v_grid[v_ind,u_ind]
+                    l2['wnd_u_est'].loc[{'az':az_grid[i], 'grg':grg_grid[j]}] = wnd_u_grid[v_ind,u_ind]
+                    l2['wnd_v_est'].loc[{'az':az_grid[i], 'grg':grg_grid[j]}] = wnd_v_grid[v_ind,u_ind]
+                    l2['j_nrcs'].loc[{'az':az_grid[i], 'grg':grg_grid[j]}]    = j_nrcs[v_ind,u_ind]
+                    l2['j_macs'].loc[{'az':az_grid[i], 'grg':grg_grid[j]}]    = j_macs[v_ind,u_ind]
+                    l2['j_prior'].loc[{'az':az_grid[i], 'grg':grg_grid[j]}]   = j_prior[v_ind,u_ind]
+                    l2['j_iwa'].loc[{'az':az_grid[i], 'grg':grg_grid[j]}]     = j2[cut_off_ind].values
                     
                     # get wave-Doppler
-                    wave_dop = lut.dop.isel(w_v=v_ind, w_u=u_ind, iwa=cut_off_ind).sel(incidence=incidence,method='nearest').sel(pol=pol).values
-                    l2['wave_dop'].iloc[{'az':i, 'grg':j}]  = wave_dop
-
-        return l2
+                    wave_dop[i,j,:] = lut.dop.isel(w_v=v_ind, w_u=u_ind, iwa=cut_off_ind).sel(incidence=incidence,method='nearest').sel(pol=pol).values
+                    
+    return l2, wave_dop
 
 def retrieve_tsc(l1: xr.Dataset, retm, wave_dop: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     ''' TSC retrieval '''
@@ -968,20 +951,28 @@ def conv2(x, y, mode='same'):
     return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
 
 def downsample_dataset(ds_in, factor: int):
+    sigma_xy = factor * 1.5
 
-    # Apply Gaussian filter to all data vars
-    sigma = factor*1.5
-    ds_smoothed = ds_in.map(
-        lambda x: xr.apply_ufunc(
+    def smooth_var(x):
+        # Build sigma per dimension
+        sigma = [
+            sigma_xy if dim in ("az", "grg") else 0
+            for dim in x.dims
+        ]
+
+        return xr.apply_ufunc(
             gaussian_filter,
             x,
-            kwargs={"sigma": (0, sigma, sigma)},  # no smoothing over time
+            kwargs={"sigma": tuple(sigma)},
             dask="parallelized",
             output_dtypes=[x.dtype],
         )
+
+    ds_smoothed = ds_in.map(smooth_var)
+
+    ds_out = ds_smoothed.isel(
+        az=slice(None, None, factor),
+        grg=slice(None, None, factor),
     )
-    
-    # Downsample
-    ds_out = ds_smoothed.isel(lat=slice(None, None, factor), lon=slice(None, None, factor))
-    
+
     return ds_out
