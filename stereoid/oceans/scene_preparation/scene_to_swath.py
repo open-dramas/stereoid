@@ -88,8 +88,8 @@ def data2swath(par_file,
     pts = np.column_stack((sw_lats.ravel(), sw_lons.ravel()))
     
     # interpolate wind vectors (must be present in dataset)
-    f_wu = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.uwnd.values, bounds_error=False, fill_value=np.nan)
-    f_wv = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.vwnd.values, bounds_error=False, fill_value=np.nan)
+    f_wu = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['uwnd'].values, bounds_error=False, fill_value=np.nan)
+    f_wv = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['vwnd'].values, bounds_error=False, fill_value=np.nan)
     uw_interp = f_wu(pts).reshape(sw_lons.shape)
     vw_interp = f_wv(pts).reshape(sw_lons.shape)
     wnd = np.einsum("...ij,...j->...i", rot_m, np.stack([uw_interp, vw_interp], axis=-1))
@@ -113,8 +113,8 @@ def data2swath(par_file,
     # Now check for other variables present and add them to the dataset
     # if currents in dataset
     if 'u' in data_in.data_vars:
-        f_u = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.u.values, bounds_error=False, fill_value=np.nan)
-        f_v = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.v.values, bounds_error=False, fill_value=np.nan)
+        f_u = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['u'].values, bounds_error=False, fill_value=np.nan)
+        f_v = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['v'].values, bounds_error=False, fill_value=np.nan)
         u_interp = f_u(pts).reshape(sw_lons.shape)
         v_interp = f_v(pts).reshape(sw_lons.shape)
         tsc = np.einsum("...ij,...j->...i", rot_m, np.stack([u_interp, v_interp], axis=-1))
@@ -123,25 +123,25 @@ def data2swath(par_file,
    
     # if sst in dataset
     if 'sst' in data_in.data_vars:
-        f_sst = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.sst.values, bounds_error=False, fill_value=np.nan)
+        f_sst = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['sst'].values, bounds_error=False, fill_value=np.nan)
         sst_interp = f_sst(pts).reshape(sw_lons.shape)
         scene_out['sst'] = (('az', 'grg'), sst_interp)
 
     # if salinity in dataset
     if 'zeta' in data_in.data_vars:
-        f_zeta = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.zeta.values, bounds_error=False, fill_value=np.nan)
+        f_zeta = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['zeta'].values, bounds_error=False, fill_value=np.nan)
         zeta_interp = f_zeta(pts).reshape(sw_lons.shape)
         scene_out['zeta'] = (('az', 'grg'), zeta_interp)
         
     # if wave breaking fraction in dataset
     if 'wbt' in data_in.data_vars:
-        f_wbt = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.wbt.values, bounds_error=False, fill_value=np.nan)
+        f_wbt = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['wbt'].values, bounds_error=False, fill_value=np.nan)
         wbt_interp = f_wbt(pts).reshape(sw_lons.shape)
         scene_out['wave_breaking'] = (('az', 'grg'), wbt_interp)
     
     # if depth in dataset
     if 'depth' in data_in.data_vars:
-        f_depth = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.depth.values, bounds_error=False, fill_value=np.nan)
+        f_depth = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['depth'].values, bounds_error=False, fill_value=np.nan)
         depth_interp = f_depth(pts).reshape(sw_lons.shape)
         scene_out['depth'] = (('az', 'grg'), depth_interp)
     

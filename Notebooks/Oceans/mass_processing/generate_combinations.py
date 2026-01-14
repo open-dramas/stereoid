@@ -27,13 +27,21 @@ with open("/Users/pconroy/Desktop/combinations.jsonl", "w") as f:
         timestamp_no_mins = datetime.strptime(
             f"{date} {hour:02d}", "%Y-%m-%d %H"
         ).strftime("%Y-%m-%dT%H")
+        
+        year = datetime.strptime(
+            f"{date}", "%Y-%m-%d"
+        ).strftime("%Y")
+        
+        month = datetime.strptime(
+            f"{date}", "%Y-%m-%d"
+        ).strftime("%m")
 
         combo = {
             "time": timestamp,
             "orbit_num": orbit_num,
             "ascending": orbit_num in ASCENDING_ORBITS,
-            "scene_file": f'/project/harmony/Data/scenes/med/combined/ws_data_med_{timestamp_no_mins}.nc',
-            "spec_file": f'/project/harmony/Data/scenes/med/combined/scene_data_med_{timestamp_no_mins}.nc',
+            "scene_file": f'/project/harmony/Data/scenes/med/combined/ws_data_med_{year}{month}.nc',
+            "spec_file": f'/project/harmony/Data/scenes/med/combined/scene_data_med_{year}{month}.nc',
             "run_name": f'med_orb{orbit_num}_{timestamp_no_mins}',
         }
 
