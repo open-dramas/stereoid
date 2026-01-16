@@ -165,8 +165,15 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     # -- Check for parameter overrides (for modifying params in batch scripts)
     if overrides is not None:
         for key, value in overrides.items():
-                setattr(par, key, value)
-                print(f'Overriding config option {key}: {value}')
+            setattr(par, key, value)
+            print(f'Overriding config option {key}: {value}')
+            
+            if key == 'run_name':
+                run_dir = os.path.join(getattr(par,'main_path'),'RESULTS',value)
+                setattr(par,'run_dir',run_dir)
+    
+                if not os.path.exists(run_dir):
+                    os.makedirs(run_dir)
     
     # Save some params that are used a lot
     dau         = getattr(par,'dau')
