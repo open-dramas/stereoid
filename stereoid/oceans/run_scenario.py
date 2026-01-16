@@ -609,10 +609,10 @@ def run_inversion(config_in):
     pol             = 'M' # Move to cfg file
     
     # -- Read LUTs
-    lut_in = retrieval_tools.read_lut_xr(par)
+    lut = retrieval_tools.read_lut_xr(par)
     
     # -- Convert LUT to cartesian
-    lut = retrieval_tools.lut_pol2cart(lut_in, par, order=3)
+    # lut = retrieval_tools.lut_pol2cart(lut_in, par, order=3)
 
     # -- Read L1 data
     print('Read Data')
@@ -652,36 +652,36 @@ def run_inversion(config_in):
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
 
     # -- Initialize retrieval
-    # _, retm = retrieval_tools.fwd_model_rim(lut, obs_geo, par)
+    _, retm = retrieval_tools.fwd_model_rim(lut, obs_geo, par)
 
     # -- Retrieve wind
     print('Retrieve wind')
     # wind_u, wind_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res = retrieval_tools.retrieve_wind(
-    # wind_u, wind_v, wave_dop, j1a, j1b, j1d0 = retrieval_tools.retrieve_wind(
-    #     par,
-    #     l1, 
-    #     retm, 
-    #     fetch=fetch,
-    #     norm0=norm0,
-    #     dir0=dir0,
-    #     sigma_imacs=getattr(par,'sigma_imacs'),
-    #     sigma_dir0=getattr(par,'sigma_dir0'),
-    #     sigma_norm0=getattr(par,'sigma_norm0'),
-    #     rfac=rfac,
-    #     threshold_j=getattr(par,'threshold_cost'),
-    #     threshold_nrcs=getattr(par,'threshold_nrcs'),
-    #     filter_nrcs_length=getattr(par,'filter_nrcs_length'),
-    #     weight_imacs=getattr(par,'weight_imacs'),
-    #     weight_nrcs=getattr(par,'weight_nrcs'),
-    #     pol=pol
-    # )
-
-    l2 = retrieval_tools.retrieve_wind_pyramid(
-        par, 
+    wind_u, wind_v, wave_dop, j1a, j1b, j1d0 = retrieval_tools.retrieve_wind(
+        par,
         l1, 
-        lut, 
-        norm0=norm0, 
-        dir0=dir0)
+        retm, 
+        fetch=fetch,
+        norm0=norm0,
+        dir0=dir0,
+        sigma_imacs=getattr(par,'sigma_imacs'),
+        sigma_dir0=getattr(par,'sigma_dir0'),
+        sigma_norm0=getattr(par,'sigma_norm0'),
+        rfac=rfac,
+        threshold_j=getattr(par,'threshold_cost'),
+        threshold_nrcs=getattr(par,'threshold_nrcs'),
+        filter_nrcs_length=getattr(par,'filter_nrcs_length'),
+        weight_imacs=getattr(par,'weight_imacs'),
+        weight_nrcs=getattr(par,'weight_nrcs'),
+        pol=pol
+    )
+
+    # l2 = retrieval_tools.retrieve_wind_pyramid(
+    #     par, 
+    #     l1, 
+    #     lut, 
+    #     norm0=norm0, 
+    #     dir0=dir0)
 
     # -- Retrieve current
     print('Retrieve currents')

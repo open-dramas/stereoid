@@ -262,7 +262,8 @@ class RetrievalModel(object):
             #     dual_pol)
             # w_u, w_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res = _res
             
-            sigma_nrcs_scl=0.2
+            # sigma_nrcs_scl = (10**(sigma_nrcs_db/10) - 1)
+            sigma_nrcs_scl = 0.2
             _res = self.__ret_l2_cart_loop_old(
                 nrcs,
                 imacs, 
@@ -338,7 +339,6 @@ class RetrievalModel(object):
         # Flatten inputs, per sat, per polarization
         nrcs_f      = nrcs.reshape((int(nrcs.size/(nrcs.shape[-2]*nrcs.shape[-1])),nrcs.shape[-2],nrcs.shape[-1]))
         nrcs_std_f  = sigma_nrcs.reshape((int(nrcs.size/(nrcs.shape[-2]*nrcs.shape[-1])),nrcs.shape[-2],nrcs.shape[-1]))
-        dop_f       = dop.reshape((int(nrcs.size/(nrcs.shape[-2]*nrcs.shape[-1])),nrcs.shape[-2],nrcs.shape[-1]))
         cut_off_f   = cut_off.reshape((int(nrcs.size/(nrcs.shape[-2]*nrcs.shape[-1])),nrcs.shape[-2],nrcs.shape[-1]))
         imacs_f     = imacs.reshape((int(imacs.size/(imacs.shape[-2]*imacs.shape[-1])),imacs.shape[-2],imacs.shape[-1]))
         
@@ -623,6 +623,10 @@ class RetrievalModel(object):
                 # two-step retrieval
                 it_max = 2
                 v_temp = 10
+                
+                j1a = 1000 * np.ones_like(j1d0)
+                j1b = 1000 * np.ones_like(j1d0)
+                
                 for it in range (0,it_max):
                     cut_off_tv = cut_off_f[ind]
 
@@ -678,8 +682,8 @@ class RetrievalModel(object):
                 j1d0mat[ind] = j1d0[v_ind, u_ind]
 
         j1amat  = np.reshape(j1amat,nrcs.shape[0:2])
-        j1bmat  = np.reshape(j1amat,nrcs.shape[0:2])
-        j1d0mat = np.reshape(j1amat,nrcs.shape[0:2])
+        j1bmat  = np.reshape(j1bmat,nrcs.shape[0:2])
+        j1d0mat = np.reshape(j1d0mat,nrcs.shape[0:2])
 
         return ww_u, ww_v, fdca, j1amat, j1bmat, j1d0mat
 

@@ -608,7 +608,7 @@ def retrieve_wind(par,
             lr_cut_off, 
             dir0=lr_wnd_dir,
             norm0=lr_wnd_norm, 
-            sigma_nrcs_db=0.2,
+            sigma_nrcs_db=1,
             sigma_imacs=sigma_imacs[ind],
             sigma_dir0=sigma_dir0[ind],
             sigma_norm0=sigma_norm0[ind],
@@ -643,12 +643,12 @@ def retrieve_wind(par,
         w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1b, j1d0, threshold_j)
         # w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length, threshold_nrcs)
 
-    # apply filter to estimated Dopplers
-    max_filt_len = int(np.floor(retm.wave_doppler_corr_length / retm.grid_spacing))
-    filt_len = max_filt_len
-    filt_wave_dop = np.full(np.shape(wave_dop), np.nan)
-    for ind in range(3):
-        filt_wave_dop[:, :, ind] = gaussian_filter(wave_dop[:, :, ind], sigma=filt_len)
+    # # apply filter to estimated Dopplers
+    # max_filt_len = int(np.floor(retm.wave_doppler_corr_length / retm.grid_spacing))
+    # filt_len = max_filt_len
+    # filt_wave_dop = np.full(np.shape(wave_dop), np.nan)
+    # for ind in range(3):
+    #     filt_wave_dop[:, :, ind] = gaussian_filter(wave_dop[:, :, ind], sigma=filt_len)
 
     # output wind vector and wave-Dopplers
     # return w_u, w_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res

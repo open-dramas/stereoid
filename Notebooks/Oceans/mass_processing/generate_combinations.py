@@ -40,8 +40,8 @@ with open("/Users/pconroy/Desktop/combinations.jsonl", "w") as f:
             "time": timestamp,
             "orbit_num": orbit_num,
             "ascending": orbit_num in ASCENDING_ORBITS,
-            "scene_file": f'/project/harmony/Data/scenes/med/combined/ws_data_med_{year}{month}.nc',
-            "spec_file": f'/project/harmony/Data/scenes/med/combined/scene_data_med_{year}{month}.nc',
+            "scene_file": f'/project/harmony/Data/scenes/med/combined/scene_data_med_{year}{month}.nc',
+            "spec_file": f'/project/harmony/Data/scenes/med/combined/ws_data_med_{year}{month}.nc',
             "run_name": f'med_orb{orbit_num}_{timestamp_no_mins}',
         }
 

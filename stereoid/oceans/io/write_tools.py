@@ -569,9 +569,14 @@ def save_l1c(l1c, par):
     # -- Prepare datasets
     # ICSM dataset
     if 'ICSM' in l1_variables:
-        vars_to_keep = ["cospec_r", "cospec_i", "crspec_r", "crspec_i", "Hs"]
+        # vars_to_keep = ["cospec_r", "cospec_i", "crspec_r", "crspec_i", "Hs"]
+        vars_to_keep = ["cospec_r", "crspec_r", "crspec_i", "Hs"]
         list_to_keep = [v for v in vars_to_keep if v in l1c]
         icsm_out = l1c[list_to_keep]
+        encoding = {
+            v: {"zlib": True, "complevel": 4}
+            for v in ["cospec_r", "crspec_r", "crspec_i"]
+        }
         icsm_out.attrs = dict(
             dau=dau,
             spec_run=spec_run,
@@ -586,7 +591,7 @@ def save_l1c(l1c, par):
             created_time=created_time,
             description=description,
             noise=1)
-        icsm_out.to_netcdf(os.path.join(l1c_path,f'ICSM_{pattern}.nc'))
+        icsm_out.to_netcdf(os.path.join(l1c_path,f'ICSM_{pattern}.nc'),encoding=encoding)
 
     # MACS dataset
     if 'MACS' in l1_variables:

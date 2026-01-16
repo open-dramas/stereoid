@@ -30,6 +30,59 @@ def get_model_data(model_file: str, norm0: float, dir0: float, size: list
             dic['wnd_dir'] = None
     return dic
 
+import xarray as xr
+
+def reconstruct_compressed_icsm(
+    path,
+    symmetric_vars = ["cospec_r", "crspec_r", "crspec_i"],
+    engine = None,
+):
+    """
+    Opens ICSM NetCDF file and reconstructs triangular symmetric matrix variables.
+
+    Parameters
+    ----------
+    path : str or Path
+        Path to NetCDF file.
+    engine : str, optional
+        NetCDF backend (e.g. "netcdf4", "h5netcdf").
+    symmetric_vars : iterable of str
+        Names of variables to reconstruct as symmetric matrices.
+    Returns
+    -------
+    xr.Dataset
+        Dataset with reconstructed symmetric variables.
+    """
+    ds = xr.open_dataset(path, engine=engine)
+
+    for v in symmetric_vars:
+        if v not in ds:
+            raise KeyError(f"Variable '{v}' not found in dataset")
+
+        da = ds[v]
+
+        stored = da.attrs.get("stored_triangle", "upper")
+        symmetry = da.attrs.get("symmetry")
+
+        if symmetry != "symmetric":
+            raise ValueError(f"Variable '{v}' is not marked as symmetric")
+
+        if stored == "upper":
+            mirrored = da.transpose('kx', 'ky')
+        elif stored == "lower":
+            mirrored = da.transpose('kx', 'ky')
+        else:
+            raise ValueError(
+                f"Variable '{v}' has invalid stored_triangle='{stored}'"
+            )
+
+        # Reconstruct full matrix and correct diagonal double-counting
+        full = da + mirrored
+        diag = da.where(da['ky'] == da['kx'], 0)
+
+        ds[v] = full - diag
+
+    return ds
 
 
 def read_pickle(ifile: str) -> dict:

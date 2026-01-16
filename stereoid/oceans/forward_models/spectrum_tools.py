@@ -742,6 +742,8 @@ def make_SAR_spectra(
         }
     )
     
+    
+    
     for key in listsat:
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
@@ -1007,7 +1009,38 @@ def make_SAR_spectra(
     spec_out["latitude"]  = (('az','grg'), lat)
     spec_out["longitude"] = (('az','grg'), lon)
     
+    # Reduce the size of the ICSM product
+    #FIXME: make this an option
+    compress_icsm = True
+    if compress_icsm == True:
+        spec_out = spec_out.coarsen({'kx':5,'ky':5},boundary="trim").reduce(np.mean)
+        symmetric_vars = ['cospec_r', 'cospec_i', 'crspec_r', 'crspec_i', 'cospec_std', 'crspec_std']
+        # The spectra are triangularly symmetric, this drops half of the matrix for more efficient file stoarge (see save_l1c). 
+        # A function to load/reconstruct the compressed triangular spectra is in read_tools.py
+        spec_out = reduce_symmetric_ds(spec_out, 'kx', 'ky', symmetric_vars)
+    
     return spec_out
+
+import xarray as xr
+
+def reduce_symmetric_ds(ds, dim_i, dim_j, vars_symmetric):
+    ds_out = ds.copy()
+
+    for v in vars_symmetric:
+        da = ds_out[v]
+
+        # keep upper triangle
+        da_tri = da.where(da[dim_i] <= da[dim_j], drop=True)
+
+        da_tri.attrs.update({
+            "symmetry": "symmetric",
+            "stored_triangle": "upper",
+            "original_dims": (dim_i, dim_j),
+        })
+
+        ds_out[v] = da_tri
+
+    return ds_out
 
 
 def spectrum_short_waves(

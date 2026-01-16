@@ -416,6 +416,9 @@ def write_report_inv(params_inv):
     cutoff_path = os.path.join(run_dir,'L1c',cutoff_file)
     cutoffData = xr.open_dataset(cutoff_path)
     
+    if 'cutoff' in cutoffData:
+            cutoffData = cutoffData.rename_vars({'cutoff':'cut_off'})
+    
     cutoffHAm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (m)"])
     cutoffS1m = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (H)"])
     cutoffHBm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (m)"])
@@ -817,6 +820,9 @@ def write_report_fwd(params_fwd):
     
         cutoff_path = os.path.join(run_dir,'L1c',cutoff_file)
         cutoffData = xr.open_dataset(cutoff_path)
+    
+        if 'cutoff' in cutoffData:
+            cutoffData = cutoffData.rename_vars({'cutoff':'cut_off'})
     
         cutoffHAm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (m)"])
         cutoffS1m = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (H)"])
