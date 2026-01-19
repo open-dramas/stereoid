@@ -535,7 +535,7 @@ def retrieve_wind(par,
     # cut_off     = l1['cut_off'].values
     nrcs        = l1['nrcs'].sel(pol='M').values
     # nrcs_std    = l1['std_nrcs'].sel(pol='M').values
-    dop         = l1['dop'].sel(pol='M').values
+    # dop         = l1['dop'].sel(pol='M').values
     # dop_std     = l1['std_dop'].sel(pol='M').values
     cut_off     = l1['cut_off'].sel(pol='M').values
     
