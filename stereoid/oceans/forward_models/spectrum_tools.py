@@ -985,9 +985,10 @@ def make_SAR_spectra(
                         wts=_wts)
                     
                     # cutoff[sat][pol][ii, jj], macs[sat][pol][ii, jj] = _res
-                    spec_out['cutoff'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = _res[0]
                     spec_out['rmacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(_res[1])
                     spec_out['imacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(_res[1])
+                    spec_out['cutoff'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = _res[0]
+                    spec_out['cutoff'] = spec_out['cutoff'].where(spec_out['rmacs'].notnull())
                     
             if 'longitude' in model.keys():
                 lon[ii, jj] = model['longitude'][i, j]
