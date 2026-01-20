@@ -161,7 +161,7 @@ def read_scenario_swath(
     
     # Filter land areas
     tsc     = np.sqrt(scene['tsc_u']**2 + scene['tsc_v']**2)
-    scene   = scene.where(tsc>0.01)
+    scene   = scene.where(tsc>1e-6)
     
     #FIXME: In the future, just return this xarray. For now convert to dictionary to match the other model readers
     wnd_u   = scene['wnd_u'].values
