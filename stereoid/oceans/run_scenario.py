@@ -17,6 +17,7 @@ import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
 import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.oceans.io.write_tools as write_tools
 import stereoid.oceans.io.read_tools as read_tools
+import stereoid.oceans.postprocessing as postprocessing
 
 WW3_VARIABLE_NAMES_MAP = {
     "time": "time",
@@ -868,12 +869,13 @@ def run_inversion(inv_config_path):
     write_tools.save_L2(odic, par)
 
     # Save a copy of the configuration file for good measure
-    t = datetime.now().strftime('%Y-%m-%d_%H%M')
-    _, inv_config_file = os.path.split(inv_config_path)
-    config_copy_file = os.path.splitext(inv_config_file)[0] + '_' + t + '.cfg'
-    config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
-    shutil.copy(inv_config_path,config_copy_path)
+    # t = datetime.now().strftime('%Y-%m-%d_%H%M')
+    # _, inv_config_file = os.path.split(inv_config_path)
+    # config_copy_file = os.path.splitext(inv_config_file)[0] + '_' + t + '.cfg'
+    # config_copy_path = os.path.join(getattr(par,'main_out'),config_copy_file)
+    # shutil.copy(inv_config_path,config_copy_path)
 
+    # postprocessing.write_report_inv(par)
 
 
 
