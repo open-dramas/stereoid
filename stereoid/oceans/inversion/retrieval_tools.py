@@ -8,6 +8,7 @@ from scipy.ndimage import gaussian_filter
 from scipy.signal import medfilt
 from scipy.ndimage import median_filter
 from scipy.signal import convolve2d
+from scipy.ndimage import generic_filter
 
 from drama.utils.filtering import smooth1d
 import drama.utils as drtls
@@ -207,7 +208,8 @@ def fwd_model_rim(lut, obs_geo, par):
 
     nrcs            = lut['nrcs']
     dop             = lut['dop']
-    imacs           = np.imag(lut['macs'])
+    imacs           = lut['macs'] # Complex valued
+    # imacs           = np.imag(lut['macs'])
     cut_off         = lut['cut_off']
 
     # LUT interpolation deltas
@@ -290,7 +292,11 @@ def filter_nrcs(nrcs: np.ndarray,
     shp_nrcs    = (np.round(nrcs.shape[0] / rfac), np.round(nrcs.shape[1] / rfac))
     shape       = (int(shp_nrcs[0]), int(shp_nrcs[1]), nrcs.shape[2])
     lr_nrcs     = np.full(shape, np.nan)
-    lr_imacs    = np.full(shape, np.nan)
+    if np.iscomplexobj(imacs):
+        lr_imacs    = np.full(shape, np.nan+1j*np.nan)
+    else:
+        lr_imacs    = np.full(shape, np.nan)
+        
     lr_cut_off  = np.full(shape, np.nan)
 
     for ind in range(3):
@@ -299,8 +305,13 @@ def filter_nrcs(nrcs: np.ndarray,
         tmp = gaussian_filter(nrcs[:, :, ind], sigma=(rfac / 2))
         lr_nrcs[:, :, ind] = tmp[::rfac, ::rfac]
 
-        tmp = gaussian_filter(imacs[:, :, ind], sigma=(rfac / 2))
-        lr_imacs[:, :, ind] = + tmp[::rfac, ::rfac]
+        if np.iscomplexobj(imacs):
+            tmp_r = gaussian_filter(np.real(imacs[:, :, ind]), sigma=(rfac / 2))
+            tmp_i = gaussian_filter(np.imag(imacs[:, :, ind]), sigma=(rfac / 2))
+            lr_imacs[:, :, ind] = + tmp_r[::rfac, ::rfac] + 1j*tmp_i[::rfac, ::rfac]
+        else: 
+            tmp = gaussian_filter(imacs[:, :, ind], sigma=(rfac / 2))
+            lr_imacs[:, :, ind] = + tmp[::rfac, ::rfac]
 
         tmp = gaussian_filter(cut_off[:, :, ind], sigma=(rfac / 2))
         lr_cut_off[:, :, ind] = + tmp[::rfac, ::rfac]
@@ -321,11 +332,11 @@ def retrieve_wind(l1,
                   fetch: float,
                   dir0,
                   norm0,
-                  sigma_norm0: list = [1.7, 0.8],
+                  sigma_norm0 = [1.7, 0.8],
                   sigma_imacs: list = [0.03e-4, 0.08e-4],
                   sigma_dir0: list = [1, 10],
                   sigma_dca: float = 5,
-                  rfac: list = [10, 1],
+                  rfac = [10, 1],
                   threshold_j: Optional[float] = 40,
                   threshold_nrcs: Optional[float] = 1,
                   filter_nrcs_length: Optional[int] = 5,
@@ -344,7 +355,8 @@ def retrieve_wind(l1,
     l1          = l1.transpose(*order)
 
     nrcs        = l1['nrcs'].sel(pol=pol).values
-    imacs       = np.imag(l1['macs'].sel(pol=pol).values)
+    imacs       = l1['macs'].sel(pol=pol).values
+    # imacs       = np.imag(l1['macs'].sel(pol=pol).values)
     cut_off     = l1['cut_off'].sel(pol=pol).values
     
     if dir0 is None:
@@ -385,7 +397,7 @@ def retrieve_wind(l1,
             sigma_nrcs_db=0.2,
             sigma_imacs=sigma_imacs[ind],
             sigma_dir0=sigma_dir0[ind],
-            sigma_norm0=sigma_norm0[ind],
+            sigma_norm0= sigma_norm0[ind],
             weight_nrcs=weight_nrcs[ind], 
             weight_imacs=weight_imacs[ind],
             window=None,
@@ -420,7 +432,8 @@ def retrieve_wind(l1,
     # apply filter to estimated Dopplers
     filt_wave_dop = np.full(np.shape(wave_dop), np.nan)
     for ind in range(3):
-        filt_wave_dop[:, :, ind] = gaussian_filter(wave_dop[:, :, ind], sigma=sigma_dca)
+        filt_wave_dop[:, :, ind] = nan_gaussian_filter(wave_dop[:, :, ind], sigma=sigma_dca)
+        # filt_wave_dop[:, :, ind] = generic_filter(wave_dop[:, :, ind], function=np.nanmedian, size=3, mode='nearest')
 
     # output wind vector and wave-Dopplers
     return w_u, w_v, filt_wave_dop
@@ -496,3 +509,12 @@ def resample_l1c(dic_l1,par):
 
 def conv2(x, y, mode='same'):
     return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
+
+def nan_gaussian_filter(data, sigma):
+    mask = np.isfinite(data).astype(float)
+    data_filled = np.nan_to_num(data, nan=0.0)
+
+    num = gaussian_filter(data_filled, sigma=sigma, mode='nearest')
+    den = gaussian_filter(mask,        sigma=sigma, mode='nearest')
+
+    return num / den

@@ -185,7 +185,7 @@ class FwdModelRIM(object):
                                     )
                                 )
         self.dca_crt        = xr.zeros_like(self.nrcs_crt)
-        self.imacs_crt      = xr.zeros_like(self.nrcs_crt)
+        self.imacs_crt      = xr.zeros_like(self.nrcs_crt,dtype=np.complex128)
         self.cut_off_crt    = xr.zeros_like(self.nrcs_crt)
         
         # Loop over all variables, interpolate and convert to cartesian
@@ -220,8 +220,9 @@ class FwdModelRIM(object):
                             self.imacsm.sel(sat=sat,pol=pol,iwa=iwa,incidence=inc).to_numpy(),
                             self.imacsm.sel(sat=sat,pol=pol,iwa=iwa,incidence=inc).isel(wind_direction=slice(1,3)).to_numpy()
                         ))
-                        tmp = spmp(polar_imacs,imacs_coords,order=order,mode="constant",cval=np.nan)
-                        self.imacs_crt.loc[{'sat': sat,'pol': pol,'iwa':iwa,'incidence':inc}] = tmp.reshape((nu, nu))
+                        tmp_r = spmp(np.real(polar_imacs),imacs_coords,order=order,mode="constant",cval=np.nan)
+                        tmp_i = spmp(np.imag(polar_imacs),imacs_coords,order=order,mode="constant",cval=np.nan)
+                        self.imacs_crt.loc[{'sat': sat,'pol': pol,'iwa':iwa,'incidence':inc}] = tmp_r.reshape((nu, nu)) + 1j*tmp_i.reshape((nu, nu))
 
                         # Cut-off
                         polar_cutoff = np.vstack((

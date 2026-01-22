@@ -372,10 +372,21 @@ class RetrievalModel(object):
 
                     # cost function for the iMACS
                     # in the first round we set the iMACS cost function to nearly zero, because iMACS needs a 'good' IWA
-                    imacs_tv = imacs_f[ind]
-                    var_imacs = sigma_imacs ** 2
-                    _diff = (imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - imacs_tv) ** 2
+                    
+                    # iMACS only
+                    # imacs_tv = imacs_f[ind]
+                    # var_imacs = sigma_imacs ** 2
+                    # _diff = (imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - imacs_tv) ** 2
+                    # j1b = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
+                    
+                    # MACS ratio
+                    imacs_tv = np.imag(imacs_f[ind])/np.real(imacs_f[ind])
+                    var_imacs = 0.14 ** 2
+                    lut_norm = (np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) /
+                                np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) )
+                    _diff = (lut_norm - imacs_tv) ** 2
                     j1b = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
+                    
                     if it == 0:
                         j1b = np.zeros(j1a.shape)
                     else:
@@ -533,6 +544,9 @@ class RetrievalModel(object):
         a[1, :] = 1 / wl * np.array([_col1,
                                      np.sin(inc_b_r_a) * np.sin(bist_ang_r_a)])
         return a
+    
+
+
 
 
 # %% End of class

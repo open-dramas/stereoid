@@ -782,7 +782,7 @@ def run_inversion(inv_config_path):
     # -- Read params
     par             = read_inv_config(inv_config_path)
     run_dir         = getattr(par,'main_out')
-    rfac            = getattr(par,'pyramid_factor').astype(int)
+    rfac            = np.atleast_1d(np.asarray(getattr(par,'pyramid_factor')).astype(int))
     pol             = 'M' # Move to cfg file
     
     # -- Read LUTs
@@ -836,7 +836,7 @@ def run_inversion(inv_config_path):
         dir0=dir0,
         sigma_imacs=getattr(par,'sigma_imacs'),
         sigma_dir0=getattr(par,'sigma_dir0'),
-        sigma_norm0=getattr(par,'sigma_norm0'),
+        sigma_norm0=np.atleast_1d(np.asarray(getattr(par,'sigma_norm0'))),
         rfac=rfac,
         threshold_j=getattr(par,'threshold_cost'),
         threshold_nrcs=getattr(par,'threshold_nrcs'),
