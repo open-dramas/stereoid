@@ -69,8 +69,7 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
 
     # monostatic backscatter (RIM)
     # Radar Imaging Model (RIM)
-    sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean,
-                                                      k_r=k_r)
+    sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean, k_r=k_r)
     _, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=obs_geo.inc_m, u_10=U_mean, fetch=fetch, k_r=k_r)
 
     s_sp=sigma_los[0]
@@ -83,8 +82,7 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
     
     #s_wbcr = sigma_los[3]
 
-    rat = (np.array([s_sp * (1 - qt), s_br * (1 - qt), s_wb * qt])
-           / (s_sp * (1 - qt) + s_br * (1 - qt) + s_wb * qt))
+    rat = (np.array([s_sp * (1 - qt), s_br * (1 - qt), s_wb * qt]) / (s_sp * (1 - qt) + s_br * (1 - qt) + s_wb * qt))
 
     # monostatic Doppler RIM (DopRIM)
     # FIXME: this is a bit ugly, DopRIM2023_DP calls implicitly backscatter_Kudry2023

@@ -79,14 +79,7 @@ def read_scene(par):
     for key in list(model.keys()):
         _shp = len(np.shape(model[key]))
         
-        # Remove nans
-        # if _shp == 2:
-        #     model[key] = tools.fill_nans_nearest(model[key])
-        
         if _shp == 3:
-            # model[key][:, :, 0] = tools.fill_nans_nearest(model[key][:, :, 0])
-            # model[key][:, :, 1] = tools.fill_nans_nearest(model[key][:, :, 1])
-            
             model[f"{key}_u"] = model[key][:, :, 0]
             model[f"{key}_v"] = model[key][:, :, 1]
             del model[key]
@@ -95,15 +88,12 @@ def read_scene(par):
     model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
     model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
     
-    # Replace values that give norm less than 1 with values that will
-    # give a norm of at least 4.
-    # wnd_norm = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    # wnd_norm_less_than_one_index = wnd_norm < 1
-    # Preserve the ratio of the two components so that the direction
-    # of the wind is not changed.
-    # model["wnd_u"][wnd_norm_less_than_one_index] = 4
-    # model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    # model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
+    # Mask values with wind speed less than 2
+    wnd_mask = model["wnd_norm"] < 2
+    model["wnd_u"][wnd_mask] = np.nan
+    model["wnd_v"][wnd_mask] = np.nan
+    model["wnd_norm"][wnd_mask] = np.nan
+    model["wnd_dir"][wnd_mask] = np.nan
 
     # Project current to estimate roughly interior currents:
     model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
