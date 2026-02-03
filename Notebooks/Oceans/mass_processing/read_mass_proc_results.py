@@ -8,8 +8,8 @@ import xarray as xr
 # USER CONFIGURATION
 # --------------------------------------------------
 
-# ROOT_DIR = Path("/project/harmony/Share/med/RESULTS")
-ROOT_DIR = Path("/Users/pconroy/postdoc/projects/develop_swb/RESULTS")
+ROOT_DIR = Path("/project/harmony/Share/med/RESULTS")
+# ROOT_DIR = Path("/Users/pconroy/postdoc/projects/develop_swb/RESULTS")
 
 INPUT_SUBDIR = 'input_scene'
 OUTPUT_SUBDIR = 'L1b'
