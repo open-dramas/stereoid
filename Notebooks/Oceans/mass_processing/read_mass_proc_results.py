@@ -36,11 +36,11 @@ OUTPUT_VARS = {
 BINS = {
     # "sat": [0,1,2],
     # "pol": [0,1],
-    "wnd_u": np.linspace(-20, 20, 41),
-    "wnd_v": np.linspace(-20, 20, 41),
-    "inc": np.linspace(30, 45, 31),
+    "wnd_u": np.linspace(-20, 20, 201),
+    "wnd_v": np.linspace(-20, 20, 201),
+    "inc": np.linspace(30*np.pi/180, 45*np.pi/180, 31),
     # "fetch": 10**np.linspace(np.log10(1), np.log10(2000), 10),   # output variable bins
-    "nrcs": np.linspace(0,0.015,1000)
+    "nrcs": np.linspace(0,0.1,250)
 }
 
 # --------------------------------------------------
@@ -145,10 +145,10 @@ ds_hist = xr.Dataset(
         "histogram": (("wnd_u", "wnd_v", "inc", "nrcs"), hist)
     },
     coords={
-        "wnd_u": BINS["wnd_u"],
-        "wnd_v": BINS["wnd_v"],
-        "inc": BINS["inc"],
-        "nrcs": BINS["nrcs"],
+        "wnd_u": BINS["wnd_u"][1:-1],
+        "wnd_v": BINS["wnd_v"][1:-1],
+        "inc": BINS["inc"][1:-1],
+        "nrcs": BINS["nrcs"][1:-1],
     },
     attrs={
         "title": "NRCS joint histogram",
