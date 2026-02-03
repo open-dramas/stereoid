@@ -17,6 +17,9 @@ OUTPUT_SUBDIR = 'L1b'
 INPUT_REGEX  = re.compile(r"^input_scene.nc$")
 OUTPUT_REGEX = re.compile(r"^NRCS_(.+)\.nc$")
 
+sat = 'S1'
+pol = 'M'
+
 # Variables in INPUT file (axes)
 INPUT_VARS = {
     # "sat": "sat",
@@ -88,18 +91,18 @@ hist = np.zeros(
 )
 
 for input_file, output_file, key in find_file_pairs(ROOT_DIR):
-    print(f"Processing pair: {key}")
+    print(f"Processing run: {key}")
 
     with xr.open_dataset(input_file) as ds_in, xr.open_dataset(output_file) as ds_out:
 
         # Extract input variables
         wnd_u = ds_in["wnd_u"].values
         wnd_v = ds_in["wnd_v"].values
-        inc = ds_out["inc"].sel(sat='S1').values
+        inc = ds_out["inc"].sel(sat=sat).values
         # fetch = ds_out[INPUT_VARS["fetch"]].values
 
         # Extract output variable
-        nrcs = ds_out["nrcs"].sel(sat='S1',pol='M').values
+        nrcs = ds_out["nrcs"].sel(sat=sat,pol=pol).values
 
         # Broadcast to common shape if needed
         wnd_u, wnd_v, inc, nrcs = np.broadcast_arrays(wnd_u, wnd_v, inc, nrcs)
@@ -145,10 +148,10 @@ ds_hist = xr.Dataset(
         "histogram": (("wnd_u", "wnd_v", "inc", "nrcs"), hist)
     },
     coords={
-        "wnd_u": BINS["wnd_u"][1:-1],
-        "wnd_v": BINS["wnd_v"][1:-1],
-        "inc": BINS["inc"][1:-1],
-        "nrcs": BINS["nrcs"][1:-1],
+        "wnd_u": BINS["wnd_u"][0:-1],
+        "wnd_v": BINS["wnd_v"][0:-1],
+        "inc": BINS["inc"][0:-1],
+        "nrcs": BINS["nrcs"][0:-1],
     },
     attrs={
         "title": "NRCS joint histogram",
@@ -156,4 +159,4 @@ ds_hist = xr.Dataset(
     },
 )
 
-ds_hist.to_netcdf(os.path.join(ROOT_DIR,'overall_nrcs_result_histogram'))
+ds_hist.to_netcdf(os.path.join(ROOT_DIR,f'nrcs_result_histogram_{sat}_{pol}.nc'))
