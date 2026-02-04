@@ -164,10 +164,11 @@ def read_scenario_swath(
     scene   = scene.where(tsc>1e-6)
     
     #FIXME: In the future, just return this xarray. For now convert to dictionary to match the other model readers
-    wnd_u   = scene['wnd_u'].values
-    wnd_v   = scene['wnd_v'].values
-    lat     = scene['lat'].values
-    lon     = scene['lon'].values
+    wnd_u       = scene['wnd_u'].values
+    wnd_v       = scene['wnd_v'].values
+    lat         = scene['lat'].values
+    lon         = scene['lon'].values
+    rot_angle   = scene['rot_angle'].values
 
     dic_out = {
         'wnd': np.stack([wnd_u,wnd_v],axis=-1),
@@ -175,7 +176,8 @@ def read_scenario_swath(
         'lat': lat,
         'az': scene.az.values,
         'grg': scene.grg.values,
-        'grid_spacing': l1_resolution}
+        'grid_spacing': l1_resolution,
+        'rot_angle': rot_angle}
 
     # Currents are not always provided
     if 'tsc_u' in scene.data_vars:

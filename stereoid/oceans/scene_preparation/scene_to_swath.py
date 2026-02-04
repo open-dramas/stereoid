@@ -84,6 +84,9 @@ def data2swath(par_file,
     rot_m[:,:,1,0] =  np.sin(rot_angle)
     rot_m[:,:,1,1] =  np.cos(rot_angle)
     
+    # the rotation is (approx) constant in azimuth but varies a little in range. keep this to apply rotation to the wave spectra
+    rot_out = rot_angle[0,:]
+    
     # prepare target points (flatten)
     pts = np.column_stack((sw_lats.ravel(), sw_lons.ravel()))
     
@@ -99,6 +102,7 @@ def data2swath(par_file,
             wnd_u=(["az", "grg"], wnd[:,:,0]),
             wnd_v=(["az", "grg"], wnd[:,:,1]),
             northing = (["az", "grg"], sw_northing),
+            rot_angle = (["az", "grg"], rot_angle),
         ),
         coords=dict(
             grg = (["grg"], np.arange(sw_lats.shape[1]) * swth.grg_smp),

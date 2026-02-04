@@ -256,11 +256,25 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
         ws["efth"] = ws.efth * np.pi / 180
 
+        # Debugging plot for wave spectra roations
+        # import stereoid.oceans.visualization.wave_spectra_plot as wsplt
+        # wsplt.plot_polar_efth(ws,lat=model['lat'][-1,-1],lon=model['lon'][-1,-1],figsize=(8,6),rad_lims=(0,0.9),vmax=1e-3,style='nautical')
+
         # Convert from the trigonometric convention to the nautical to
         # match our saved SWAN data.
         ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
         ws = ws.sortby("dir")
+        
+        # Apply rotation angle to wave spectrum
+        if getattr(par,'model_reader') == 'swath':
+            # Rotation is approximately constant in azimuth, only varies a little in range
+            rot_angle = np.mean(model['rot_angle'][0,:] * 180/np.pi)
+        else:
+            rot_angle = getattr(par,'rot_angle')
 
+        ws = ws.assign_coords({"dir": (ws.dir - rot_angle) % 360})
+        ws = ws.sortby("dir")
+        print('test')
         
     else:
         ws = None   

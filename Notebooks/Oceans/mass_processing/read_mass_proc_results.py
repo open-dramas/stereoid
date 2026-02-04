@@ -41,7 +41,7 @@ BINS = {
     # "pol": [0,1],
     "wnd_u": np.linspace(-20, 20, 201),
     "wnd_v": np.linspace(-20, 20, 201),
-    "inc": np.linspace(31*np.pi/180, 50.59*np.pi/180, 31),
+    "inc": np.linspace(31*np.pi/180, 50.59*np.pi/180, 41),
     # "fetch": 10**np.linspace(np.log10(1), np.log10(2000), 10),   # output variable bins
     "nrcs": np.linspace(0,0.1,250)
 }
