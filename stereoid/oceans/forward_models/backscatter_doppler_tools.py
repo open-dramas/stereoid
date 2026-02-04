@@ -667,7 +667,7 @@ def add_noise(l1_in, model, par, dic_geom: dict):
         
         #FIXME: No synchronization error considered in wave mode
         nrcs, dop = radarm.add_errors(nrcs, dop, f0=f0)
-        data_out = xr.merge([nrcs,dop], compat='override')
+        l1_out = xr.merge([nrcs,dop], compat='override')
     
     else:
     # -- Simulate the TOPS bursts and artifacts, then re-stitch the bursts back together
@@ -738,60 +738,66 @@ def add_noise(l1_in, model, par, dic_geom: dict):
 
         # Filter and downsample back to original resolution
         if osr <= 1:
-            data_out = stitched
+            l1_out                    = l1_in
+            l1_out['nrcs']            = stitched['nrcs']
+            l1_out['std_nrcs']        = stitched['std_nrcs']
+            l1_out['dop']             = stitched['dop']
+            l1_out['std_dop']         = stitched['std_dop']
+            l1_out['ati_sync_err']    = stitched['ati_sync_err']
+            l1_out['azimuth_time']    = stitched['azimuth_time']
 
         else:
-            data_out    = xr.merge([nrcs, dop],compat='override')
+            l1_out      = l1_in
             ml_fac      = int(np.floor(dx/posting))
             shape_init  = [nrcs.sizes['az'],nrcs.sizes['grg']]
         
-            data_out = data_out.assign(std_nrcs=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['nrcs'])))
-            data_out = data_out.assign(std_dop=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['dop'])))
-            data_out = data_out.assign(ati_sync_err=(('az','grg','sat','pol'), np.nan*np.ones_like(data_out['dop'])))
+            l1_out = l1_out.assign(std_nrcs=(('az','grg','sat','pol'), np.nan*np.ones_like(l1_out['nrcs'])))
+            l1_out = l1_out.assign(std_dop=(('az','grg','sat','pol'), np.nan*np.ones_like(l1_out['dop'])))
+            l1_out = l1_out.assign(ati_sync_err=(('az','grg','sat','pol'), np.nan*np.ones_like(l1_out['dop'])))
 
             # Loop over all aquisitions, interpolate and downsample
-            # Ideally we could just use coarsen() for this, but it does a bad job with downsampling
+            # Ideally we could just use coarsen() for this, but it does a bad job with downsampling,
             # also it will just apply a boxcar filter which we dont want
             # Divide stds by increase in multilooking factor
             for sat in stitched['nrcs'].sat:
                 for pol in stitched['nrcs'].pol:
                     nrcs_filt = gaussian_filter(stitched['nrcs'].sel(sat=sat,pol=pol),ml_fac/2)
-                    data_out['nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
+                    l1_out['nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
 
                     std_nrcs = stitched['std_nrcs'].sel(sat=sat,pol=pol).values
-                    data_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs, shape_init)/np.sqrt(ml_fac)
+                    l1_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs, shape_init)/np.sqrt(ml_fac)
 
                     dop_filt = gaussian_filter(stitched['dop'].sel(sat=sat,pol=pol),ml_fac/2)
-                    data_out['dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
+                    l1_out['dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
 
                     std_dop = stitched['std_dop'].sel(sat=sat,pol=pol).values
-                    data_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop, shape_init)/np.sqrt(ml_fac)
+                    l1_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop, shape_init)/np.sqrt(ml_fac)
                 
                     sync_err = stitched['ati_sync_err'].sel(sat=sat,pol=pol).to_numpy()
-                    data_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
+                    l1_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
 
             # CHECK: make sure interpolation over discontinuous jumps doesn't mess up, maybe use 'nearest'
-            sensing_time = stitched.sensing_time.interp_like(data_out, method="linear", kwargs={"fill_value": "extrapolate"})
-            data_out = data_out.assign(sensing_time=(("az","grg"), sensing_time.data))
+            sensing_time = stitched.sensing_time.interp_like(l1_out, method="linear", kwargs={"fill_value": "extrapolate"})
+            l1_out = l1_out.assign(sensing_time=(("az","grg"), sensing_time.data))
 
             # Azimuth time is independent of range, so only keep a 1D record
             azimuth_time = dr_resample.lincongrid1d(stitched['azimuth_time'][:,0].to_numpy(),shape_init[0])
-            data_out = data_out.assign_coords(azimuth_time=("az", azimuth_time))
+            l1_out = l1_out.assign_coords(azimuth_time=("az", azimuth_time))
 
-        data_out.attrs['noise'] = 1
+        l1_out.attrs['noise'] = 1
 
     # Estimate noise in the cross-pol COV term
     # This assumes full correlation between polarizations. Not true, but consistent with the 
     # cov calculation in backscatter_doppler. 
     cov         = l1_in['cov_r'].values + 1j*l1_in['cov_i'].values
-    cov_std     = np.sqrt(data_out['std_nrcs'].sel(pol='m').values * data_out['std_nrcs'].sel(pol='M').values)
+    cov_std     = np.sqrt(l1_out['std_nrcs'].sel(pol='m').values * l1_out['std_nrcs'].sel(pol='M').values)
     cov_noisy   = cov + np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2) + 1j*np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2)
 
-    data_out['cov_r'] = (('az','grg','sat'), np.real(cov_noisy))
-    data_out['cov_i'] = (('az','grg','sat'), np.imag(cov_noisy))
-    data_out = data_out.assign({'cov_std': (('az','grg','sat'), cov_std)})
+    l1_out['cov_r'] = (('az','grg','sat'), np.real(cov_noisy))
+    l1_out['cov_i'] = (('az','grg','sat'), np.imag(cov_noisy))
+    l1_out = l1_out.assign({'cov_std': (('az','grg','sat'), cov_std)})
 
-    return data_out
+    return l1_out
 
 def resample_l1(data,osr):
     grg             = data.grg.to_numpy()
@@ -807,28 +813,6 @@ def resample_l1(data,osr):
 
     da_resampled    = data.interp(grg=grg_new, az=az_new, method="linear", kwargs={"fill_value": "extrapolate"})
     da_resampled[:] = data_resampled
-    
-    # # This is a sin
-    # if key == 'nrcs':
-    #     data_resampled_ds = data_resampled_ds.assign(
-    #         nrcs=(["az", "grg", "sat", "pol"], data_resampled)
-    #     )
-    # elif key == 'dop':
-    #     data_resampled_ds = data_resampled_ds.assign(
-    #         dop=(["az", "grg", "sat", "pol"], data_resampled)
-    #     )
-    # elif key == 'imacs':
-    #     data_resampled_ds = data_resampled_ds.assign(
-    #         imacs=(["az", "grg", "sat", "pol"], data_resampled)
-    #     )
-    # elif key == 'rmacs':
-    #     data_resampled_ds = data_resampled_ds.assign(
-    #         rmacs=(["az", "grg", "sat", "pol"], data_resampled)
-    #     )
-    # elif key == 'cut_off':
-    #     data_resampled_ds = data_resampled_ds.assign(
-    #         cut_off=(["az", "grg", "sat", "pol"], data_resampled)
-    #     )
 
     da_resampled = da_resampled.assign_attrs(
         resolution=(az[1] - az[0]), resolution_units="m", posting=d_az_new, posting_units="m"

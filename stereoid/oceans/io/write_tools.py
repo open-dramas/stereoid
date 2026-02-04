@@ -449,7 +449,7 @@ def save_l1b(l1b, par, noise):
     # -- Prepare datasets
     # NRCS dataset
     if 'NRCS' in l1_variables:
-        vars_to_keep = ["nrcs", "std_nrs", "q"]
+        vars_to_keep = ["nrcs", "std_nrcs", "q", "fetch"]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         nrcs_out = l1b[list_to_keep]
         nrcs_out.attrs = dict(
@@ -470,7 +470,7 @@ def save_l1b(l1b, par, noise):
     
     # Dop dataset
     if 'GDC' in l1_variables:        
-        vars_to_keep = ["dop", "std_dop", "wave_dop", "tsc_dop", "q"]
+        vars_to_keep = ["dop", "std_dop", "wave_dop", "tsc_dop", "q", "fetch"]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         dop_out = l1b[list_to_keep]
         dop_out.attrs = dict(
@@ -491,7 +491,7 @@ def save_l1b(l1b, par, noise):
     
     # COV dataset
     if 'COV' in l1_variables:        
-        vars_to_keep = ["nrcs", "cov_r", "cov_i", "q"]
+        vars_to_keep = ["nrcs", "cov_r", "cov_i", "cov_std", "q", "fetch"]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         cov_out = l1b[list_to_keep]
         cov_out.attrs = dict(
