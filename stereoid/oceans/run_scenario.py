@@ -268,7 +268,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         # Apply rotation angle to wave spectrum
         if getattr(par,'model_reader') == 'swath':
             # Rotation is approximately constant in azimuth, only varies a little in range
-            rot_angle = np.mean(model['rot_angle'][0,:] * 180/np.pi)
+            rot_angle = np.nanmean(model['rot_angle'] * 180/np.pi)
         else:
             rot_angle = getattr(par,'rot_angle')
 

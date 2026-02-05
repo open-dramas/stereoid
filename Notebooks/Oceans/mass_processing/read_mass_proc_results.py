@@ -43,7 +43,7 @@ BINS = {
     "wnd_v": np.linspace(-20, 20, 201),
     "inc": np.linspace(31*np.pi/180, 50.59*np.pi/180, 41),
     # "fetch": 10**np.linspace(np.log10(1), np.log10(2000), 10),   # output variable bins
-    "nrcs": np.linspace(0,0.1,250)
+    "nrcs": np.linspace(-25,-5,250)
 }
 
 # --------------------------------------------------
@@ -98,11 +98,11 @@ for input_file, output_file, key in find_file_pairs(ROOT_DIR):
         # Extract input variables
         wnd_u = ds_in["wnd_u"].values
         wnd_v = ds_in["wnd_v"].values
-        inc = ds_out["inc"].sel(sat=sat).values
+        inc = ds_out["inc"].sel(sat='S1').values
         # fetch = ds_out[INPUT_VARS["fetch"]].values
 
-        # Extract output variable
-        nrcs = ds_out["nrcs"].sel(sat=sat,pol=pol).values
+        # Extract output variable(s)
+        nrcs = 10*np.log10(ds_out["nrcs"].sel(sat=sat,pol=pol).values)
 
         # Broadcast to common shape if needed
         wnd_u, wnd_v, inc, nrcs = np.broadcast_arrays(wnd_u, wnd_v, inc, nrcs)
