@@ -329,10 +329,9 @@ def filter_nrcs(
 def retrieve_wind(
     l1,
     retm, 
-    dir0,
     norm0,
-    par
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    dir0,
+    par):
     
     ''' Wind stress retrieval '''
     # Read parameters
@@ -360,7 +359,6 @@ def retrieve_wind(
     if norm0 is None:
         norm0=np.zeros_like(l1['nrcs'].sel(sat='S1',pol=pol).values)
 
-    dir0        = np.degrees(dir0)
     wnd_dir     = dir0.copy()
     wnd_norm    = norm0.copy()
 

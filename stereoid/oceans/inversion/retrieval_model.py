@@ -165,7 +165,6 @@ class RetrievalModel(object):
         weight_imacs    = getattr(par,'weight_imacs')[pyramid_ind]
         weight_nrcs     = getattr(par,'weight_nrcs')[pyramid_ind]
         shp_in          = nrcs.shape
-        dir0            = np.radians(dir0)
         
         # Read LUT data
         if not (self.check_obs_geo() and self.luts_ready):
