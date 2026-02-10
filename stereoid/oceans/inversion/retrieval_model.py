@@ -4,7 +4,6 @@ from typing import Optional, Tuple
 
 import xarray as xr
 from drama import constants as cnst
-import drama.utils as drtls
 import matplotlib.pyplot as plt
 
 import stereoid.utils.tools as tools
@@ -177,7 +176,7 @@ class RetrievalModel(object):
         dca_lut     = xr.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
         imacs_lut   = xr.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
         cut_off_lut = xr.where(np.isnan(self.cut_off_lut), 1e3, self.cut_off_lut)
-        inc_ind     = self.incm_ind_lr + np.zeros_like(nrcs[..., 0]).astype(int)
+        inc_ind     = self.incm_ind_lr + np.zeros_like(nrcs[..., 0]).astype(int) # type: ignore
         inc_ind     = inc_ind.flatten()
         
         # Numba does not like xarrays so we have to do this
@@ -237,6 +236,8 @@ class RetrievalModel(object):
                 # in the first guess we assume iwa=0.84 (fully developed) as nrcs has a weak dependence on wave age
                 # we take therefore a cut-off index of 0 (cut-off at fully developed sea)
                 cut_off_ind = 0
+                u_ind       = 0
+                v_ind       = 0
 
                 # LUTs have the following indices:
                 #   0: w_u 
@@ -299,8 +300,8 @@ class RetrievalModel(object):
                 wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
 
                 # Update cost function values
-                j1amat[ind]     = j1a[v_ind, u_ind]
-                j1bmat[ind]     = j1b[v_ind, u_ind]
+                j1amat[ind]     = j1a[v_ind, u_ind] # type: ignore
+                j1bmat[ind]     = j1b[v_ind, u_ind] # type: ignore
                 j1d0mat[ind]    = j1d0[v_ind, u_ind]
 
         # Return flattened outputs to original shape
