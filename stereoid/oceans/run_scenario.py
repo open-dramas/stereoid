@@ -101,15 +101,6 @@ def read_inv_config(inv_config):
     # Result directory
     run_dir = os.path.join(getattr(par,'fwd_model_dir'),getattr(par,'run_name'))
     setattr(par,'run_dir',run_dir)
-    
-    # FIXME: this is a bit stupid
-    if type(getattr(par,'dir0')) is str:
-        if getattr(par,'dir0') == 'None':
-            setattr(par,'dir0',None)
-
-    if type(getattr(par,'norm0')) is str:
-        if getattr(par,'norm0') == 'None':
-            setattr(par,'norm0',None)
 
     return par
 
@@ -615,7 +606,6 @@ def run_inversion(inv_config_path):
     par             = read_inv_config(inv_config_path)
     run_dir         = getattr(par,'run_dir')
     
-    
     # -- Read LUTs
     lut = retrieval_tools.read_lut_xr(par)
 
@@ -635,19 +625,10 @@ def run_inversion(inv_config_path):
     # -- Read prior(s)
     # This is used as an initial guess for the wind direction and speed. 
     # Operationally this would come from a numerical weather model
-    if getattr(par,'dir0'):
-        par_fwd     = read_fwd_config(getattr(par,'fwd_config_file'))
-        model, _    = scene_tools.read_scene(par_fwd)
-        dir0        = model['wnd_dir']
-    else:
-        dir0 = None
-
-    if getattr(par,'norm0'):
-        par_fwd     = read_fwd_config(getattr(par,'fwd_config_file'))
-        model, _    = scene_tools.read_scene(par_fwd)
-        norm0       = model['wnd_norm']
-    else:
-        norm0 = None
+    par_fwd     = read_fwd_config(getattr(par,'fwd_config_file'))
+    model, _    = scene_tools.read_scene(par_fwd)
+    dir0        = model['wnd_dir']
+    norm0       = model['wnd_norm']
 
     # -- Compute Geometry
     print('Compute Geometry')

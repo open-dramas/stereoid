@@ -342,7 +342,7 @@ def retrieve_wind(
     
     # Move to cfg file
     pol                 = 'M' 
-    wave_dop_filt_len   = 3
+    output_filt_len     = 1.5
     
     # Make sure everything is sorted correctly
     l1          = tools.sort_dataset(l1)
@@ -410,8 +410,8 @@ def retrieve_wind(
             w_v_tmp = w_v
 
         # update first-guess wind speed and direction
-        wnd_dir = np.rad2deg(np.arctan2(w_v_tmp, w_u_tmp))
-        wnd_norm = np.sqrt(w_u_tmp**2 + w_v_tmp**2)
+        wnd_dir     = np.arctan2(w_v_tmp, w_u_tmp)
+        wnd_norm    = np.sqrt(w_u_tmp**2 + w_v_tmp**2)
 
     # clear NaN's
     if threshold_cost is not None:
@@ -420,9 +420,12 @@ def retrieve_wind(
 
     # apply filter to estimated Dopplers
     filt_wave_dop = wave_dop
-    if wave_dop_filt_len is not None:
+    if output_filt_len is not None:
         for ind in range(3):
-            filt_wave_dop[:, :, ind] = nan_gaussian_filter(wave_dop[:, :, ind], sigma=wave_dop_filt_len)
+            filt_wave_dop[:, :, ind] = nan_gaussian_filter(wave_dop[:, :, ind], sigma=output_filt_len)
+        
+        w_v = nan_gaussian_filter(w_u, sigma=output_filt_len)    
+        w_v = nan_gaussian_filter(w_v, sigma=output_filt_len)
 
     # output wind vector and wave-Dopplers
     return w_u, w_v, filt_wave_dop
