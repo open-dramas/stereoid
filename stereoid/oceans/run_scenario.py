@@ -2,11 +2,9 @@
 # Contains modules needed to run rowrd model, inversion and LUT generation
 
 import os
-import shutil
 import numpy as np
 import xarray as xr
 from drama.io import cfg as cfg
-from drama.io.cfg import ConfigFile
 from datetime import datetime
 
 from stereoid.oceans.forward_models.RIM_constants import constants as co
@@ -274,7 +272,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
 
         ws = ws.assign_coords({"dir": (ws.dir - rot_angle) % 360})
         ws = ws.sortby("dir")
-        print('test')
+        print('rot_angle')
         
     else:
         ws = None   
@@ -599,7 +597,7 @@ def worker_lut(*args):
 
 
 
-def run_inversion(config_in):
+def run_inversion(inv_config_path):
     """Runs the harmony/stereoid inversion based on a user-specified 
     configuration file for L2 product generation. 
     Refer to Harmony Oceans and Air-Sea Interations ATBD for details.
@@ -614,29 +612,15 @@ def run_inversion(config_in):
     """
     
     # -- Read params
-    if isinstance(config_in, str):
-        par = read_inv_config(config_in)
-        inv_config_path = config_in
-        
-    elif isinstance(config_in, ConfigFile):
-        par = config_in
-        inv_config_path = getattr(par,'inv_config_path')
-    
-    else:
-        raise TypeError(f"Expected str or ConfigFile, got {type(config_in).__name__}")
-        
+    par             = read_inv_config(inv_config_path)
     run_dir         = getattr(par,'run_dir')
-    rfac            = getattr(par,'pyramid_factor').astype(int)
-    pol             = 'M' # Move to cfg file
+    
     
     # -- Read LUTs
     lut = retrieval_tools.read_lut_xr(par)
-    
-    # -- Convert LUT to cartesian
-    # lut = retrieval_tools.lut_pol2cart(lut_in, par, order=3)
 
     # -- Read L1 data
-    print('Read Data')
+    print('Read L1 Data')
     l1 = retrieval_tools.read_L1_xr(run_dir,par)
     
     # Read some attributes from the L1 data
@@ -644,30 +628,27 @@ def run_inversion(config_in):
     latitude         = l1['lat'].values
     az               = l1['az'].values
     grg              = l1['grg'].values
-    incidence        = l1['inc'].sel(sat='S1').values
-    fetch            = l1.attrs['fetch']
-    scenario         = l1.attrs['scenario']
-    spec_run         = l1.attrs['spec_run']
+    incidence        = l1['inc'].loc[:,'S1'].values
+    # scenario         = l1.attrs['scenario']
+    # spec_run         = l1.attrs['spec_run']
     
     # -- Read prior(s)
     # This is used as an initial guess for the wind direction and speed. 
     # Operationally this would come from a numerical weather model
-    if getattr(par,'dir0') or getattr(par,'norm0'):
+    if getattr(par,'dir0'):
         par_fwd     = read_fwd_config(getattr(par,'fwd_config_file'))
         model, _    = scene_tools.read_scene(par_fwd)
-        if getattr(par,'dir0'):
-            dir0    = model['wnd_dir']
-        else:
-            dir0    = None
-        
-        if getattr(par,'norm0'):
-            norm0   = model['wnd_norm']
-        else:
-            norm0   = None
+        dir0        = model['wnd_dir']
     else:
-        dir0    = None
-        norm0   = None
-        
+        dir0 = None
+
+    if getattr(par,'norm0'):
+        par_fwd     = read_fwd_config(getattr(par,'fwd_config_file'))
+        model, _    = scene_tools.read_scene(par_fwd)
+        norm0       = model['wnd_norm']
+    else:
+        norm0 = None
+
     # -- Compute Geometry
     print('Compute Geometry')
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
@@ -677,61 +658,29 @@ def run_inversion(config_in):
 
     # -- Retrieve wind
     print('Retrieve wind')
-    # wind_u, wind_v, wave_dop, j1a, j1b, j1d0, u0_res, v0_res, nrcs_res, imacs_res = retrieval_tools.retrieve_wind(
-    wind_u, wind_v, wave_dop, j1a, j1b, j1d0 = retrieval_tools.retrieve_wind(
-        par,
-        l1, 
-        retm, 
-        fetch=fetch,
-        norm0=norm0,
-        dir0=dir0,
-        sigma_imacs=getattr(par,'sigma_imacs'),
-        sigma_dir0=getattr(par,'sigma_dir0'),
-        sigma_norm0=getattr(par,'sigma_norm0'),
-        rfac=rfac,
-        threshold_j=getattr(par,'threshold_cost'),
-        threshold_nrcs=getattr(par,'threshold_nrcs'),
-        filter_nrcs_length=getattr(par,'filter_nrcs_length'),
-        weight_imacs=getattr(par,'weight_imacs'),
-        weight_nrcs=getattr(par,'weight_nrcs'),
-        pol=pol
-    )
-
-    # l2 = retrieval_tools.retrieve_wind_pyramid(
-    #     par, 
-    #     l1, 
-    #     lut, 
-    #     norm0=norm0, 
-    #     dir0=dir0)
+    wind_u, wind_v, wave_dop = retrieval_tools.retrieve_wind(l1, retm, norm0, dir0, par)
 
     # -- Retrieve current
     print('Retrieve currents')
     tsc_u, tsc_v, tsc_u_no_wnd, tsc_v_no_wnd = retrieval_tools.retrieve_tsc(l1, retm, wave_dop)
 
     # -- Save output
-    print('Save outputs')
-    odic = {
-        'wnd_u': wind_u, 
-        'wnd_v': wind_v, 
-        'dca': wave_dop, 
-        'tsc_u': tsc_u,
-        'tsc_v': tsc_v, 
-        'tsc_u_no_wnd': tsc_u_no_wnd,
-        'tsc_v_no_wnd': tsc_v_no_wnd,
-        'j1a': j1a, 
-        'j1b': j1b, 
-        'j1d0': j1d0,
-        # 'u0_res': u0_res, 
-        # 'v0_res':v0_res, 
-        # 'nrcs_res': nrcs_res, 
-        # 'imacs_res': imacs_res, 
-        'longitude': longitude, 
-        'latitude': latitude,
-        'az': az,
-        'grg': grg,
-        'scenario': scenario,
-        'spec_run': spec_run}
-      
+    print('Saving outputs')
+    odic = {'wnd_u': wind_u, 
+            'wnd_v': wind_v, 
+            'dca': wave_dop, 
+            'tsc_u': tsc_u,
+            'tsc_v': tsc_v, 
+            'tsc_u_no_wnd': tsc_u_no_wnd,
+            'tsc_v_no_wnd': tsc_v_no_wnd, 
+            'longitude': longitude, 
+            'latitude': latitude,
+            'az': az,
+            'grg': grg,
+            'scenario': getattr(par_fwd,'scenario'),
+            'spec_run': getattr(par_fwd,'scenario')
+            }  
+
     write_tools.save_L2(odic, par)
     
     postprocessing.write_report_inv(par)

@@ -1,0 +1,429 @@
+import os
+import numpy as np
+from typing import Optional, Tuple
+
+import xarray as xr
+from drama import constants as cnst
+import drama.utils as drtls
+import matplotlib.pyplot as plt
+
+import stereoid.utils.tools as tools
+from stereoid.oceans.forward_models.forward_model import ind_clip
+
+__author__ = "Paco Lopez Dekker"
+__email__ = "F.LopezDekker@tudeft.nl"
+
+# %% RetrievalModel class
+G = 9.81
+X_0 = 22E3
+
+
+class RetrievalModel(object):
+    def __init__(
+        self, 
+        fwd_model, 
+        obs_geo_a, 
+        obs_geo_b,
+        grid_spacing: Optional[float] = 1e3,
+        wave_doppler_corr_length: Optional[float] = 20e3,
+        cartesian: Optional[bool] = True,
+        progress_bar: Optional[bool] = True,
+        f0=5.405e9):
+        
+        self.progress_bar = progress_bar
+        self.f0 = f0
+        self.fwdm = fwd_model
+        self.obs_geo_a = obs_geo_a
+        self.obs_geo_b = obs_geo_b
+        self.cartesian = cartesian
+        # Set inc to smallest in LUT
+        self.incm = 0
+        self.incb = 0
+        # Set wave age to the mean value in LUT
+        self.waveage = self.fwdm.waveagev
+        self.stereo = self.fwdm.stereo
+        # read from obs_geo
+        self.__inc_m = self.obs_geo_a.inc_m
+        if self.obs_geo_a.degrees:
+            self.__inc_m_d = self.__inc_m
+        else:
+            self.__inc_m_d = np.degrees(self.__inc_m)
+        self.incm_ind = ind_clip(np.round((self.__inc_m_d - self.fwdm.inc_min)/ self.fwdm.inc_step).astype(int),
+                                 self.fwdm.incv.size)
+        self.__inc_b = self.obs_geo_a.inc_b
+        self.__inc_b_a = self.obs_geo_a.inc_b
+        self.__inc_b_b = self.obs_geo_b.inc_b
+        # The following is to work with a monostatic equivalent,
+        # which should be phased out
+        self.__incb_eq = (self.__inc_b + self.__inc_m) / 2
+        self.incb_ind = ind_clip(np.round((self.__incb_eq - self.fwdm.inc_min)/ self.fwdm.inc_step).astype(int), self.fwdm.incv.size)
+        self.__bist_ang_az = self.obs_geo_a.bist_ang
+        self.__inc_b_a = self.obs_geo_a.inc_b
+        self.__inc_b_b = self.obs_geo_b.inc_b
+        if type(self.__bist_ang_az) == np.ndarray:
+            self.bist_wdir_indoff = (np.round(self.__bist_ang_az / 2 / self.fwdm.wdir_step)).astype(int)
+        else:
+            self.bist_wdir_indoff = int(np.round(self.__bist_ang_az / 2 / self.fwdm.wdir_step))
+        self.luts_ready = False
+        self.grid_spacing = grid_spacing
+        self.wave_doppler_corr_length = wave_doppler_corr_length
+
+    def check_obs_geo(self):
+        uptodate = (np.all(self.obs_geo_a.inc_m == self.__inc_m) and
+                    np.all(self.obs_geo_a.inc_b == self.__inc_b) and
+                    np.all(self.obs_geo_a.bist_ang == self.__bist_ang_az))
+        if uptodate:
+            return True
+        else:
+            self.__inc_m = self.obs_geo_a.inc_m
+            # self.incm_ind = np.abs(self.fwdm.incv - self.__inc_m).argmin()
+            self.incm_ind = ind_clip(np.round((self.__inc_m - self.fwdm.inc_min)/ self.fwdm.inc_step).astype(int), 
+            self.fwdm.incv.size)
+            self.__inc_b = self.obs_geo_a.inc_b
+            self.__inc_b_a = self.obs_geo_a.inc_b
+            self.__inc_b_b = self.obs_geo_b.inc_b
+            self.__incb_eq = (self.__inc_b + self.__inc_m) / 2
+            self.incb_ind = np.abs(self.fwdm.incv - self.__incb_eq).argmin()
+            self.__bist_ang_az = self.obs_geo_a.bist_ang
+            self.__bist_ang_az_a = self.obs_geo_a.bist_ang
+            self.__bist_ang_az_b = self.obs_geo_b.bist_ang
+            self.bist_wdir_indoff = int(np.round(self.__bist_ang_az / 2
+                                                 / self.fwdm.wdir_step))
+            self.luts_ready = False
+            return False
+
+    @property
+    def waveage(self):
+        return self.__waveage
+
+    @waveage.setter
+    def waveage(self, waveage):
+        self.__waveage = waveage
+        try:
+            _diff = self.fwdm.isv_waveagev - waveage
+            self.isv_waveage_ind = np.abs(_diff).argmin()
+        except:
+            print("No ISV data")
+        self.luts_ready = False
+
+    def prepare_luts(self):
+        
+        # LUTs have the following indices:
+        #   0: w_u 
+        #   1: w_v 
+        #   2: incidence 
+        #   3: iwa
+        #   4: pol
+        #   5: sat
+        order = ['w_v','w_u','incidence','iwa','pol','sat']
+
+        self.nrcs_lut       = self.fwdm.nrcs_crt.transpose(*order)
+        self.dca_lut        = self.fwdm.dca_crt.transpose(*order)
+        self.imacs_lut      = self.fwdm.imacs_crt.transpose(*order)
+        self.cut_off_lut    = self.fwdm.cut_off_crt.transpose(*order)
+
+        # Make sure everything is sorted in the correct order
+        self.nrcs_lut       = tools.sort_dataset(self.nrcs_lut)
+        self.dca_lut        = tools.sort_dataset(self.dca_lut)
+        self.imacs_lut      = tools.sort_dataset(self.imacs_lut)
+        self.cut_off_lut    = tools.sort_dataset(self.cut_off_lut)
+
+        self.luts_ready = True
+
+    def retrieval_2(
+        self, 
+        nrcs: np.ndarray, 
+        imacs: np.ndarray, 
+        cut_off: np.ndarray,
+        dir0,
+        norm0,
+        pyramid_ind,
+        pol,
+        par):
+          
+        """
+        Estimate wind using brute force loop.
+        Parameters
+        ----------
+        nrcs: np.ndarray, 
+        imacs: np.ndarray, 
+        cut_off: np.ndarray,
+        dir0: np.ndarray,
+        norm0: np.ndarray,
+        pyramid_ind,  
+        par,
+
+        Returns
+        -------
+
+        """
+        
+        # Read params
+        sigma_nrcs_db   = getattr(par,'sigma_nrcs_db')
+        sigma_imacs     = np.atleast_1d(np.asarray(getattr(par,'sigma_imacs')))[pyramid_ind]
+        sigma_norm0     = np.atleast_1d(np.asarray(getattr(par,'sigma_norm0')))[pyramid_ind]
+        sigma_nrcs_scl  = (10**(sigma_nrcs_db/10) - 1)
+        weight_imacs    = getattr(par,'weight_imacs')[pyramid_ind]
+        weight_nrcs     = getattr(par,'weight_nrcs')[pyramid_ind]
+        shp_in          = nrcs.shape
+        dir0            = np.radians(dir0)
+        
+        # Read LUT data
+        if not (self.check_obs_geo() and self.luts_ready):
+            self.prepare_luts()
+
+        # Take care of NaNs
+        nrcs_lut    = xr.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
+        dca_lut     = xr.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
+        imacs_lut   = xr.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
+        cut_off_lut = xr.where(np.isnan(self.cut_off_lut), 1e3, self.cut_off_lut)
+        inc_ind     = self.incm_ind_lr + np.zeros_like(nrcs[..., 0]).astype(int)
+        inc_ind     = inc_ind.flatten()
+        
+        # Numba does not like xarrays so we have to do this
+        # xarrays/np.arrays should all be correctly sorted before being passed to this function!
+        if pol == 'M':
+            pol_ind = 1
+        else:
+            pol_ind = 0
+        
+        # Flatten inputs/outputs
+        nrcs_f      = nrcs.reshape((int(nrcs.size/nrcs.shape[-1]),nrcs.shape[-1]))
+        cut_off_f   = cut_off.reshape((int(nrcs.size/nrcs.shape[-1]),nrcs.shape[-1]))
+        imacs_f     = imacs.reshape((int(imacs.size/imacs.shape[-1]),imacs.shape[-1]))
+        norm0_f     = norm0.reshape((int(nrcs.size/nrcs.shape[-1])))
+        dir0_f      = dir0.reshape((int(nrcs.size/nrcs.shape[-1])))        
+        wnd_u       = np.zeros((nrcs_f.shape[0]), dtype=np.float64)
+        wnd_v       = np.zeros((nrcs_f.shape[0]), dtype=np.float64)
+        wave_dop    = np.zeros(nrcs_f.shape)
+        j1amat      = np.full((nrcs_f.shape[0]), np.nan)
+        j1bmat      = np.full((nrcs_f.shape[0]), np.nan)
+        j1d0mat     = np.full((nrcs_f.shape[0]), np.nan)
+
+        # Loop over all pixels
+        for ind in tools.progress(0, nrcs_f.shape[0], step=1, progress_bar=True):
+        # for ind in range(nrcs_f.shape[0]):
+
+            # Do not try to invert NaNs (ie. at the burst edges)
+            if any(np.isnan(nrcs_f[ind])):
+                
+                wnd_u[ind]      = np.nan
+                wnd_v[ind]      = np.nan
+                wave_dop[ind]   = np.nan
+                j1amat[ind]     = np.nan
+                j1bmat[ind]     = np.nan
+                j1d0mat[ind]    = np.nan
+
+            else:
+
+                # This happens when the initial low-res result is a nan, but the current pixel is not,
+                # i.e. at the burst edges
+                if np.isnan(norm0_f[ind]) or np.isnan(dir0_f[ind]):
+                    if ind > 0:
+                        norm0_f[ind]    = norm0_f[ind-1]
+                        dir0_f[ind]     = dir0_f[ind-1]
+                    else:
+                        norm0_f[ind]    = 0.
+                        dir0_f[ind]     = 0.
+
+
+                # cost function for first-guess estimate
+                u0      = norm0_f[ind] * np.cos(dir0_f[ind])
+                v0      = norm0_f[ind] * np.sin(dir0_f[ind])
+                w_u_vf  = self.fwdm.w_u.reshape((1, self.fwdm.w_u.size))
+                w_v_vf  = self.fwdm.w_v.reshape((self.fwdm.w_v.size, 1))
+                j1d0    = (np.sqrt((w_u_vf - u0)**2 + (w_v_vf - v0)**2) / sigma_norm0**2)
+
+                # in the first guess we assume iwa=0.84 (fully developed) as nrcs has a weak dependence on wave age
+                # we take therefore a cut-off index of 0 (cut-off at fully developed sea)
+                cut_off_ind = 0
+
+                # LUTs have the following indices:
+                #   0: w_u 
+                #   1: w_v 
+                #   2: incidence 
+                #   3: iwa
+                #   4: pol
+                #   5: sat
+
+                # two-step retrieval
+                it_max = 2
+                for it in range (0,it_max):
+                    cut_off_tv = cut_off_f[ind]
+
+                    # cost function for the NRCS
+                    nrcs_tv     = nrcs_f[ind]
+                    var_nrcs    = (sigma_nrcs_scl * nrcs_tv) ** 2
+                    _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - nrcs_tv)**2
+                    j1a         = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
+                    
+                    # MACS ratio
+                    # in the first round we set the iMACS cost function to nearly zero, because iMACS needs a 'good' IWA
+                    imacs_tv    = np.imag(imacs_f[ind])/np.real(imacs_f[ind])
+                    var_imacs   = sigma_imacs ** 2
+                    lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) /
+                                    np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) )
+                    _diff       = (lut_norm - imacs_tv) ** 2
+                    j1b         = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
+                    
+                    if it == 0:
+                        j1b = np.zeros(j1a.shape)
+                    else:
+                        # FIXME: these settings are a bit arbitrary
+                        if np.logical_and(np.mean(cut_off_tv) < 70,np.mean(cut_off_tv) > 0):
+                            j1b = np.zeros(j1a.shape)
+
+                    # total cost function (NRCS + iMACS + first guess)
+                    j1 = j1a + j1b + j1d0
+
+                    # Get best overall fit
+                    v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
+
+                    # find an updated estimate of the iwa from the cut-off and iterate one more time
+                    if it == 0:
+                        j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
+                        if np.mean(cut_off_tv) < 70:
+                            j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - np.ones(3)*70) ** 2, axis=-1)
+                        
+                        cut_off_ind = np.argmin(j2)
+
+                        # for whenever you do not want to use the cutoff (in par file set no_iwa=1)
+                        if np.mean(cut_off_tv) == 0:
+                            cut_off_ind = 0
+
+                # get stress-equivalent wind speed
+                wnd_u[ind] = self.fwdm.w_u[u_ind]
+                wnd_v[ind] = self.fwdm.w_v[v_ind]
+
+                # get wave-Doppler
+                wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
+
+                # Update cost function values
+                j1amat[ind]     = j1a[v_ind, u_ind]
+                j1bmat[ind]     = j1b[v_ind, u_ind]
+                j1d0mat[ind]    = j1d0[v_ind, u_ind]
+
+        # Return flattened outputs to original shape
+        wave_dop    = wave_dop.reshape(shp_in)
+        wnd_u       = wnd_u.reshape(shp_in[:-1])
+        wnd_v       = wnd_v.reshape(shp_in[:-1])
+        j1amat      = np.reshape(j1amat,shp_in[:-1])
+        j1bmat      = np.reshape(j1amat,shp_in[:-1])
+        j1d0mat     = np.reshape(j1amat,shp_in[:-1])
+
+        return wnd_u, wnd_v, wave_dop, j1amat, j1bmat, j1d0mat
+
+    def tscv(self, 
+             dca_radar: np.ndarray, 
+             dca_fwd: np.ndarray,
+             s1_weight: Optional[float] = 1,
+             weighted: Optional[bool] = True,
+             sigma_dca: Optional[float] = None,
+             cov_geo: Optional[np.ndarray] = None
+             ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """
+
+        :param dca_radar: estimated geophysical Doppler
+        :param dca_fwd: estimated wave-Doppler
+        :return: a tuple with the estimated tscv, and the forward and inverse
+                 matrices relating LoS Doppler with TSC
+        """
+        if weighted and not (sigma_dca is None):
+            s1_weight = 1  # Weight is derived from sigma_dca
+        else:
+            weighted = False
+        wl = cnst.c / self.f0
+        inc_m_r_ = (self.obs_geo_a.inc_m)
+        inc_b_a_r_ = (self.obs_geo_a.inc_b)
+        inc_b_b_r_ = (self.obs_geo_b.inc_b)
+        bist_ang_a_r_ = (self.obs_geo_a.bist_ang)
+        bist_ang_b_r_ = (self.obs_geo_b.bist_ang)
+        if type(inc_m_r_) is np.ndarray:
+            inc_m_r = inc_m_r_
+            inc_b_a_r = inc_b_a_r_
+            bist_ang_a_r = bist_ang_a_r_
+            inc_b_b_r = inc_b_b_r_
+            bist_ang_b_r = bist_ang_b_r_
+        else:
+            inc_m_r = np.array(inc_m_r_)
+            inc_b_a_r = np.array(inc_b_a_r_)
+            bist_ang_a_r = np.array(bist_ang_a_r_)
+            inc_b_b_r = np.array(inc_b_b_r_)
+            bist_ang_b_r = np.array(bist_ang_b_r_)
+            if dca_radar.ndim == 2:
+                inc_m_r = inc_m_r.reshape((1, 1))
+                inc_b_a_r = inc_b_a_r.reshape((1, 1))
+                bist_ang_a_r = bist_ang_a_r.reshape((1, 1))
+                inc_b_b_r = inc_b_b_r.reshape((1, 1))
+                bist_ang_b_r = bist_ang_b_r.reshape((1, 1))
+        if self.stereo:
+            a = np.zeros(inc_m_r.shape + (3, 2))
+            a[..., 2, 0] = - 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_b_r) * np.cos(bist_ang_b_r))
+            a[..., 2, 1] = 1 / wl * np.sin(inc_b_b_r) * np.sin(bist_ang_b_r)
+        else:
+            a = np.zeros(inc_m_r.shape + (2, 2))
+
+        # The product with  np.sqrt(s1_weight) is a hack,
+        # we make the signal smaller
+        # so that it weights less in the inversion
+        a[..., 0, 0] = - 1 / wl * 2 * np.sin(inc_m_r) * np.sqrt(s1_weight)
+        a[..., 0, 1] = 0
+        a[..., 1, 0] = - 1 / wl * (np.sin(inc_m_r) + np.sin(inc_b_a_r) * np.cos(bist_ang_a_r))
+        a[..., 1, 1] = 1 / wl * np.sin(inc_b_a_r) * np.sin(bist_ang_a_r)
+        if weighted:
+            if self.stereo:
+                cov = np.zeros(dca_radar.shape + (3,))
+            else:
+                cov = np.zeros(dca_radar.shape + (2,))
+            for i_s in range(cov.shape[-1]):
+                # Here we
+                cov[..., i_s, i_s] = (sigma_dca[..., i_s])**2
+            if not (cov_geo is None):
+                cov = cov + cov_geo
+            W = np.linalg.inv(cov)
+            # TODO out of the function ?
+
+            def pseudo_weighted_inverse(A, W):
+
+                AtW = np.einsum('...ji,...jk->...ik', A, W)
+                AtWA = np.einsum('...ij,...jk->...ik', AtW, A)
+                AtWA_inv = np.linalg.inv(AtWA)
+                Awpseudoi = np.einsum('...ij,...jk->...ik', AtWA_inv, AtW)
+                return Awpseudoi
+
+            b = pseudo_weighted_inverse(a, W)
+        else:
+            # Pseudo inverse of a
+            b = np.linalg.pinv(a)
+
+        d_dca = dca_radar - dca_fwd
+        # To complete the hack... we also make the observation
+        # smaller. s1_weight is set to 1 if we are doing a proper
+        # weighting...
+        d_dca[..., 0] = d_dca[..., 0] * np.sqrt(s1_weight)
+        if d_dca.ndim > 1:
+            tscv = np.einsum("...ij,...j->...i", b, d_dca)
+        else:
+            tscv = np.einsum("ij,j->i", b, d_dca)
+        return tscv, a, b
+
+    def tscv2doppler(self):
+        wl = cnst.c / self.f0
+        inc_m_r = (self.obs_geo_a.inc_m)
+        inc_b_r_a = (self.obs_geo_a.inc_b)
+        bist_ang_r_a = (self.obs_geo_a.bist_ang)
+        if self.stereo:
+            inc_b_r_b = (self.obs_geo_b.inc_b)
+            bist_ang_r_b = (self.obs_geo_b.bist_ang)
+            a = np.zeros((3, 2))
+            _col1 = np.sin(inc_m_r) + np.sin(inc_b_r_b) * np.cos(bist_ang_r_b)
+            _col2 = np.sin(inc_b_r_b) * np.sin(bist_ang_r_b)
+            a[2, :] = 1 / wl * np.array([_col1, _col2])
+        else:
+            a = np.zeros((2, 2))
+        a[0, :] = 1 / wl * np.array([2 * np.sin(inc_m_r), 0])
+        _col1 = np.sin(inc_m_r) + np.sin(inc_b_r_a) * np.cos(bist_ang_r_a)
+        a[1, :] = 1 / wl * np.array([_col1,
+                                     np.sin(inc_b_r_a) * np.sin(bist_ang_r_a)])
+        return a
+    

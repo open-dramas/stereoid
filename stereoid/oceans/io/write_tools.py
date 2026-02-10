@@ -678,9 +678,9 @@ def save_L2(data_out: dict, par):
                                 'tsc_v': (('az','grg'),data_out['tsc_v']),
                                 'tsc_u_no_wnd': (('az','grg'),data_out['tsc_u_no_wnd']),
                                 'tsc_v_no_wnd': (('az','grg'),data_out['tsc_v_no_wnd']),
-                                'j1a': (('az','grg'),data_out['j1a']),
-                                'j1b': (('az','grg'),data_out['j1b']),
-                                'j1d0': (('az','grg'),data_out['j1d0']),
+                                # 'j1a': (('az','grg'),data_out['j1a']),
+                                # 'j1b': (('az','grg'),data_out['j1b']),
+                                # 'j1d0': (('az','grg'),data_out['j1d0']),
                                 },
                             coords={
                                 "az": az, 

@@ -266,44 +266,44 @@ def write_report_inv(params_inv):
     elements.append(table)
     
     # === Cost functions ===
-    nrcs_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1a']))
-    plt.title('NRCS cost')
-    plt.colorbar(shrink=0.6, pad=0.02)
+    # nrcs_cost_fig = plt.figure(figsize=figsize)
+    # plt.imshow(np.flipud(l2Data['j1a']))
+    # plt.title('NRCS cost')
+    # plt.colorbar(shrink=0.6, pad=0.02)
 
-    imacs_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1b']))
-    plt.title('IMACS cost')
-    plt.colorbar(shrink=0.6, pad=0.02)
+    # imacs_cost_fig = plt.figure(figsize=figsize)
+    # plt.imshow(np.flipud(l2Data['j1b']))
+    # plt.title('IMACS cost')
+    # plt.colorbar(shrink=0.6, pad=0.02)
 
-    prior_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1d0']))
-    plt.title('Prior cost')
-    plt.colorbar(shrink=0.6, pad=0.02)
+    # prior_cost_fig = plt.figure(figsize=figsize)
+    # plt.imshow(np.flipud(l2Data['j1d0']))
+    # plt.title('Prior cost')
+    # plt.colorbar(shrink=0.6, pad=0.02)
     
-    width = np.round(doc.width*0.32).astype(int)
-    nrcs_cost_i     = add_fig_to_pdf(nrcs_cost_fig, max_width=width)
-    imacs_cost_i    = add_fig_to_pdf(imacs_cost_fig, max_width=width)
-    prior_cost_i    = add_fig_to_pdf(prior_cost_fig, max_width=width)
+    # width = np.round(doc.width*0.32).astype(int)
+    # nrcs_cost_i     = add_fig_to_pdf(nrcs_cost_fig, max_width=width)
+    # imacs_cost_i    = add_fig_to_pdf(imacs_cost_fig, max_width=width)
+    # prior_cost_i    = add_fig_to_pdf(prior_cost_fig, max_width=width)
     
-    # Create a single row table for tsc images
-    data = [[nrcs_cost_i, imacs_cost_i, prior_cost_i]]
+    # # Create a single row table for tsc images
+    # data = [[nrcs_cost_i, imacs_cost_i, prior_cost_i]]
     
-    table = Table(data, colWidths=[width, width, width])  # same widths as max_width
-    table.setStyle(TableStyle([
-        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
-        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
-        ('LEFTPADDING', (0,0), (-1,-1), 0),
-        ('RIGHTPADDING', (0,0), (-1,-1), 0),
-        ('TOPPADDING', (0,0), (-1,-1), 0),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
-    ]))
+    # table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+    # table.setStyle(TableStyle([
+    #     ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+    #     ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+    #     ('LEFTPADDING', (0,0), (-1,-1), 0),
+    #     ('RIGHTPADDING', (0,0), (-1,-1), 0),
+    #     ('TOPPADDING', (0,0), (-1,-1), 0),
+    #     ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    # ]))
     
-    # Title
-    elements.append(PageBreak())
-    elements.append(Paragraph("Cost functions", styles["Heading2"]))
-    elements.append(Spacer(1, 5))
-    elements.append(table)
+    # # Title
+    # elements.append(PageBreak())
+    # elements.append(Paragraph("Cost functions", styles["Heading2"]))
+    # elements.append(Spacer(1, 5))
+    # elements.append(table)
 
     # === L1 Data ===
     elements.append(PageBreak())
@@ -513,7 +513,6 @@ def write_report_inv(params_inv):
         [Paragraph("lut_directory", normal), Paragraph(getattr(params_inv,'lut_directory'), normal)],
         [Paragraph("lut_pattern", normal), Paragraph(getattr(params_inv,'lut_pattern'), normal)],
         [Paragraph("fwd_config_file", normal), Paragraph(getattr(params_inv,'fwd_config_file'), normal)],
-        [Paragraph("normalise_imacs", normal), Paragraph(f'{getattr(params_inv,'normalise_imacs')}', normal)],
         [Paragraph("sigma_imacs", normal), Paragraph(f'{getattr(params_inv,'sigma_imacs')}', normal)],
         [Paragraph("dir0", normal), Paragraph(f'{getattr(params_inv,'dir0')}', normal)],
         [Paragraph("norm0", normal), Paragraph(f'{getattr(params_inv,'norm0')}', normal)],
