@@ -218,7 +218,7 @@ def fwd_model_rim(lut, obs_geo, par):
     dx              = getattr(par,'dx')
     daz             = getattr(par,'daz')
     dinc            = getattr(par,'dinc')
-    normalise_imacs = getattr(par,'normalise_imacs')
+    normalise_imacs = False #getattr(par,'normalise_imacs')
 
 
     fwdm = FwdModelRIM(nrcs, 

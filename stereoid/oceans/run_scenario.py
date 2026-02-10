@@ -835,7 +835,7 @@ def run_inversion(inv_config_path):
         norm0=norm0,
         dir0=dir0,
         sigma_imacs=getattr(par,'sigma_imacs'),
-        sigma_dir0=getattr(par,'sigma_dir0'),
+        sigma_dir0=[70,30],
         sigma_norm0=np.atleast_1d(np.asarray(getattr(par,'sigma_norm0'))),
         rfac=rfac,
         threshold_j=getattr(par,'threshold_cost'),
