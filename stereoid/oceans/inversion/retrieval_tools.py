@@ -270,7 +270,7 @@ def mask_invalid_nrcs(
         filter_factor += 1
     
     for ind in range(3):
-        nrcs_db = drtls.db(nrcs[:, :, ind])
+        nrcs_db = drtls.db(nrcs[ind,...])
         lr_nrcs_db = medfilt(nrcs_db, filter_factor)
         hr_nrcs_db = nrcs_db - lr_nrcs_db
 
@@ -289,39 +289,29 @@ def filter_nrcs(
     incm: np.ndarray, 
     rfac: int):
     
-    shp_nrcs    = (np.round(nrcs.shape[0] / rfac), np.round(nrcs.shape[1] / rfac))
-    shape       = (int(shp_nrcs[0]), int(shp_nrcs[1]), nrcs.shape[2])
-    lr_nrcs     = np.full(shape, np.nan)
+    # Works for both single and dual-pol
+
+    tmp = nan_gaussian_filter(nrcs, sigma=(rfac / 2), axes=(0,1))
+    lr_nrcs = tmp[::rfac, ::rfac, ...]
+    
     if np.iscomplexobj(imacs):
-        lr_imacs    = np.full(shape, np.nan+1j*np.nan)
-    else:
-        lr_imacs    = np.full(shape, np.nan)
-        
-    lr_cut_off  = np.full(shape, np.nan)
+        tmp_r = nan_gaussian_filter(np.real(imacs), sigma=(rfac / 2), axes=(0,1))
+        tmp_i = nan_gaussian_filter(np.imag(imacs), sigma=(rfac / 2), axes=(0,1))
+        lr_imacs = tmp_r[::rfac, ::rfac, ...] + 1j*tmp_i[::rfac, ::rfac, ...]
+    else: 
+        tmp = nan_gaussian_filter(imacs, sigma=(rfac / 2), axes=(0,1))
+        lr_imacs = tmp[::rfac, ::rfac, ...]
 
-    for ind in range(3):
-        
-        tmp = gaussian_filter(nrcs[:, :, ind], sigma=(rfac / 2))
-        lr_nrcs[:, :, ind] = tmp[::rfac, ::rfac]
+    tmp = nan_gaussian_filter(cut_off, sigma=(rfac / 2), axes=(0,1))
+    lr_cut_off = tmp[::rfac, ::rfac, ...]
 
-        if np.iscomplexobj(imacs):
-            tmp_r = gaussian_filter(np.real(imacs[:, :, ind]), sigma=(rfac / 2))
-            tmp_i = gaussian_filter(np.imag(imacs[:, :, ind]), sigma=(rfac / 2))
-            lr_imacs[:, :, ind] = + tmp_r[::rfac, ::rfac] + 1j*tmp_i[::rfac, ::rfac]
-        else: 
-            tmp = gaussian_filter(imacs[:, :, ind], sigma=(rfac / 2))
-            lr_imacs[:, :, ind] = + tmp[::rfac, ::rfac]
-
-        tmp = gaussian_filter(cut_off[:, :, ind], sigma=(rfac / 2))
-        lr_cut_off[:, :, ind] = + tmp[::rfac, ::rfac]
-
-    tmp = gaussian_filter(wnd_dir[:, :], sigma=(rfac / 2))
-    lr_wnd_dir = + tmp[::rfac, ::rfac]
+    tmp = nan_gaussian_filter(wnd_dir, sigma=(rfac / 2), axes=(0,1))
+    lr_wnd_dir = tmp[::rfac, ::rfac]
     
-    tmp = gaussian_filter(wnd_norm[:, :], sigma=(rfac / 2))
-    lr_wnd_norm = + tmp[::rfac, ::rfac]
+    tmp = nan_gaussian_filter(wnd_norm, sigma=(rfac / 2), axes=(0,1))
+    lr_wnd_norm = tmp[::rfac, ::rfac]
     
-    lr_incm = + incm[::rfac]
+    lr_incm = incm[::rfac]
     
     return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
 
@@ -341,108 +331,130 @@ def retrieve_wind(
     filter_nrcs_length  = getattr(par,'filter_nrcs_length')
     
     # Move to cfg file
-    pol                 = 'M' 
-    output_filt_len     = 1.5
+    # pol                 = 'M' 
+    pol                 = 'dual' 
+    output_filt_len     = None
     
     # Make sure everything is sorted correctly
     l1          = tools.sort_dataset(l1)
     order       = ['az','grg','sat','pol']
     l1          = l1.transpose(*order)
 
-    nrcs        = l1['nrcs'].sel(pol=pol).values
-    imacs       = l1['macs'].sel(pol=pol).values
-    cut_off     = l1['cut_off'].sel(pol=pol).values
+    if pol == 'dual':
+        nrcs        = l1['nrcs'].values
+        imacs       = l1['macs'].values
+        cut_off     = l1['cut_off'].values
+    else:
+        nrcs        = l1['nrcs'].sel(pol=pol).values
+        imacs       = l1['macs'].sel(pol=pol).values
+        cut_off     = l1['cut_off'].sel(pol=pol).values
+        
+    inc = l1['inc'].sel(sat='S1').values
     
     # Dummy values which should not be used
     if dir0 is None:
-        dir0=np.zeros_like(l1['nrcs'].sel(sat='S1',pol=pol).values)
+        dir0    = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
     if norm0 is None:
-        norm0=np.zeros_like(l1['nrcs'].sel(sat='S1',pol=pol).values)
+        norm0   = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
 
-    wnd_dir     = dir0.copy()
-    wnd_norm    = norm0.copy()
+    wnd_dir0    = dir0.copy()
+    wnd_norm0   = norm0.copy()
 
     # pyramidal processing, the index goes through the pyramidal levels
     for ind in range(len(rfac)):
 
         # filtering applied for the pyramid levels
-        print(f'process level {ind} of pyramid with {rfac[ind]} filtering')
-        logger.info(f'process level {ind} of pyramid with {rfac[ind]} filtering')
+        print(f'Process level {ind} of pyramid with {rfac[ind]} filtering')
         
         if rfac[ind] != 1:
-            _res = filter_nrcs(nrcs, wnd_dir, wnd_norm, imacs, cut_off, retm.incm_ind, rfac[ind])
-            lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, retm.incm_ind_lr, lr_cut_off = _res
+            _res = filter_nrcs(nrcs, wnd_dir0, wnd_norm0, imacs, cut_off, retm.incm_ind, rfac[ind])
+            lr_nrcs, lr_wnd_dir0, lr_wnd_norm0, lr_imacs, retm.incm_ind_lr, lr_cut_off = _res
+            lr_inc = inc[::rfac[ind]]
         
         else:
             lr_nrcs             = nrcs.copy()
-            lr_wnd_dir          = wnd_dir.copy()
-            lr_wnd_norm         = wnd_norm.copy()
+            lr_wnd_dir0         = wnd_dir0.copy()
+            lr_wnd_norm0        = wnd_norm0.copy()
             lr_imacs            = imacs.copy()
             lr_cut_off          = cut_off.copy()
             retm.incm_ind_lr    = retm.incm_ind.copy()
+            lr_inc              = inc.copy()
 
         _res = retm.retrieval_2(
             lr_nrcs, 
             lr_imacs, 
-            lr_cut_off, 
-            lr_wnd_dir,
-            lr_wnd_norm, 
+            lr_cut_off,
+            lr_inc, 
+            lr_wnd_dir0,
+            lr_wnd_norm0, 
             ind,
             pol,
             par
         )
         
-        w_u, w_v, wave_dop, j1a, j1b, j1d0 = _res
+        wnd_u, wnd_v, wave_dop, j1a, j1b, j1d0 = _res
 
         # Try to interpolate over the missing values at the burst edges
-        # REVIEW: include wave_dop in here as well?
-        if ind == 0 and np.any(np.isnan(w_u)):
-            w_u = tools.interpolate_nans_2d(w_u)
-            w_v = tools.interpolate_nans_2d(w_v)
+        # if ind == 0 and np.any(np.isnan(w_u)):
+        #     w_u = tools.interpolate_nans_2d(w_u)
+        #     w_v = tools.interpolate_nans_2d(w_v)
 
         # temporary storage for pyramidal retrieval
         if rfac[ind] != 1:
-            w_u_tmp = np.repeat(np.repeat(w_u, rfac[ind], axis=0), rfac[ind], axis=1)
-            w_v_tmp = np.repeat(np.repeat(w_v, rfac[ind], axis=0), rfac[ind], axis=1)
+            wnd_u_tmp = np.repeat(np.repeat(wnd_u, rfac[ind], axis=0), rfac[ind], axis=1)
+            wnd_v_tmp = np.repeat(np.repeat(wnd_v, rfac[ind], axis=0), rfac[ind], axis=1)
 
         else:
-            w_u_tmp = w_u
-            w_v_tmp = w_v
+            wnd_u_tmp = wnd_u
+            wnd_v_tmp = wnd_v
 
         # update first-guess wind speed and direction
-        wnd_dir     = np.arctan2(w_v_tmp, w_u_tmp)
-        wnd_norm    = np.sqrt(w_u_tmp**2 + w_v_tmp**2)
+        wnd_dir0     = np.arctan2(wnd_v_tmp, wnd_u_tmp)
+        wnd_norm0    = np.sqrt(wnd_u_tmp**2 + wnd_v_tmp**2)
 
     # clear NaN's
-    if threshold_cost is not None:
-        w_u, w_v = mask_invalid_retrieval(w_u, w_v, j1a, j1b, j1d0, threshold_cost)
-        w_u, w_v = mask_invalid_nrcs(w_u, w_v, lr_nrcs, filter_nrcs_length, threshold_nrcs)
+    # if threshold_cost is not None:
+    #     wnd_u, wnd_v = mask_invalid_retrieval(wnd_u, wnd_v, j1a, j1b, j1d0, threshold_cost)
+    #     if pol == 'dual':
+    #         wnd_u, wnd_v = mask_invalid_nrcs(wnd_u, wnd_v, lr_nrcs[...,1], filter_nrcs_length, threshold_nrcs)
+    #     else:
+    #         wnd_u, wnd_v = mask_invalid_nrcs(wnd_u, wnd_v, lr_nrcs, filter_nrcs_length, threshold_nrcs)
 
     # apply filter to estimated Dopplers
-    filt_wave_dop = wave_dop
     if output_filt_len is not None:
-        for ind in range(3):
-            filt_wave_dop[:, :, ind] = nan_gaussian_filter(wave_dop[:, :, ind], sigma=output_filt_len)
-        
-        w_v = nan_gaussian_filter(w_u, sigma=output_filt_len)    
-        w_v = nan_gaussian_filter(w_v, sigma=output_filt_len)
+        wave_dop    = nan_gaussian_filter(wave_dop, sigma=output_filt_len, axes=(0,1))
+        wnd_u       = nan_gaussian_filter(wnd_u, sigma=output_filt_len, axes=(0,1))    
+        wnd_v       = nan_gaussian_filter(wnd_v, sigma=output_filt_len, axes=(0,1))
 
     # output wind vector and wave-Dopplers
-    return w_u, w_v, filt_wave_dop
+    return wnd_u, wnd_v, wave_dop
 
 
-def retrieve_tsc(l1: xr.Dataset, retm, wave_dop: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def retrieve_tsc(
+    l1: xr.Dataset, 
+    retm, 
+    wave_dop: np.ndarray,
+    par):
     ''' TSC retrieval '''
+    
+    # pol = getattr(par,'pol')
+    
+    pol = 'dual'
+    
     
     wave_dop[wave_dop == 0] = np.nan
 
-    dca = l1['dop'].sel(pol='M').values
+    if pol == 'dual':
+        obs_dop = l1['dop'].sel(pol='M').values
+        # wave_dop = wave_dop[:,:,:,1]
+    else:
+        obs_dop = l1['dop'].sel(pol='M').values
    
-    tscv, a, b025 = retm.tscv(dca, wave_dop, s1_weight=0.25)
+    tscv, a, b025 = retm.tscv(obs_dop, wave_dop, s1_weight=0.25)
 
     # Run the TSC estimation disregarding any wave-Doppler
     # This approach may be advantageous when considering current gradients (vorticity)
-    tscv_no_wnd, _, _ = retm.tscv(dca, np.zeros_like(wave_dop), s1_weight=0.25)
+    tscv_no_wnd, _, _ = retm.tscv(obs_dop, np.zeros_like(wave_dop), s1_weight=0.25)
     return tscv[:, :, 0], tscv[:, :, 1], tscv_no_wnd[:, :, 0], tscv_no_wnd[:, :, 1]
 
 def resample_l1c(dic_l1,par):
@@ -502,11 +514,15 @@ def resample_l1c(dic_l1,par):
 def conv2(x, y, mode='same'):
     return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
 
-def nan_gaussian_filter(data, sigma):
+def nan_gaussian_filter(data, sigma, axes=(0,1)):
     mask = np.isfinite(data).astype(float)
     data_filled = np.nan_to_num(data, nan=0.0)
 
-    num = gaussian_filter(data_filled, sigma=sigma, mode='nearest')
-    den = gaussian_filter(mask,        sigma=sigma, mode='nearest')
+    num = gaussian_filter(data_filled, sigma=sigma, mode='nearest', axes=axes)
+    den = gaussian_filter(mask,        sigma=sigma, mode='nearest', axes=axes)
 
-    return num / den
+    with np.errstate(invalid='ignore', divide='ignore'):
+        result = num / den
+        result[den == 0] = np.nan
+
+    return result

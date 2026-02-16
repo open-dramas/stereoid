@@ -12,6 +12,7 @@ import drama.utils.resample as dr_resample
 from drama.performance.sar.azimuth_performance import mode_from_conf
 from drama.io import cfg as cfg
 from drama.performance.sar import SARModeFromCfg, AASRdata
+from drama.geo.bistatic_pol import CompanionPolarizations
 
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.oceans.forward_models.spectrum_tools as spec_tools
@@ -62,6 +63,7 @@ def backscatter_doppler(
     obs_geo_trio,
     mod_transfer,
     wn,
+    fetch,
     par,
 ):
     """Polarimetric bistatic backscatter and Doppler
@@ -88,17 +90,14 @@ def backscatter_doppler(
         Spectrum type, SWAN or LUT
     progress_bar = True: bool
         Activate / deactivate progress bar
-    fetch = 100e3: float
-        Fetch length in m
+    fetch = None: float
+        Fetch length in m (for LUT generation)
     k_l = None: float
         Separating wave number for merging the long and short wave spectra.
     f0 = 5.45e9: float
         Radar centre frequency
     """
-    # TODO: also this needs to be refactored, California should not be
-    # in name of file, also wrappers is questionable probably the wrappers
-    # should go to the forward_models directory, as they are part of the
-    # RIM
+    # TODO: The wrappers should go to the forward_models directory, as they are part of the RIM
     
     f0                      = getattr(par,'f0')
     txpol                   = getattr(par,'txpol')
@@ -151,8 +150,12 @@ def backscatter_doppler(
     (obs_geo_concordia, obs_geo_discordia) = (obs_geo_trio.concordia,obs_geo_trio.discordia)
     
     inc_out = np.zeros((SHP[1]))
-    fetch   = np.zeros(SHP)
     Hs      = np.zeros(SHP)
+    
+    if spec_model != 'LUT':
+        fetch   = np.zeros(SHP)
+    else:
+        fetch   = np.ones(SHP) * fetch
     
     # loop over all pixels
     # goes over each column (x-direction)
@@ -220,7 +223,9 @@ def backscatter_doppler(
                 # lon_vals = ws.lon.values
                 # lat_idx = np.argmin(np.abs(lat_vals -  model['lat'][i, j]))
                 # lon_idx = np.argmin(np.abs(lon_vals -  model['lon'][i, j]))
-                
+            
+            elif spec_model == 'LUT':
+                E = None    
             else: 
                 E =  ws.efth[0, j + i * SHP[1], :, :].values
 
@@ -230,22 +235,23 @@ def backscatter_doppler(
             # Check if the magnitudes make sense
             # Estimate the fetch and SWH
             # PC: I use this fetch to drive the spectral computation now, instead of the constant fetch assumed in the parameter file
-            flat_index  = E.argmax()
-            m, n        = np.unravel_index(flat_index, E.shape)
-            idxs        = {dim: ws[dim][idx].item() for dim, idx in zip(('freq','dir'), (m, n))}
-            omega_max   = 2*np.pi*idxs['freq']
-            k_p         = omega_max**2 / 9.81
-            lambda_p    = 2*np.pi/k_p
-            omega_n     = omega_max * nwnd_local / 9.81
-            omega0      = 15
-            qf          = -0.275
-            fetch_n     = (omega_n/omega0)**(1/qf)
-            fetch[i,j]  = (fetch_n*nwnd_local**2)/9.81
-            
-            # Estimate significant wave height
-            Ef          = np.trapz(E, ws.dir.values, axis=1)
-            m0          = np.trapz(Ef, ws.freq.values)
-            Hs[i,j]     = 4 * np.sqrt(m0) 
+            if spec_model != 'LUT':
+                flat_index  = E.argmax()
+                m, n        = np.unravel_index(flat_index, E.shape)
+                idxs        = {dim: ws[dim][idx].item() for dim, idx in zip(('freq','dir'), (m, n))}
+                omega_max   = 2*np.pi*idxs['freq']
+                k_p         = omega_max**2 / 9.81
+                lambda_p    = 2*np.pi/k_p
+                omega_n     = omega_max * nwnd_local / 9.81
+                omega0      = 15
+                qf          = -0.275
+                fetch_n     = (omega_n/omega0)**(1/qf)
+                fetch[i,j]  = (fetch_n*nwnd_local**2)/9.81
+                
+                # Estimate significant wave height
+                Ef          = np.trapz(E, ws.dir.values, axis=1)
+                m0          = np.trapz(Ef, ws.freq.values)
+                Hs[i,j]     = 4 * np.sqrt(m0) 
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
             # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
@@ -507,6 +513,20 @@ def backscatter_doppler(
         np.zeros_like(obs_geo_trio.concordia.bist_ang[0]), 
         obs_geo_trio.concordia.bist_ang[0],
         obs_geo_trio.discordia.bist_ang[0]), axis=-1)
+    
+    # Pol decomposition
+    polgeo_a = CompanionPolarizations(getattr(par,'mission_config_file'), 350e3/7.4e3)
+    polgeo_b = CompanionPolarizations(getattr(par,'mission_config_file'), -350e3/7.4e3)
+    
+    # Rotation angles
+    ascending=True
+    phi_p_a = polgeo_a.inc2PTProt(incidence, ascending=ascending)
+    phi_p_b = polgeo_b.inc2PTProt(incidence, ascending=ascending)
+    
+    # Convert bragg component back to VM pol
+    nrcs_bragg_VM_a = np.cos(phi_p_a[:,1])**2 * nrcs_me1["Bragg"]
+    nrcs_bragg_VM_b = np.cos(phi_p_b[:,2])**2 * nrcs_me2["Bragg"]
+    
 
     # Note, we use pol incides 'm' and 'M' in the dataset, with the understanding that 
     # 'm' = 'H' and 'M' = 'V' for S-1
@@ -550,11 +570,18 @@ def backscatter_doppler(
     l1b_out['nrcs'].loc[{'sat':'HA','pol':'m'}] = nrcsd["HA"]["m"]
     l1b_out['nrcs'].loc[{'sat':'HB','pol':'M'}] = nrcsd["HB"]["M"]
     l1b_out['nrcs'].loc[{'sat':'HB','pol':'m'}] = nrcsd["HB"]["m"]
+    l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"] # Check this?
+    l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'M'}] = nrcs_bragg_VM_a
+    l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'M'}] = nrcs_bragg_VM_b
+    l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'m'}] = np.zeros_like(nrcs_mono["Bragg"]) # Not implemented? 
+    l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'m'}] = np.zeros_like(nrcs_me1["Bragg"])
+    l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'m'}] = np.zeros_like(nrcs_me2["Bragg"])
     
     # NRCS monstatic equivalents & components
     l1b_out['nrcs_bragg'].loc[{'sat':'S1'}] = nrcs_mono["Bragg"]
     l1b_out['nrcs_bragg'].loc[{'sat':'HA'}] = nrcs_me1["Bragg"]
     l1b_out['nrcs_bragg'].loc[{'sat':'HB'}] = nrcs_me2["Bragg"]
+    
     l1b_out['nrcs_specular'].loc[{'sat':'S1'}] = nrcs_mono["specular"]
     l1b_out['nrcs_specular'].loc[{'sat':'HA'}] = nrcs_me1["specular"]
     l1b_out['nrcs_specular'].loc[{'sat':'HB'}] = nrcs_me2["specular"]

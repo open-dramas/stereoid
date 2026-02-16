@@ -42,7 +42,7 @@ BINS = {
     "wnd_u": np.linspace(-20, 20, 201),
     "wnd_v": np.linspace(-20, 20, 201),
     "inc": np.linspace(31*np.pi/180, 50.59*np.pi/180, 41),
-    # "fetch": 10**np.linspace(np.log10(1), np.log10(2000), 10),   # output variable bins
+    "fetch": np.round(10**np.linspace(np.log10(10e3), np.log10(2000e3), 20)),
     "nrcs": np.linspace(-25,-5,250)
 }
 
@@ -84,7 +84,7 @@ hist = np.zeros(
         len(BINS["wnd_u"]) - 1,
         len(BINS["wnd_v"]) - 1,
         len(BINS["inc"]) - 1,
-        # len(BINS["fetch"]) - 1,
+        len(BINS["fetch"]) - 1,
         len(BINS["nrcs"]) - 1,
     ),
     dtype=np.int64,
@@ -99,7 +99,7 @@ for input_file, output_file, key in find_file_pairs(ROOT_DIR):
         wnd_u = ds_in["wnd_u"].values
         wnd_v = ds_in["wnd_v"].values
         inc = ds_out["inc"].sel(sat='S1').values
-        # fetch = ds_out[INPUT_VARS["fetch"]].values
+        fetch = ds_out[INPUT_VARS["fetch"]].values
 
         # Extract output variable(s)
         nrcs = 10*np.log10(ds_out["nrcs"].sel(sat=sat,pol=pol).values)

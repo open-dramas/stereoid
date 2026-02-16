@@ -146,7 +146,7 @@ def save_lut(data_out, filename, var_out, par):
     description     = "Look up tables for Harmony project build using stereoid tools"
     
     if 'NRCS' in var_out:
-        vars_to_keep = ["nrcs"]
+        vars_to_keep = ["nrcs","nrcs_bragg"]
         list_to_keep = [v for v in vars_to_keep if v in data_out]
         nrcs_out = data_out[list_to_keep]
         nrcs_out.attrs = dict(

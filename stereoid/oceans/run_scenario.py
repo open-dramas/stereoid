@@ -114,8 +114,13 @@ def read_lut_cfg(lut_cfg_path):
     setattr(par,'dau',dau)
     b_ati = getattr(getattr(mission_config,'hrmny_2021_tripple'),'azimuth_spacing') * 2
     setattr(par,'b_ati',b_ati)
-    az_res_dct = {"WM": 5, "IWS": 20}
+    f0 = getattr(getattr(mission_config,'sentinel'),'f0')
+    setattr(par,'f0',f0)
+
+    # Azimuth resolution
+    az_res_dct = {"WM": 5, "IWS": 20, "IWS_test": 20}
     setattr(par,'az_res',az_res_dct[getattr(par,'mode')])
+    setattr(par,'grg_res',5)
 
     # Convert date to string
     setattr(par,'date',str(getattr(par,'date')))
@@ -124,6 +129,12 @@ def read_lut_cfg(lut_cfg_path):
     lut_dir = os.path.join(getattr(par,'main_path'),'RESULTS','LUTs')
     res_dir = os.path.join(lut_dir,getattr(par,'date'))
     setattr(par,'res_dir',res_dir)
+
+    # Spectrum for LUT is elfouhaily/'LUT'
+    setattr(par,'spec_model','LUT')
+    
+    # No currents
+    setattr(par,'add_current_Doppler',False)
 
     # Fix some parameter data types
     spec_samp = getattr(par,'spec_samp').astype(int)
@@ -311,6 +322,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
             obs_geo, 
             mod_transfer,
             wn,
+            None, # Pre-assigned fetch is for LUT generation
             par,
         )
         
@@ -415,7 +427,7 @@ def compute_lut(lut_cfg_path):
         "progress_bar", 
         "res_dir", 
         "spec_samp", 
-        "list_variable",
+        "l1_variables",
         "SAR_spectra_lambda_max", 
         "SAR_spectra_looks", 
         "k_l"]
@@ -540,27 +552,33 @@ def worker_lut(*args):
     )
 
     # override model transfer functions
-    # FIXME: I do not think this is really necessary, but it is a precaution
+    # I do not think this is really necessary, but it is a precaution
     mod_transfer['ux'] = np.zeros(mod_transfer['ux'].shape)
     mod_transfer['uy'] = np.zeros(mod_transfer['ux'].shape)
     mod_transfer['vx'] = np.zeros(mod_transfer['ux'].shape)
     mod_transfer['vy'] = np.zeros(mod_transfer['ux'].shape)
+    
+    # Add some dummy coordinates
+    model['az']  = np.arange(1,model['wnd_norm'].shape[0]+1)
+    model['grg'] = np.arange(1,model['wnd_norm'].shape[1]+1)
+    model['lat'], model['lon'] = np.meshgrid(model['grg'], model['az'])
 
     # Polarimetric bistatics backscatter and Doppler
     if any(item in l1_variables for item in ("NRCS", "GDC")):
         print("Polarimetric backscatter and Doppler")
-        lut = bkscatter_doppler.backscatter_doppler(
+        l1b_out = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
             obs_geo, 
             mod_transfer,
             wn,
+            fetch,
             par,
         )
         
-        lut = lut.assign_coords(
-            {'iwa': _iwa}
-        )
+        lut = l1b_out
+        
+        lut = lut.assign_coords({'iwa': _iwa})
         
         # Save output
         write_tools.save_lut(lut, out_path, ["NRCS", "GDC"], par)
@@ -568,7 +586,7 @@ def worker_lut(*args):
     # Compute IMACS and cut-off
     if any(item in l1_variables for item in ("MACS", "cutoff")):
         print("SAR co-spectra, cross-spectra, MACS and Cut Off")
-        lut = spectrum_tools.make_SAR_spectra(
+        l1c_out = spectrum_tools.make_SAR_spectra(
             ws,
             model,
             obs_geo,
@@ -610,7 +628,7 @@ def run_inversion(inv_config_path):
     lut = retrieval_tools.read_lut_xr(par)
 
     # -- Read L1 data
-    print('Read L1 Data')
+    print('Read L1 data')
     l1 = retrieval_tools.read_L1_xr(run_dir,par)
     
     # Read some attributes from the L1 data
@@ -631,10 +649,11 @@ def run_inversion(inv_config_path):
     norm0       = model['wnd_norm']
 
     # -- Compute Geometry
-    print('Compute Geometry')
+    print('Compute geometry')
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
 
     # -- Initialize retrieval
+    print('Interpolate lookup tables')
     _, retm = retrieval_tools.fwd_model_rim(lut, obs_geo, par)
 
     # -- Retrieve wind
@@ -643,7 +662,7 @@ def run_inversion(inv_config_path):
 
     # -- Retrieve current
     print('Retrieve currents')
-    tsc_u, tsc_v, tsc_u_no_wnd, tsc_v_no_wnd = retrieval_tools.retrieve_tsc(l1, retm, wave_dop)
+    tsc_u, tsc_v, tsc_u_no_wnd, tsc_v_no_wnd = retrieval_tools.retrieve_tsc(l1, retm, wave_dop, par)
 
     # -- Save output
     print('Saving outputs')
@@ -659,7 +678,7 @@ def run_inversion(inv_config_path):
             'az': az,
             'grg': grg,
             'scenario': getattr(par_fwd,'scenario'),
-            'spec_run': getattr(par_fwd,'scenario')
+            'spec_run': getattr(par_fwd,'spec_run')
             }  
 
     write_tools.save_L2(odic, par)

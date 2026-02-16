@@ -291,6 +291,8 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
     cnorm = matplotlib.colors.Normalize(vmin=vmin, vmax=vmax)
     strm_wst = ax.quiver(xrdata.longitude.values[2:-2:decim,::decim],
                          xrdata.latitude.values[2:-2:decim,::decim],
+                        #  xrdata.longitude.values[::decim],
+                        #  xrdata.latitude.values[2:-2:decim],
                          d[:, :, 0], d[:, :, 1],
                          np.linalg.norm(d, axis=-1),
                          transform=ccrs.PlateCarree(), zorder=4,
