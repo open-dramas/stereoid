@@ -964,7 +964,7 @@ def write_report_fwd(params_fwd):
             [Paragraph("sizeaz", normal), Paragraph(f'{getattr(params_fwd,'sizeaz')}', normal)],
             [Paragraph("sizer", normal), Paragraph(f'{getattr(params_fwd,'sizer')}', normal)],
             [Paragraph("add_current_Doppler", normal), Paragraph(f'{getattr(params_fwd,'add_current_Doppler')}', normal)],
-            [Paragraph("time", normal), Paragraph(f'{getattr(params_fwd,'time')}', normal)],
+            # [Paragraph("time", normal), Paragraph(f'{getattr(params_fwd,'time')}', normal)],
             [Paragraph("spec_run", normal), Paragraph(getattr(params_fwd,'spec_run'), normal)],
             [Paragraph("spec_model", normal), Paragraph(getattr(params_fwd,'spec_model'), normal)],
             [Paragraph("lambda_min", normal), Paragraph(f'{getattr(params_fwd,'lambda_min')}', normal)],

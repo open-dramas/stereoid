@@ -20,20 +20,6 @@ OUTPUT_REGEX = re.compile(r"^NRCS_(.+)\.nc$")
 sat = 'S1'
 pol = 'M'
 
-# Variables in INPUT file (axes)
-INPUT_VARS = {
-    # "sat": "sat",
-    # "pol": "pol",
-    "wnd_u": "wnd_u",
-    "wnd_v": "wnd_v",
-    "inc": "incidence",
-    # "fetch": "fetch",
-}
-
-# Variable in OUTPUT file (binned quantity)
-OUTPUT_VARS = {
-    "nrcs": "nrcs"
-}
 
 # Histogram bins
 BINS = {
@@ -45,6 +31,8 @@ BINS = {
     "fetch": np.round(10**np.linspace(np.log10(10e3), np.log10(2000e3), 20)),
     "nrcs": np.linspace(-25,-5,250)
 }
+
+print('test')
 
 # --------------------------------------------------
 # DISCOVER AND PAIR FILES
@@ -90,7 +78,10 @@ hist = np.zeros(
     dtype=np.int64,
 )
 
-for input_file, output_file, key in find_file_pairs(ROOT_DIR):
+results = find_file_pairs(ROOT_DIR)
+
+
+for input_file, output_file, key in results:
     print(f"Processing run: {key}")
 
     with xr.open_dataset(input_file) as ds_in, xr.open_dataset(output_file) as ds_out:
@@ -98,19 +89,20 @@ for input_file, output_file, key in find_file_pairs(ROOT_DIR):
         # Extract input variables
         wnd_u = ds_in["wnd_u"].values
         wnd_v = ds_in["wnd_v"].values
-        inc = ds_out["inc"].sel(sat='S1').values
-        fetch = ds_out[INPUT_VARS["fetch"]].values
+        inc = ds_out["inc"].sel(sat=sat).values
+        fetch = ds_out["fetch"].values
 
         # Extract output variable(s)
         nrcs = 10*np.log10(ds_out["nrcs"].sel(sat=sat,pol=pol).values)
 
         # Broadcast to common shape if needed
-        wnd_u, wnd_v, inc, nrcs = np.broadcast_arrays(wnd_u, wnd_v, inc, nrcs)
+        wnd_u, wnd_v, inc, fetch, nrcs = np.broadcast_arrays(wnd_u, wnd_v, inc, fetch, nrcs)
 
         # Flatten
         wnd_u = wnd_u.ravel()
         wnd_v = wnd_v.ravel()
         inc = inc.ravel()
+        fetch = fetch.ravel()
         nrcs = nrcs.ravel()
 
         # Mask invalid data
@@ -118,10 +110,11 @@ for input_file, output_file, key in find_file_pairs(ROOT_DIR):
             np.isfinite(wnd_u)
             & np.isfinite(wnd_v)
             & np.isfinite(inc)
+            & np.isfinite(fetch)
             & np.isfinite(nrcs)
         )
 
-        samples = np.vstack((wnd_u[mask], wnd_v[mask], inc[mask], nrcs[mask])).T
+        samples = np.vstack((wnd_u[mask], wnd_v[mask], inc[mask], fetch[mask], nrcs[mask])).T
 
         hist, _ = np.histogramdd(
             samples,
@@ -129,6 +122,7 @@ for input_file, output_file, key in find_file_pairs(ROOT_DIR):
                 BINS["wnd_u"],
                 BINS["wnd_v"],
                 BINS["inc"],
+                BINS["fetch"],
                 BINS["nrcs"],
             ),
         )
@@ -145,12 +139,13 @@ print("Total samples:", hist.sum())
 
 ds_hist = xr.Dataset(
     data_vars={
-        "histogram": (("wnd_u", "wnd_v", "inc", "nrcs"), hist)
+        "histogram": (("wnd_u", "wnd_v", "inc", "fetch", "nrcs"), hist)
     },
     coords={
         "wnd_u": BINS["wnd_u"][0:-1],
         "wnd_v": BINS["wnd_v"][0:-1],
         "inc": BINS["inc"][0:-1],
+        "fetch": BINS["fetch"][0:-1],
         "nrcs": BINS["nrcs"][0:-1],
     },
     attrs={
