@@ -49,8 +49,12 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
 
     all_ds = []
 
+    file_counter = 0
+    n_files = len(common_runs)
+
     for run in sorted(common_runs):
-        print(f"Processing run: {run}")
+        file_counter += 1
+        print(f"Processing run: {run} ({file_counter}/{n_files})")
         run_scene_files = sorted(scene_dict[run])
         run_sim_files   = sorted(sim_dict[run])
 
@@ -59,35 +63,30 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
 
         # --- Merge files in this run ---
         for i, (scene_file, sim_file) in enumerate(zip(run_scene_files, run_sim_files)):
-            print(f"  Processing file {i+1}/{len(run_scene_files)}")
 
-            # Open files lazily
-            ds_scene = xr.open_dataset(scene_file, chunks={})
-            ds_sim   = xr.open_dataset(sim_file, chunks={})
+            # --- Open files lazily ---
+            ds_scene = xr.open_dataset(scene_file, chunks={})[['wnd_u','wnd_v']]
+            ds_sim   = xr.open_dataset(sim_file, chunks={})[['nrcs','fetch','inc','pol']]
 
-            # Independent coordinates
-            indep_dims = ('fetch','inc','sat','pol')
+            # --- Merge first (avoids multi-index issue) ---
+            ds_combined = xr.merge([ds_scene, ds_sim], compat='no_conflicts', join='outer')
 
-            # --- Determine dims to stack (grid dims only) ---
-            dims_to_stack_scene = tuple(d for d in ds_scene.sizes.keys() if d not in indep_dims)
-            dims_to_stack_sim   = tuple(d for d in ds_sim.sizes.keys() if d not in indep_dims)
-
-            # Flatten grid dims only
-            ds_scene_flat = ds_scene[['wnd_u','wnd_v']].stack(point_local=dims_to_stack_scene)
-            ds_sim_flat   = ds_sim[['nrcs','fetch','inc','sat','pol']].stack(point_local=dims_to_stack_sim)
-
-            # Merge scene + sim; avoid future warnings
-            ds_combined = xr.merge([ds_scene_flat, ds_sim_flat], compat='no_conflicts', join='outer')
+            # --- Stack only the grid dimensions (exclude independent coords) ---
+            independent_dims = ('fetch','inc','sat','pol')
+            dims_to_stack = tuple(d for d in ds_combined.sizes.keys() if d not in independent_dims)
+            ds_combined = ds_combined.stack(point_local=dims_to_stack)
 
             # --- Add file dimension ---
-            ds_combined = ds_combined.expand_dims(file=[i])
+            ds_combined = ds_combined.expand_dims(file=[file_counter])
             all_ds.append(ds_combined)
 
-    # --- Concatenate all runs/files ---
+    # --- Concatenate all files along the file dimension ---
     combined = xr.concat(all_ds, dim='file')
 
     # --- Collapse file + point_local into a single flat 'point' dimension ---
     combined = combined.stack(point=('file','point_local'))
+
+    # --- Clean up intermediate variables ---
     combined = combined.drop_vars(['file','point_local'], errors='ignore')
 
     # --- Save lazily ---
