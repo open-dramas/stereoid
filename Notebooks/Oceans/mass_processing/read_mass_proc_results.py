@@ -65,6 +65,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
             raise RuntimeError(f"Number of scene and sim files differs in run {run}")
 
         # --- Open files lazily ---
+        print(scene_file)
         ds_scene = xr.open_dataset(scene_file, chunks={},engine='netcdf4')[['wnd_u','wnd_v']]
         ds_sim   = xr.open_dataset(sim_file, chunks={},engine='netcdf4')[['nrcs','fetch','inc','sat','pol']]
 
