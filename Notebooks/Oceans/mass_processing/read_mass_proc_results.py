@@ -28,9 +28,6 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
     scene_files = sorted(glob.glob(scene_pattern))
     sim_files   = sorted(glob.glob(sim_pattern))
 
-    for f in sim_files:
-        print(f)
-
     print(f"Found {len(scene_files)} scene files")
     print(f"Found {len(sim_files)} sim files")
 
@@ -68,8 +65,8 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
             raise RuntimeError(f"Number of scene and sim files differs in run {run}")
 
         # --- Open files lazily ---
-        ds_scene = xr.open_dataset(scene_file, chunks={})[['wnd_u','wnd_v']]
-        ds_sim   = xr.open_dataset(sim_file, chunks={})[['nrcs','fetch','inc','sat','pol']]
+        ds_scene = xr.open_dataset(scene_file, chunks={},engine='netcdf4')[['wnd_u','wnd_v']]
+        ds_sim   = xr.open_dataset(sim_file, chunks={},engine='netcdf4')[['nrcs','fetch','inc','sat','pol']]
 
         # --- Merge first ---
         ds_combined = xr.merge([ds_scene, ds_sim], compat='no_conflicts', join='outer')
