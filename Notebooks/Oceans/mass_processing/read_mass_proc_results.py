@@ -64,34 +64,35 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
         if len(run_scene_files) != len(run_sim_files):
             raise RuntimeError(f"Number of scene and sim files differs in run {run}")
 
-        # --- Open files lazily ---
-        print(scene_file)
-        ds_scene = xr.open_dataset(scene_file, chunks={},engine='netcdf4')[['wnd_u','wnd_v']]
-        ds_sim   = xr.open_dataset(sim_file, chunks={},engine='netcdf4')[['nrcs','fetch','inc','sat','pol']]
+        # --- Open datasets lazily with engine specified ---
+        ds_scene = xr.open_dataset(scene_file, chunks={}, engine='netcdf4')[['wnd_u','wnd_v']]
+        ds_sim   = xr.open_dataset(sim_file, chunks={}, engine='netcdf4')[['nrcs','fetch','inc','sat','pol']]
 
-        # --- Merge first ---
+        # --- Merge scene and sim ---
         ds_combined = xr.merge([ds_scene, ds_sim], compat='no_conflicts', join='outer')
 
-        # --- Stack only grid dimensions, keep independent coords separate ---
-        independent_dims = ('fetch','inc','sat','pol')
-        dims_to_stack = tuple(d for d in ds_combined.sizes.keys() if d not in independent_dims)
-        ds_combined = ds_combined.stack(point_local=dims_to_stack)
-
-        # --- Add file dimension ---
+        # --- Add a file dimension ---
         ds_combined = ds_combined.expand_dims(file=[file_counter])
         all_ds.append(ds_combined)
 
-    # --- Concatenate all runs/files ---
+    # --- Concatenate all runs along file dimension ---
     combined = xr.concat(all_ds, dim='file')
 
-    # --- Collapse file + point_local into single flat 'point' dimension ---
-    combined = combined.stack(point=('file','point_local'))
-    combined = combined.drop_vars(['file','point_local'], errors='ignore')
+    # --- Identify dimensions to stack (everything except independent coords) ---
+    independent_dims = ('fetch','inc','sat','pol')
+    dims_to_stack = tuple(d for d in combined.sizes.keys() if d not in independent_dims)
 
-    # --- Save lazily ---
-    combined.to_netcdf(output_file)
+    # --- Final stack to create flat 'point' dimension ---
+    combined = combined.stack(point=dims_to_stack)
+
+    # --- Drop temporary dimensions ---
+    combined = combined.drop_vars(['file'], errors='ignore')
+
+    # --- Save lazily to NetCDF ---
+    combined.to_netcdf(output_file, engine='netcdf4')
     print(f"Saved flat combined dataset to {output_file}")
 
     return combined
+
 
 combine_flat_xarray(scene_pattern, nrcs_pattern, output_file)
