@@ -28,7 +28,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
     scene_files = sorted(glob.glob(scene_pattern))
     sim_files   = sorted(glob.glob(sim_pattern))
 
-    for f in scene_files:
+    for f in sim_files:
         print(f)
 
     print(f"Found {len(scene_files)} scene files")
