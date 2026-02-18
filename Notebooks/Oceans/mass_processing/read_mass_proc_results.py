@@ -55,7 +55,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
         ds_nrcs_flat = ds_sim[['nrcs','fetch','inc','sat','pol']].stack(point_local=dims_to_stack_sim)
 
         # Merge metadata and backscatter
-        ds_combined = xr.merge([ds_scene_flat, ds_nrcs_flat])
+        ds_combined = xr.merge([ds_scene_flat, ds_nrcs_flat],compat='no_conflicts')
 
         # Add a file dimension to differentiate files
         ds_combined = ds_combined.expand_dims(file=[i])
