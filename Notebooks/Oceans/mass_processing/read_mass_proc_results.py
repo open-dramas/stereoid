@@ -2,6 +2,7 @@ import numpy as np
 import xarray as xr
 import glob
 import os
+# xr.set_options(use_new_merge_and_concat_compat=True)
 
 # Root dir path
 path_str        = "/project/harmony/Share/med"
@@ -15,9 +16,6 @@ nrcs_pattern    = os.path.join(path_str,"RESULTS/*/L1b/NRCS_*.nc")
 # Output file
 output_file     = os.path.join(path_str, f'combined_outputs_nrcs_jan.nc')
 
-import numpy as np
-import xarray as xr
-import glob
 
 def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.nc"):
     """
@@ -39,7 +37,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
     all_ds = []
 
     for i, scene_file in enumerate(scene_files):
-        print(f"Processing file {i+1}/{len(scene_files)}")
+        print(f"Processing file {scene_file} ({i+1}/{len(scene_files)})")
 
         # Open metadata lazily
         ds_scene = xr.open_dataset(scene_file, chunks={})
