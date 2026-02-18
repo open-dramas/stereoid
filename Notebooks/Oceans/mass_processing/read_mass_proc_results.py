@@ -1,157 +1,73 @@
-import os
-from pathlib import Path
-import re
 import numpy as np
 import xarray as xr
+import glob
+import os
 
-# --------------------------------------------------
-# USER CONFIGURATION
-# --------------------------------------------------
+# Root dir path
+path_str        = "/project/harmony/Share/med"
 
-ROOT_DIR = Path("/project/harmony/Share/med/RESULTS")
-# ROOT_DIR = Path("/Users/pconroy/postdoc/projects/develop_swb/RESULTS")
+# Scene files
+scene_pattern   = os.path.join(path_str,"RESULTS/*/input_scene/*.nc")
 
-INPUT_SUBDIR = 'input_scene'
-OUTPUT_SUBDIR = 'L1b'
+# Backscatter files
+nrcs_pattern    = os.path.join(path_str,"RESULTS/*/L1b/NRCS_*.nc")
 
-INPUT_REGEX  = re.compile(r"^input_scene.nc$")
-OUTPUT_REGEX = re.compile(r"^NRCS_(.+)\.nc$")
+# Output file
+output_file     = os.path.join(path_str, 'combined_outputs_nrcs_jan.nc')
 
-sat = 'S1'
-pol = 'M'
+def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.nc"):
+    """
+    Combine metadata and backscatter NetCDF files into a flat xarray Dataset
+    indexed along a 'point' dimension. Fully lazy with Dask, no pandas used.
+    
+    Parameters
+    ----------
+    meta_pattern : str
+        Glob pattern for metadata files (wind_u, wind_v, fetch, incidence)
+    backscatter_pattern : str
+        Glob pattern for backscatter files
+    output_file : str
+        Path to save combined NetCDF
+    """
+    
+    scene_files = sorted(glob.glob(scene_pattern))
+    sim_files   = sorted(glob.glob(sim_pattern))
 
+    print("Scene files found:", len(scene_files))
+    print("Simulation files found:", len(sim_files))
 
-# Histogram bins
-BINS = {
-    # "sat": [0,1,2],
-    # "pol": [0,1],
-    "wnd_u": np.linspace(-20, 20, 201),
-    "wnd_v": np.linspace(-20, 20, 201),
-    "inc": np.linspace(31*np.pi/180, 50.59*np.pi/180, 41),
-    "fetch": np.round(10**np.linspace(np.log10(10e3), np.log10(2000e3), 20)),
-    "nrcs": np.linspace(-25,-5,250)
-}
+    if len(scene_files) != len(sim_files):
+        raise RuntimeError('Different number of scene and simulation files found!')
 
-print('test')
+    all_ds = []
 
-# --------------------------------------------------
-# DISCOVER AND PAIR FILES
-# --------------------------------------------------
+    for i, scene_file in enumerate(scene_files):
+        print(f"Processing file {i+1}/{len(scene_files)}")
 
-def find_file_pairs(root: Path):
-    for case_dir in root.iterdir():
-        if not case_dir.is_dir():
-            continue
+        ds_scene = xr.open_dataset(scene_file, chunks={})
+        # Flatten along all dimensions
+        ds_scene_flat = ds_scene[['wnd_u','wnd_v']].stack(point_local=tuple(ds_scene.dims.keys()))
 
-        in_dir  = case_dir / INPUT_SUBDIR
-        out_dir = case_dir / OUTPUT_SUBDIR
+        if i < len(sim_files):
+            ds_nrcs = xr.open_dataset(sim_files[i], chunks={})
+            ds_nrcs_flat = ds_nrcs[['nrcs','fetch','inc']].stack(point_local=tuple(ds_nrcs.dims.keys()))
+            ds_combined = xr.merge([ds_scene_flat, ds_nrcs_flat])
+        else:
+            ds_combined = ds_scene_flat
+            ds_combined['nrcs'] = xr.full_like(ds_scene_flat['wind_u'], np.nan)
 
-        if not in_dir.exists() or not out_dir.exists():
-            continue
+        ds_combined = ds_combined.expand_dims(file=[i])
+        all_ds.append(ds_combined)
 
-        input_files  = [p for p in in_dir.glob("*.nc") if INPUT_REGEX.match(p.name)]
-        output_files = [p for p in out_dir.glob("*.nc") if OUTPUT_REGEX.match(p.name)]
+    combined = xr.concat(all_ds, dim='file')
+    combined = combined.stack(point=('file','point_local'))
+    combined = combined.drop_vars(['file','point_local'], errors='ignore')
 
-        if len(input_files) != 1 or len(output_files) != 1:
-            raise RuntimeError(
-                f"{case_dir.name}: expected 1 input and 1 output file, "
-                f"found {len(input_files)} input(s), {len(output_files)} output(s)"
-            )
+    combined.to_netcdf(output_file)
+    print(f"Saved flat combined dataset to {output_file}")
 
-        yield input_files[0], output_files[0], case_dir.name
-
-
-
-
-# --------------------------------------------------
-# MAIN PROCESSING
-# --------------------------------------------------
-
-hist = np.zeros(
-    (
-        len(BINS["wnd_u"]) - 1,
-        len(BINS["wnd_v"]) - 1,
-        len(BINS["inc"]) - 1,
-        len(BINS["fetch"]) - 1,
-        len(BINS["nrcs"]) - 1,
-    ),
-    dtype=np.int64,
-)
-
-results = find_file_pairs(ROOT_DIR)
+    return combined
 
 
-for input_file, output_file, key in results:
-    print(f"Processing run: {key}")
 
-    with xr.open_dataset(input_file) as ds_in, xr.open_dataset(output_file) as ds_out:
-
-        # Extract input variables
-        wnd_u = ds_in["wnd_u"].values
-        wnd_v = ds_in["wnd_v"].values
-        inc = ds_out["inc"].sel(sat=sat).values
-        fetch = ds_out["fetch"].values
-
-        # Extract output variable(s)
-        nrcs = 10*np.log10(ds_out["nrcs"].sel(sat=sat,pol=pol).values)
-
-        # Broadcast to common shape if needed
-        wnd_u, wnd_v, inc, fetch, nrcs = np.broadcast_arrays(wnd_u, wnd_v, inc, fetch, nrcs)
-
-        # Flatten
-        wnd_u = wnd_u.ravel()
-        wnd_v = wnd_v.ravel()
-        inc = inc.ravel()
-        fetch = fetch.ravel()
-        nrcs = nrcs.ravel()
-
-        # Mask invalid data
-        mask = (
-            np.isfinite(wnd_u)
-            & np.isfinite(wnd_v)
-            & np.isfinite(inc)
-            & np.isfinite(fetch)
-            & np.isfinite(nrcs)
-        )
-
-        samples = np.vstack((wnd_u[mask], wnd_v[mask], inc[mask], fetch[mask], nrcs[mask])).T
-
-        hist, _ = np.histogramdd(
-            samples,
-            bins=(
-                BINS["wnd_u"],
-                BINS["wnd_v"],
-                BINS["inc"],
-                BINS["fetch"],
-                BINS["nrcs"],
-            ),
-        )
-
-        hist += hist.astype(np.int64)
-
-# --------------------------------------------------
-# RESULTS
-# --------------------------------------------------
-
-print("Results histogram complete")
-print("Shape:", hist.shape)
-print("Total samples:", hist.sum())
-
-ds_hist = xr.Dataset(
-    data_vars={
-        "histogram": (("wnd_u", "wnd_v", "inc", "fetch", "nrcs"), hist)
-    },
-    coords={
-        "wnd_u": BINS["wnd_u"][0:-1],
-        "wnd_v": BINS["wnd_v"][0:-1],
-        "inc": BINS["inc"][0:-1],
-        "fetch": BINS["fetch"][0:-1],
-        "nrcs": BINS["nrcs"][0:-1],
-    },
-    attrs={
-        "title": "NRCS joint histogram",
-        "created_by": "Harmony Scientific Workbench (SWB)",
-    },
-)
-
-ds_hist.to_netcdf(os.path.join(ROOT_DIR,f'nrcs_result_histogram_{sat}_{pol}.nc'))
+combine_flat_xarray(scene_pattern, nrcs_pattern, output_file)
