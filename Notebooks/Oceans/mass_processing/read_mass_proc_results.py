@@ -49,7 +49,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
         independent_dims = ('fetch','inc','sat','pol')
 
         dims_to_stack = tuple(d for d in ds_scene.sizes.keys() if d not in independent_dims)
-        ds_scene_flat = ds_scene[['wind_u','wind_v']].stack(point_local=dims_to_stack)
+        ds_scene_flat = ds_scene[['wnd_u','wnd_v']].stack(point_local=dims_to_stack)
 
         # Open backscatter file
         ds_sim = xr.open_dataset(sim_files[i], chunks={})
