@@ -54,8 +54,8 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
 
     for run in sorted(common_runs):
         file_counter += 1
-        scene_file = scene_dict[run]
-        sim_file   = sim_dict[run]
+        scene_file = scene_dict[run][0]
+        sim_file   = sim_dict[run][0]
         
         print(f"Processing run: {run} ({file_counter}/{n_files})")
         run_scene_files = sorted(scene_dict[run])
