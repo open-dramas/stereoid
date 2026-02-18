@@ -3,6 +3,10 @@ import xarray as xr
 import glob
 import os
 
+# Select sat and pol
+sat = 'S1'
+pol = 'M'
+
 # Root dir path
 path_str        = "/project/harmony/Share/med"
 
@@ -13,9 +17,9 @@ scene_pattern   = os.path.join(path_str,"RESULTS/*/input_scene/*.nc")
 nrcs_pattern    = os.path.join(path_str,"RESULTS/*/L1b/NRCS_*.nc")
 
 # Output file
-output_file     = os.path.join(path_str, 'combined_outputs_nrcs_jan.nc')
+output_file     = os.path.join(path_str, f'combined_outputs_nrcs_{sat}_{pol}_jan.nc')
 
-def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.nc"):
+def combine_flat_xarray(scene_pattern, sim_pattern, output_file, sat, pol):
     """
     Combine metadata and backscatter NetCDF files into a flat xarray Dataset
     indexed along a 'point' dimension. Fully lazy with Dask, no pandas used.
@@ -49,7 +53,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
         ds_scene_flat = ds_scene[['wnd_u','wnd_v']].stack(point_local=tuple(ds_scene.dims.keys()))
 
         if i < len(sim_files):
-            ds_nrcs = xr.open_dataset(sim_files[i], chunks={})
+            ds_nrcs = xr.open_dataset(sim_files[i], chunks={}).sel(sat=sat,pol=pol)
             ds_nrcs_flat = ds_nrcs[['nrcs','fetch','inc']].stack(point_local=tuple(ds_nrcs.dims.keys()))
             ds_combined = xr.merge([ds_scene_flat, ds_nrcs_flat])
         else:
@@ -70,4 +74,4 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
 
 
 
-combine_flat_xarray(scene_pattern, nrcs_pattern, output_file)
+combine_flat_xarray(scene_pattern, nrcs_pattern, output_file, sat=sat, pol=pol)
