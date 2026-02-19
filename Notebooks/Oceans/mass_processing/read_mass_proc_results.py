@@ -28,6 +28,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
         'NRCS': 'nrcs',
         'GDC': 'dop',
     }
+    print(f'Combing all {product} results')
 
     # --- Find files ---
     scene_files = sorted(glob.glob(scene_pattern))

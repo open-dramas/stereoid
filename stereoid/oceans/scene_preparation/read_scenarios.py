@@ -161,7 +161,9 @@ def read_scenario_swath(
     
     # Filter land areas
     tsc     = np.sqrt(scene['tsc_u']**2 + scene['tsc_v']**2)
-    scene   = scene.where(tsc>1e-6)
+    scene   = scene.map(lambda da: da.where(tsc>1e-6))
+
+    # scene   = scene.where(tsc>1e-6)
     
     #FIXME: In the future, just return this xarray. For now convert to dictionary to match the other model readers
     wnd_u       = scene['wnd_u'].values
@@ -335,11 +337,14 @@ def read_scenario_med(ncfile: str,
         wnd = np.where(mask[:, :, np.newaxis], wnd, np.nan)
         tsc = np.where(mask[:, :, np.newaxis], tsc, np.nan)
 
-    dic_out = {'tsc': tsc, 
-               'wnd': wnd,
-               'lon': lon, 
-               'lat': lat,
-               'grid_spacing': smp_out}
+    dic_out = {
+        'tsc': tsc, 
+        'wnd': wnd,
+        'lon': lon, 
+        'lat': lat,
+        'grid_spacing': smp_out,
+        'rot_angle': rot_angle*np.ones_like(lon)
+    }
     
     if 'sst' in data_in.data_vars:
         dic_out |= {'sst': sst}

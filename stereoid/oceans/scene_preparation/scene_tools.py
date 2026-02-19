@@ -127,6 +127,16 @@ def read_scene(par):
             # variations should not be too big and scene size also not too large
             model[f"{key}_anomaly"] = model[key] - mean_model[key]
 
+    # Store rotation of the scene as an azimuth angle of the 
+    # S-1 grg vector in right-handed convention
+    if getattr(par,'model_reader') == 'swath':
+        phi_r = -model['rot_angle']
+    else:
+        phi_r = -model['rot_angle'] * np.pi/180 
+        
+    phi_r = (phi_r+np.pi) % (2*np.pi) - np.pi
+    model['phi_r'] = phi_r
+    
     if getattr(par,'save_input_scene'):
         model_out = xr.Dataset(
             data_vars = {
@@ -139,8 +149,9 @@ def read_scene(par):
             coords = {
                 "az": model['az'], 
                 "grg": model['grg'], 
-                "latitude": (("az","grg"),model['lat']), 
-                "longitude": (("az","grg"),model['lon']),
+                "latitude": (("az","grg"), model['lat']), 
+                "longitude": (("az","grg"), model['lon']),
+                "phi_r": (("az","grg"), model['phi_r']),
             },
             attrs= {
                 'scenario': getattr(par,'scenario'),
