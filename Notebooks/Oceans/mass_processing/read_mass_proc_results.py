@@ -1,4 +1,3 @@
-import numpy as np
 import xarray as xr
 import glob
 import os
@@ -6,23 +5,29 @@ import os
 
 # Root dir path
 path_str        = "/project/harmony/Share/med"
+product         = 'GDC'
 
-# Scene files
+# Scene file pattern
 scene_pattern   = os.path.join(path_str,"RESULTS/*/input_scene/*.nc")
 
-# Backscatter files
-nrcs_pattern    = os.path.join(path_str,"RESULTS/*/L1b/NRCS_*.nc")
+# Simulation file pattern
+nrcs_pattern    = os.path.join(path_str,f"RESULTS/*/L1b/{product}_*.nc")
 
 # Output file
-output_file     = os.path.join(path_str, f'combined_outputs_nrcs_jan.nc')
+output_file     = os.path.join(path_str, f'combined_outputs_{product}_jan.nc')
 
 
-def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.nc"):
+def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
     """
-    Combine metadata and backscatter NetCDF files into a flat xarray Dataset
-    indexed along a single 'point' dimension. Keeps fetch, inc, polarization as separate coordinates.
-    Fully lazy with Dask, no pandas used.
+    Combine input scene and simulation output NetCDF files into a flat xarray Dataset
+    indexed along a single 'point' dimension. Keeps fetch, inc, pol and sat as separate coordinates.
     """
+
+    # --- Map product names to variables in dataset ---
+    prod_map = {
+        'NRCS': 'nrcs',
+        'GDC': 'dop',
+    }
 
     # --- Find files ---
     scene_files = sorted(glob.glob(scene_pattern))
@@ -66,7 +71,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
 
         # --- Open datasets lazily with engine specified ---
         ds_scene = xr.open_dataset(scene_file, chunks={}, engine='netcdf4')[['wnd_u','wnd_v']]
-        ds_sim   = xr.open_dataset(sim_file, chunks={}, engine='netcdf4')[['nrcs','fetch','inc','sat','pol']]
+        ds_sim   = xr.open_dataset(sim_file, chunks={}, engine='netcdf4')[[prod_map[product],'fetch','inc','sat','pol']]
 
         # --- Merge scene and sim ---
         ds_combined = xr.merge([ds_scene, ds_sim], compat='no_conflicts', join='outer').drop_vars(['bist_ang','azimuth_time','latitude','longitude'])
@@ -95,4 +100,4 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
     return combined
 
 
-combine_flat_xarray(scene_pattern, nrcs_pattern, output_file)
+combine_flat_xarray(scene_pattern, nrcs_pattern, output_file, product)
