@@ -69,14 +69,14 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
         ds_sim   = xr.open_dataset(sim_file, chunks={}, engine='netcdf4')[['nrcs','fetch','inc','sat','pol']]
 
         # --- Merge scene and sim ---
-        ds_combined = xr.merge([ds_scene, ds_sim], compat='no_conflicts', join='outer')
+        ds_combined = xr.merge([ds_scene, ds_sim], compat='no_conflicts', join='outer').drop_vars(['bist_ang','azimuth_time','latitude','longitude'])
 
         # --- Add a file dimension ---
         ds_combined = ds_combined.expand_dims(file=[file_counter])
         all_ds.append(ds_combined)
 
     # --- Concatenate all runs along file dimension ---
-    combined = xr.concat(all_ds, dim='file')
+    combined = xr.concat(all_ds, dim='file', join='outer', coords='different')
 
     # --- Identify dimensions to stack (everything except independent coords) ---
     independent_dims = ('fetch','inc','sat','pol')
@@ -86,7 +86,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file="combined_flat.n
     combined = combined.stack(point=dims_to_stack)
 
     # --- Drop temporary dimensions ---
-    combined = combined.drop_vars(['file'], errors='ignore')
+    combined = combined.drop_vars(['file','az','grg'], errors='ignore')
 
     # --- Save lazily to NetCDF ---
     combined.to_netcdf(output_file, engine='netcdf4')

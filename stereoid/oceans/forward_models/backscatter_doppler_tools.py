@@ -523,28 +523,32 @@ def backscatter_doppler(
     phi_p_a = polgeo_a.inc2PTProt(incidence, ascending=ascending)
     phi_p_b = polgeo_b.inc2PTProt(incidence, ascending=ascending)
     
-    # Convert bragg component back to VM pol
+    # Convert nrcs components back to VM pol
     nrcs_bragg_VM_a = np.cos(phi_p_a[:,1])**2 * nrcs_me1["Bragg"]
     nrcs_bragg_VM_b = np.cos(phi_p_b[:,2])**2 * nrcs_me2["Bragg"]
-    
+    nrcs_wb_VM_a = np.cos(phi_p_a[:,1])**2 * nrcs_me1["wave_breaking"]
+    nrcs_wb_VM_b = np.cos(phi_p_b[:,2])**2 * nrcs_me2["wave_breaking"]
 
     # Note, we use pol incides 'm' and 'M' in the dataset, with the understanding that 
     # 'm' = 'H' and 'M' = 'V' for S-1
     l1b_out = xr.Dataset(  
         data_vars={
             'nrcs': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
-            'nrcs_bragg': (('az','grg','sat'), np.zeros((SHP[0], SHP[1], 3))),
-            'nrcs_specular': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
-            'nrcs_wb': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
-            'nrcs_wb_cross': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'nrcs_bragg': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
+            'nrcs_bragg_me': (('az','grg','sat'), np.zeros((SHP[0], SHP[1], 3))),
+            'nrcs_specular_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'nrcs_wb': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
+            'nrcs_wb_cross': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
+            'nrcs_wb_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'nrcs_wb_cross_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'wave_dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
-            'dop_bragg': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
-            'dop_bragg_vv': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
-            'dop_bragg_hh': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
-            'dop_specular': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
-            'dop_wb': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
-            'dop_wb_cross': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_bragg_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_bragg_vv_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_bragg_hh_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_specular_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_wb_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_wb_cross_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'cov_r': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'cov_i': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'q': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
@@ -570,27 +574,30 @@ def backscatter_doppler(
     l1b_out['nrcs'].loc[{'sat':'HA','pol':'m'}] = nrcsd["HA"]["m"]
     l1b_out['nrcs'].loc[{'sat':'HB','pol':'M'}] = nrcsd["HB"]["M"]
     l1b_out['nrcs'].loc[{'sat':'HB','pol':'m'}] = nrcsd["HB"]["m"]
+    
+    # Bistatic NRCS components
+    # FIXME: minor pol not implemented?
     l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"] # Check this?
     l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'M'}] = nrcs_bragg_VM_a
     l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'M'}] = nrcs_bragg_VM_b
-    l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'m'}] = np.zeros_like(nrcs_mono["Bragg"]) # Not implemented? 
-    l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'m'}] = np.zeros_like(nrcs_me1["Bragg"])
-    l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'m'}] = np.zeros_like(nrcs_me2["Bragg"])
+    l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["wave_breaking"] # Check this?
+    l1b_out['nrcs_wb'].loc[{'sat':'HA','pol':'M'}] = nrcs_wb_VM_a
+    l1b_out['nrcs_wb'].loc[{'sat':'HB','pol':'M'}] = nrcs_wb_VM_b
     
     # NRCS monstatic equivalents & components
-    l1b_out['nrcs_bragg'].loc[{'sat':'S1'}] = nrcs_mono["Bragg"]
-    l1b_out['nrcs_bragg'].loc[{'sat':'HA'}] = nrcs_me1["Bragg"]
-    l1b_out['nrcs_bragg'].loc[{'sat':'HB'}] = nrcs_me2["Bragg"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'S1'}] = nrcs_mono["Bragg"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'HA'}] = nrcs_me1["Bragg"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'HB'}] = nrcs_me2["Bragg"]
     
-    l1b_out['nrcs_specular'].loc[{'sat':'S1'}] = nrcs_mono["specular"]
-    l1b_out['nrcs_specular'].loc[{'sat':'HA'}] = nrcs_me1["specular"]
-    l1b_out['nrcs_specular'].loc[{'sat':'HB'}] = nrcs_me2["specular"]
-    l1b_out['nrcs_wb'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking"]
-    l1b_out['nrcs_wb'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking"]
-    l1b_out['nrcs_wb'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking"]
-    l1b_out['nrcs_wb_cross'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking_cross"]
-    l1b_out['nrcs_wb_cross'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking_cross"]
-    l1b_out['nrcs_wb_cross'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking_cross"]
+    l1b_out['nrcs_specular_me'].loc[{'sat':'S1'}] = nrcs_mono["specular"]
+    l1b_out['nrcs_specular_me'].loc[{'sat':'HA'}] = nrcs_me1["specular"]
+    l1b_out['nrcs_specular_me'].loc[{'sat':'HB'}] = nrcs_me2["specular"]
+    l1b_out['nrcs_wb_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking"]
+    l1b_out['nrcs_wb_me'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking"]
+    l1b_out['nrcs_wb_me'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking"]
+    l1b_out['nrcs_wb_cross_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking_cross"]
+    l1b_out['nrcs_wb_cross_me'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking_cross"]
+    l1b_out['nrcs_wb_cross_me'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking_cross"]
     
     # Bistatic Doppler    
     l1b_out['dop'].loc[{'sat':'S1','pol':'M'}] = dopd["S1"]["V"]
@@ -601,20 +608,20 @@ def backscatter_doppler(
     l1b_out['dop'].loc[{'sat':'HB','pol':'m'}] = dopd["HB"]["m"]
     
     # Doppler monostatic equivalents/components
-    l1b_out['dop_bragg'].loc[{'sat':'S1'}] = dop_mono["Bragg"]
-    l1b_out['dop_bragg_vv'].loc[{'sat':'HA'}] = dop_me1["Bragg_vv"]
-    l1b_out['dop_bragg_vv'].loc[{'sat':'HB'}] = dop_me2["Bragg_vv"]
-    l1b_out['dop_bragg_hh'].loc[{'sat':'HA'}] = dop_me1["Bragg_hh"]
-    l1b_out['dop_bragg_hh'].loc[{'sat':'HB'}] = dop_me2["Bragg_hh"]
-    l1b_out['dop_specular'].loc[{'sat':'S1'}] = dop_mono["specular"]
-    l1b_out['dop_specular'].loc[{'sat':'HA'}] = dop_me1["specular"]
-    l1b_out['dop_specular'].loc[{'sat':'HB'}] = dop_me2["specular"]
-    l1b_out['dop_wb'].loc[{'sat':'S1'}] = dop_mono["wave_breaking"]
-    l1b_out['dop_wb'].loc[{'sat':'HA'}] = dop_me1["wave_breaking"]
-    l1b_out['dop_wb'].loc[{'sat':'HB'}] = dop_me2["wave_breaking"]
-    l1b_out['dop_wb_cross'].loc[{'sat':'S1'}] = dop_mono["wave_breaking_cross"]
-    l1b_out['dop_wb_cross'].loc[{'sat':'HA'}] = dop_me1["wave_breaking_cross"]
-    l1b_out['dop_wb_cross'].loc[{'sat':'HB'}] = dop_me2["wave_breaking_cross"]
+    l1b_out['dop_bragg_me'].loc[{'sat':'S1'}] = dop_mono["Bragg"]
+    l1b_out['dop_bragg_vv_me'].loc[{'sat':'HA'}] = dop_me1["Bragg_vv"]
+    l1b_out['dop_bragg_vv_me'].loc[{'sat':'HB'}] = dop_me2["Bragg_vv"]
+    l1b_out['dop_bragg_hh_me'].loc[{'sat':'HA'}] = dop_me1["Bragg_hh"]
+    l1b_out['dop_bragg_hh_me'].loc[{'sat':'HB'}] = dop_me2["Bragg_hh"]
+    l1b_out['dop_specular_me'].loc[{'sat':'S1'}] = dop_mono["specular"]
+    l1b_out['dop_specular_me'].loc[{'sat':'HA'}] = dop_me1["specular"]
+    l1b_out['dop_specular_me'].loc[{'sat':'HB'}] = dop_me2["specular"]
+    l1b_out['dop_wb_me'].loc[{'sat':'S1'}] = dop_mono["wave_breaking"]
+    l1b_out['dop_wb_me'].loc[{'sat':'HA'}] = dop_me1["wave_breaking"]
+    l1b_out['dop_wb_me'].loc[{'sat':'HB'}] = dop_me2["wave_breaking"]
+    l1b_out['dop_wb_cross_me'].loc[{'sat':'S1'}] = dop_mono["wave_breaking_cross"]
+    l1b_out['dop_wb_cross_me'].loc[{'sat':'HA'}] = dop_me1["wave_breaking_cross"]
+    l1b_out['dop_wb_cross_me'].loc[{'sat':'HB'}] = dop_me2["wave_breaking_cross"]
     
     # COV
     l1b_out['cov_r'].loc[{'sat':'S1'}] = np.real(covd["S1"])
