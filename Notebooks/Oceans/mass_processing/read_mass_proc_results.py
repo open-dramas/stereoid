@@ -5,7 +5,8 @@ import os
 
 # Root dir path
 path_str        = "/project/harmony/Share/med"
-product         = 'GDC'
+product         = 'NRCS'
+# product         = 'GDC'
 
 # Scene file pattern
 scene_pattern   = os.path.join(path_str,"RESULTS/*/input_scene/*.nc")
