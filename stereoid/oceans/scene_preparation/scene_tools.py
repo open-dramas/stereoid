@@ -57,12 +57,14 @@ def read_scene(par):
     scene_file      = getattr(par,'scene_file')
     l1_resolution   = getattr(par,'l1_resolution')
 
-    model_readers = {"California" : read_scenario_California.read_scenario_California,
-                     "DALES": read_scenarios.read_scenario_DALES_KNMI,
-                     "Ifremer": read_scenarios.read_scenario_ifremer,
-                     "xarray": read_scenarios.read_scenario_xarray,
-                     "Med": read_scenarios.read_scenario_med,
-                     "swath": read_scenarios.read_scenario_swath}
+    model_readers = {
+        "California" : read_scenario_California.read_scenario_California,
+        "DALES": read_scenarios.read_scenario_DALES_KNMI,
+        "Ifremer": read_scenarios.read_scenario_ifremer,
+        "xarray": read_scenarios.read_scenario_xarray,
+        "Med": read_scenarios.read_scenario_med,
+        "swath": read_scenarios.read_scenario_swath
+    }
     
     read_function = model_readers[getattr(par,'model_reader')]
 

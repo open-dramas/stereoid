@@ -274,7 +274,6 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
 
         ws = ws.assign_coords({"dir": (ws.dir - rot_angle) % 360})
         ws = ws.sortby("dir")
-        print('rot_angle')
         
     else:
         ws = None   

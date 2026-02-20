@@ -564,7 +564,7 @@ def backscatter_doppler(
             "longitude":(("az","grg"),model['lon']),
             "inc": (("grg","sat"), incidence),
             "bist_ang": (("grg","sat"), bist_ang),
-            "phi_r": (("grg","sat"), model['phi_r']),
+            "phi_r": (("az","grg"), model['phi_r']),
         },
     )
     
