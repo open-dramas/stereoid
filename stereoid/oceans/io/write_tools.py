@@ -574,7 +574,7 @@ def save_l1c(l1c, par):
         list_to_keep = [v for v in vars_to_keep if v in l1c]
         icsm_out = l1c[list_to_keep]
         encoding = {
-            v: {"zlib": True, "complevel": 4}
+            v: {"dtype": "float32", "zlib": True, "complevel": 6}
             for v in ["cospec_r", "crspec_r", "crspec_i"]
         }
         icsm_out.attrs = dict(

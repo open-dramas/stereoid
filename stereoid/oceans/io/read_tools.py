@@ -3,7 +3,8 @@ import pickle
 from typing import Optional
 import os
 import numpy as np
-
+import drama.utils.resample as dr_resample # type: ignore
+import stereoid.utils.tools as tools
 
 def get_model_data(model_file: str, norm0: float, dir0: float, size: list
                    ) -> dict:
@@ -53,7 +54,7 @@ def reconstruct_compressed_icsm(
     xr.Dataset
         Dataset with reconstructed symmetric variables.
     """
-    ds = xr.open_dataset(path, engine=engine)
+    ds = xr.open_dataset(path, engine=engine).isel(az=0,grg=0,pol=1,sat=1)
 
     for v in symmetric_vars:
         if v not in ds:
@@ -122,3 +123,130 @@ def read_netcdf_old(ifile: str, var: str) -> dict:
             dic[key] = handler[key][:]
     handler.close()
     return dic
+
+def read_lut_xr(par):
+    lut_directory   = getattr(par,'lut_directory')
+    lut_pattern     = getattr(par,'lut_pattern')
+    sat             = ['S1','HA','HB']
+    pol             = ['m','M']
+    lut             = xr.Dataset(coords={'sat': sat,'pol': pol})
+    
+    for prod in ('nrcs', 'dop', 'imacs', 'cut_off'):
+        lut_file    = f'{prod}_{lut_pattern}'
+        lut_path    = os.path.join(lut_directory, lut_file)
+        data_in     = xr.open_dataset(lut_path)
+        coords      = data_in.coords
+        if prod == 'nrcs':
+            lut = lut.expand_dims(coords)
+        
+        if prod == 'imacs':
+            _prod = 'macs'
+        else:
+            _prod = prod
+
+        shape = [lut.sizes[c] for c in coords]
+        shape.append(3) # sat
+        shape.append(2) # pol
+        if _prod == 'macs':
+            lut = lut.assign({_prod: (('incidence','wind_direction','wind_norm','wave_age','sat','pol'), 
+                                     np.nan*np.ones(shape)+1j*np.nan*np.ones(shape))})
+        else:
+            lut = lut.assign({_prod: (('incidence','wind_direction','wind_norm','wave_age','sat','pol'), 
+                                     np.nan*np.ones(shape))})
+        
+        for _sat in sat:
+            for _pol in pol:
+                if _sat == 'S1' and _pol == 'm':
+                    key = _prod + '_' + _sat + '_H'
+                elif _sat == 'S1' and _pol == 'M':
+                    key = _prod + '_' + _sat + '_V'
+                else:
+                    key = _prod + '_' + _sat + '_' + _pol
+                
+                if prod == 'imacs':
+                    lut[_prod].loc[dict(sat=_sat,pol=_pol)] = data_in[f'real_{key}'] + 1j*data_in[f'imag_{key}']
+                else:
+                    lut[_prod].loc[dict(sat=_sat,pol=_pol)] = data_in[key]
+                    
+    lut = lut.rename({'wave_age': 'iwa'})
+    return lut
+
+
+def read_L1_xr(l1_dir: str, par):
+    ''' Read L1 data from pickle or dictionnary'''
+    
+    filt_cutoff = getattr(par,'filt_cutoff')
+    filt_macs   = getattr(par,'filt_macs')
+    
+    l1 = xr.Dataset()
+    # -- Read dirs
+    l1b_dir     = os.path.join(l1_dir,'L1b')
+    l1c_dir     = os.path.join(l1_dir,'L1c')
+    contents    = os.listdir(l1b_dir)
+
+    # -- NRCS
+    idx         = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
+    nrcs_file   = contents[idx]
+    l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,nrcs_file))],compat='override',combine_attrs='override')
+    shape_l1b   = [l1.sizes['az'],l1.sizes['grg']]
+
+    # -- Doppler
+    idx         = int(np.where(np.array([s.find('GDC') for s in contents]) == 0)[0])
+    dop_file    = contents[idx]
+    l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,dop_file))],compat='override',combine_attrs='override')
+    
+    # -- Cutoff
+    contents    = os.listdir(l1c_dir)
+    idx         = int(np.where(np.array([s.find('cut_off') for s in contents]) == 0)[0])
+    cutoff_file = contents[idx]
+    cutoff_data = xr.open_dataset(os.path.join(l1c_dir,cutoff_file))       
+    l1          = l1.assign({"cut_off": (("az","grg","sat","pol"), np.nan*np.ones_like(l1['nrcs'].values) )})
+
+    # Filter and resample cutoff
+    for sat in cutoff_data['sat']:
+        for pol in cutoff_data['pol']:
+            cutoff = cutoff_data['cut_off'].sel(dict(sat=sat,pol=pol)).values
+            if getattr(par,'filter_l1c'):
+                cutoff = median_filter(cutoff,(filt_cutoff, filt_cutoff))
+            
+            l1['cut_off'].loc[dict(sat=sat,pol=pol)] = dr_resample.lincongrid2d(cutoff, shape_l1b)
+            
+            # this removes the iwa dependence, so that cut_off is not used in the minimization
+            if getattr(par,'no_iwa') == 1:
+                l1['cut_off'].loc[dict(sat=sat,pol=pol)]=0
+                print('Warning! No iwa considered. Only for retrieval type 2.')
+    
+    # -- MACS
+    idx         = int(np.where(np.array([s.find('MACS') for s in contents]) == 0)[0])
+    imacs_file  = contents[idx]
+    macs_data   = xr.open_dataset(os.path.join(l1c_dir,imacs_file))
+    l1          = l1.assign({"macs": (("az","grg","sat","pol"),    np.nan*np.ones_like(l1['nrcs'].values) 
+                                                              + 1j*np.nan*np.ones_like(l1['nrcs'].values) )})
+
+    # Filter and resample MACS
+    for sat in macs_data['sat']:
+        for pol in macs_data['pol']:
+
+            if 'macs' in macs_data.data_vars:
+                macs_data = macs_data.assign({'rmacs': (('az','grg','sat','pol'), macs_data.macs.values['r'])})
+                macs_data = macs_data.assign({'imacs': (('az','grg','sat','pol'), macs_data.macs.values['i'])})
+
+            rmacs = macs_data['rmacs'].sel(dict(sat=sat,pol=pol)).values
+            imacs = macs_data['imacs'].sel(dict(sat=sat,pol=pol)).values
+            
+            # Think this is allowed because real and imag components are orthogonal
+            if getattr(par,'filter_l1c'):
+                rmacs = median_filter(rmacs,(filt_macs, filt_macs))
+                imacs = median_filter(imacs,(filt_macs, filt_macs))
+            
+            rmacs_resamp = dr_resample.lincongrid2d(rmacs, shape_l1b)
+            imacs_resamp = dr_resample.lincongrid2d(imacs, shape_l1b)
+            macs = rmacs_resamp + 1j*imacs_resamp
+            l1['macs'].loc[dict(sat=sat,pol=pol)] = macs
+
+    # Make sure everything is sorted correctly
+    l1      = tools.sort_dataset(l1)
+    order   = ['az','grg','sat','pol']
+    l1      = l1.transpose(*order)
+
+    return l1

@@ -23,4 +23,4 @@ run_scenario.run_stereoid_fwd(cfg_file_fwd)
 
 # Run look-up table generation
 # lut_cfg_path = '/Users/pconroy/postdoc/projects/develop_swb/PAR/lut_params.cfg'
-# run_scenario.compute_lut(lut_cfg_path)
+# run_scenario.compute_lut(lut_cfg_path)    

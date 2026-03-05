@@ -1015,10 +1015,10 @@ def make_SAR_spectra(
     compress_icsm = True
     if compress_icsm == True:
         spec_out = spec_out.coarsen({'kx':5,'ky':5},boundary="trim").reduce(np.mean)
-        symmetric_vars = ['cospec_r', 'cospec_i', 'crspec_r', 'crspec_i', 'cospec_std', 'crspec_std']
+        # symmetric_vars = ['cospec_r', 'cospec_i', 'crspec_r', 'crspec_i', 'cospec_std', 'crspec_std']
         # The spectra are triangularly symmetric, this drops half of the matrix for more efficient file stoarge (see save_l1c). 
         # A function to load/reconstruct the compressed triangular spectra is in read_tools.py
-        spec_out = reduce_symmetric_ds(spec_out, 'kx', 'ky', symmetric_vars)
+        # spec_out = reduce_symmetric_ds(spec_out, 'kx', 'ky', symmetric_vars)
     
     return spec_out
 

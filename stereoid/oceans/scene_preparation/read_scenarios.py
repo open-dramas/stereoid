@@ -17,12 +17,8 @@ import datetime
 
 from drama import constants as cnst
 from drama import utils as drtls
-from drama.io import cfg
-from drama.performance.sar import SARModeFromCfg
-from drama.mission.timeline import LatLonTimeline
-from drama.geo.swath_geo import SingleSwath
 from stereoid.oceans.scene_preparation.scene_to_swath import data2swath
-from stereoid.oceans.scene_preparation.scene_to_swath import orbs_from_aqs
+import stereoid.oceans.visualization.geo_plot as gplt
 
 
 def haversine(
@@ -397,16 +393,18 @@ def read_scenario_xarray(ncfile: str,
     grg     = data_in['grg'].to_numpy()
     dx      = data_in.attrs['dx']
 
-    dic_out = {'tsc_u': tsc_u,
-               'tsc_v': tsc_v, 
-               'wnd_u': wnd_u,
-               'wnd_v': wnd_v,  
-               'sst': sst,
-               'lon': lon, 
-               'lat': lat,
-               'az': az,
-               'grg': grg, 
-               'grid_spacing': smp_out}
+    dic_out = {
+        'tsc_u': tsc_u,
+        'tsc_v': tsc_v, 
+        'wnd_u': wnd_u,
+        'wnd_v': wnd_v,  
+        'sst': sst,
+        'lon': lon, 
+        'lat': lat,
+        'az': az,
+        'grg': grg, 
+        'grid_spacing': smp_out
+    }
     
     return dic_out, smp_out
 

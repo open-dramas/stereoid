@@ -14,6 +14,7 @@ import stereoid.oceans.forward_models.spectrum_tools as spectrum_tools
 import stereoid.oceans.forward_models.backscatter_doppler_tools as bkscatter_doppler
 import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
 import stereoid.oceans.tools.observation_tools as obs_tools
+import stereoid.oceans.io.read_tools as read_tools
 import stereoid.oceans.io.write_tools as write_tools
 import stereoid.oceans.postprocessing as postprocessing
 
@@ -87,6 +88,12 @@ def read_fwd_config(fwd_config):
 
 def read_inv_config(inv_config):
     par = cfg.ConfigFile(inv_config)
+
+    # -- Fwd model params
+    param_file_fwd  = getattr(par,'fwd_config_file')
+    params_fwd      = read_fwd_config(param_file_fwd)
+    ascending       = getattr(params_fwd,'ascending',True)
+    setattr(par,'ascending',ascending)
 
     # -- Mission config
     mission_config = cfg.ConfigFile(getattr(par,'mission_config_file'))
@@ -256,7 +263,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
         ws["efth"] = ws.efth * np.pi / 180
 
-        # Debugging plot for wave spectra roations
+        # Debugging plot for wave spectra rotations
         # import stereoid.oceans.visualization.wave_spectra_plot as wsplt
         # wsplt.plot_polar_efth(ws,lat=model['lat'][-1,-1],lon=model['lon'][-1,-1],figsize=(8,6),rad_lims=(0,0.9),vmax=1e-3,style='nautical')
 
@@ -624,11 +631,11 @@ def run_inversion(inv_config_path):
     run_dir         = getattr(par,'run_dir')
     
     # -- Read LUTs
-    lut = retrieval_tools.read_lut_xr(par)
+    lut = read_tools.read_lut_xr(par)
 
     # -- Read L1 data
     print('Read L1 data')
-    l1 = retrieval_tools.read_L1_xr(run_dir,par)
+    l1 = read_tools.read_L1_xr(run_dir,par)
     
     # Read some attributes from the L1 data
     longitude        = l1['lon'].values

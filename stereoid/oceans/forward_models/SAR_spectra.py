@@ -26,6 +26,12 @@ from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023
 from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023_polar
 import logging
 
+# This turns off the "covariance of parameters could not be estimated" warning that comes
+# when trying to estimate the cutoff
+import warnings
+from scipy.optimize import OptimizeWarning
+warnings.simplefilter("ignore", OptimizeWarning)
+
 logger = logging.getLogger(__name__)
 
 # Radar Wave length

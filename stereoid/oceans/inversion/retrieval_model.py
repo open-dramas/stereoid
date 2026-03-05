@@ -1,24 +1,17 @@
-import os
 import numpy as np
-from typing import Optional, Tuple
-import matplotlib.pyplot as plt
 import xarray as xr
 
 from drama import constants as cnst # type: ignore
-from drama.geo.bistatic_pol import elfouhaily as elf_pol
-from drama.geo.bistatic_pol import CompanionPolarizations
-from stereoid.polarimetry.pol_rotations import fullpol_rotation_matrix
+from drama.geo.bistatic_pol import CompanionPolarizations # type: ignore
 
 import stereoid.utils.tools as tools
 from stereoid.oceans.forward_models.forward_model import ind_clip
+from scipy.ndimage import gaussian_filter
 
 __author__ = "Paco Lopez Dekker"
 __email__ = "F.LopezDekker@tudeft.nl"
 
 # %% RetrievalModel class
-G = 9.81
-X_0 = 22E3
-
 
 class RetrievalModel(object):
     def __init__(
@@ -26,11 +19,12 @@ class RetrievalModel(object):
         fwd_model, 
         obs_geo_a, 
         obs_geo_b,
-        grid_spacing: Optional[float] = 1e3,
-        wave_doppler_corr_length: Optional[float] = 20e3,
-        cartesian: Optional[bool] = True,
-        progress_bar: Optional[bool] = True,
-        f0=5.405e9):
+        grid_spacing = 1e3,
+        wave_doppler_corr_length = 20e3,
+        cartesian = True,
+        progress_bar = True,
+        f0=5.405e9
+    ):
         
         self.progress_bar   = progress_bar
         self.f0             = f0
@@ -43,8 +37,6 @@ class RetrievalModel(object):
         self.incm           = 0
         self.incb           = 0
         
-        # Set wave age to the mean value in LUT
-        self.waveage        = self.fwdm.waveagev
         self.stereo         = self.fwdm.stereo
         
         # read from obs_geo
@@ -90,19 +82,6 @@ class RetrievalModel(object):
             self.luts_ready         = False
             return False
 
-    @property
-    def waveage(self):
-        return self.__waveage
-
-    @waveage.setter
-    def waveage(self, waveage):
-        self.__waveage = waveage
-        try:
-            _diff = self.fwdm.isv_waveagev - waveage
-            self.isv_waveage_ind = np.abs(_diff).argmin()
-        except:
-            print("No ISV data")
-        self.luts_ready = False
 
     def prepare_luts(self):
         
@@ -133,12 +112,16 @@ class RetrievalModel(object):
         nrcs: np.ndarray, 
         imacs: np.ndarray, 
         cut_off: np.ndarray,
+        dop,
         inc,
         dir0,
         norm0,
+        tscv,
         pyramid_ind,
         pol,
-        par):
+        lat,
+        par
+    ):
           
         """
         Estimate wind using brute force loop.
@@ -158,12 +141,16 @@ class RetrievalModel(object):
         """
         
         # Read params
+        ind             = pyramid_ind
+        if ind > 1:
+            ind = 1
+            
         sigma_nrcs_db   = getattr(par,'sigma_nrcs_db')
-        sigma_imacs     = np.atleast_1d(np.asarray(getattr(par,'sigma_imacs')))[pyramid_ind]
-        sigma_norm0     = np.atleast_1d(np.asarray(getattr(par,'sigma_norm0')))[pyramid_ind]
+        sigma_imacs     = np.atleast_1d(np.asarray(getattr(par,'sigma_imacs')))[ind]
+        sigma_norm0     = np.atleast_1d(np.asarray(getattr(par,'sigma_norm0')))[ind]
         sigma_nrcs_scl  = (10**(sigma_nrcs_db/10) - 1)
-        weight_imacs    = getattr(par,'weight_imacs')[pyramid_ind]
-        weight_nrcs     = getattr(par,'weight_nrcs')[pyramid_ind]
+        weight_imacs    = getattr(par,'weight_imacs')[ind]
+        weight_nrcs     = getattr(par,'weight_nrcs')[ind]
         shp_in          = nrcs.shape
         
         # Read LUT data
@@ -187,28 +174,30 @@ class RetrievalModel(object):
         else:
             pol_ind = None
         
-        if pol == 'dual':    
+        if pol == 'dual' and pyramid_ind == 2:    
             # Pol decomposition
-            polgeo_a = CompanionPolarizations(getattr(par,'mission_config_file'), 350e3/7.4e3)
-            polgeo_b = CompanionPolarizations(getattr(par,'mission_config_file'), -350e3/7.4e3)
+            mission_cfg     = getattr(par,'mission_config_file')
+            dau             = getattr(par,'dau')
+            polgeo_a        = CompanionPolarizations(mission_cfg, dau/7.4e3)
+            polgeo_b        = CompanionPolarizations(mission_cfg, -dau/7.4e3)
             
             # Rotation angles
-            ascending=True
-            phi_p_a = polgeo_a.inc2PTProt(inc, ascending=ascending)
-            phi_p_b = polgeo_b.inc2PTProt(inc, ascending=ascending)
+            ascending       = getattr(par,'ascending')
+            phi_p_a         = polgeo_a.inc2PTProt(inc, ascending=ascending)
+            phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
             
             # First estimate of mm and MM NRCSs
-            nrcs_mm_a = nrcs[:,:,1,0] / (np.sin(phi_p_a[:])**2)
-            nrcs_MM_a = nrcs[:,:,1,1] / (np.cos(phi_p_a[:])**2)
-            nrcs_mm_b = nrcs[:,:,2,0] / (np.sin(phi_p_b[:])**2)
-            nrcs_MM_b = nrcs[:,:,2,1] / (np.cos(phi_p_b[:])**2)
+            nrcs_mm_a       = nrcs[:,:,1,0] / (np.sin(phi_p_a[:])**2)
+            nrcs_MM_a       = nrcs[:,:,1,1] / (np.cos(phi_p_a[:])**2)
+            nrcs_mm_b       = nrcs[:,:,2,0] / (np.sin(phi_p_b[:])**2)
+            nrcs_MM_b       = nrcs[:,:,2,1] / (np.cos(phi_p_b[:])**2)
 
             # Decomposition into scalar and regular components
-            A_a = np.zeros(inc.shape+(2,2))+1
-            A_a[...,1,0] = (polgeo_a.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2)
+            A_a             = np.zeros(inc.shape+(2,2))+1
+            A_a[...,1,0]    = (polgeo_a.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2)
             
-            A_b = np.zeros(inc.shape+(2,2))+1
-            A_b[...,1,0] = (polgeo_b.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2)
+            A_b             = np.zeros(inc.shape+(2,2))+1
+            A_b[...,1,0]    = (polgeo_b.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2)
             
             iA_a            = np.linalg.inv(A_a)
             aux             = np.einsum("...ij,...j->...i", iA_a, np.stack([nrcs_MM_a, nrcs_mm_a], axis=-1))
@@ -229,27 +218,69 @@ class RetrievalModel(object):
             nrcs_e_s_b[nrcs_eMM_r_b < 0]    = nrcs_e_s_b[nrcs_eMM_r_b < 0] - correction
             nrcs_eMM_r_b[nrcs_eMM_r_b < 0]  = nrcs_eMM_r_b[nrcs_eMM_r_b < 0] + correction
             
-            # Convert bragg component back to VM pol
-            nrcs_VM_r_a     = np.cos(phi_p_a)**2 * nrcs_eMM_r_a
-            nrcs_VM_r_b     = np.cos(phi_p_b)**2 * nrcs_eMM_r_b
+            # Convert components back to VM pol
+            # nrcs_VM_r_a     = np.cos(phi_p_a)**2 * nrcs_eMM_r_a
+            # nrcs_VM_r_b     = np.cos(phi_p_b)**2 * nrcs_eMM_r_b
             nrcs_VM_s_a     = np.cos(phi_p_a)**2 * nrcs_e_s_a
             nrcs_VM_s_b     = np.cos(phi_p_b)**2 * nrcs_e_s_b
             
-            # Quick implementation: replace observated HA/HB NRCS with estimated Bragg components
-            nrcs_in         = nrcs.copy()
+            # # FIXME: This is a quick estimate of the proportion of wave breaking caused by wave-current vs 
+            # # wave-wave interaction. Wave-wave is in the GMF, wave-current is not. This needs to be estimated somehow.
+            # # Alternatively, a Bragg-only GMF needs to be generated.
+            # tscv_no_wnd, _, _       = self.tscv(dop[:,:,:,1], np.zeros_like(dop[:,:,:,1]), s1_weight=0.25)
+            # tsc_u                   = nan_gaussian_filter2(tscv_no_wnd[:,:,0], 5, axes=(0,1))
+            # tsc_v                   = nan_gaussian_filter2(tscv_no_wnd[:,:,1], 5, axes=(0,1))
+            # dx                      = 1e3
+            # dy                      = 1e3
+            # f_cor                   = 2*7.2921e-5*np.sin(lat*np.pi/180)
+            # dvtscf_dy, dvtscf_dx    = np.gradient(tsc_v, dy, dx)
+            # dutscf_dy, dutscf_dx    = np.gradient(tsc_u, dy, dx)
+            # vort                    = (dvtscf_dx - dutscf_dy)/f_cor
+            # div                     = (dutscf_dx + dvtscf_dy)/f_cor
+            # vort[np.isnan(vort)]    = 0
+            # factor                  = np.abs(vort)**2
+            # factor[factor>1]        = 1
+            
             # FIXME: This is a quick estimate of the proportion of wave breaking caused by wave-current vs 
             # wave-wave interaction. Wave-wave is in the GMF, wave-current is not. This needs to be estimated somehow.
             # Alternatively, a Bragg-only GMF needs to be generated.
-            nrcs[:,:,1,1]   = nrcs_in[:,:,1,1] - nrcs_VM_s_a / 3 
-            nrcs[:,:,2,1]   = nrcs_in[:,:,2,1] - nrcs_VM_s_b / 3
+            tsc_u                       = nan_gaussian_filter2(tscv[:,:,0], 2, axes=(0,1))
+            tsc_v                       = nan_gaussian_filter2(tscv[:,:,1], 2, axes=(0,1))
+            factor                      = np.sqrt(tsc_u**2+tsc_v**2)/1.5 * 0.5
+            factor[factor>1]            = 1
+            factor[np.isnan(factor)]    = 0
+            
+            threshold               = 0.003
+            wb_tsc_a                = nrcs_VM_s_a * factor
+            wb_tsc_b                = nrcs_VM_s_b * factor
+            # Estimate S1 term. This is just an average, probably wrong
+            wb_tsc_s1               = (wb_tsc_a+wb_tsc_b)/2
+            
+            # Threshold to remove artifacts from the vorticity estimate, i.e. caused by fronts
+            # wb_tsc_s1[wb_tsc_s1<threshold] = 0
+            # wb_tsc_a[wb_tsc_a<threshold] = 0
+            # wb_tsc_b[wb_tsc_b<threshold] = 0
+            
+            nrcs_in         = nrcs.copy()
+            nrcs[:,:,0,1]   = nrcs_in[:,:,0,1] - wb_tsc_s1 
+            nrcs[:,:,1,1]   = nrcs_in[:,:,1,1] - wb_tsc_a 
+            nrcs[:,:,2,1]   = nrcs_in[:,:,2,1] - wb_tsc_b
+            # pol_ratio = nrcs_in[:,:,1,0]/nrcs_in[:,:,1,1]
             
             # This is just an override for now
-            # pol = 'M'
+            pol     = 'M'
             pol_ind = 1
-            nrcs = nrcs[:,:,1:3,1]
-            imacs = imacs[:,:,1:3,1]
-            cut_off = cut_off[:,:,:,1]
-            shp_in = shp_in[0:3]
+            nrcs    = nrcs[:,:,:,pol_ind]
+            imacs   = imacs[:,:,:,pol_ind]
+            cut_off = cut_off[:,:,:,pol_ind]
+            shp_in  = shp_in[0:3]
+         
+        if pol == 'dual' and (pyramid_ind == 0 or pyramid_ind == 1):   
+            pol_ind = 1
+            nrcs    = nrcs[:,:,:,pol_ind]
+            imacs   = imacs[:,:,:,pol_ind]
+            cut_off = cut_off[:,:,:,pol_ind]
+            shp_in  = shp_in[0:3]
         
         # Flatten inputs/outputs
         shp_l1b_flat    = (-1,) + nrcs.shape[2:]
@@ -324,33 +355,33 @@ class RetrievalModel(object):
                     # cost function for the NRCS
                     nrcs_tv     = nrcs_f[ind]
                     var_nrcs    = (sigma_nrcs_scl * nrcs_tv) ** 2
-                    if pol == 'dual':
-                        # _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values - nrcs_tv)**2
-                        # j1a         = np.sum(_diff * weight_nrcs[:,np.newaxis]**2 / var_nrcs, axis=(-2,-1))
-                        _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind, sat=slice(1,3)).values - nrcs_tv)**2
-                        j1a         = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
-                    else:
-                        _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - nrcs_tv)**2
-                        j1a         = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
+                    # if pol == 'dual':
+                    #     # _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values - nrcs_tv)**2
+                    #     # j1a         = np.sum(_diff * weight_nrcs[:,np.newaxis]**2 / var_nrcs, axis=(-2,-1))
+                    #     _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind, sat=slice(1,3)).values - nrcs_tv)**2
+                    #     j1a         = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
+                    # else:
+                    _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - nrcs_tv)**2
+                    j1a         = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
                     
                     # MACS ratio
                     # in the first round we set the iMACS cost function to nearly zero, because iMACS needs a 'good' IWA
                     imacs_tv    = np.imag(imacs_f[ind])/np.real(imacs_f[ind])
                     var_imacs   = sigma_imacs ** 2
-                    if pol == 'dual':
-                        # lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values) /
-                        #                 np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values) )
-                        # _diff       = (lut_norm - imacs_tv) ** 2
-                        # j1b         = np.sum(_diff * weight_imacs[:,np.newaxis] ** 2 / var_imacs, axis=(-2,-1))
-                        lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind, sat=slice(1,3)).values) /
-                                        np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind, sat=slice(1,3)).values) )
-                        _diff       = (lut_norm - imacs_tv) ** 2
-                        j1b         = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
-                    else:
-                        lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) /
-                                        np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) )
-                        _diff       = (lut_norm - imacs_tv) ** 2
-                        j1b         = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
+                    # if pol == 'dual':
+                    #     # lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values) /
+                    #     #                 np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values) )
+                    #     # _diff       = (lut_norm - imacs_tv) ** 2
+                    #     # j1b         = np.sum(_diff * weight_imacs[:,np.newaxis] ** 2 / var_imacs, axis=(-2,-1))
+                    #     lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind, sat=slice(1,3)).values) /
+                    #                     np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind, sat=slice(1,3)).values) )
+                    #     _diff       = (lut_norm - imacs_tv) ** 2
+                    #     j1b         = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
+                    # else:
+                    lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) /
+                                    np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) )
+                    _diff       = (lut_norm - imacs_tv) ** 2
+                    j1b         = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
                     
                     if it == 0:
                         j1b = np.zeros(j1a.shape)
@@ -367,11 +398,11 @@ class RetrievalModel(object):
 
                     # find an updated estimate of the iwa from the cut-off and iterate one more time
                     if it == 0:
-                        if pol == 'dual':
-                            # j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind]).values - cut_off_tv) ** 2, axis=(-2,-1))
-                            j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
-                        else:
-                            j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
+                        # if pol == 'dual':
+                        #     # j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind]).values - cut_off_tv) ** 2, axis=(-2,-1))
+                        #     j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
+                        # else:
+                        j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
                         
                         cut_off_ind = np.argmin(j2)
 
@@ -384,11 +415,11 @@ class RetrievalModel(object):
                 wnd_v[ind] = self.fwdm.w_v[v_ind]
 
                 # get wave-Doppler
-                if pol == 'dual':
-                    # wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind).values
-                    wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
-                else:
-                    wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
+                # if pol == 'dual':
+                #     # wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind).values
+                #     wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
+                # else:
+                wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
 
                 # Update cost function values
                 j1amat[ind]     = j1a[v_ind, u_ind] # type: ignore
@@ -400,19 +431,20 @@ class RetrievalModel(object):
         wnd_u       = wnd_u.reshape(shp_in[:2])
         wnd_v       = wnd_v.reshape(shp_in[:2])
         j1amat      = np.reshape(j1amat,shp_in[:2])
-        j1bmat      = np.reshape(j1amat,shp_in[:2])
-        j1d0mat     = np.reshape(j1amat,shp_in[:2])
+        j1bmat      = np.reshape(j1bmat,shp_in[:2])
+        j1d0mat     = np.reshape(j1d0mat,shp_in[:2])
 
         return wnd_u, wnd_v, wave_dop, j1amat, j1bmat, j1d0mat
 
-    def tscv(self, 
-             dca_radar: np.ndarray, 
-             dca_fwd: np.ndarray,
-             s1_weight: Optional[float] = 1,
-             weighted: Optional[bool] = True,
-             sigma_dca: Optional[float] = None,
-             cov_geo: Optional[np.ndarray] = None
-             ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def tscv(
+        self, 
+        dca_radar, 
+        dca_fwd,
+        s1_weight = 1,
+        weighted = True,
+        sigma_dca = None,
+        cov_geo = None
+    ):
         """
 
         :param dca_radar: estimated geophysical Doppler
@@ -473,7 +505,7 @@ class RetrievalModel(object):
             else:
                 cov = np.zeros(dca_radar.shape + (2,))
             for i_s in range(cov.shape[-1]):
-                cov[..., i_s, i_s] = (sigma_dca[..., i_s])**2
+                cov[..., i_s, i_s] = (sigma_dca[..., i_s])**2 # type: ignore
             if not (cov_geo is None):
                 cov = cov + cov_geo
             W = np.linalg.inv(cov)
@@ -521,3 +553,16 @@ def pseudo_weighted_inverse(A, W):
     AtWA_inv    = np.linalg.inv(AtWA)
     Awpseudoi   = np.einsum('...ij,...jk->...ik', AtWA_inv, AtW)
     return Awpseudoi
+
+def nan_gaussian_filter2(data, sigma, axes=(0,1)):
+    mask = np.isfinite(data).astype(float)
+    data_filled = np.nan_to_num(data, nan=0.0)
+
+    num = gaussian_filter(data_filled, sigma=sigma, mode='nearest', axes=axes)
+    den = gaussian_filter(mask,        sigma=sigma, mode='nearest', axes=axes)
+
+    with np.errstate(invalid='ignore', divide='ignore'):
+        result = num / den
+        result[den == 0] = np.nan
+
+    return result
