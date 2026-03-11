@@ -46,7 +46,7 @@ def write_report_inv(params_inv):
 
     # Level 2
     l2_file         = f'L2_{pattern}.nc'
-    resi_file       = f'L1_residuals_{pattern}.nc'
+    resi_file       = f'L2_residuals_{pattern}.nc'
     l2Path          = os.path.join(run_dir,'L2',l2_file)
     resi_path       = os.path.join(run_dir,'L2',resi_file)
 
@@ -91,6 +91,9 @@ def write_report_inv(params_inv):
         modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
     if 'depth' in model.keys():
         modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
+        
+    if getattr(params_fwd,'model_reader') != 'swath':
+        model['rot_angle'] = np.radians(model['rot_angle'])
 
     # === Input scene and Estimated L2 ===
     # Title
@@ -266,44 +269,44 @@ def write_report_inv(params_inv):
     elements.append(table)
     
     # === Cost functions ===
-    # nrcs_cost_fig = plt.figure(figsize=figsize)
-    # plt.imshow(np.flipud(l2Data['j1a']))
-    # plt.title('NRCS cost')
-    # plt.colorbar(shrink=0.6, pad=0.02)
+    nrcs_cost_fig = plt.figure(figsize=figsize)
+    plt.imshow(np.flipud(l2Data['j1a']))
+    plt.title('NRCS cost')
+    plt.colorbar(shrink=0.6, pad=0.02)
 
-    # imacs_cost_fig = plt.figure(figsize=figsize)
-    # plt.imshow(np.flipud(l2Data['j1b']))
-    # plt.title('IMACS cost')
-    # plt.colorbar(shrink=0.6, pad=0.02)
+    imacs_cost_fig = plt.figure(figsize=figsize)
+    plt.imshow(np.flipud(l2Data['j1b']))
+    plt.title('IMACS cost')
+    plt.colorbar(shrink=0.6, pad=0.02)
 
-    # prior_cost_fig = plt.figure(figsize=figsize)
-    # plt.imshow(np.flipud(l2Data['j1d0']))
-    # plt.title('Prior cost')
-    # plt.colorbar(shrink=0.6, pad=0.02)
+    prior_cost_fig = plt.figure(figsize=figsize)
+    plt.imshow(np.flipud(l2Data['j1d0']))
+    plt.title('Prior cost')
+    plt.colorbar(shrink=0.6, pad=0.02)
     
-    # width = np.round(doc.width*0.32).astype(int)
-    # nrcs_cost_i     = add_fig_to_pdf(nrcs_cost_fig, max_width=width)
-    # imacs_cost_i    = add_fig_to_pdf(imacs_cost_fig, max_width=width)
-    # prior_cost_i    = add_fig_to_pdf(prior_cost_fig, max_width=width)
+    width = np.round(doc.width*0.32).astype(int)
+    nrcs_cost_i     = add_fig_to_pdf(nrcs_cost_fig, max_width=width)
+    imacs_cost_i    = add_fig_to_pdf(imacs_cost_fig, max_width=width)
+    prior_cost_i    = add_fig_to_pdf(prior_cost_fig, max_width=width)
     
-    # # Create a single row table for tsc images
-    # data = [[nrcs_cost_i, imacs_cost_i, prior_cost_i]]
+    # Create a single row table for tsc images
+    data = [[nrcs_cost_i, imacs_cost_i, prior_cost_i]]
     
-    # table = Table(data, colWidths=[width, width, width])  # same widths as max_width
-    # table.setStyle(TableStyle([
-    #     ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
-    #     ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
-    #     ('LEFTPADDING', (0,0), (-1,-1), 0),
-    #     ('RIGHTPADDING', (0,0), (-1,-1), 0),
-    #     ('TOPPADDING', (0,0), (-1,-1), 0),
-    #     ('BOTTOMPADDING', (0,0), (-1,-1), 0),
-    # ]))
+    table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
     
-    # # Title
-    # elements.append(PageBreak())
-    # elements.append(Paragraph("Cost functions", styles["Heading2"]))
-    # elements.append(Spacer(1, 5))
-    # elements.append(table)
+    # Title
+    elements.append(PageBreak())
+    elements.append(Paragraph("Cost functions", styles["Heading2"]))
+    elements.append(Spacer(1, 5))
+    elements.append(table)
 
     # === L1 Data ===
     elements.append(PageBreak())
@@ -445,6 +448,94 @@ def write_report_inv(params_inv):
         ('BOTTOMPADDING', (0,0), (-1,-1), 0),
     ]))
     elements.append(table)
+    
+    # === Residuals ===
+    
+    if getattr(params_inv, 'save_residuals'): 
+        elements.append(PageBreak())
+        elements.append(Paragraph("Residuals", styles['Heading1']))
+        
+        elements.append(Paragraph("Prior", styles['Heading2']))
+        u0_err_fig = gplt.geoplot(l2Data, "u0_err", cmap='RdBu', vmin=-1, vmax=1, figsize=figsize, basedata=None,txt=["U0 residual (m/s)"])
+        v0_err_fig = gplt.geoplot(l2Data, "v0_err", cmap='RdBu', vmin=-1, vmax=1, figsize=figsize, basedata=None,txt=["V0 residual (m/s)"])
+        u0_err_i = add_fig_to_pdf(u0_err_fig, max_width=width)
+        v0_err_i = add_fig_to_pdf(v0_err_fig, max_width=width)
+        
+        # Create table for images
+        data = [[u0_err_i, v0_err_i]]
+        table = Table(data, colWidths=[width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+        
+        elements.append(Paragraph("NRCS", styles['Heading2']))
+        nrcsHA_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HA', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HA (m/s)"])
+        nrcsS1_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='S1', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "S1 (m/s)"])
+        nrcsHB_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HB', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HB (m/s)"])
+        nrcsHA_err_i = add_fig_to_pdf(nrcsHA_err_fig, max_width=width)
+        nrcsS1_err_i = add_fig_to_pdf(nrcsS1_err_fig, max_width=width)
+        nrcsHB_err_i = add_fig_to_pdf(nrcsHB_err_fig, max_width=width)
+        
+        # Create table for images
+        data = [[nrcsHA_err_i, nrcsS1_err_i, nrcsHB_err_i]]
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+        
+        elements.append(Paragraph("MACS", styles['Heading2']))
+        macsHA_err_fig = gplt.geoplot(l2Data, "macs_err", sat='HA', cmap='RdBu', vmin=-0.5, vmax=0.5, figsize=figsize, basedata=None, txt=["MACS residual", "HA (m/s)"])
+        macsS1_err_fig = gplt.geoplot(l2Data, "macs_err", sat='S1', cmap='RdBu', vmin=-0.5, vmax=0.5, figsize=figsize, basedata=None, txt=["MACS residual", "S1 (m/s)"])
+        macsHB_err_fig = gplt.geoplot(l2Data, "macs_err", sat='HB', cmap='RdBu', vmin=-0.5, vmax=0.5, figsize=figsize, basedata=None, txt=["MACS residual", "HB (m/s)"])
+        macsHA_err_i = add_fig_to_pdf(macsHA_err_fig, max_width=width)
+        macsS1_err_i = add_fig_to_pdf(macsS1_err_fig, max_width=width)
+        macsHB_err_i = add_fig_to_pdf(macsHB_err_fig, max_width=width)
+        
+        # Create table for images
+        data = [[macsHA_err_i, macsS1_err_i, macsHB_err_i]]
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+        
+        elements.append(Paragraph("Cutoff", styles['Heading2']))
+        coffHA_err_fig = gplt.geoplot(l2Data, "coff_err", sat='HA', cmap='RdBu', vmin=-50, vmax=50, figsize=figsize, basedata=None, txt=["Cutoff residual", "HA (m/s)"])
+        coffS1_err_fig = gplt.geoplot(l2Data, "coff_err", sat='S1', cmap='RdBu', vmin=-50, vmax=50, figsize=figsize, basedata=None, txt=["Cutoff residual", "S1 (m/s)"])
+        coffHB_err_fig = gplt.geoplot(l2Data, "coff_err", sat='HB', cmap='RdBu', vmin=-50, vmax=50, figsize=figsize, basedata=None, txt=["Cutoff residual", "HB (m/s)"])
+        coffHA_err_i = add_fig_to_pdf(coffHA_err_fig, max_width=width)
+        coffS1_err_i = add_fig_to_pdf(coffS1_err_fig, max_width=width)
+        coffHB_err_i = add_fig_to_pdf(coffHB_err_fig, max_width=width)
+        
+        # Create table for images
+        data = [[coffHA_err_i, coffS1_err_i, coffHB_err_i]]
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
     
     # === Print forward model parameter file values ===
     elements.append(PageBreak())
@@ -617,6 +708,9 @@ def write_report_fwd(params_fwd):
         modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
     if 'depth' in model.keys():
         modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
+
+    if getattr(params_fwd,'model_reader') != 'swath':
+        model['rot_angle'] = np.radians(model['rot_angle'])
 
     # === Input scene ===
     # Title

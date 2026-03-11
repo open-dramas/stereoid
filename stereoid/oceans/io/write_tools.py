@@ -421,7 +421,6 @@ def save_l1b(l1b, par, noise):
     swell           = int(getattr(par,'swell'))
     spec_type_l1b   = getattr(par,'spec_type_doppler_backscatter'),
     spec_type_l1c   = getattr(par,'spec_type_imacs_cutoff'),
-    fetch           = getattr(par,'fetch'),
     k_l             = getattr(par,'k_l'),
     created_time    = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
     description     = "Simulated L1 Harmony product based on stereoid tools"
@@ -460,7 +459,6 @@ def save_l1b(l1b, par, noise):
             swell=swell,
             spec_type_l1b=spec_type_l1b,
             spec_type_l1c=spec_type_l1c,
-            fetch=fetch,
             run_name=run_name,
             scenario=scenario,
             created_time=created_time,
@@ -595,7 +593,7 @@ def save_l1c(l1c, par):
 
     # MACS dataset
     if 'MACS' in l1_variables:
-        vars_to_keep = ["rmacs", "imacs", "Hs"]
+        vars_to_keep = ["rmacs", "imacs", "rmacs_bragg", "imacs_bragg", "Hs"]
         list_to_keep = [v for v in vars_to_keep if v in l1c]
         macs_out = l1c[list_to_keep]
         macs_out.attrs = dict(
@@ -661,90 +659,66 @@ def save_L2(data_out: dict, par):
     scenario        = data_out['scenario']
     spec_run        = data_out['spec_run']
     run_name        = getattr(par,'run_name')
-    # scenario        = getattr(par,'scenario')
-    # spec_samp       = getattr(par,'spec_samp')
-    # txpol           = getattr(par,'txpol')
-    # swell           = int(getattr(par,'swell'))
-    # spec_type       = getattr(par,'spec_type_imacs_cutoff'),
-    # fetch           = getattr(par,'fetch'),
-    # k_l             = getattr(par,'k_l'),
     created_time    = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
     description     = "Simulated L2 Harmony product based on stereoid tools"
 
-    l2_out = xr.Dataset(  data_vars={
-                                'wnd_u': (('az','grg'),data_out['wnd_u']),
-                                'wnd_v': (('az','grg'),data_out['wnd_v']),
-                                'tsc_u': (('az','grg'),data_out['tsc_u']),
-                                'tsc_v': (('az','grg'),data_out['tsc_v']),
-                                'tsc_u_no_wnd': (('az','grg'),data_out['tsc_u_no_wnd']),
-                                'tsc_v_no_wnd': (('az','grg'),data_out['tsc_v_no_wnd']),
-                                # 'j1a': (('az','grg'),data_out['j1a']),
-                                # 'j1b': (('az','grg'),data_out['j1b']),
-                                # 'j1d0': (('az','grg'),data_out['j1d0']),
-                                },
-                            coords={
-                                "az": az, 
-                                "grg": grg, 
-                                "latitude":(("az","grg"),lat), 
-                                "longitude":(("az","grg"),lon), 
-                                # "inc":(("grg","sat"),inc),
-                                # "bist_ang":(("grg","sat"),bist_ang)
-                                },
-                            attrs=dict(
-                                dau=dau,
-                                # spec_run=spec_run,
-                                # spec_samp=spec_samp,
-                                # txpol=txpol,
-                                # swell=swell,
-                                # spec_type=spec_type,
-                                # fetch=fetch,
-                                run_name=run_name,
-                                # scenario=scenario,
-                                created_time=created_time,
-                                description=description,
-                            )
+    l2_out = xr.Dataset(  
+        data_vars={
+            'wnd_u': (('az','grg'),data_out['wnd_u']),
+            'wnd_v': (('az','grg'),data_out['wnd_v']),
+            'tsc_u': (('az','grg'),data_out['tsc_u']),
+            'tsc_v': (('az','grg'),data_out['tsc_v']),
+            'tsc_u_no_wnd': (('az','grg'),data_out['tsc_u_no_wnd']),
+            'tsc_v_no_wnd': (('az','grg'),data_out['tsc_v_no_wnd']),
+            'j1a': (('az','grg'),data_out['j1a']),
+            'j1b': (('az','grg'),data_out['j1b']),
+            'j1d0': (('az','grg'),data_out['j1d0']),
+        },
+        coords={
+            "az": az, 
+            "grg": grg, 
+            "latitude":(("az","grg"),lat), 
+            "longitude":(("az","grg"),lon), 
+            # "inc":(("grg","sat"),inc),
+            # "bist_ang":(("grg","sat"),bist_ang)
+        },
+        attrs=dict(
+            dau=dau,
+            run_name=run_name,
+            created_time=created_time,
+            description=description,
+        )
     )
+    
+    if getattr(par,'pol') == 'dual':
+        l2_out['err_flag'] = (('az','grg'), data_out['err_flag'])
+        
+    if getattr(par,'save_residuals'):
+        l2_res = xr.Dataset(  
+            data_vars={
+                'u0_err': (('az','grg'), data_out['u0_err']),
+                'v0_err': (('az','grg'), data_out['v0_err']),
+                'nrcs_err': (('az','grg','sat'), data_out['nrcs_err']),
+                'macs_err': (('az','grg','sat'), data_out['macs_err']),
+                'coff_err': (('az','grg','sat'), data_out['coff_err']),
+            },
+            coords={
+                "az": az, 
+                "grg": grg, 
+                "sat": ['S1','HA','HB']
+            }
+        )
+        
+        l2_out['u0_err']    = l2_res['u0_err']
+        l2_out['v0_err']    = l2_res['v0_err']
+        l2_out['nrcs_err']  = l2_res['nrcs_err']
+        l2_out['macs_err']  = l2_res['macs_err']
+        l2_out['coff_err']  = l2_res['coff_err']
 
     # Filename pattern for output generated by this run
     pattern = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     path_out = os.path.join(l2_dir,f'L2_{pattern}.nc')
     l2_out.to_netcdf(path_out)
     print(f'Saved L2 data to {path_out}')
-    
-    # Save residuals
-    if 'nrcs_res' in data_out:
-        ndims = data_out['nrcs_res'].ndim
-        if ndims == 4:
-            dims = ('az','grg','sat','pol')
-        else:
-            dims = ('az','grg','sat')
-        
-        description = "Simulated L1 Harmony residuals based on stereoid tools"
-        res_out = xr.Dataset(   data_vars={
-                                    'u0_res': (('az','grg'), data_out['u0_res']),
-                                    'v0_res': (('az','grg'), data_out['v0_res']),
-                                    'nrcs_res': (dims, data_out['nrcs_res']),
-                                    'imacs_res': (('az','grg','sat'), data_out['imacs_res']),
-                                },
-                                coords={
-                                    "az": az, 
-                                    "grg": grg,
-                                    "sat": ['S1', 'HA', 'HB'], 
-                                    "pol": ['m', 'M'], 
-                                    "latitude": (("az","grg"),lat), 
-                                    "longitude": (("az","grg"),lon),
-                                },
-                                attrs=dict(
-                                    dau=dau,
-                                    run_name=run_name,
-                                    created_time=created_time,
-                                    description=description,
-                                )
-        )
-        # Filename pattern for output generated by this run
-        pattern = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
-        path_out = os.path.join(l2_dir,f'L1_residuals_{pattern}.nc')
-        res_out.to_netcdf(path_out)
-        print(f'Saved residual data to {path_out}')
      
     return

@@ -64,11 +64,15 @@ def mask_invalid_retrieval(
 ):
     """Mask invalid values when values retrieved are outside the range of the
     LUTs"""
-    
-    j1min = j1a + j1b + j1d0
         
-    w_u[np.where(j1min > threshold_j)] = np.nan
-    w_v[np.where(j1min > threshold_j)] = np.nan
+    w_u[np.where(j1a > threshold_j)] = np.nan
+    w_v[np.where(j1a > threshold_j)] = np.nan
+    
+    w_u[np.where(j1b > threshold_j)] = np.nan
+    w_v[np.where(j1b > threshold_j)] = np.nan
+    
+    w_u[np.where(j1d0 > threshold_j)] = np.nan
+    w_v[np.where(j1d0 > threshold_j)] = np.nan
     
     return w_u, w_v
 
@@ -168,6 +172,8 @@ def retrieve_wind(
         imacs       = l1['macs'].values
         cut_off     = l1['cut_off'].values
         dop         = l1['dop'].values
+        # Do another retrieval step with full-res tsc estimates
+        rfac        = np.append(rfac,1)
     else:
         nrcs        = l1['nrcs'].sel(pol=pol).values
         imacs       = l1['macs'].sel(pol=pol).values
@@ -187,6 +193,10 @@ def retrieve_wind(
     wnd_u       = np.zeros_like(dir0)
     wnd_v       = np.zeros_like(dir0)
     wave_dop    = np.zeros_like(dir0)
+    j1a         = np.zeros_like(dir0)
+    j1b         = np.zeros_like(dir0)
+    j1d0        = np.zeros_like(dir0)
+    l2_out      = dict()
 
     # pyramidal processing, the index goes through the pyramidal levels
     for ind in range(len(rfac)):
@@ -209,7 +219,7 @@ def retrieve_wind(
             lr_inc              = inc.copy()
             lr_dop              = dop.copy()
 
-        _res = retm.retrieval_2(
+        l2_out = retm.retrieval_2(
             lr_nrcs, 
             lr_imacs, 
             lr_cut_off,
@@ -224,7 +234,12 @@ def retrieve_wind(
             par
         )
         
-        wnd_u, wnd_v, wave_dop, j1a, j1b, j1d0 = _res
+        wnd_u       = l2_out['wnd_u']
+        wnd_v       = l2_out['wnd_v']
+        wave_dop    = l2_out['wave_dop']
+        j1a         = l2_out['j1a']
+        j1b         = l2_out['j1b']
+        j1d0        = l2_out['j1d0']
 
         # temporary storage for pyramidal retrieval
         if rfac[ind] != 1:
@@ -236,11 +251,15 @@ def retrieve_wind(
             wnd_v_tmp   = wnd_v
             
             # first estimate of TSC
-            tscv, _, _  = retm.tscv(dop[:,:,:,1], wave_dop, s1_weight=0.25)
+            if pol == 'dual':
+                tscv, _, _  = retm.tscv(dop[:,:,:,1], wave_dop, s1_weight=0.25)
 
         # update first-guess wind speed and direction
         wnd_dir0     = np.arctan2(wnd_v_tmp, wnd_u_tmp)
         wnd_norm0    = np.sqrt(wnd_u_tmp**2 + wnd_v_tmp**2)
+
+    # mask invalid retrievals
+    wnd_u, wnd_v = mask_invalid_retrieval(wnd_u, wnd_v, j1a, j1b, j1d0, getattr(par,'threshold_cost'))
 
     # apply filter to estimated Dopplers
     if output_filt_len is not None:
@@ -248,8 +267,12 @@ def retrieve_wind(
         wnd_u       = nan_gaussian_filter(wnd_u, sigma=output_filt_len, axes=(0,1))    
         wnd_v       = nan_gaussian_filter(wnd_v, sigma=output_filt_len, axes=(0,1))
 
-    # output wind vector and wave-Dopplers
-    return wnd_u, wnd_v, wave_dop
+    l2_out['wnd_u'] = wnd_u
+    l2_out['wnd_v'] = wnd_v
+    l2_out['wave_dop'] = wave_dop
+
+    # output wind vector, wave-Doppler, and cost functions
+    return l2_out
 
 
 def retrieve_tsc(

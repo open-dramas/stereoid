@@ -664,29 +664,34 @@ def run_inversion(inv_config_path):
 
     # -- Retrieve wind
     print('Retrieve wind')
-    wind_u, wind_v, wave_dop = retrieval_tools.retrieve_wind(l1, retm, norm0, dir0, par)
+    l2_out      = retrieval_tools.retrieve_wind(l1, retm, norm0, dir0, par)
+    wnd_u       = l2_out['wnd_u']
+    wnd_v       = l2_out['wnd_v']
+    wave_dop    = l2_out['wave_dop']
 
     # -- Retrieve current
     print('Retrieve currents')
     tsc_u, tsc_v, tsc_u_no_wnd, tsc_v_no_wnd = retrieval_tools.retrieve_tsc(l1, retm, wave_dop, par)
 
-    # -- Save output
-    print('Saving outputs')
-    odic = {'wnd_u': wind_u, 
-            'wnd_v': wind_v, 
-            'dca': wave_dop, 
-            'tsc_u': tsc_u,
-            'tsc_v': tsc_v, 
-            'tsc_u_no_wnd': tsc_u_no_wnd,
-            'tsc_v_no_wnd': tsc_v_no_wnd, 
-            'longitude': longitude, 
-            'latitude': latitude,
-            'az': az,
-            'grg': grg,
-            'scenario': getattr(par_fwd,'scenario'),
-            'spec_run': getattr(par_fwd,'spec_run')
-            }  
+    # -- Correct stress-equivalent wind for currents
+    wnd_u = wnd_u + tsc_u
+    wnd_v = wnd_v + tsc_v
 
-    write_tools.save_L2(odic, par)
+    # -- Save output
+    # Note some ouput fields are already set by retrieve_wind()
+    print('Saving outputs')
+    l2_out['wnd_u'] = wnd_u
+    l2_out['wnd_v'] = wnd_v
+    l2_out['tsc_u'] = tsc_u
+    l2_out['tsc_v'] = tsc_v
+    l2_out['tsc_u_no_wnd'] = tsc_u_no_wnd
+    l2_out['tsc_v_no_wnd'] = tsc_v_no_wnd
+    l2_out['longitude'] = longitude
+    l2_out['latitude'] = latitude
+    l2_out['az'] = az
+    l2_out['grg'] = grg
+    l2_out['scenario'] = getattr(par_fwd,'scenario')
+    l2_out['spec_run'] = getattr(par_fwd,'spec_run')
     
+    write_tools.save_L2(l2_out, par)
     postprocessing.write_report_inv(par)

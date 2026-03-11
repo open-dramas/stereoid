@@ -41,7 +41,7 @@ def rot_vect(vecd, northing_rad=-np.radians(100)):
     return np.einsum("km,nom->nok", rot_m, vecd)
 
 
-def geoplot(xrdata, varname, basedata=None, bvarname=None, sat='S1', pol='M', figsize=(3.25, 10),
+def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, figsize=(3.25, 10),
             vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1,
             cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
             txt=None, draw_labels=True, db=False, cblabelcolor=None, cblabeltxt='',
@@ -58,15 +58,20 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat='S1', pol='M', fi
     :param pproj: map projection used
     :return:
     """
-    d = xrdata[varname].values[2:-2]
+    xrdata = xrdata[varname]
     
     # Change pol names
     if sat == 'S1' and pol == 'V':
         pol = 'M'
 
-    if len(d.shape) > 3:
-        d = xrdata[varname].sel(sat=sat,pol=pol).values[2:-2]
-
+    if sat is not None:
+        xrdata = xrdata.sel(sat=sat)
+    
+    if pol is not None:
+        xrdata = xrdata.sel(pol=pol)
+        
+    d = xrdata.values[2:-2]
+    
     if db == True:
         d = 10*np.log10(d)
 

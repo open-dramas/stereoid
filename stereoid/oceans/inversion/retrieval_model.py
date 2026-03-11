@@ -8,9 +8,6 @@ import stereoid.utils.tools as tools
 from stereoid.oceans.forward_models.forward_model import ind_clip
 from scipy.ndimage import gaussian_filter
 
-__author__ = "Paco Lopez Dekker"
-__email__ = "F.LopezDekker@tudeft.nl"
-
 # %% RetrievalModel class
 
 class RetrievalModel(object):
@@ -176,6 +173,8 @@ class RetrievalModel(object):
         
         if pol == 'dual' and pyramid_ind == 2:    
             # Pol decomposition
+            pol_ratio       = nrcs[:,:,:,0]/nrcs[:,:,:,1]
+            
             mission_cfg     = getattr(par,'mission_config_file')
             dau             = getattr(par,'dau')
             polgeo_a        = CompanionPolarizations(mission_cfg, dau/7.4e3)
@@ -241,34 +240,39 @@ class RetrievalModel(object):
             # factor                  = np.abs(vort)**2
             # factor[factor>1]        = 1
             
-            # FIXME: This is a quick estimate of the proportion of wave breaking caused by wave-current vs 
-            # wave-wave interaction. Wave-wave is in the GMF, wave-current is not. This needs to be estimated somehow.
-            # Alternatively, a Bragg-only GMF needs to be generated.
             tsc_u                       = nan_gaussian_filter2(tscv[:,:,0], 2, axes=(0,1))
             tsc_v                       = nan_gaussian_filter2(tscv[:,:,1], 2, axes=(0,1))
-            factor                      = np.sqrt(tsc_u**2+tsc_v**2)/1.5 * 0.5
+            factor                      = np.sqrt(tsc_u**2+tsc_v**2)/1.5 * 0.67
             factor[factor>1]            = 1
             factor[np.isnan(factor)]    = 0
+            # dx                          = 1e3
+            # dy                          = 1e3
+            # dvtsc_dy, dvtsc_dx          = np.gradient(tsc_v, dy, dx)
+            # dutsc_dy, dutsc_dx          = np.gradient(tsc_u, dy, dx)
             
-            threshold               = 0.003
-            wb_tsc_a                = nrcs_VM_s_a * factor
-            wb_tsc_b                = nrcs_VM_s_b * factor
-            # Estimate S1 term. This is just an average, probably wrong
-            wb_tsc_s1               = (wb_tsc_a+wb_tsc_b)/2
+            # Estimated wave direction from wind dir (maybe use doppler/imacs somehow)
+            # tsc_fac = 1 + dutsc_dx*np.cos(dir0)**2 + dutsc_dy*dvtsc_dx*np.cos(dir0)**2*np.sin(dir0)**2 + dvtsc_dy*np.sin(dir0)**2
+            
+            # vort[np.isnan(vort)]        = 0
+            # factor                      = np.abs(vort)**2
+            # factor[factor>1]            = 1
+            
+            wb_tsc_ha                   = nrcs_VM_s_a * factor
+            wb_tsc_hb                   = nrcs_VM_s_b * factor
+            wb_tsc_s1                   = (wb_tsc_ha+wb_tsc_hb)/2 # Estimate S1 term. This is just an average, probably wrong
+            wb_tsc                      = np.stack([wb_tsc_s1,wb_tsc_ha,wb_tsc_hb],axis=-1)
             
             # Threshold to remove artifacts from the vorticity estimate, i.e. caused by fronts
-            # wb_tsc_s1[wb_tsc_s1<threshold] = 0
-            # wb_tsc_a[wb_tsc_a<threshold] = 0
-            # wb_tsc_b[wb_tsc_b<threshold] = 0
+            threshold   = 0.006
+            err_flag    = np.zeros_like(wb_tsc_ha)
+            err_flag[np.any(wb_tsc>threshold,axis=-1)] = 1
             
+            # Apply correction to observed nrcs
             nrcs_in         = nrcs.copy()
             nrcs[:,:,0,1]   = nrcs_in[:,:,0,1] - wb_tsc_s1 
-            nrcs[:,:,1,1]   = nrcs_in[:,:,1,1] - wb_tsc_a 
-            nrcs[:,:,2,1]   = nrcs_in[:,:,2,1] - wb_tsc_b
-            # pol_ratio = nrcs_in[:,:,1,0]/nrcs_in[:,:,1,1]
+            nrcs[:,:,1,1]   = nrcs_in[:,:,1,1] - wb_tsc_ha 
+            nrcs[:,:,2,1]   = nrcs_in[:,:,2,1] - wb_tsc_hb
             
-            # This is just an override for now
-            pol     = 'M'
             pol_ind = 1
             nrcs    = nrcs[:,:,:,pol_ind]
             imacs   = imacs[:,:,:,pol_ind]
@@ -293,12 +297,17 @@ class RetrievalModel(object):
         dir0_f          = dir0.reshape(-1)
         
         # Initialize outputs        
-        wnd_u           = np.zeros((nrcs_f.shape[0]), dtype=np.float64)
-        wnd_v           = np.zeros((nrcs_f.shape[0]), dtype=np.float64)
+        wnd_u           = np.zeros((nrcs_f.shape[0]))
+        wnd_v           = np.zeros((nrcs_f.shape[0]))
         wave_dop        = np.zeros((nrcs_f.shape[0],3))
         j1amat          = np.full((nrcs_f.shape[0]), np.nan)
         j1bmat          = np.full((nrcs_f.shape[0]), np.nan)
         j1d0mat         = np.full((nrcs_f.shape[0]), np.nan)
+        u0_err_mat      = np.zeros((nrcs_f.shape[0]))
+        v0_err_mat      = np.zeros((nrcs_f.shape[0]))
+        nrcs_err_mat    = np.zeros((nrcs_f.shape[0],3))
+        macs_err_mat    = np.zeros((nrcs_f.shape[0],3))
+        coff_err_mat    = np.zeros((nrcs_f.shape[0],3))
 
         # Loop over all pixels
         for ind in tools.progress(0, nrcs_f.shape[0], step=1, progress_bar=True):
@@ -327,11 +336,14 @@ class RetrievalModel(object):
 
 
                 # cost function for first-guess estimate
-                u0      = norm0_f[ind] * np.cos(dir0_f[ind])
-                v0      = norm0_f[ind] * np.sin(dir0_f[ind])
-                w_u_vf  = self.fwdm.w_u.reshape((1, self.fwdm.w_u.size))
-                w_v_vf  = self.fwdm.w_v.reshape((self.fwdm.w_v.size, 1))
-                j1d0    = (np.sqrt((w_u_vf - u0)**2 + (w_v_vf - v0)**2) / sigma_norm0**2)
+                u0          = norm0_f[ind] * np.cos(dir0_f[ind])
+                v0          = norm0_f[ind] * np.sin(dir0_f[ind])
+                wnd_u_grid  = self.fwdm.w_u.reshape((1, self.fwdm.w_u.size))
+                wnd_v_grid  = self.fwdm.w_v.reshape((self.fwdm.w_v.size, 1))
+                u0_err      = wnd_u_grid - u0
+                v0_err      = wnd_v_grid - v0
+                init_err    = np.sqrt(u0_err**2 + v0_err**2)
+                j1d0        = init_err/sigma_norm0**2
 
                 # in the first guess we assume iwa=0.84 (fully developed) as nrcs has a weak dependence on wave age
                 # we take therefore a cut-off index of 0 (cut-off at fully developed sea)
@@ -361,8 +373,8 @@ class RetrievalModel(object):
                     #     _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind, sat=slice(1,3)).values - nrcs_tv)**2
                     #     j1a         = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
                     # else:
-                    _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - nrcs_tv)**2
-                    j1a         = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
+                    nrcs_err    = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - nrcs_tv)
+                    j1a         = np.sum(nrcs_err**2 * weight_nrcs**2 / var_nrcs, axis=-1)
                     
                     # MACS ratio
                     # in the first round we set the iMACS cost function to nearly zero, because iMACS needs a 'good' IWA
@@ -380,8 +392,8 @@ class RetrievalModel(object):
                     # else:
                     lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) /
                                     np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) )
-                    _diff       = (lut_norm - imacs_tv) ** 2
-                    j1b         = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
+                    macs_err    = (lut_norm - imacs_tv)
+                    j1b         = np.sum(macs_err**2 * weight_imacs ** 2 / var_imacs, axis=-1)
                     
                     if it == 0:
                         j1b = np.zeros(j1a.shape)
@@ -402,7 +414,8 @@ class RetrievalModel(object):
                         #     # j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind]).values - cut_off_tv) ** 2, axis=(-2,-1))
                         #     j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
                         # else:
-                        j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
+                        coff_err = cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv
+                        j2 = np.sum(coff_err ** 2, axis=-1)
                         
                         cut_off_ind = np.argmin(j2)
 
@@ -422,19 +435,47 @@ class RetrievalModel(object):
                 wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
 
                 # Update cost function values
-                j1amat[ind]     = j1a[v_ind, u_ind] # type: ignore
-                j1bmat[ind]     = j1b[v_ind, u_ind] # type: ignore
-                j1d0mat[ind]    = j1d0[v_ind, u_ind]
+                j1amat[ind]         = j1a[v_ind, u_ind] # type: ignore
+                j1bmat[ind]         = j1b[v_ind, u_ind] # type: ignore
+                j1d0mat[ind]        = j1d0[v_ind, u_ind]
+                u0_err_mat[ind]     = np.squeeze(u0_err)[u_ind]
+                v0_err_mat[ind]     = np.squeeze(v0_err)[v_ind]
+                nrcs_err_mat[ind]   = nrcs_err[v_ind, u_ind] # type: ignore
+                macs_err_mat[ind]   = macs_err[v_ind, u_ind] # type: ignore
+                coff_err_mat[ind]   = coff_err[cut_off_ind,:] # type: ignore
 
         # Return flattened outputs to original shape
-        wave_dop    = wave_dop.reshape(shp_in)
-        wnd_u       = wnd_u.reshape(shp_in[:2])
-        wnd_v       = wnd_v.reshape(shp_in[:2])
-        j1amat      = np.reshape(j1amat,shp_in[:2])
-        j1bmat      = np.reshape(j1bmat,shp_in[:2])
-        j1d0mat     = np.reshape(j1d0mat,shp_in[:2])
+        wave_dop        = wave_dop.reshape(shp_in)
+        wnd_u           = wnd_u.reshape(shp_in[:2])
+        wnd_v           = wnd_v.reshape(shp_in[:2])
+        j1amat          = np.reshape(j1amat,shp_in[:2])
+        j1bmat          = np.reshape(j1bmat,shp_in[:2])
+        j1d0mat         = np.reshape(j1d0mat,shp_in[:2])
+        u0_err_mat      = np.reshape(u0_err_mat,shp_in[:2])
+        v0_err_mat      = np.reshape(v0_err_mat,shp_in[:2])
+        nrcs_err_mat    = np.reshape(nrcs_err_mat,shp_in[:3])
+        macs_err_mat    = np.reshape(macs_err_mat,shp_in[:3])
+        coff_err_mat    = np.reshape(coff_err_mat,shp_in[:3])
 
-        return wnd_u, wnd_v, wave_dop, j1amat, j1bmat, j1d0mat
+        l2_out = {
+            'wnd_u': wnd_u,
+            'wnd_v': wnd_v,
+            'wave_dop': wave_dop,
+            'j1a': j1amat,
+            'j1b': j1bmat,
+            'j1d0': j1d0mat,
+            'u0_err': u0_err_mat,
+            'v0_err': v0_err_mat,
+            'nrcs_err': nrcs_err_mat,
+            'macs_err': macs_err_mat,
+            'coff_err': coff_err_mat,
+        }
+        
+        if pol == 'dual' and pyramid_ind == 2:
+            l2_out['wb_tsc']    = wb_tsc # type:ignore
+            l2_out['err_flag']  = err_flag # type:ignore
+
+        return l2_out
 
     def tscv(
         self, 

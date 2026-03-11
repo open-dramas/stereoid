@@ -4,11 +4,11 @@
 import stereoid.oceans.run_scenario as run_scenario
 
 # Run the forward model
-# cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params_cali_tops_full.cfg'
+cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params_cali_tops_full.cfg'
 # cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params_uniform_wind.cfg'
 # cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params_noise_model.cfg'
 # cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params_cali_tops_small.cfg'
-cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params_med.cfg'
+# cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params_med.cfg'
 # cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params_med_small.cfg'
 # cfg_file_fwd = '/Users/pconroy/postdoc/projects/develop_swb/PAR/fwd_params_barbados.cfg'
 run_scenario.run_stereoid_fwd(cfg_file_fwd) 
