@@ -1427,20 +1427,6 @@ def cutoff_and_macs(waves: dict, obsgeo,
         
         # compute MACS
         macs = np.sum(S * macs_filt * dky * dkx)
-        
-        # Try to compute a "Bragg MACS"
-        # Gaussian weighting for MACS
-        kx_0 = 2 * np.pi / 150
-        sigma_kx = 50
-        sigma_ky = 2 * np.pi / 600
-        macs_filt = (np.exp(-(ky_h) ** 2 / sigma_ky ** 2) * np.exp(-(kx_h - kx_0) ** 2 / sigma_kx ** 2))
-        macs_filt = macs_filt / np.sum(macs_filt)
-        
-        # from matplotlib import pyplot as plt
-        # plt.imshow( np.fft.fftshift( macs_filt ), origin = 'lower' ); plt.show()
-        
-        # compute MACS
-        bragg_macs = np.sum(S * macs_filt * dky * dkx)
 
     return cutoff, macs, bragg_macs
 

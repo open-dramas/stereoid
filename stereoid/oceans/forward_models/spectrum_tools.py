@@ -82,7 +82,7 @@ def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> d
             "omega": omega, "phi": phi, "dk": dk, "dphi": dphi}
 
 
-def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int) -> dict:
+def wave_number_grids(lambda_min, lambda_max, n_k) -> dict:
     """Wavelengths and wave number on grids
     Parameters:
     -----------
@@ -102,8 +102,8 @@ def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int) -> dict:
     # number
     # k_x = k_min * np.arange(1, n_k + 1)
     # vector of wave numbers (single side)
-    k_x = np.reshape(10 ** np.linspace(np.log10(k_min),
-                                             np.log10(k_max), n_k), (1, n_k))
+    k_x = np.reshape(10 ** np.linspace(np.log10(k_min), np.log10(k_max), n_k), (1, n_k))
+    
     # extend domain (distance increase higher wave noms)
     # k_x[20:] = k_x[20:] * 1.015 ** np.arange(2, n_k - 20)
     # double sided spectrum
@@ -933,15 +933,15 @@ def make_SAR_spectra(
                     
                     # co-spectra
                     # co_spec[sat][pol][ii, jj, :, :] = cospec_tmp[sat][pol][:, :]
-                    spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp[sat][pol]))
-                    spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp[sat][pol]))
-                    spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol])
+                    spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp[sat][pol])).T
+                    spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp[sat][pol])).T
+                    spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol]).T
                     
                     # cr-spectra
                     # cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
-                    spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp[sat][pol]))
-                    spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp[sat][pol]))
-                    spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol])
+                    spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp[sat][pol])).T
+                    spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp[sat][pol])).T
+                    spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol]).T
 
             # for debugging
             # import matplotlib.pyplot as plt
@@ -987,8 +987,6 @@ def make_SAR_spectra(
                     # cutoff[sat][pol][ii, jj], macs[sat][pol][ii, jj] = _res
                     spec_out['rmacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(_res[1])
                     spec_out['imacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(_res[1])
-                    spec_out['rmacs_bragg'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(_res[2])
-                    spec_out['imacs_bragg'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(_res[2])
                     spec_out['cutoff'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = _res[0]
                     spec_out['cutoff'] = spec_out['cutoff'].where(spec_out['rmacs'].notnull())
                     
@@ -1016,15 +1014,24 @@ def make_SAR_spectra(
     #FIXME: make this an option
     compress_icsm = True
     if compress_icsm == True:
-        spec_out = spec_out.coarsen({'kx':5,'ky':5},boundary="trim").reduce(np.mean)
-        # symmetric_vars = ['cospec_r', 'cospec_i', 'crspec_r', 'crspec_i', 'cospec_std', 'crspec_std']
-        # The spectra are triangularly symmetric, this drops half of the matrix for more efficient file stoarge (see save_l1c). 
-        # A function to load/reconstruct the compressed triangular spectra is in read_tools.py
-        # spec_out = reduce_symmetric_ds(spec_out, 'kx', 'ky', symmetric_vars)
+        # ky=az, kx=grg
+        k_min       = np.sort(np.abs(ky))[1]
+        k_max       = ky.max()
+        n_k         = np.round(len(spec_out['kx'])/10).astype(int)-1
+        kx_new      = 10 ** np.linspace(np.log10(k_min), np.log10(k_max), n_k)
+        kx_new      = np.concatenate(([0.0],kx_new))        
+        ky_new      = np.append(-np.flip(kx_new[1:]), kx_new)
+        spec_out    = spec_out.interp(kx=kx_new, ky=ky_new, method="linear")
+        
+        # # Test reconstruction
+        # kx_new_re   = np.append(-np.flip(kx_new[1:]), kx_new)
+        # test_re     = spec_out['crspec_r'].isel(az=0,grg=0,sat=1,pol=1).values
+        # test_re     = np.concatenate([np.fliplr(np.flipud(test_re[1:,:])),test_re],axis=0)
+        
+        # import matplotlib.pyplot as plt
+        # plt.figure(); plt.pcolormesh(kx_new_re, ky_new, test_re.T, shading="nearest"); plt.title('Compressed reconstruction')
     
     return spec_out
-
-import xarray as xr
 
 def reduce_symmetric_ds(ds, dim_i, dim_j, vars_symmetric):
     ds_out = ds.copy()
