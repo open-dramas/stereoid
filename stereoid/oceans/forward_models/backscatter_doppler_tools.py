@@ -129,9 +129,9 @@ def backscatter_doppler(
     dopd  = {"S1": {}, "HA": {}, "HB": {}}
     geom  = {"S1": {}, "HA": {}, "HB": {}}
     covd  = {
-             "S1": np.zeros(SHP, dtype=complex),
-             "HA": np.zeros(SHP, dtype=complex),
-             "HB": np.zeros(SHP, dtype=complex),
+        "S1": np.zeros(SHP, dtype=complex),
+        "HA": np.zeros(SHP, dtype=complex),
+        "HB": np.zeros(SHP, dtype=complex),
     }
     
     for key in nrcsd.keys():
@@ -509,10 +509,12 @@ def backscatter_doppler(
         obs_geo_trio.concordia.inc_b[0],
         obs_geo_trio.discordia.inc_b[0]), axis=-1)
     
+    # The PSD defines all angles according to a right-handed convention
+    # ie. HA, looking backwards, has a negative angle
     bist_ang = np.stack((
         np.zeros_like(obs_geo_trio.concordia.bist_ang[0]), 
-        obs_geo_trio.concordia.bist_ang[0],
-        obs_geo_trio.discordia.bist_ang[0]), axis=-1)
+        -obs_geo_trio.concordia.bist_ang[0],
+        -obs_geo_trio.discordia.bist_ang[0]), axis=-1)
     
     # Pol decomposition
     polgeo_a = CompanionPolarizations(getattr(par,'mission_config_file'), 350e3/7.4e3)
@@ -563,7 +565,7 @@ def backscatter_doppler(
             "latitude":(("az","grg"),model['lat']), 
             "longitude":(("az","grg"),model['lon']),
             "inc": (("grg","sat"), incidence),
-            "bist_ang": (("grg","sat"), bist_ang),
+            "phi_s": (("grg","sat"), bist_ang),
             "phi_r": (("az","grg"), model['phi_r']),
         },
     )

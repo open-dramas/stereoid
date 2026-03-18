@@ -6,6 +6,7 @@ import numpy as np
 import math
 import copy
 from typing import Optional
+import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
 from stereoid.oceans.waves.wave_spectra import tuning_param_wb
 from stereoid.oceans.forward_models.RIM_constants import constants as co
@@ -540,10 +541,16 @@ def func_spectrum(
         SNM = SpectralNoiseModel(obs_geo_x.swth_geo, az_res=dy, grg_res=dx)
 
         Sc, sigma_Sm = SNM.add_noise_correlated(Bm, kx, ky, n, inc_m)
-        Bm = Sc + compute_noise(sigma_Sm)
+        sigma_Sm = np.real(sigma_Sm)
+        
+        # Bm = Sc + compute_noise(sigma_Sm)
+        Bm = Bm + compute_noise(sigma_Sm)
         
         Sc, sigma_SM = SNM.add_noise_correlated(BM, kx, ky, n, inc_m)
-        BM = Sc + compute_noise(sigma_SM)
+        sigma_SM = np.real(sigma_SM)
+        
+        # BM = Sc + compute_noise(sigma_SM)
+        BM = BM + compute_noise(sigma_SM)
 
     # two mono-static cross-spectra
     # SAR_cospectra["HB"][polbase[0]] = Bm
@@ -565,8 +572,10 @@ def func_spectrum(
 
         # add noise to the cross-spectrum
         if noise is True:
-            Bm_cr = (Bm_cr + (compute_noise(sigma_Sm) + 1j * compute_noise(sigma_Sm)) / np.sqrt(2))
-            BM_cr = (BM_cr + (compute_noise(sigma_SM) + 1j * compute_noise(sigma_SM)) / np.sqrt(2))
+            # Bm_cr = (Bm_cr + (compute_noise(sigma_Sm) + 1j * compute_noise(sigma_Sm)) / np.sqrt(2))
+            # BM_cr = (BM_cr + (compute_noise(sigma_SM) + 1j * compute_noise(sigma_SM)) / np.sqrt(2))
+            Bm_cr = Bm_cr + compute_noise(sigma_Sm) 
+            BM_cr = BM_cr + compute_noise(sigma_SM)
         
         Bm_cr[0, 0] = 0
         BM_cr[0, 0] = 0
@@ -595,28 +604,40 @@ def compute_noise(sigma_n):
     realization of noise to be added to the spectra
     for cross-spectra divide by sqrt(2) and add to both real and imaginary values
     """
+    
+    epsilon = 1e-6
 
     # realization of noise
     shp=sigma_n.shape
-    N_temp=np.random.randn(shp[0], shp[1])
+    
+    # If this looks backwards to you, that's because it is! This has been fft-shifted, but the zero is at [0,0]. 
+    # So we deal with it like this
+    N_temp=np.fft.fftshift(sigma_n*(np.random.randn(shp[0], shp[1]) + 1j*np.random.randn(shp[0], shp[1]))/np.sqrt(2))
+    N=N_temp*0.0
+    
+    pos = N_temp[:,int(shp[1] / 2):] # include zero
+    neg = np.conj(np.flipud(np.fliplr(pos[:,1:]))) # exclude zero
+    
+    N[:,int(shp[1] / 2):] = pos
+    N[:,0:int(shp[1] / 2)] = neg
+    N[np.abs(N)<epsilon] = 0.0
+    N = np.fft.ifftshift(N) # Apply the inverse shift again
 
-    # ensure complex conjugates have absolute values equal at kx,ky and -kx,-ky
-    # first handled the four quadrants
-    N=N_temp*1.0
-    q1 = N_temp[1:int(shp[0] / 2), 1:int(shp[1] / 2)]
-    q3 = np.conj(np.flipud(np.fliplr(q1)))
-    q2 = N_temp[int(shp[0] / 2 + 1):, 1:int(shp[1] / 2)]
-    q4 = np.conj(np.flipud(np.fliplr(q2)))
-    N[-int(shp[0] / 2 - 1):, -int(shp[1] / 2 - 1):] = q3
-    N[1:int(shp[0] / 2), -int(shp[1] / 2 - 1):] = q4
+    # N_temp=np.random.randn(shp[0], shp[1])
+    # q1 = N_temp[1:int(shp[0] / 2), 1:int(shp[1] / 2)]
+    # q3 = np.conj(np.flipud(np.fliplr(q1)))
+    # q2 = N_temp[int(shp[0] / 2 + 1):, 1:int(shp[1] / 2)]
+    # q4 = np.conj(np.flipud(np.fliplr(q2)))
+    # N[-int(shp[0] / 2 - 1):, -int(shp[1] / 2 - 1):] = q3
+    # N[1:int(shp[0] / 2), -int(shp[1] / 2 - 1):] = q4
 
-    # handle the 'zero axis' (kx=0 or ky=0)
-    N[0, -int(shp[1] / 2 - 1):] = np.flip(N_temp[0, 1:int(shp[1] / 2)])
-    N[-int(shp[0] / 2 - 1):, 0] = np.flip(N_temp[1:int(shp[0] / 2), 0])
+    # # handle the 'zero axis' (kx=0 or ky=0)
+    # N[0, -int(shp[1] / 2 - 1):] = np.flip(N_temp[0, 1:int(shp[1] / 2)])
+    # N[-int(shp[0] / 2 - 1):, 0] = np.flip(N_temp[1:int(shp[0] / 2), 0])
 
-    # handle the 'Nyquist axis' (kx=max(ky) or ky=max(ky))
-    N[int(shp[0] / 2), -int(shp[1] / 2 - 1):] = np.flip(N_temp[int(shp[0] / 2), 1:int(shp[1] / 2)])
-    N[-int(shp[0] / 2 - 1):, int(shp[1] / 2)] = np.flip(N_temp[1:int(shp[0] / 2), int(shp[1] / 2)])
+    # # handle the 'Nyquist axis' (kx=max(ky) or ky=max(ky))
+    # N[int(shp[0] / 2), -int(shp[1] / 2 - 1):] = np.flip(N_temp[int(shp[0] / 2), 1:int(shp[1] / 2)])
+    # N[-int(shp[0] / 2 - 1):, int(shp[1] / 2)] = np.flip(N_temp[1:int(shp[0] / 2), int(shp[1] / 2)])
 
     return N
 
@@ -1332,11 +1353,14 @@ def SAR_spec_bist_windwaves(wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx,
 
     return S2
 
-def cutoff_and_macs(waves: dict, obsgeo,
-                    compute_macs: Optional[bool] = True,
-                    compute_cutoff: Optional[bool] = True,
-                    vtx: Optional[np.ndarray] = np.zeros((3, 3)),
-                    wts: Optional[np.ndarray] = np.zeros((3, 3))):
+def cutoff_and_macs(
+    waves: dict, 
+    obsgeo,
+    compute_macs: Optional[bool] = True,
+    compute_cutoff: Optional[bool] = True,
+    vtx: Optional[np.ndarray] = np.zeros((3, 3)),
+    wts: Optional[np.ndarray] = np.zeros((3, 3))
+):
     """
     Parameters
     ----------
@@ -1383,8 +1407,8 @@ def cutoff_and_macs(waves: dict, obsgeo,
             vtx, wts = griddata_step1(uv, xy)
         S_rot = griddata_step2(S.flatten(), vtx, wts)
         S_rot = S_rot.reshape(S.shape)
-        S_rot[np.absolute(ky_h) > np.max(ky)] = 0
-        S_rot[np.absolute(kx_h) > np.max(kx)] = 0
+        # S_rot[np.absolute(ky_h) > np.max(ky)] = 0
+        # S_rot[np.absolute(kx_h) > np.max(kx)] = 0
 
     if compute_cutoff is True:
         # get one-dimensional cross-correlation
@@ -1403,6 +1427,10 @@ def cutoff_and_macs(waves: dict, obsgeo,
         # from matplotlib import pyplot as plt
         # plt.plot(y,rho_y)
         # plt.show()
+        
+        max_k = 3*2*np.pi/cutoff
+        mask = np.where(np.abs(ky_h)>max_k,0,1)
+       
 
     if compute_macs is True:
         # MACS region
@@ -1428,7 +1456,7 @@ def cutoff_and_macs(waves: dict, obsgeo,
         # compute MACS
         macs = np.sum(S * macs_filt * dky * dkx)
 
-    return cutoff, macs, bragg_macs
+    return cutoff, macs, mask
 
 
 def fit_cut_off(y, *p):
@@ -1936,96 +1964,16 @@ def SAR_spec(rho_II, rho_yy, rho_Iy, rho_yI, kx, ky, al=1, be=0, we=1, ord=4):
 
     return S2
 
-#
-#
-# ########################### \Deprecated ##########################
-
-# Goldfinger 1982
-# assumption is that neighbouring intensities are uncorrelated,
-# which is not true
-def remove_bias_Goldfinger(Sc, kx, ky, n):
-    """
-    # S: SAR spectrum
-    # kx,ky: across-track and along-track wave numbers
-    # n: number of independent looks
-    """
-
-    # some values
-    dkx = kx[0, 1] - kx[0, 0]
-    dky = ky[1, 0] - ky[0, 0]
-    A = 2 * np.pi / dkx * 2 * np.pi / dky  # surface area
-    shp = Sc.shape
-
-    # DC is removed, but would be by definition 1 * surface area
-    Idc = 1
-    DC = Idc * A
-
-    # first mean, then the biased spectrum
-    Sc_bar = (np.sum(Sc) + DC) / shp[0] / shp[1]
-    S = Sc - Sc_bar / (n + 1)
-
-    return S
-
-# ########################### Deprecated ##########################
-#
-#
-# I will keep this here for Fred for now, but it will be moved
-# Goldfinger 1982
-# assumption is that neighbouring intensities are uncorrelated,
-# which is not true
-def add_noise_Goldfinger(S, kx, ky, n):
-    """
-    # S: SAR spectrum
-    # kx,ky: across-track and along-track wave numbers
-    # n: number of independent looks
-    """
-
-    # some values
-    dkx = kx[0, 1] - kx[0, 0]
-    dky = ky[1, 0] - ky[0, 0]
-    A = 2 * np.pi / dkx * 2 * np.pi / dky  # surface area
-    shp = S.shape
-
-    # DC is removed, but would be by definition 1 * surface area
-    Idc = 1
-    DC = Idc * A
-
-    # first mean, then the biased spectrum
-    S_bar = (np.sum(S) + DC) / shp[0] / shp[1]
-    Sc = S + S_bar / n
-
-    # the uncertainty on the co-spectra (for I and Q of the cross-spectra
-    # use sqrt(2)*sigma_Sc)
-    sigma_Sc = Sc / np.sqrt(n)
-
-    return Sc, sigma_Sc
-
-
-
-if __name__ == '__main__':
-    import numpy as np
-
-    # wave numbers in a Cartesian grids (kx=cross,ky=along)
-    g = 9.81
-    Nk = 128
-    lambda_max = 5000  # maximum wavelength (size of image)
-    kx = np.ones((1, Nk))
-    dk = 2 * np.pi / lambda_max  # fundamental frequency
-    fs = lambda_max / Nk  # sampling rate
-    kx[0, 0:int(Nk / 2)] = dk * np.arange(0, Nk / 2)
-    kx[0, int(Nk / 2):] = dk * np.arange(-Nk / 2, 0)
-    kx = np.dot(np.ones((Nk, 1)), kx)
-    ky = np.transpose(kx)
-    lambda_y = 2 * np.pi / ky
-    lambda_x = 2 * np.pi / kx
-    k = np.sqrt(kx ** 2 + ky ** 2)
-    omega = np.sqrt(g * k)  # angular velocity
-    phi = np.arctan2(ky, kx)  # 0 is cross-track direction waves, 90along-track
-
-    phi_s = np.deg2rad(45)  # swell direction
-    f_p = 0.068  # peak frequency
-    sigma_f = 0.007  # spread in frequency
-    sigma_phi = np.deg2rad(8)  # spreadk in direction
-    Hs = 1  # significant wave height
-    k_p = (f_p * 2 * np.pi) ** 2 / g
-    lambda_p = (2 * np.pi) / k_p
+def rotate_sar_spec(S,alpha_rot,kx,ky,vtx,wts):
+    kx_h = kx * np.cos(alpha_rot) - ky * np.sin(alpha_rot)
+    ky_h = ky * np.cos(alpha_rot) + kx * np.sin(alpha_rot)
+    if vtx.shape[0] == 3:
+        xy = np.column_stack((kx.flatten(), ky.flatten()))
+        uv = np.column_stack((kx_h.flatten(), ky_h.flatten()))
+        vtx, wts = griddata_step1(uv, xy)
+    S_rot = griddata_step2(S.flatten(), vtx, wts)
+    S_rot = S_rot.reshape(S.shape)
+    # S_rot[np.absolute(ky_h) > np.max(ky)] = 0
+    # S_rot[np.absolute(kx_h) > np.max(kx)] = 0
+    
+    return S_rot

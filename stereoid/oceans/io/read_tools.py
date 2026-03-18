@@ -35,56 +35,40 @@ import xarray as xr
 
 def reconstruct_compressed_icsm(
     path,
-    symmetric_vars = ["cospec_r", "crspec_r", "crspec_i"],
-    engine = None,
+    vars = ["cospec_r", "crspec_r", "crspec_i"],
 ):
     """
-    Opens ICSM NetCDF file and reconstructs triangular symmetric matrix variables.
+    Opens ICSM NetCDF file and reconstructs symmetric SAR spectra.
 
     Parameters
     ----------
     path : str or Path
         Path to NetCDF file.
-    engine : str, optional
-        NetCDF backend (e.g. "netcdf4", "h5netcdf").
-    symmetric_vars : iterable of str
-        Names of variables to reconstruct as symmetric matrices.
+    vars : iterable of str
+        Names of variables to reconstruct.
     Returns
     -------
     xr.Dataset
         Dataset with reconstructed symmetric variables.
     """
-    ds = xr.open_dataset(path, engine=engine).isel(az=0,grg=0,pol=1,sat=1)
+    icsm_in = xr.open_dataset(path,engine='h5netcdf')
+    new_vars = {}
+    kx = np.append(-np.flip(icsm_in['kx'].values[1:]), icsm_in['kx'].values)
 
-    for v in symmetric_vars:
-        if v not in ds:
-            raise KeyError(f"Variable '{v}' not found in dataset")
+    for var in vars:
+        neg = icsm_in[var].isel(kx=slice(1, None))
+        neg = neg.isel(kx=slice(None, None, -1),ky=slice(None,None,-1))
+        neg = neg.assign_coords(kx=-neg.kx)
+        neg = neg.assign_coords(ky=icsm_in.ky)
+        if var == "crspec_i":
+            neg = -1*neg
+        full = xr.concat([neg, icsm_in[var]], dim="kx",join='outer')
+        full = full.assign_coords(kx=kx)
+        new_vars[var] = full
+        
+    icsm = xr.Dataset(new_vars, coords={**icsm_in.coords, "kx": kx})
 
-        da = ds[v]
-
-        stored = da.attrs.get("stored_triangle", "upper")
-        symmetry = da.attrs.get("symmetry")
-
-        if symmetry != "symmetric":
-            raise ValueError(f"Variable '{v}' is not marked as symmetric")
-
-        if stored == "upper":
-            mirrored = da.transpose('kx', 'ky')
-        elif stored == "lower":
-            mirrored = da.transpose('kx', 'ky')
-        else:
-            raise ValueError(
-                f"Variable '{v}' has invalid stored_triangle='{stored}'"
-            )
-
-        # Reconstruct full matrix and correct diagonal double-counting
-        full = da + mirrored
-        diag = da.where(da['ky'] == da['kx'], 0)
-
-        ds[v] = full - diag
-
-    return ds
-
+    return icsm
 
 def read_pickle(ifile: str) -> dict:
     with open(ifile, 'rb') as f:
