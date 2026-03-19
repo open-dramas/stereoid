@@ -17,3 +17,4 @@ dependencies:
   - xarray=2025.8.0
   - geopandas
   - rasterio
+  - h5netcdf

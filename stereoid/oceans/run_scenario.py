@@ -263,10 +263,6 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
         ws["efth"] = ws.efth * np.pi / 180
 
-        # Debugging plot for wave spectra rotations
-        # import stereoid.oceans.visualization.wave_spectra_plot as wsplt
-        # wsplt.plot_polar_efth(ws,lat=model['lat'][-1,-1],lon=model['lon'][-1,-1],figsize=(8,6),rad_lims=(0,0.9),vmax=1e-3,style='nautical')
-
         # Convert from the trigonometric convention to the nautical to
         # match our saved SWAN data.
         ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
@@ -308,18 +304,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     # -- Bistatic backscatter, covariances and Doppler
     if any(item in getattr(par,'l1_variables') for item in ("COV", "NRCS", "GDC")): 
         print("Simulating backscatter and Doppler (L1b)")
-        
-        scenario = getattr(par,'scenario')
-        spec_run = getattr(par,'spec_run')
-        run_name = getattr(par,'run_name')
         run_dir  = getattr(par,'run_dir')
-        
-        # int_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
-        
-        # if os.path.isfile(int_file):
-        #     print('Reading intermediate file.')
-        #     l1b_sim = xr.open_dataset(int_file)
-        #     setattr(par, 'save_intermediate_vars', False)
         
         # else:
         l1b_sim = bkscatter_doppler.backscatter_doppler(

@@ -8,22 +8,24 @@ version = "0.4"
 dependencies = [
     "numba",
     "numpy",
-    "scipy",
-    "numpy<2.0",
     "scipy<1.17.0",
     "numexpr>=2.7",
     "netcdf4",
-    "xarray<=2025.8.0",
+    "xarray=2025.8.0",
     "drama>=0.7",
     "tqdm",
     "reportlab",
-    "cartopy"
+    "cartopy",
+    "h5netcdf",
+    "dask",
+    "matplotlib"
 ]
-requires-python = ">=3.9"
+requires-python = "3.12"
 authors = [
   {name = "Paco Lopez Dekker", email = "F.LopezDekker@tudelft.nl"},
   {name = "Andreas Theodosiou", email = "a.theodosiou@tudelft.nl"},
   {name = "Marcel Kleinherenbrink", email = "M.Kleinherenbrink@tudelft.nl"},
+  {name = "Philip Conroy", email = "p.n.conroy@tudelft.nl"},
 ]
 description = "The stereoid tools for the Harmony mission."
 readme = "README.rst"
