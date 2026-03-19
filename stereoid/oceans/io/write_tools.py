@@ -370,6 +370,12 @@ def save_l1b(l1b, par, noise):
         pattern = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     else:
         pattern = f'nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
+        
+    # Rename bist_ang to phi_s
+    # The PSD defines all angles according to a right-handed convention
+    # ie. HA, looking backwards, has a negative angle
+    l1b = l1b.rename({"bist_ang": "phi_s"})
+    l1b['phi_s'] = -l1b['phi_s']
        
     # -- Prepare datasets
     # NRCS dataset
@@ -377,6 +383,10 @@ def save_l1b(l1b, par, noise):
         vars_to_keep = ["nrcs", "std_nrcs", "q", "fetch"]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         nrcs_out = l1b[list_to_keep]
+        encoding = {
+            v: {"dtype": "float32", "zlib": True, "complevel": 6}
+            for v in list_to_keep
+            }
         nrcs_out.attrs = dict(
             dau=dau,
             spec_run=spec_run,
@@ -390,13 +400,17 @@ def save_l1b(l1b, par, noise):
             created_time=created_time,
             description=description,
             noise=noise)
-        nrcs_out.to_netcdf(os.path.join(l1b_path,f'NRCS_{pattern}.nc'))
+        nrcs_out.to_netcdf(os.path.join(l1b_path,f'NRCS_{pattern}.nc'),encoding=encoding,engine='h5netcdf')
     
     # Dop dataset
     if 'GDC' in l1_variables:        
         vars_to_keep = ["dop", "std_dop", "wave_dop", "tsc_dop", "q", "fetch"]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         dop_out = l1b[list_to_keep]
+        encoding = {
+            v: {"dtype": "float32", "zlib": True, "complevel": 6}
+            for v in list_to_keep
+            }
         dop_out.attrs = dict(
             dau=dau,
             spec_run=spec_run,
@@ -405,19 +419,22 @@ def save_l1b(l1b, par, noise):
             swell=swell,
             spec_type_l1b=spec_type_l1b,
             spec_type_l1c=spec_type_l1c,
-            fetch=fetch,
             run_name=run_name,
             scenario=scenario,
             created_time=created_time,
             description=description,
             noise=noise)
-        dop_out.to_netcdf(os.path.join(l1b_path,f'GDC_{pattern}.nc'))
+        dop_out.to_netcdf(os.path.join(l1b_path,f'GDC_{pattern}.nc'),encoding=encoding,engine='h5netcdf')
     
     # COV dataset
     if 'COV' in l1_variables:        
-        vars_to_keep = ["nrcs", "cov_r", "cov_i", "cov_std", "q", "fetch"]
+        vars_to_keep = ["nrcs", "std_nrcs", "cov_r", "cov_i", "std_cov", "q", "fetch"]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         cov_out = l1b[list_to_keep]
+        encoding = {
+            v: {"dtype": "float32", "zlib": True, "complevel": 6}
+            for v in list_to_keep
+            }
         cov_out.attrs = dict(
             dau=dau,
             spec_run=spec_run,
@@ -426,13 +443,12 @@ def save_l1b(l1b, par, noise):
             swell=swell,
             spec_type_l1b=spec_type_l1b,
             spec_type_l1c=spec_type_l1c,
-            fetch=fetch,
             run_name=run_name,
             scenario=scenario,
             created_time=created_time,
             description=description,
             noise=noise)
-        cov_out.to_netcdf(os.path.join(l1b_path,f'COV_{pattern}.nc'))    
+        cov_out.to_netcdf(os.path.join(l1b_path,f'COV_{pattern}.nc'),encoding=encoding,engine='h5netcdf')    
         
     if noise == 1:
         print(f'Saved L1b data to {l1b_path}')
@@ -442,6 +458,10 @@ def save_l1b(l1b, par, noise):
     # Intermediate variables
     # This can be expanded by supplying a list of which variables to save
     if getattr(par, 'save_intermediate_vars') and noise == 0:
+        encoding = {
+            v: {"dtype": "float32", "zlib": True, "complevel": 6}
+            for v in l1b.data_vars
+            }
         l1b.attrs = dict(
             dau=dau,
             spec_run=spec_run,
@@ -450,13 +470,12 @@ def save_l1b(l1b, par, noise):
             swell=swell,
             spec_type_l1b=spec_type_l1b,
             spec_type_l1c=spec_type_l1c,
-            fetch=fetch,
             run_name=run_name,
             scenario=scenario,
             created_time=created_time,
             description=description,
             noise=noise)
-        l1b.to_netcdf(os.path.join(l1b_path,f'intermediate_vars_{pattern}.nc'))
+        l1b.to_netcdf(os.path.join(l1b_path,f'intermediate_vars_{pattern}.nc'),encoding=encoding,engine='h5netcdf')
     
         print(f'Saved intermediate data to {l1b_path}')
         
@@ -474,7 +493,6 @@ def save_l1c(l1c, par):
     swell           = int(getattr(par,'swell'))
     spec_type_l1b   = getattr(par,'spec_type_doppler_backscatter'),
     spec_type_l1c   = getattr(par,'spec_type_imacs_cutoff'),
-    fetch           = getattr(par,'fetch'),
     k_l             = getattr(par,'k_l'),
     created_time    = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
     description     = "Simulated L1 Harmony product based on stereoid tools"
@@ -533,13 +551,55 @@ def save_l1c(l1c, par):
             swell=swell,
             spec_type_l1b=spec_type_l1b,
             spec_type_l1c=spec_type_l1c,
-            fetch=fetch,
             run_name=run_name,
             scenario=scenario,
             created_time=created_time,
             description=description,
             noise=1)
-        icsm_out.to_netcdf(os.path.join(l1c_path,f'ICSM_{pattern}.nc'),encoding=encoding, engine="h5netcdf")
+        icsm_out.to_netcdf(os.path.join(l1c_path,f'ICSM_{pattern}.nc'), encoding=encoding, engine="h5netcdf")
+        
+        if getattr(par,'save_noise_free_icsm',False):
+            vars_to_keep = ["cospec_r_nf", "crspec_r_nf", "crspec_i_nf", "Hs"]
+            list_to_keep = [v for v in vars_to_keep if v in l1c]
+            icsm_nf_out = l1c[list_to_keep]
+            icsm_nf_out = make_compressed_icsm(icsm_nf_out)
+            
+            icsm_nf_out = icsm_nf_out.rename({'cospec_r_nf':'cospec_r'})
+            icsm_nf_out = icsm_nf_out.rename({'crspec_r_nf':'crspec_r'})
+            icsm_nf_out = icsm_nf_out.rename({'crspec_i_nf':'crspec_i'})
+            
+            # Compute scale_factor and add_offset for integer packing
+            encoding={}
+            for var in ["cospec_r", "crspec_r", "crspec_i"]:
+                data = icsm_nf_out[var].values
+                data_min = np.nanmin(data)
+                data_max = np.nanmax(data)
+                scale_factor = (data_max - data_min) / (2**16 - 1)
+                add_offset = data_min + (data_max - data_min) / 2
+                encoding[var] = {
+                    "dtype": "int16",
+                    "scale_factor": scale_factor,
+                    "add_offset": add_offset,
+                    "_FillValue": -32768,
+                    "compression": "gzip",
+                    "compression_opts": 6,
+                    "shuffle": True
+                }
+                
+            icsm_nf_out.attrs = dict(
+                dau=dau,
+                spec_run=spec_run,
+                spec_samp=spec_samp,
+                txpol=txpol,
+                swell=swell,
+                spec_type_l1b=spec_type_l1b,
+                spec_type_l1c=spec_type_l1c,
+                run_name=run_name,
+                scenario=scenario,
+                created_time=created_time,
+                description=description,
+                noise=1)
+            icsm_nf_out.to_netcdf(os.path.join(l1c_path,f'ICSM_noise_free_{pattern}.nc'), encoding=encoding, engine="h5netcdf")
 
     # MACS dataset
     if 'MACS' in l1_variables:
@@ -554,13 +614,16 @@ def save_l1c(l1c, par):
             swell=swell,
             spec_type_l1b=spec_type_l1b,
             spec_type_l1c=spec_type_l1c,
-            fetch=fetch,
             run_name=run_name,
             scenario=scenario,
             created_time=created_time,
             description=description,
             noise=1)
-        macs_out.to_netcdf(os.path.join(l1c_path,f'MACS_{pattern}.nc'))
+        encoding = {
+            v: {"dtype": "float32", "zlib": True, "complevel": 6}
+            for v in list_to_keep
+        }
+        macs_out.to_netcdf(os.path.join(l1c_path,f'MACS_{pattern}.nc'), encoding=encoding, engine="h5netcdf")
 
     # Cut-off dataset
     if 'cutoff' in l1_variables: 
@@ -575,13 +638,16 @@ def save_l1c(l1c, par):
             swell=swell,
             spec_type_l1b=spec_type_l1b,
             spec_type_l1c=spec_type_l1c,
-            fetch=fetch,
             run_name=run_name,
             scenario=scenario,
             created_time=created_time,
             description=description,
             noise=1)
-        cutoff_out.to_netcdf(os.path.join(l1c_path,f'cut_off_{pattern}.nc'))
+        encoding = {
+            v: {"dtype": "float32", "zlib": True, "complevel": 6}
+            for v in list_to_keep
+        }        
+        cutoff_out.to_netcdf(os.path.join(l1c_path,f'cut_off_{pattern}.nc'), encoding=encoding, engine="h5netcdf")
     
     print(f'Saved L1c data to {l1c_path}')
 
@@ -681,19 +747,12 @@ def make_compressed_icsm(icsm):
     icsm = icsm.where(icsm['kx']>=0,drop=True)
     
     # Quantize to a certain number of significant digits
-    icsm["cospec_r"] = (('az','grg','sat','pol','kx','ky'), quantize_significant(icsm["cospec_r"].values,sig=3))
-    icsm["crspec_r"] = (('az','grg','sat','pol','kx','ky'), quantize_significant(icsm["crspec_r"].values,sig=3))
-    icsm["crspec_i"] = (('az','grg','sat','pol','kx','ky'), quantize_significant(icsm["crspec_i"].values,sig=3))
+    vars = ["cospec_r","crspec_r","crspec_i","cospec_r_nf","crspec_r_nf","crspec_i_nf"]
+    vars_in_ds = [v for v in vars if v in icsm]
+    for var in vars_in_ds:
+        icsm[var] = (('az','grg','sat','pol','kx','ky'), quantize_significant(icsm[var].values,sig=3))
     
     return icsm
-    
-    # # Test reconstruction
-    # kx_new_re   = np.append(-np.flip(kx_new[1:]), kx_new)
-    # test_re     = spec_out['crspec_r'].isel(az=0,grg=0,sat=1,pol=1).values
-    # test_re     = np.concatenate([np.fliplr(np.flipud(test_re[1:,:])),test_re],axis=0)
-    
-    # import matplotlib.pyplot as plt
-    # plt.figure(); plt.pcolormesh(kx_new_re, ky_new, test_re.T, shading="nearest"); plt.title('Compressed reconstruction')
     
 def quantize_significant(x, sig=3):
     """Quantize array `x` to `sig` significant digits (relative precision)."""

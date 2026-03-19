@@ -686,10 +686,25 @@ def make_SAR_spectra(
         obs_geo_trio.concordia.inc_b[0][::int(spec_samp[1])],
         obs_geo_trio.discordia.inc_b[0][::int(spec_samp[1])]), axis=-1)
     
+    # This is the squint angle of the physical receiver
     bist_ang = np.stack((
         np.zeros_like(obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])]), 
         obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])],
         obs_geo_trio.discordia.bist_ang[0][::int(spec_samp[1])]), axis=-1)
+    
+    # This is the orientation of the [az,grg] grid wrt to North
+    phi_r = model['phi_r'][::int(spec_samp[0]),::int(spec_samp[1])]
+    
+    # This is the squint angle of the monstatic equivalent
+    u = np.sin(obs_geo_trio.concordia.inc_m) + np.cos(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b)
+    me_ang_ha = np.arctan2(np.sin(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b), u)
+    u = np.sin(obs_geo_trio.discordia.inc_m) + np.cos(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b)
+    me_ang_hb = np.arctan2(np.sin(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b), u)
+    me_ang = np.stack((
+        np.zeros_like(me_ang_ha), 
+        me_ang_ha,
+        me_ang_hb), axis=-1).squeeze()
+    me_ang = me_ang[::int(spec_samp[1]),:]
     
     # For debugging
     # print('az: ',az.shape)
@@ -752,12 +767,18 @@ def make_SAR_spectra(
             'latitude': (('az', 'grg'), lat),
             'longitude': (('az', 'grg'), lon),
             'inc': (('grg', 'sat'), incidence),
-            'bist_ang': (('grg', 'sat'), bist_ang),
+            'phi_s': (('grg', 'sat'), -bist_ang),
+            'phi_s_me': (('grg', 'sat'), -me_ang),
+            "phi_r": (("az","grg"), phi_r),
         }
     )
     
-    
-    
+    if getattr(par,'save_noise_free_icsm',False):
+        spec_out['cospec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
+        spec_out['cospec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
+        spec_out['crspec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
+        spec_out['crspec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
+
     for key in listsat:
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
@@ -891,12 +912,8 @@ def make_SAR_spectra(
                     wn_grid["k_y"], wn_grid["dks"])
                 S[0, 0] = 0
             else:
-                # S = np.zeros(np.shape(wn_grid["dks"]))
                 dphi = np.angle(np.exp(1j * (wn_grid["phi"] - rwnd_dir)))
                 k = wn_grid["k"]
-                # FIXME: replaced with a different spreading function
-                # elf = (swave_spectra.elfouhaily_spread(k, dphi, nwnd_local, fetch)
-                #       * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
                 elf = (swave_spectra.DandP_spread(k, dphi, nwnd_local, fetch)
                        * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
                 S = np.where(k > 0, elf, 0)
@@ -916,7 +933,7 @@ def make_SAR_spectra(
             # Wind-wave spectrum for transfer functions
             wn["S"] = S_ku
             # This function computes the polarimetric transfer functions, the cross-covariance functions and eventually the spectra
-            cospec_tmp, crspec_tmp, cospec_tmp_std, crspec_tmp_std = SAR_model.run_spectra_SWB(
+            cospec_tmp, crspec_tmp, cospec_tmp_std, crspec_tmp_std, cospec_tmp_nf, crspec_tmp_nf = SAR_model.run_spectra_SWB(
                 obs_geo_trio,
                 inc_tx, 
                 wn_grid,
@@ -949,20 +966,22 @@ def make_SAR_spectra(
                     # co_spec[sat][pol][ii, jj, :, :] = cospec_tmp[sat][pol][:, :]
                     spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp[sat][pol])).T
                     spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp[sat][pol])).T
-                    # spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol]).T
+                    spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol]).T
                     
                     # cr-spectra
                     # cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
                     spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp[sat][pol])).T
                     spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp[sat][pol])).T
-                    # spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol]).T
+                    spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol]).T
+                    
+                    if getattr(par,'save_noise_free_icsm',False):
+                        spec_out['cospec_r_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp_nf[sat][pol])).T
+                        spec_out['cospec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp_nf[sat][pol])).T
+                        spec_out['crspec_r_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp_nf[sat][pol])).T
+                        spec_out['crspec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp_nf[sat][pol])).T
 
-            # for debugging
-            # import matplotlib.pyplot as plt
-            # plt.figure(); plt.imshow(np.fft.fftshift(np.abs(cospec_tmp[sat][pol][:, :])),origin='lower'); plt.colorbar(); plt.title(f'cospec {sat}, {pol}')
-            # plt.figure(); plt.imshow(np.fft.fftshift(np.abs(crspec_tmp[sat][pol][:, :])),origin='lower'); plt.colorbar(); plt.title(f'cross-spec {sat}, {pol}')
-            # plt.figure(); plt.imshow(np.fft.fftshift(cospec_tmp_std[sat][pol][:, :]),origin='lower'); plt.colorbar(); plt.title(f'cross-spec std {sat}, {pol}')
-            # plt.figure(); plt.imshow(np.fft.fftshift(crspec_tmp_std[sat][pol][:, :]),origin='lower'); plt.colorbar(); plt.title(f'cross-spec std {sat}, {pol}')
+                    # plot for debugging
+                    # wsplt.plot_sar_spec(spec_out,'crspec_r_nf',ii,jj,sat,pol_)
 
             # cut-off and macs
             dic_angles = {"S1": S1_angles, "HA": HA_angles, "HB": HB_angles}
@@ -1017,6 +1036,12 @@ def make_SAR_spectra(
                         spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}]    *= mask
                         spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}]    *= mask
                         spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}]  *= mask
+                        
+                        if getattr(par,'save_noise_free_icsm',False):
+                            spec_out['cospec_r_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] *= mask
+                            spec_out['cospec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] *= mask
+                            spec_out['crspec_r_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] *= mask
+                            spec_out['crspec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] *= mask
                     
             if 'longitude' in model.keys():
                 lon[ii, jj] = model['longitude'][i, j]
@@ -1037,9 +1062,6 @@ def make_SAR_spectra(
     spec_out["Hs"]        = (('az','grg'), swh)
     spec_out["latitude"]  = (('az','grg'), lat)
     spec_out["longitude"] = (('az','grg'), lon)
-    
-    # Drop most negative kx and ky values to keep the spectrum symmetric around zero (it is just zero anyways)
-    # spec_out = spec_out.isel(kx=slice(1,None),ky=slice(1,None))
     
     return spec_out
 

@@ -509,12 +509,21 @@ def backscatter_doppler(
         obs_geo_trio.concordia.inc_b[0],
         obs_geo_trio.discordia.inc_b[0]), axis=-1)
     
-    # The PSD defines all angles according to a right-handed convention
-    # ie. HA, looking backwards, has a negative angle
+    # This is the squint angle of the actual receiver
     bist_ang = np.stack((
         np.zeros_like(obs_geo_trio.concordia.bist_ang[0]), 
-        -obs_geo_trio.concordia.bist_ang[0],
-        -obs_geo_trio.discordia.bist_ang[0]), axis=-1)
+        obs_geo_trio.concordia.bist_ang[0],
+        obs_geo_trio.discordia.bist_ang[0]), axis=-1)
+    
+    # This is the squint angle of the monstatic equivalent
+    u = np.sin(obs_geo_trio.concordia.inc_m) + np.cos(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b)
+    me_ang_ha = np.arctan2(np.sin(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b), u)
+    u = np.sin(obs_geo_trio.discordia.inc_m) + np.cos(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b)
+    me_ang_hb = np.arctan2(np.sin(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b), u)
+    me_ang = np.stack((
+        np.zeros_like(me_ang_ha), 
+        me_ang_ha,
+        me_ang_hb), axis=-1).squeeze()
     
     # Pol decomposition
     polgeo_a = CompanionPolarizations(getattr(par,'mission_config_file'), 350e3/7.4e3)
@@ -565,7 +574,8 @@ def backscatter_doppler(
             "latitude":(("az","grg"),model['lat']), 
             "longitude":(("az","grg"),model['lon']),
             "inc": (("grg","sat"), incidence),
-            "phi_s": (("grg","sat"), bist_ang),
+            "bist_ang": (("grg","sat"), bist_ang), # this is called phi_s in the output
+            "phi_s_me": (("grg","sat"), -me_ang),
             "phi_r": (("az","grg"), model['phi_r']),
         },
     )
@@ -664,10 +674,10 @@ def backscatter_doppler(
 
 
 # FIXME move this to instrument/something
-def add_noise(l1_in, model, par, dic_geom: dict):
+def add_noise(l1b_in, model, par, dic_geom: dict):
     
-    nrcs    = l1_in['nrcs']
-    dop     = l1_in['dop']
+    nrcs    = l1b_in['nrcs']
+    dop     = l1b_in['dop']
     dx      = getattr(par,'l1_resolution')
     f0      = getattr(par,'f0')
 
@@ -704,7 +714,7 @@ def add_noise(l1_in, model, par, dic_geom: dict):
         
         #FIXME: No synchronization error considered in wave mode
         nrcs, dop = radarm.add_errors(nrcs, dop, f0=f0)
-        l1_out = xr.merge([nrcs,dop], compat='override')
+        l1b_out = xr.merge([nrcs,dop], compat='override')
     
     else:
     # -- Simulate the TOPS bursts and artifacts, then re-stitch the bursts back together
@@ -775,22 +785,22 @@ def add_noise(l1_in, model, par, dic_geom: dict):
 
         # Filter and downsample back to original resolution
         if osr <= 1:
-            l1_out                    = l1_in
-            l1_out['nrcs']            = stitched['nrcs']
-            l1_out['std_nrcs']        = stitched['std_nrcs']
-            l1_out['dop']             = stitched['dop']
-            l1_out['std_dop']         = stitched['std_dop']
-            l1_out['ati_sync_err']    = stitched['ati_sync_err']
-            l1_out['azimuth_time']    = stitched['azimuth_time']
+            l1b_out                  = l1b_in
+            l1b_out['nrcs']          = stitched['nrcs']
+            l1b_out['std_nrcs']      = stitched['std_nrcs']
+            l1b_out['dop']           = stitched['dop']
+            l1b_out['std_dop']       = stitched['std_dop']
+            l1b_out['ati_sync_err']  = stitched['ati_sync_err']
+            l1b_out['t_az']          = stitched['azimuth_time']
 
         else:
-            l1_out      = l1_in
+            l1b_out     = l1b_in
             ml_fac      = int(np.floor(dx/posting))
             shape_init  = [nrcs.sizes['az'],nrcs.sizes['grg']]
         
-            l1_out = l1_out.assign(std_nrcs=(('az','grg','sat','pol'), np.nan*np.ones_like(l1_out['nrcs'])))
-            l1_out = l1_out.assign(std_dop=(('az','grg','sat','pol'), np.nan*np.ones_like(l1_out['dop'])))
-            l1_out = l1_out.assign(ati_sync_err=(('az','grg','sat','pol'), np.nan*np.ones_like(l1_out['dop'])))
+            l1b_out = l1b_out.assign(std_nrcs=(('az','grg','sat','pol'), np.nan*np.ones_like(l1b_out['nrcs'])))
+            l1b_out = l1b_out.assign(std_dop=(('az','grg','sat','pol'), np.nan*np.ones_like(l1b_out['dop'])))
+            l1b_out = l1b_out.assign(ati_sync_err=(('az','grg','sat','pol'), np.nan*np.ones_like(l1b_out['dop'])))
 
             # Loop over all aquisitions, interpolate and downsample
             # Ideally we could just use coarsen() for this, but it does a bad job with downsampling,
@@ -799,42 +809,43 @@ def add_noise(l1_in, model, par, dic_geom: dict):
             for sat in stitched['nrcs'].sat:
                 for pol in stitched['nrcs'].pol:
                     nrcs_filt = gaussian_filter(stitched['nrcs'].sel(sat=sat,pol=pol),ml_fac/2)
-                    l1_out['nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
+                    l1b_out['nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
 
                     std_nrcs = stitched['std_nrcs'].sel(sat=sat,pol=pol).values
-                    l1_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs, shape_init)/np.sqrt(ml_fac)
+                    l1b_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs, shape_init)/np.sqrt(ml_fac)
 
                     dop_filt = gaussian_filter(stitched['dop'].sel(sat=sat,pol=pol),ml_fac/2)
-                    l1_out['dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
+                    l1b_out['dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
 
                     std_dop = stitched['std_dop'].sel(sat=sat,pol=pol).values
-                    l1_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop, shape_init)/np.sqrt(ml_fac)
+                    l1b_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop, shape_init)/np.sqrt(ml_fac)
                 
                     sync_err = stitched['ati_sync_err'].sel(sat=sat,pol=pol).to_numpy()
-                    l1_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
+                    l1b_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
 
             # CHECK: make sure interpolation over discontinuous jumps doesn't mess up, maybe use 'nearest'
-            sensing_time = stitched.sensing_time.interp_like(l1_out, method="linear", kwargs={"fill_value": "extrapolate"})
-            l1_out = l1_out.assign(sensing_time=(("az","grg"), sensing_time.data))
+            sensing_time = stitched.sensing_time.interp_like(l1b_out, method="linear", kwargs={"fill_value": "extrapolate"})
+            l1b_out = l1b_out.assign(sensing_time=(("az","grg"), sensing_time.data))
 
             # Azimuth time is independent of range, so only keep a 1D record
             azimuth_time = dr_resample.lincongrid1d(stitched['azimuth_time'][:,0].to_numpy(),shape_init[0])
-            l1_out = l1_out.assign_coords(azimuth_time=("az", azimuth_time))
+            l1b_out = l1b_out.assign_coords(azimuth_time=("az", azimuth_time))
 
-        l1_out.attrs['noise'] = 1
+        l1b_out.attrs['noise'] = 1
 
     # Estimate noise in the cross-pol COV term
     # This assumes full correlation between polarizations. Not true, but consistent with the 
     # cov calculation in backscatter_doppler. 
-    cov         = l1_in['cov_r'].values + 1j*l1_in['cov_i'].values
-    cov_std     = np.sqrt(l1_out['std_nrcs'].sel(pol='m').values * l1_out['std_nrcs'].sel(pol='M').values)
+    cov         = l1b_in['cov_r'].values + 1j*l1b_in['cov_i'].values
+    cov_std     = np.sqrt(l1b_out['std_nrcs'].sel(pol='m').values * l1b_out['std_nrcs'].sel(pol='M').values)
     cov_noisy   = cov + np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2) + 1j*np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2)
 
-    l1_out['cov_r'] = (('az','grg','sat'), np.real(cov_noisy))
-    l1_out['cov_i'] = (('az','grg','sat'), np.imag(cov_noisy))
-    l1_out = l1_out.assign({'cov_std': (('az','grg','sat'), cov_std)})
+    l1b_out['cov_r'] = (('az','grg','sat'), np.real(cov_noisy))
+    l1b_out['cov_i'] = (('az','grg','sat'), np.imag(cov_noisy))
+    l1b_out = l1b_out.assign({'std_cov': (('az','grg','sat'), cov_std)})
+    l1b_out = l1b_out.rename({'azimuth_time':'t_az'})
 
-    return l1_out
+    return l1b_out
 
 def resample_l1(data,osr):
     grg             = data.grg.to_numpy()

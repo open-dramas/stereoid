@@ -58,8 +58,8 @@ def reconstruct_compressed_icsm(
     for var in vars:
         neg = icsm_in[var].isel(kx=slice(1, None))
         neg = neg.isel(kx=slice(None, None, -1),ky=slice(None,None,-1))
-        neg = neg.assign_coords(kx=-neg.kx)
-        neg = neg.assign_coords(ky=icsm_in.ky)
+        neg = neg.assign_coords(kx=-neg['kx'])
+        neg = neg.assign_coords(ky=icsm_in['ky'])
         if var == "crspec_i":
             neg = -1*neg
         full = xr.concat([neg, icsm_in[var]], dim="kx",join='outer')
