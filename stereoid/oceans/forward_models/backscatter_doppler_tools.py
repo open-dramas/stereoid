@@ -319,9 +319,6 @@ def backscatter_doppler(
             # call the bistatic wrapper
             # bkscatt = wrappers.backscatter_Doppler_bistatic
             bkscatt = wrappers.backscatter_Doppler_monoeq_polar
-            # TODO: here we will need to pass the actual monostatic equivalent
-            # angle of incidence
-            # AT: REVIEW passing the monostatic equivalent inc angle
             ij_sbi, ij_dbi = bkscatt(
                 Sb,
                 wn["k"],
@@ -345,14 +342,8 @@ def backscatter_doppler(
             # - bistatic trailing (HB) - #
             # Analog to the bistatic heading scatter and Doppler
             # rotate the spectrum
-                
             Sb=obs_tools.compute_rotation_polar(bistatic_angle_me_d, wn)
-            # call the bistatic wrapper
-            # bkscatt = wrappers.backscatter_Doppler_bistatic
             bkscatt = wrappers.backscatter_Doppler_monoeq_polar
-            # TODO: here we will need to pass the actual monostatic equivalent
-            # angle of incidence
-            # AT: REVIEW passing the monostatic equivalent inc angle
             ij_sbi, ij_dbi = bkscatt(
                 Sb,
                 wn["k"],
@@ -400,11 +391,7 @@ def backscatter_doppler(
         # PLD: we compute a phasor with the amplitude set by the corresponding NRCS
         # and a small phase proportional to the Doppler velocity of the component
         # The factor 100 is arbitrary, but it should be fine
-        # wdop_r_MM   = sigma_r * np.exp(1j * dop_me1["Bragg_vv"][:, j] / 100)
-        # wdop_r_mm   = sigma_r * np.exp(1j * dop_me1["Bragg_hh"][:, j] / 100)
-        # wdop_s      = (nrcs_me1["specular"][:, j] * np.exp(1j * dop_me1["specular"][:, j] / 100 ) 
-        #             +  nrcs_me1["wave_breaking"][:, j] * np.exp(1j * dop_me1["wave_breaking"][:, j] / 100))
-        # wdop_cp     = (nrcs_me1["wave_breaking_cross"][:, j] * np.exp(1j * dop_me1["wave_breaking_cross"][:, j] / 100))
+        
         # PLD (29/10/2025): Alternative way to compute the phase contributions
         # We compute the phases and pass them to monoeq2bistatic, which now take them as input
         # and applies them internally
@@ -456,11 +443,7 @@ def backscatter_doppler(
             rxpol=rxpol,
             method="fp",
         )
-        # wdop_r_MM   = sigma_r * np.exp(1j * dop_me2["Bragg_vv"][:, j] / 100)
-        # wdop_r_mm   = sigma_r * np.exp(1j * dop_me2["Bragg_hh"][:, j] / 100)
-        # wdop_s      = (nrcs_me2["specular"][:, j] * np.exp(1j * dop_me2["specular"][:, j] / 100) 
-        #             +  nrcs_me2["wave_breaking"][:, j] * np.exp(1j * dop_me2["wave_breaking"][:, j] / 100))
-        # wdop_cp     = nrcs_me2["wave_breaking_cross"][:, j] * np.exp(1j * dop_me2["wave_breaking_cross"][:, j] / 100)
+        
         dphase_vv_r = dop_me2["Bragg_vv"][:, j] / 100
         dphase_hh_r = dop_me2["Bragg_hh"][:, j] / 100
         dphase_s    = (nrcs_me2["specular"][:, j] * dop_me2["specular"][:, j]  +  

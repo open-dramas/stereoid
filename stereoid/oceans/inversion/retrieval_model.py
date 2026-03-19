@@ -225,37 +225,12 @@ class RetrievalModel(object):
             
             # # FIXME: This is a quick estimate of the proportion of wave breaking caused by wave-current vs 
             # # wave-wave interaction. Wave-wave is in the GMF, wave-current is not. This needs to be estimated somehow.
-            # # Alternatively, a Bragg-only GMF needs to be generated.
-            # tscv_no_wnd, _, _       = self.tscv(dop[:,:,:,1], np.zeros_like(dop[:,:,:,1]), s1_weight=0.25)
-            # tsc_u                   = nan_gaussian_filter2(tscv_no_wnd[:,:,0], 5, axes=(0,1))
-            # tsc_v                   = nan_gaussian_filter2(tscv_no_wnd[:,:,1], 5, axes=(0,1))
-            # dx                      = 1e3
-            # dy                      = 1e3
-            # f_cor                   = 2*7.2921e-5*np.sin(lat*np.pi/180)
-            # dvtscf_dy, dvtscf_dx    = np.gradient(tsc_v, dy, dx)
-            # dutscf_dy, dutscf_dx    = np.gradient(tsc_u, dy, dx)
-            # vort                    = (dvtscf_dx - dutscf_dy)/f_cor
-            # div                     = (dutscf_dx + dvtscf_dy)/f_cor
-            # vort[np.isnan(vort)]    = 0
-            # factor                  = np.abs(vort)**2
-            # factor[factor>1]        = 1
-            
+            # # Alternatively, a Bragg-only GMF needs to be generated.            
             tsc_u                       = nan_gaussian_filter2(tscv[:,:,0], 2, axes=(0,1))
             tsc_v                       = nan_gaussian_filter2(tscv[:,:,1], 2, axes=(0,1))
             factor                      = np.sqrt(tsc_u**2+tsc_v**2)/1.5 * 0.67
             factor[factor>1]            = 1
             factor[np.isnan(factor)]    = 0
-            # dx                          = 1e3
-            # dy                          = 1e3
-            # dvtsc_dy, dvtsc_dx          = np.gradient(tsc_v, dy, dx)
-            # dutsc_dy, dutsc_dx          = np.gradient(tsc_u, dy, dx)
-            
-            # Estimated wave direction from wind dir (maybe use doppler/imacs somehow)
-            # tsc_fac = 1 + dutsc_dx*np.cos(dir0)**2 + dutsc_dy*dvtsc_dx*np.cos(dir0)**2*np.sin(dir0)**2 + dvtsc_dy*np.sin(dir0)**2
-            
-            # vort[np.isnan(vort)]        = 0
-            # factor                      = np.abs(vort)**2
-            # factor[factor>1]            = 1
             
             wb_tsc_ha                   = nrcs_VM_s_a * factor
             wb_tsc_hb                   = nrcs_VM_s_b * factor
@@ -367,29 +342,13 @@ class RetrievalModel(object):
                     # cost function for the NRCS
                     nrcs_tv     = nrcs_f[ind]
                     var_nrcs    = (sigma_nrcs_scl * nrcs_tv) ** 2
-                    # if pol == 'dual':
-                    #     # _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values - nrcs_tv)**2
-                    #     # j1a         = np.sum(_diff * weight_nrcs[:,np.newaxis]**2 / var_nrcs, axis=(-2,-1))
-                    #     _diff       = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind, sat=slice(1,3)).values - nrcs_tv)**2
-                    #     j1a         = np.sum(_diff * weight_nrcs**2 / var_nrcs, axis=-1)
-                    # else:
                     nrcs_err    = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - nrcs_tv)
                     j1a         = np.sum(nrcs_err**2 * weight_nrcs**2 / var_nrcs, axis=-1)
                     
                     # MACS ratio
-                    # in the first round we set the iMACS cost function to nearly zero, because iMACS needs a 'good' IWA
+                    # in the first round we set the MACS cost function to nearly zero, because MACS needs a 'good' IWA
                     imacs_tv    = np.imag(imacs_f[ind])/np.real(imacs_f[ind])
                     var_imacs   = sigma_imacs ** 2
-                    # if pol == 'dual':
-                    #     # lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values) /
-                    #     #                 np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values) )
-                    #     # _diff       = (lut_norm - imacs_tv) ** 2
-                    #     # j1b         = np.sum(_diff * weight_imacs[:,np.newaxis] ** 2 / var_imacs, axis=(-2,-1))
-                    #     lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind, sat=slice(1,3)).values) /
-                    #                     np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind, sat=slice(1,3)).values) )
-                    #     _diff       = (lut_norm - imacs_tv) ** 2
-                    #     j1b         = np.sum(_diff * weight_imacs ** 2 / var_imacs, axis=-1)
-                    # else:
                     lut_norm    = ( np.imag(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) /
                                     np.real(imacs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values) )
                     macs_err    = (lut_norm - imacs_tv)
@@ -402,7 +361,7 @@ class RetrievalModel(object):
                         if np.logical_and(np.mean(cut_off_tv) < 70,np.mean(cut_off_tv) > 0):
                             j1b = np.zeros(j1a.shape)
 
-                    # total cost function (NRCS + iMACS + first guess)
+                    # total cost function (NRCS + MACS + first guess)
                     j1 = j1a + j1b + j1d0
 
                     # Get best overall fit
@@ -410,10 +369,6 @@ class RetrievalModel(object):
 
                     # find an updated estimate of the iwa from the cut-off and iterate one more time
                     if it == 0:
-                        # if pol == 'dual':
-                        #     # j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind]).values - cut_off_tv) ** 2, axis=(-2,-1))
-                        #     j2 = np.sum((cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv) ** 2, axis=-1)
-                        # else:
                         coff_err = cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv
                         j2 = np.sum(coff_err ** 2, axis=-1)
                         
@@ -428,10 +383,6 @@ class RetrievalModel(object):
                 wnd_v[ind] = self.fwdm.w_v[v_ind]
 
                 # get wave-Doppler
-                # if pol == 'dual':
-                #     # wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind).values
-                #     wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
-                # else:
                 wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
 
                 # Update cost function values

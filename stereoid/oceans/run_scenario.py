@@ -628,8 +628,6 @@ def run_inversion(inv_config_path):
     az               = l1['az'].values
     grg              = l1['grg'].values
     incidence        = l1['inc'].loc[:,'S1'].values
-    # scenario         = l1.attrs['scenario']
-    # spec_run         = l1.attrs['spec_run']
     
     # -- Read prior(s)
     # This is used as an initial guess for the wind direction and speed. 
@@ -675,6 +673,7 @@ def run_inversion(inv_config_path):
     l2_out['latitude'] = latitude
     l2_out['az'] = az
     l2_out['grg'] = grg
+    l2_out['phi_r'] = l1['phi_r']
     l2_out['scenario'] = getattr(par_fwd,'scenario')
     l2_out['spec_run'] = getattr(par_fwd,'spec_run')
     

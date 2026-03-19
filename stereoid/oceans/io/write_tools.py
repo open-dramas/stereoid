@@ -665,10 +665,9 @@ def save_L2(data_out: dict, par):
     # -- Coordinates
     grg             = data_out['grg']
     az              = data_out['az']
-    lat             = data_out['latitude'] # Downsampled from original lat
-    lon             = data_out['longitude'] # Downsampled from original lon
-    # inc             = data_out['inc']
-    # bist_ang        = data_out['bist_ang']
+    lat             = data_out['latitude']
+    lon             = data_out['longitude']
+    phi_r           = data_out['longitude']
 
     # -- Attributes
     dau             = getattr(par,'dau')
@@ -695,8 +694,7 @@ def save_L2(data_out: dict, par):
             "grg": grg, 
             "latitude":(("az","grg"),lat), 
             "longitude":(("az","grg"),lon), 
-            # "inc":(("grg","sat"),inc),
-            # "bist_ang":(("grg","sat"),bist_ang)
+            "phi_r":(("az","grg"),phi_r), 
         },
         attrs=dict(
             dau=dau,
