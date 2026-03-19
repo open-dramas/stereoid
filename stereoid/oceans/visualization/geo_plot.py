@@ -41,7 +41,7 @@ def rot_vect(vecd, northing_rad=-np.radians(100)):
     return np.einsum("km,nom->nok", rot_m, vecd)
 
 
-def geoplot(xrdata, varname, basedata=None, bvarname=None, sat='S1', pol='M', figsize=(3.25, 10),
+def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, figsize=(3.25, 10),
             vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1,
             cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
             txt=None, draw_labels=True, db=False, cblabelcolor=None, cblabeltxt='',
@@ -58,15 +58,20 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat='S1', pol='M', fi
     :param pproj: map projection used
     :return:
     """
-    d = xrdata[varname].values[2:-2]
+    xrdata = xrdata[varname]
     
     # Change pol names
     if sat == 'S1' and pol == 'V':
         pol = 'M'
 
-    if len(d.shape) > 3:
-        d = xrdata[varname].sel(sat=sat,pol=pol).values[2:-2]
-
+    if sat is not None:
+        xrdata = xrdata.sel(sat=sat)
+    
+    if pol is not None:
+        xrdata = xrdata.sel(pol=pol)
+        
+    d = xrdata.values[2:-2]
+    
     if db == True:
         d = 10*np.log10(d)
 
@@ -203,6 +208,16 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
     :param pproj: map projection used
     :return:
     """
+    
+    if 'lat' in xrdata and 'latitude' not in xrdata:
+        xrdata = xrdata.rename({"lat": "latitude"})
+        xrdata = xrdata.rename({"lon": "longitude"})
+    
+    if basedata is not None:    
+        if 'lat' in basedata and 'latitude' not in basedata:
+            basedata = basedata.rename({"lat": "latitude"})
+            basedata = basedata.rename({"lon": "longitude"})
+    
     # FIXME: override this function, it is not clear why it gives NaN's
     d = np.zeros_like(field)
     mask = np.linalg.norm(field, axis=-1) > 0
@@ -281,6 +296,8 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
     cnorm = matplotlib.colors.Normalize(vmin=vmin, vmax=vmax)
     strm_wst = ax.quiver(xrdata.longitude.values[2:-2:decim,::decim],
                          xrdata.latitude.values[2:-2:decim,::decim],
+                        #  xrdata.longitude.values[::decim],
+                        #  xrdata.latitude.values[2:-2:decim],
                          d[:, :, 0], d[:, :, 1],
                          np.linalg.norm(d, axis=-1),
                          transform=ccrs.PlateCarree(), zorder=4,
@@ -315,70 +332,24 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
                     verticalalignment='top', bbox=props, zorder=6)
 
     return fig
-#%%
-if __name__ == '__main__':
 
-    import xarray as xr
+def plot_scene(scene,value):
+    
+    if value == 'u10s':
+        plot_data = np.stack([scene.wnd_u, scene.wnd_v], axis=-1)
+    elif value == 'tsc':
+        plot_data = np.stack([scene.tsc_u, scene.tsc_v], axis=-1)
+    else:
+        print('Error: must be either "u10s" or "tsc"')
+        return 1
+    
+    plot_data = rot_vect(plot_data, northing_rad=-np.radians(90)+np.mean(scene.rot_angle))
+    scene[value] = (['az', 'grg'], np.linalg.norm(plot_data, axis=-1))
 
-    import stereoid.utils.config as st_config
-    from stereoid.oceans.scene_preparation.read_scenario_California import read_scenario_California
+    lat_range   = [scene.lat.values.min(),  scene.lat.values.max()]
+    lon_range   = [scene.lon.values.min(), scene.lon.values.max()]
 
-    paths = st_config.parse(section="Paths")
-    # Unpack the paths read from user.cfg. If user.cfg is not found user_defaults.cfg is used.
-    main_dir = paths["main"]
-    datadir = paths["data"]
-    pardir = paths["par"]
-    resultsdir = paths["results"]
-    scn_file = 'California/ocean_lionel.mat'
-    fwddir = os.path.join(datadir, "ScatteringModels/Oceans")
-    scndir = os.path.join(datadir, "Ocean/Scenarios")
-    b_ati = 10
-    plotdir = os.path.join(os.path.join(resultsdir, "OceanE2E"), "California")
-    plotdir = os.path.join(plotdir, "%4.1f" % b_ati)
-
-#%%
-    xrL1 = xr.open_dataset(os.path.join(plotdir,"L1data.nc"))
-    xrL2 = xr.open_dataset(os.path.join(plotdir,"L2data.nc"))
-#%%
-    cali_data, dx = read_scenario_California(os.path.join(scndir, scn_file), smp_out=1e3)
-    xrInput = xr.Dataset({"U10s":(("az", "gr"), np.linalg.norm(cali_data["wnd"], axis=-1)),
-                          "SST":(("az","gr"), cali_data["sst"]),
-                          "lat":(("az","gr"), cali_data["lat"]),
-                          "lon":(("az","gr"), cali_data["lon"])})#,
-                  #coords={"gr":obsgeo_a.gr[0], "az":az, "sat": ["S1","HA","HB"]})
-#%%
-    xrL1.latitude.values.min()
-    xrL1["NRCS"].sel(sat="S1")
-    geoplot(xrInput, "SST", sat='HA', cmap='inferno',bvarname="U10s",vmin=8, vmax=15)
-#%%
-    geoplot(xrL1, "NRCS", sat='HA', vmin=-20, vmax=-8, cmap='viridis',
-            basedata=xrInput, bcmap='inferno', bvarname='SST', alpha=0.5,bmin=8, bmax=15)
-#%%
-    geoplot(xrL1, "GDC", sat='HA', vmin=-30, vmax=30,cmap='RdBu',
-            basedata=xrInput, bcmap='inferno', bvarname='SST', alpha=0.1,bmin=8, bmax=15)
-#%%
-    U10s = np.stack((xrL2.U10s_x.values, xrL2.estU10s_y.values), axis=-1)
-    est_U10s = np.stack((xrL2.estU10s_x.values, xrL2.estU10s_y.values), axis=-1)
-    est_TSC = np.stack((xrL2.estTSC_x.values, xrL2.estTSC_y.values), axis=-1)
-    TSC = np.stack((xrL2.TSC_x.values, xrL2.TSC_y.values), axis=-1)
-
-
-    est_U10s = rot_vect(est_U10s, northing_rad=-np.radians(100))
-    est_TSC = rot_vect(est_TSC, northing_rad=-np.radians(100))
-    TSC = rot_vect(TSC, northing_rad=-np.radians(100))
-    U10s = rot_vect(U10s, northing_rad=-np.radians(100))
-    # clean a bit TSC
-    TSCerr = np.linalg.norm(est_TSC - TSC, axis=-1)
-    est_TSC = est_TSC * (TSCerr < 1)[:,:,np.newaxis]
-    U10serr = np.linalg.norm(est_U10s - U10s, axis=-1)
-    est_U10s = est_U10s * (U10serr < 2)[:,:,np.newaxis]
-    est_TSC[-2,-2]
-    geoquiver(xrL2, est_TSC, decim=20, vmin=0, vmax=0.5,cmap="viridis_r",figsize=(5, 10),
-              basedata=xrInput, bcmap='inferno', bvarname='SST',bmin=8, bmax=15)
-    geoquiver(xrL2, TSC, decim=20, vmin=0, vmax=0.5,cmap="viridis_r",figsize=(5, 10),
-              basedata=xrInput, bcmap='inferno', bvarname='SST',bmin=8, bmax=15)
-#%%
-    xrL1.close()
-    xrL2.close()
-    #%%
-    est_TSC[:,:,0].min()
+    # Plot
+    geoquiver(scene, plot_data, decim=11, basedata=scene, bvarname=value, sat='S1', figsize=(5,8), vmin=0, vmax=0.01, 
+              cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, txt='{value} (m/s)', 
+              db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)

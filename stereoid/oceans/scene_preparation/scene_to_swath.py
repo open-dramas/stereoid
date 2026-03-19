@@ -14,8 +14,8 @@ from drama.performance.sar import SARModeFromCfg
 def data2swath(par_file, 
                data_in, 
                n_track, 
-            #    epoch='2022-04-21T18:00:00', 
-               grg_smp=500, ascending=True, 
+               grg_smp=500, 
+               ascending=True, 
                az_smp=None, 
                mode="IWS"):
     """Interpolates and rotates ocean and wind data to swath grid. It will fail if the swath does not cover the data area.
@@ -75,6 +75,7 @@ def data2swath(par_file,
     # rotate to along-track/cross-track
     rot_m = np.zeros(sw_northing.shape + (2,2))
     rot_angle = sw_northing + np.pi/2
+
     rot_m[:,:,0,0] =  np.cos(rot_angle)
     rot_m[:,:,0,1] = -np.sin(rot_angle)
     rot_m[:,:,1,0] =  np.sin(rot_angle)
@@ -84,8 +85,8 @@ def data2swath(par_file,
     pts = np.column_stack((sw_lats.ravel(), sw_lons.ravel()))
     
     # interpolate wind vectors (must be present in dataset)
-    f_wu = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.uwnd.values, bounds_error=False, fill_value=np.nan)
-    f_wv = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.vwnd.values, bounds_error=False, fill_value=np.nan)
+    f_wu = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['uwnd'].values, bounds_error=False, fill_value=np.nan)
+    f_wv = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['vwnd'].values, bounds_error=False, fill_value=np.nan)
     uw_interp = f_wu(pts).reshape(sw_lons.shape)
     vw_interp = f_wv(pts).reshape(sw_lons.shape)
     wnd = np.einsum("...ij,...j->...i", rot_m, np.stack([uw_interp, vw_interp], axis=-1))
@@ -94,7 +95,7 @@ def data2swath(par_file,
         data_vars=dict(
             wnd_u=(["az", "grg"], wnd[:,:,0]),
             wnd_v=(["az", "grg"], wnd[:,:,1]),
-            northing = (["az", "grg"], sw_northing),
+            # northing = (["az", "grg"], sw_northing),
         ),
         coords=dict(
             grg = (["grg"], np.arange(sw_lats.shape[1]) * swth.grg_smp),
@@ -102,6 +103,7 @@ def data2swath(par_file,
             lat = (["az", "grg"], sw_lats),
             lon = (["az", "grg"], sw_lons),
             inc = (["az", "grg"], sw_inc),
+            rot_angle = (["az", "grg"], rot_angle),
         ),
         attrs=dict(description="Interpolated fields on target grid"),
     )
@@ -109,8 +111,8 @@ def data2swath(par_file,
     # Now check for other variables present and add them to the dataset
     # if currents in dataset
     if 'u' in data_in.data_vars:
-        f_u = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.u.values, bounds_error=False, fill_value=np.nan)
-        f_v = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.v.values, bounds_error=False, fill_value=np.nan)
+        f_u = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['u'].values, bounds_error=False, fill_value=np.nan)
+        f_v = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['v'].values, bounds_error=False, fill_value=np.nan)
         u_interp = f_u(pts).reshape(sw_lons.shape)
         v_interp = f_v(pts).reshape(sw_lons.shape)
         tsc = np.einsum("...ij,...j->...i", rot_m, np.stack([u_interp, v_interp], axis=-1))
@@ -119,25 +121,25 @@ def data2swath(par_file,
    
     # if sst in dataset
     if 'sst' in data_in.data_vars:
-        f_sst = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.sst.values, bounds_error=False, fill_value=np.nan)
+        f_sst = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['sst'].values, bounds_error=False, fill_value=np.nan)
         sst_interp = f_sst(pts).reshape(sw_lons.shape)
         scene_out['sst'] = (('az', 'grg'), sst_interp)
 
     # if salinity in dataset
     if 'zeta' in data_in.data_vars:
-        f_zeta = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.zeta.values, bounds_error=False, fill_value=np.nan)
+        f_zeta = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['zeta'].values, bounds_error=False, fill_value=np.nan)
         zeta_interp = f_zeta(pts).reshape(sw_lons.shape)
         scene_out['zeta'] = (('az', 'grg'), zeta_interp)
         
     # if wave breaking fraction in dataset
     if 'wbt' in data_in.data_vars:
-        f_wbt = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.wbt.values, bounds_error=False, fill_value=np.nan)
+        f_wbt = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['wbt'].values, bounds_error=False, fill_value=np.nan)
         wbt_interp = f_wbt(pts).reshape(sw_lons.shape)
         scene_out['wave_breaking'] = (('az', 'grg'), wbt_interp)
     
     # if depth in dataset
     if 'depth' in data_in.data_vars:
-        f_depth = interpolate.RegularGridInterpolator((data_in.lat.values, data_in.lon.values), data_in.depth.values, bounds_error=False, fill_value=np.nan)
+        f_depth = interpolate.RegularGridInterpolator((data_in['lat'].values, data_in['lon'].values), data_in['depth'].values, bounds_error=False, fill_value=np.nan)
         depth_interp = f_depth(pts).reshape(sw_lons.shape)
         scene_out['depth'] = (('az', 'grg'), depth_interp)
     

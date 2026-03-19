@@ -13,15 +13,12 @@ from matplotlib import pyplot as plt
 from scipy import ndimage
 from scipy.interpolate import RegularGridInterpolator, griddata
 import scipy.io as spio
+import datetime
 
 from drama import constants as cnst
 from drama import utils as drtls
-from drama.io import cfg
-from drama.performance.sar import SARModeFromCfg
-from drama.mission.timeline import LatLonTimeline
-from drama.geo.swath_geo import SingleSwath
 from stereoid.oceans.scene_preparation.scene_to_swath import data2swath
-from stereoid.oceans.scene_preparation.scene_to_swath import orbs_from_aqs
+import stereoid.oceans.visualization.geo_plot as gplt
 
 
 def haversine(
@@ -152,17 +149,24 @@ def read_scenario_swath(
     sys_cfg_file    = getattr(par,'mission_config_file')
     l1_resolution   = getattr(par,'l1_resolution')
     ascending       = getattr(par,'ascending')
-    
-    data_in         = xr.open_dataset(scene_file)
+    time            = datetime.datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
+    data_in         = xr.open_dataset(scene_file).sel(time=time)
    
     # Cut out swath of the given orbit, resample, and rotate
-    scene           = data2swath(sys_cfg_file, data_in, track, grg_smp=l1_resolution, ascending=ascending, mode=mode)
+    scene   = data2swath(sys_cfg_file, data_in, track, grg_smp=l1_resolution, ascending=ascending, mode=mode)
+    
+    # Filter land areas
+    tsc     = np.sqrt(scene['tsc_u']**2 + scene['tsc_v']**2)
+    scene   = scene.map(lambda da: da.where(tsc>1e-6))
+
+    # scene   = scene.where(tsc>1e-6)
     
     #FIXME: In the future, just return this xarray. For now convert to dictionary to match the other model readers
-    wnd_u   = scene['wnd_u'].values
-    wnd_v   = scene['wnd_v'].values
-    lat     = scene['lat'].values
-    lon     = scene['lon'].values
+    wnd_u       = scene['wnd_u'].values
+    wnd_v       = scene['wnd_v'].values
+    lat         = scene['lat'].values
+    lon         = scene['lon'].values
+    rot_angle   = scene['rot_angle'].values
 
     dic_out = {
         'wnd': np.stack([wnd_u,wnd_v],axis=-1),
@@ -170,7 +174,8 @@ def read_scenario_swath(
         'lat': lat,
         'az': scene.az.values,
         'grg': scene.grg.values,
-        'grid_spacing': l1_resolution}
+        'grid_spacing': l1_resolution,
+        'rot_angle': rot_angle}
 
     # Currents are not always provided
     if 'tsc_u' in scene.data_vars:
@@ -328,11 +333,14 @@ def read_scenario_med(ncfile: str,
         wnd = np.where(mask[:, :, np.newaxis], wnd, np.nan)
         tsc = np.where(mask[:, :, np.newaxis], tsc, np.nan)
 
-    dic_out = {'tsc': tsc, 
-               'wnd': wnd,
-               'lon': lon, 
-               'lat': lat,
-               'grid_spacing': smp_out}
+    dic_out = {
+        'tsc': tsc, 
+        'wnd': wnd,
+        'lon': lon, 
+        'lat': lat,
+        'grid_spacing': smp_out,
+        'rot_angle': rot_angle*np.ones_like(lon)
+    }
     
     if 'sst' in data_in.data_vars:
         dic_out |= {'sst': sst}
@@ -385,16 +393,18 @@ def read_scenario_xarray(ncfile: str,
     grg     = data_in['grg'].to_numpy()
     dx      = data_in.attrs['dx']
 
-    dic_out = {'tsc_u': tsc_u,
-               'tsc_v': tsc_v, 
-               'wnd_u': wnd_u,
-               'wnd_v': wnd_v,  
-               'sst': sst,
-               'lon': lon, 
-               'lat': lat,
-               'az': az,
-               'grg': grg, 
-               'grid_spacing': smp_out}
+    dic_out = {
+        'tsc_u': tsc_u,
+        'tsc_v': tsc_v, 
+        'wnd_u': wnd_u,
+        'wnd_v': wnd_v,  
+        'sst': sst,
+        'lon': lon, 
+        'lat': lat,
+        'az': az,
+        'grg': grg, 
+        'grid_spacing': smp_out
+    }
     
     return dic_out, smp_out
 

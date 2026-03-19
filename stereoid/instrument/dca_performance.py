@@ -64,7 +64,8 @@ class ATIPerf(object):
     def sigma_dop(self, inc_0, sigma_0, coh_t=1, az=None, tau=None):
         if tau is None:
             tau = self.tau
-        sigma_fd = self.sigma_phase(inc_0, sigma_0, coh_t=coh_t, az=az) / np.pi / 2 / tau
+        # az, grg, pol
+        sigma_fd = self.sigma_phase(inc_0, sigma_0, coh_t=coh_t, az=az) / np.pi / 2 / tau[:,:,np.newaxis]
         return sigma_fd
 
     def sigma_vdop(self, inc_0, sigma_0, coh_t=1, az=None, tau=None):
@@ -200,8 +201,14 @@ class DCAPerf(object):
         # Need a better strategy for different values of PRF
         swths = self.sar_modes.inc2swath(inc_0, degree=degree)
         swths = np.broadcast_to(swths, snr.shape)
+        
+        # Wave mode: 
+        if self.sar_modes.short_name == 'WV':
+            swths = swths + 1
+            
         unique_swaths = np.unique(swths)
         sigma_fd = np.zeros_like(sigma_0_in)
+        
         for swth in unique_swaths:
             # print(swth)
             if swth > 0:
@@ -210,27 +217,39 @@ class DCAPerf(object):
                     # We need to filter
                     selected = np.where(swths == swth)
                     snr_ = snr[selected]
+                    
                     # FIXME antenna length is hardcoded
-                    sigma_fd_ = doppler_centroid.stripmap(12, self.grg_res, self.prod_res, numerical=True,
-                                                          snr_db=snr_, La2=None,
-                                                          v_ef=orbit_to_vel(698e3),
-                                                          az_res=self.az_res,
-                                                          rx_pat=self.rx_az_pat,
-                                                          tx_pat=self.tx_az_pat,
-                                                          f0=self.f0,
-                                                          prf=prf)
+                    sigma_fd_ = doppler_centroid.stripmap(
+                        12, 
+                        self.grg_res, 
+                        self.prod_res, 
+                        numerical=True,
+                        snr_db=snr_, 
+                        La2=None,
+                        v_ef=orbit_to_vel(698e3),
+                        az_res=self.az_res,
+                        rx_pat=self.rx_az_pat,
+                        tx_pat=self.tx_az_pat,
+                        f0=self.f0,
+                        prf=prf)
+                    
                     sigma_fd[selected] = sigma_fd_
                 else:
                     snr_ = snr
                     # FIXME antenna length is hardcoded
-                    sigma_fd = doppler_centroid.stripmap(12, self.grg_res, self.prod_res, numerical=True,
-                                                         snr_db=snr_, La2=None,
-                                                         v_ef=orbit_to_vel(698e3),
-                                                         az_res=self.az_res,
-                                                         rx_pat=self.rx_az_pat,
-                                                         tx_pat=self.tx_az_pat,
-                                                         f0=self.f0,
-                                                         prf=prf)
+                    sigma_fd = doppler_centroid.stripmap(
+                        12, 
+                        self.grg_res, 
+                        self.prod_res, 
+                        numerical=True,
+                        snr_db=snr_, 
+                        La2=None,
+                        v_ef=orbit_to_vel(698e3),
+                        az_res=self.az_res,
+                        rx_pat=self.rx_az_pat,
+                        tx_pat=self.tx_az_pat,
+                        f0=self.f0,
+                        prf=prf)
 
         return sigma_fd
 

@@ -38,8 +38,7 @@ class FwdModelRIM(object):
         dspd=0.5,
         duvec=0.25,
         stereo=True,
-        sigma_nrcs_db=0.1,
-        sigma_isv=0.025e-3,
+        sigma_nrcs_db=0.2,
         sigma_dca=1,
         model="RIM",
     ):
@@ -49,40 +48,38 @@ class FwdModelRIM(object):
         :param daz: Azimuth resolution of LUT
         :param dinc: Incident angle resolution of LUT
         """
-        self.fwdm_type      = model
-    
-        self.fwd_ds         = nrcs_data
-        self.fwd_dop_ds     = dop_data
-        self.fwd_imacs      = imacs_data  
-        self.fwd_cut_off    = cutoff_data  
-              
-        self.stereo         = stereo
+        self.fwdm_type          = model
+        self.fwd_ds             = nrcs_data
+        self.fwd_dop_ds         = dop_data
+        self.fwd_imacs          = imacs_data  
+        self.fwd_cut_off        = cutoff_data     
+        self.stereo             = stereo
         
-        self.wspeedv        = self.fwd_ds.wind_norm.values
-        self.wdirv          = self.fwd_ds.wind_direction.values
-        self.incv           = self.fwd_ds.incidence.values
-        self.wspd_min       = self.wspeedv.min()
-        self.wspd_step      = self.wspeedv[1] - self.wspeedv[0]
-        self.wdir_min       = self.wdirv.min()
-        self.wdir_step      = self.wdirv[1] - self.wdirv[0]
-        self.inc_min        = self.incv.min()
-        self.inc_step       = self.incv[1] - self.incv[0]
-        self.waveagev       = self.fwd_ds.iwa.values
-        self.nrcsm          = self.fwd_ds
+        self.wspeedv            = self.fwd_ds.wind_norm.values
+        self.wdirv              = self.fwd_ds.wind_direction.values
+        self.incv               = self.fwd_ds.incidence.values
+        self.wspd_min           = self.wspeedv.min()
+        self.wspd_step          = self.wspeedv[1] - self.wspeedv[0]
+        self.wdir_min           = self.wdirv.min()
+        self.wdir_step          = self.wdirv[1] - self.wdirv[0]
+        self.inc_min            = self.incv.min()
+        self.inc_step           = self.incv[1] - self.incv[0]
+        self.waveagev           = self.fwd_ds.iwa.values
+        self.nrcsm              = self.fwd_ds
 
-        self.dop_wspeedv    = self.fwd_dop_ds.wind_norm.values
-        self.dop_wdirv      = self.fwd_dop_ds.wind_direction.values
-        self.dop_incv       = self.fwd_dop_ds.incidence.values
-        self.dop_wspd_min   = self.dop_wspeedv.min()
-        self.dop_wspd_step  = self.dop_wspeedv[1] - self.dop_wspeedv[0]
-        self.dop_wdir_min   = self.dop_wdirv.min()
-        self.dop_wdir_step  = self.dop_wdirv[1] - self.dop_wdirv[0]
-        self.dop_inc_min    = self.dop_incv.min()
-        self.dop_inc_step   = self.dop_incv[1] - self.incv[0]
-        self.dop_waveagev   = self.fwd_dop_ds.iwa.values
-        self.dcam           = self.fwd_dop_ds
+        self.dop_wspeedv        = self.fwd_dop_ds.wind_norm.values
+        self.dop_wdirv          = self.fwd_dop_ds.wind_direction.values
+        self.dop_incv           = self.fwd_dop_ds.incidence.values
+        self.dop_wspd_min       = self.dop_wspeedv.min()
+        self.dop_wspd_step      = self.dop_wspeedv[1] - self.dop_wspeedv[0]
+        self.dop_wdir_min       = self.dop_wdirv.min()
+        self.dop_wdir_step      = self.dop_wdirv[1] - self.dop_wdirv[0]
+        self.dop_inc_min        = self.dop_incv.min()
+        self.dop_inc_step       = self.dop_incv[1] - self.incv[0]
+        self.dop_waveagev       = self.fwd_dop_ds.iwa.values
+        self.dcam               = self.fwd_dop_ds
         # FIXME: since this is absent I just make it up, assuming 1 m/s std
-        self.dca_stdm       = np.zeros_like(self.dcam) + 2 / 0.054
+        self.dca_stdm           = np.zeros_like(self.dcam) + 2 / 0.054
 
         self.imacs_wspeedv      = self.fwd_imacs.wind_norm.values
         self.imacs_wdirv        = self.fwd_imacs.wind_direction.values
@@ -95,7 +92,7 @@ class FwdModelRIM(object):
         self.imacs_inc_step     = self.imacs_incv[1] - self.incv[0]
         self.imacs_waveagev     = self.fwd_imacs.iwa.values
         self.imacsm             = self.fwd_imacs
-
+            
         self.cut_off_wspeedv    = self.fwd_cut_off.wind_norm.values
         self.cut_off_wdirv      = self.fwd_cut_off.wind_direction.values
         self.cut_off_incv       = self.fwd_cut_off.incidence.values
@@ -108,10 +105,8 @@ class FwdModelRIM(object):
         self.cut_off_waveagev   = self.fwd_cut_off.iwa.values
         self.cutoffm            = self.fwd_cut_off
 
-        # Geophysical noise model
-        self.sigma_nrcs_db  = sigma_nrcs_db
-        self.sigma_isv      = sigma_isv
-        self.sigma_dca      = sigma_dca
+        self.sigma_nrcs_db      = sigma_nrcs_db
+        self.sigma_dca          = sigma_dca
         
         # Make cartesian
         self.wcrt_step = duvec
@@ -178,7 +173,7 @@ class FwdModelRIM(object):
                                     )
                                 )
         self.dca_crt        = xr.zeros_like(self.nrcs_crt)
-        self.imacs_crt      = xr.zeros_like(self.nrcs_crt)
+        self.imacs_crt      = xr.zeros_like(self.nrcs_crt,dtype=np.complex128)
         self.cut_off_crt    = xr.zeros_like(self.nrcs_crt)
         
         # Loop over all variables, interpolate and convert to cartesian
@@ -213,8 +208,9 @@ class FwdModelRIM(object):
                             self.imacsm.sel(sat=sat,pol=pol,iwa=iwa,incidence=inc).to_numpy(),
                             self.imacsm.sel(sat=sat,pol=pol,iwa=iwa,incidence=inc).isel(wind_direction=slice(1,3)).to_numpy()
                         ))
-                        tmp = spmp(polar_imacs,imacs_coords,order=order,mode="constant",cval=np.nan)
-                        self.imacs_crt.loc[{'sat': sat,'pol': pol,'iwa':iwa,'incidence':inc}] = tmp.reshape((nu, nu))
+                        tmp_r = spmp(np.real(polar_imacs),imacs_coords,order=order,mode="constant",cval=np.nan)
+                        tmp_i = spmp(np.imag(polar_imacs),imacs_coords,order=order,mode="constant",cval=np.nan)
+                        self.imacs_crt.loc[{'sat': sat,'pol': pol,'iwa':iwa,'incidence':inc}] = tmp_r.reshape((nu, nu)) + 1j*tmp_i.reshape((nu, nu))
 
                         # Cut-off
                         polar_cutoff = np.vstack((
@@ -444,80 +440,3 @@ class FwdModelRIM(object):
             dca, self.wcrt_step, axis=(3, 2)  # self.wcrt_step,
         )
         return jcn, jcd
-
-
-if __name__ == "__main__":
-    # %%
-    from stereoid.instrument import ObsGeo
-    from stereoid.oceans import RetrievalModel
-
-    datadir = "/Users/plopezdekker/Documents/WORK/STEREOID/DATA/Ocean"
-    fname = "C_band_nrcs_dop_ocean_simulation.nc"
-    fnameisv = "C_band_isv_ocean_simulation.nc"
-    fname_s1 = "S1_VV.nc"
-    fname_c1 = "s1_cs1_HH_200km"
-    fold = Dataset(os.path.join(datadir, fname))
-    fs1 = Dataset(os.path.join(datadir, fname_s1))
-    # fisv = Dataset(os.path.join(datadir, fnameisv))
-    # %%
-    fwdm = FwdModel(
-        datadir, os.path.join(datadir, fnameisv), dspd=2, duvec=0.5, model="SSAlin"
-    )
-    fwdm.nrcs_crt.shape
-    fwdm.at_distance = 200e3
-    fwdm.at_distance
-    # %%
-    plt.figure(figsize=(6, 6))
-    plt.imshow(10 * np.log10(fwdm.nrcs_lut(0, cart=True)[0]), origin="lower")
-    plt.colorbar()
-    plt.figure(figsize=(6, 6))
-    plt.imshow(10 * np.log10(fwdm.nrcs_lut(0, cart=True)[1]), origin="lower")
-    plt.colorbar()
-    # plt.figure()
-    # plt.plot(fwdm.nrcs_crt[0, 1, 1, 10, :, 120])
-    # plt.plot(fwdm.nrcs_crt[-1, 1, 1, 10, :, 120])
-    # plt.figure()
-    # plt.plot(fwdm.nrcsm[5, 1, 1, 10, :, 1])
-    # fwdm.wspd_min
-    # plt.figure()
-    # plt.imshow(fwdm.isv_im_crt[1, 1, 0, :, :], origin='lower')
-    # plt.colorbar()
-    # %%
-    jac_n, jac_d = fwdm.fwd_jacobian(35)
-    jac_n.shape
-    plt.figure(figsize=(6, 6))
-    plt.imshow(jac_n[1, 0, 1, :, :], origin="lower")
-    plt.colorbar()
-    plt.figure(figsize=(6, 6))
-    plt.imshow(jac_n[2, 0, 1, :, :], origin="lower")
-    plt.colorbar()
-    # %%
-    fwdm.waveagev
-    fwdm.isv_im
-    # Now test
-    incm = 35
-    incb = 36
-    bang = 40
-    obsgeo = ObsGeo(incm, incb, bang)
-    ret = RetrievalModel(fwdm, obsgeo)
-
-    U = np.array([8, 7])
-    Udir = np.array([90, 80])
-    U = 8
-    Udir = 20
-    tnrcs, tdca, tisv = fwdm.fwd(0, U, Udir, incm, incb, bang)
-    wspd, dca, j1a, j1b = ret.retrieval_1(
-        tnrcs, tisv, dir0=None, sigma_nrcs_db=0.1, debug=True
-    )
-    plt.figure()
-    plt.plot(j1a[:, 20], label="j1a")
-    plt.plot(j1b[:, 20], label="j1b")
-    plt.plot(j1a[:, 20] + j1b[:, 20], label="j1")
-    plt.legend(loc=0)
-
-    for ind in range(3):
-        plt.figure()
-        plt.imshow(ret.isv_im_lut[0, :, :, ind])
-
-    kk = (1, 2)
-    type(kk) in (list, tuple)

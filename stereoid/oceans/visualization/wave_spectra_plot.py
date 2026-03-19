@@ -1,128 +1,13 @@
 """
-Polar Plotting Module
+Spectral Plotting Module
 =====================
 
-This module provides functionality to create polar plots of wave spectra using.
-It contains a single function, `polar_plot`, which takes in an xarray DataArray containing wave 
-spectrum data and produces a polar plot of the normalized spectrum.
-
-Functions
----------
-polar_plot(spec_ds: xr.DataArray)
-    Plots a polar plot of the wave spectrum from an xarray DataArray. The function sorts the dataset by dir,
-    adjusts coordinates to ensure a complete circle, converts frequencies to logarithmic scale, normalizes the spectrum,
-    and then creates and returns a polar plot.import numpy as np
+This module provides functionality to create plots of wave and SAR spectra.
 """
 
 import matplotlib.pyplot as plt
 import numpy as np
 import xarray as xr
-
-LOG_FACTOR = 1e3
-CBAR_TICKS = [1e-2, 1e-1, 1e0]
-RADII_FREQ_TICKS_LOG = np.array([0.05, 0.1, 0.2, 0.3, 0.4])
-
-
-def polar_plot(spec_ds):
-    """
-    Plots a polar plot of the wave spectrum from an xarray Dataset.
-
-    Parameters
-    ----------
-    spec_ds : xr.DataArray
-        The dataset containing wave spectrum data. It should have dimensions and coordinates including 'dir' and 'freq'.
-
-    Returns
-    -------
-    fig : matplotlib.figure.Figure
-        The matplotlib figure object.
-    ax : matplotlib.projections.polar.PolarAxes
-        The polar axes subplot object.
-    cf : matplotlib.contour.QuadContourSet
-        The contour set created by the contourf function.
-
-    Notes
-    -----
-    The function assumes that the 'dir' coordinate spans from 0° to 360°. If not, it adjusts the coordinates to close the circle.
-    The 'dir' is converted to the "coming from" convention by adding 180°.
-    The 'freq' values are converted to logarithmic scale for plotting purposes.
-    The spectrum is normalized before plotting.
-
-    Examples
-    --------
-    >>> import xarray as xr
-    >>> import numpy as np
-    >>> freqs = np.linspace(0.05, 0.5, 100)
-    >>> dirs = np.linspace(0, 360, 36)
-    >>> spectrum = np.random.rand(100, 36)  # Example data with dimensions (freq, dir)
-    >>> spec_ds = xr.Dataset(
-    ...     {
-    ...         "spectrum": ([freq", "dir"], spectrum)
-    ...     },
-    ...     coords={
-    ...         "freq": freqs,
-    ...         "dir": dirs,
-    ...     },
-    ... )
-    >>> fig, ax, cf = polar_plot(spec_ds)
-    >>> plt.show()
-    """
-    pydev_do_not_trace = True
-    # spec_ds = spec_ds.sortby("dir").isel(station=0, time=0)
-    spec_ds = spec_ds.sortby("dir").isel(lat=65, lon=90)
-    # In case the dir does not go all the way from 0° to 360°,
-    # add 360° to the coordinates and replicate the values at 0°. This
-    # is needed because contourf does not automatically close the
-    # circle.
-    if spec_ds.dir[0] % 360 != spec_ds.dir[-1] % 360:
-        dd = np.diff(spec_ds.dir).mean()
-        closure = spec_ds.isel(dir=0)
-        closure = closure.assign_coords({"dir": spec_ds.dir[-1] + dd})
-        spec_ds = xr.concat((spec_ds, closure), dim="dir")
-    # Add 180° to dir to convert it to "coming from" convention
-    # spec_ds = spec_ds.assign_coords({"dir": np.deg2rad(spec_ds.dir + 180)})
-    freq_atrs = spec_ds.freq.attrs
-    # Convert the frequencies to logarithmic values.
-    log_freq = np.log10(spec_ds.freq * LOG_FACTOR)
-    log_freq = log_freq.where(np.isfinite(log_freq), 0)
-    spec_ds = spec_ds.assign_coords({"freq": log_freq})
-    spec_ds.coords["freq"] = spec_ds.freq.assign_attrs(**freq_atrs)
-    # Normalise the spectrum.
-    spec_ds = (spec_ds - spec_ds.min()) / (spec_ds.max() - spec_ds.min())
-
-    units = spec_ds.freq.attrs.get("units", "Hz")
-    ticks = RADII_FREQ_TICKS_LOG
-    ticklabels = [f"{v:g}" for v in ticks]
-    ticklabels[-1] = ticklabels[-1] + " " + units
-    radii_tick_labels = ticklabels
-
-    dir = spec_ds.dir.to_numpy()
-    spec_normalised = spec_ds.efth.to_numpy()
-
-    freq = spec_ds.freq.values
-    dir_grid, f_grid = np.meshgrid(dir, freq)
-
-    fig = plt.figure(figsize=(11, 11))
-    ax = plt.subplot(111, polar=True)
-    ax.set_theta_direction(-1)
-    ax.set_theta_zero_location("N")
-    contour_levels = np.logspace(np.log10(0.005), np.log10(1), 14)
-    cf = ax.contourf(
-        dir,
-        freq,
-        spec_normalised,
-        cmap="RdBu_r",
-        extend="neither",
-        levels=contour_levels,
-    )
-    cbar = fig.colorbar(cf, label="Normalised Energy Density")
-    ax.set_rmax(np.max(log_freq))
-    ax.set_rmin(np.min(log_freq))
-    cbar.set_ticks(CBAR_TICKS)
-    radii_ticks = np.log10(RADII_FREQ_TICKS_LOG * LOG_FACTOR)
-    ax.set_rgrids(radii=radii_ticks, labels=radii_tick_labels, angle=22.5)
-    plt.show()
-    return fig, ax, cf
 
 
 def plot_polar_efth(ds, time_index=0, lat=None, lon=None, site=None, plotVec=None, figsize=(8, 6), rad_lims=(0,0.4), vmin=0, vmax=0.2, style=None):
@@ -519,3 +404,27 @@ def plot_merged_spec(B,B_lw,B_sw,k,phi,f=None):
         
     ax1.grid()    
     plt.show()
+    
+def plot_sar_spec(spec_ds,var,az_ind,grg_ind,sat,pol,halved=False):
+    
+    if var == 'crspec':
+        data = np.abs( spec_ds['crspec_r'].sel(sat=sat,pol=pol).isel(az=az_ind,grg=grg_ind).values +
+                  1j * spec_ds['crspec_i'].sel(sat=sat,pol=pol).isel(az=az_ind,grg=grg_ind).values )
+    elif var == 'cospec':
+        data = np.abs( spec_ds['cospec_r'].sel(sat=sat,pol=pol).isel(az=az_ind,grg=grg_ind).values +
+                   1j* spec_ds['cospec_i'].sel(sat=sat,pol=pol).isel(az=az_ind,grg=grg_ind).values )
+    else:
+        data = spec_ds[var].sel(sat=sat,pol=pol).isel(az=az_ind,grg=grg_ind).values
+    
+    ky = spec_ds['ky'].values
+    if halved:
+        kx  = np.append(-np.flip(spec_ds['kx'].values[1:]), spec_ds['kx'].values)
+    else:
+        kx  = spec_ds['kx'].values
+    
+    plt.figure(figsize=(8,6))
+    plt.pcolormesh(kx, ky, data.T, shading="nearest")
+    plt.colorbar()
+    plt.title(f'{var} ({sat}, {pol})')
+    plt.xlabel('kx (rad/m)')
+    plt.ylabel('ky (rad/m)')

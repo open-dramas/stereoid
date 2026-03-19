@@ -82,7 +82,7 @@ def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> d
             "omega": omega, "phi": phi, "dk": dk, "dphi": dphi}
 
 
-def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int) -> dict:
+def wave_number_grids(lambda_min, lambda_max, n_k) -> dict:
     """Wavelengths and wave number on grids
     Parameters:
     -----------
@@ -102,8 +102,8 @@ def wave_number_grids(lambda_min: float, lambda_max: float, n_k: int) -> dict:
     # number
     # k_x = k_min * np.arange(1, n_k + 1)
     # vector of wave numbers (single side)
-    k_x = np.reshape(10 ** np.linspace(np.log10(k_min),
-                                             np.log10(k_max), n_k), (1, n_k))
+    k_x = np.reshape(10 ** np.linspace(np.log10(k_min), np.log10(k_max), n_k), (1, n_k))
+    
     # extend domain (distance increase higher wave noms)
     # k_x[20:] = k_x[20:] * 1.015 ** np.arange(2, n_k - 20)
     # double sided spectrum
@@ -145,11 +145,23 @@ def wave_number_grids_sar(scene_size: int, dx: Optional[float] = 5,
     dky = 2 * np.pi / scene_size  # (Ny*dy)
     
     kx = 2 * np.pi * np.fft.fftfreq(Nx, dx)
+    ky = 2 * np.pi * np.fft.fftfreq(Ny, dy)
+    
+    if np.min(kx) != np.max(kx):
+        idx = np.argmin(kx)
+        kx = np.delete(kx,idx)
+        Nx = len(kx)
+    if np.min(ky) != np.max(ky):
+        idx = np.argmin(ky)
+        ky = np.delete(ky,idx)
+        Ny = len(ky)
+    
     # reshape kx for broadcasting
     kx = kx.reshape((1, Nx))
     # create a meshgrid from kx
     kx = np.dot(np.ones((Ny, 1)), kx)
-    ky = 2 * np.pi * np.fft.fftfreq(Ny, dy)
+    
+    
     ky = ky.reshape((Ny, 1))
     ky = np.dot(ky, np.ones((1, Nx)))
     k = np.sqrt(kx ** 2 + ky ** 2)
@@ -187,18 +199,20 @@ def compute_swh(grid_wn: dict) -> float:
 # 2) Elf_noneq: local Elfouhaily long-wave spectrum with Kudry short-wave spectrum, short-wave alterations by currents
 # 3) SWAN_noneq: SWAN long-wave spectrum with Kudry short-wave spectrum, short-wave alterations by currents
 # 4) WW3: WW3 long-wave spectrum with Kudry short-wave spectrum, short-wave alterations by currents (same as 3, but for WW3 spectra)
-def compute_spec(ws, 
-                 wn: dict, 
-                 model: dict, 
-                 SHP: list, 
-                 spec_type: str, 
-                 spec_model: str,
-                 mod_transfer: dict, 
-                 ind: tuple, 
-                 fetch: Optional[float] = 100e3,
-                 swell: Optional[bool] = False,
-                 short_wave_spec_type: Optional[str] = 'polar',
-                 k_l: Optional[float] = None):
+def compute_spec(
+    ws, 
+    wn: dict, 
+    model: dict, 
+    SHP: list, 
+    spec_type: str, 
+    spec_model: str,
+    mod_transfer: dict, 
+    ind: tuple, 
+    fetch: Optional[float] = 100e3,
+    swell: Optional[bool] = False,
+    short_wave_spec_type: Optional[str] = 'polar',
+    k_l: Optional[float] = None
+):
     """
     Compute spectrum
     Parameters:
@@ -545,14 +559,14 @@ def compute_spec(ws,
 
 
 def make_SAR_spectra(
-        ws,
-        model,
-        obs_geo_trio,
-        mod_transfer,
-        wn,
-        par,
-        k_r, 
-        progress_bar = True,
+    ws,
+    model,
+    obs_geo_trio,
+    mod_transfer,
+    wn,
+    par,
+    k_r, 
+    progress_bar = True,
 ):
     """
     Compute co-spectrum and cross spectrum, imacs and cut-off
@@ -615,9 +629,7 @@ def make_SAR_spectra(
     short_wave_spec_type = 'polar'
 
     model_shp = model["wnd_norm"].shape
-    mshp = (int(np.ceil(model_shp[0] / spec_samp[0])),
-            int(np.ceil(model_shp[1] / spec_samp[1])))
-
+    
     # we will take low-pass filtered input grids to compute the spectra
     # FIXME: we assume that for real scenes spec_samp is never 1, but for the LUT it is. You do not want any filtering applied for the LUT.
     if spec_samp[0] != 1: # this lives under the assumption that both directions it is not 1
@@ -663,8 +675,44 @@ def make_SAR_spectra(
     grg     = model['grg']
     daz     = az[1]-az[0]
     dgrg    = grg[1]-grg[0]
-    az_ds   = np.arange(sizeaz[0], sizeaz[1], spec_samp[0]*daz) + spec_samp[0]*daz/2
-    grg_ds  = np.arange(sizer[0], sizer[1], spec_samp[1]*dgrg) + spec_samp[1]*dgrg/2
+    # az_ds   = np.arange(sizeaz[0], sizeaz[1], spec_samp[0]*daz) + spec_samp[0]*daz/2
+    # grg_ds  = np.arange(sizer[0], sizer[1], spec_samp[1]*dgrg) + spec_samp[1]*dgrg/2
+    az_ds   = az[::spec_samp[0]] + spec_samp[0]*daz/2
+    grg_ds  = grg[::spec_samp[1]] + spec_samp[1]*dgrg/2
+    mshp    = (az_ds.shape[0], grg_ds.shape[0])
+    
+    incidence = np.stack((
+        obs_geo_trio.concordia.inc_m[0][::int(spec_samp[1])],
+        obs_geo_trio.concordia.inc_b[0][::int(spec_samp[1])],
+        obs_geo_trio.discordia.inc_b[0][::int(spec_samp[1])]), axis=-1)
+    
+    # This is the squint angle of the physical receiver
+    bist_ang = np.stack((
+        np.zeros_like(obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])]), 
+        obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])],
+        obs_geo_trio.discordia.bist_ang[0][::int(spec_samp[1])]), axis=-1)
+    
+    # This is the orientation of the [az,grg] grid wrt to North
+    phi_r = model['phi_r'][::int(spec_samp[0]),::int(spec_samp[1])]
+    
+    # This is the squint angle of the monstatic equivalent
+    u = np.sin(obs_geo_trio.concordia.inc_m) + np.cos(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b)
+    me_ang_ha = np.arctan2(np.sin(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b), u)
+    u = np.sin(obs_geo_trio.discordia.inc_m) + np.cos(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b)
+    me_ang_hb = np.arctan2(np.sin(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b), u)
+    me_ang = np.stack((
+        np.zeros_like(me_ang_ha), 
+        me_ang_ha,
+        me_ang_hb), axis=-1).squeeze()
+    me_ang = me_ang[::int(spec_samp[1]),:]
+    
+    # For debugging
+    # print('az: ',az.shape)
+    # print('az_ds: ',az_ds.shape)
+    # print('grg: ',grg.shape)
+    # print('grg_ds: ',grg_ds.shape)
+    # print('inc: ',obs_geo_trio.concordia.inc_m[0].shape)
+    # print('inc_ds: ',incidence[:,0].shape)
     
     # Save kx and ky as sorted vectors
     kx = np.sort(wn_grid['k_x'],axis=1)[0,:]
@@ -696,16 +744,6 @@ def make_SAR_spectra(
     lon = np.zeros(mshp)
     lat = np.zeros(mshp)
     
-    incidence = np.stack((
-        obs_geo_trio.concordia.inc_m[0][::int(spec_samp[1])],
-        obs_geo_trio.concordia.inc_b[0][::int(spec_samp[1])],
-        obs_geo_trio.discordia.inc_b[0][::int(spec_samp[1])]), axis=-1)
-    
-    bist_ang = np.stack((
-        np.zeros_like(obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])]), 
-        obs_geo_trio.concordia.bist_ang[0][::int(spec_samp[1])],
-        obs_geo_trio.discordia.bist_ang[0][::int(spec_samp[1])]), axis=-1)
-    
     spec_out = xr.Dataset(
         data_vars={
             'cospec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
@@ -729,10 +767,18 @@ def make_SAR_spectra(
             'latitude': (('az', 'grg'), lat),
             'longitude': (('az', 'grg'), lon),
             'inc': (('grg', 'sat'), incidence),
-            'bist_ang': (('grg', 'sat'), bist_ang),
+            'phi_s': (('grg', 'sat'), -bist_ang),
+            'phi_s_me': (('grg', 'sat'), -me_ang),
+            "phi_r": (("az","grg"), phi_r),
         }
     )
     
+    if getattr(par,'save_noise_free_icsm',False):
+        spec_out['cospec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
+        spec_out['cospec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
+        spec_out['crspec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
+        spec_out['crspec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
+
     for key in listsat:
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
@@ -771,7 +817,7 @@ def make_SAR_spectra(
 
     tools.print_info_spec(spec_type)
     # look in two directions through the scene
-    for j in tools.progress(0, model_shp[1], step=spec_samp[1], progress_bar=pg): # this goes through the 'x-direction'
+    for j in tools.progress(0, model_shp[1], step=spec_samp[1], progress_bar=pg): # this goes through the 'x-direction' (range)
 
         # observation geometry
         obs_geo_c_angles_j = obs_geo_trio.concordia.get_angles_at_index([0, j]) 
@@ -792,7 +838,7 @@ def make_SAR_spectra(
         # rotations for cutoff computations (trailing satellite)
         vtx_t, wts_t = rotation_cutoff(HB_angles, wn_grid)
 
-        for i in range(0, model_shp[0], spec_samp[0]):  # this goes through the 'y-direction'
+        for i in range(0, model_shp[0], spec_samp[0]):  # this goes through the 'y-direction' (azimuth)
 
             #print('Az spectrum ' + str(i+1) + ' of ' + str(model_shp[0]))
 
@@ -866,12 +912,8 @@ def make_SAR_spectra(
                     wn_grid["k_y"], wn_grid["dks"])
                 S[0, 0] = 0
             else:
-                # S = np.zeros(np.shape(wn_grid["dks"]))
                 dphi = np.angle(np.exp(1j * (wn_grid["phi"] - rwnd_dir)))
                 k = wn_grid["k"]
-                # FIXME: replaced with a different spreading function
-                # elf = (swave_spectra.elfouhaily_spread(k, dphi, nwnd_local, fetch)
-                #       * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
                 elf = (swave_spectra.DandP_spread(k, dphi, nwnd_local, fetch)
                        * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
                 S = np.where(k > 0, elf, 0)
@@ -891,7 +933,7 @@ def make_SAR_spectra(
             # Wind-wave spectrum for transfer functions
             wn["S"] = S_ku
             # This function computes the polarimetric transfer functions, the cross-covariance functions and eventually the spectra
-            cospec_tmp, crspec_tmp, cospec_tmp_std, crspec_tmp_std = SAR_model.run_spectra_SWB(
+            cospec_tmp, crspec_tmp, cospec_tmp_std, crspec_tmp_std, cospec_tmp_nf, crspec_tmp_nf = SAR_model.run_spectra_SWB(
                 obs_geo_trio,
                 inc_tx, 
                 wn_grid,
@@ -922,22 +964,24 @@ def make_SAR_spectra(
                     
                     # co-spectra
                     # co_spec[sat][pol][ii, jj, :, :] = cospec_tmp[sat][pol][:, :]
-                    spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp[sat][pol]))
-                    spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp[sat][pol]))
-                    spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol])
+                    spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp[sat][pol])).T
+                    spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp[sat][pol])).T
+                    spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol]).T
                     
                     # cr-spectra
                     # cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
-                    spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp[sat][pol]))
-                    spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp[sat][pol]))
-                    spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol])
+                    spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp[sat][pol])).T
+                    spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp[sat][pol])).T
+                    spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol]).T
+                    
+                    if getattr(par,'save_noise_free_icsm',False):
+                        spec_out['cospec_r_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp_nf[sat][pol])).T
+                        spec_out['cospec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp_nf[sat][pol])).T
+                        spec_out['crspec_r_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp_nf[sat][pol])).T
+                        spec_out['crspec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp_nf[sat][pol])).T
 
-            # for debugging
-            # import matplotlib.pyplot as plt
-            # plt.figure(); plt.imshow(np.fft.fftshift(np.abs(cospec_tmp[sat][pol][:, :])),origin='lower'); plt.colorbar(); plt.title(f'cospec {sat}, {pol}')
-            # plt.figure(); plt.imshow(np.fft.fftshift(np.abs(crspec_tmp[sat][pol][:, :])),origin='lower'); plt.colorbar(); plt.title(f'cross-spec {sat}, {pol}')
-            # plt.figure(); plt.imshow(np.fft.fftshift(cospec_tmp_std[sat][pol][:, :]),origin='lower'); plt.colorbar(); plt.title(f'cross-spec std {sat}, {pol}')
-            # plt.figure(); plt.imshow(np.fft.fftshift(crspec_tmp_std[sat][pol][:, :]),origin='lower'); plt.colorbar(); plt.title(f'cross-spec std {sat}, {pol}')
+                    # plot for debugging
+                    # wsplt.plot_sar_spec(spec_out,'crspec_r_nf',ii,jj,sat,pol_)
 
             # cut-off and macs
             dic_angles = {"S1": S1_angles, "HA": HA_angles, "HB": HB_angles}
@@ -974,9 +1018,30 @@ def make_SAR_spectra(
                         wts=_wts)
                     
                     # cutoff[sat][pol][ii, jj], macs[sat][pol][ii, jj] = _res
-                    spec_out['cutoff'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = _res[0]
                     spec_out['rmacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(_res[1])
                     spec_out['imacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(_res[1])
+                    spec_out['cutoff'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = _res[0]
+                    spec_out['cutoff'] = spec_out['cutoff'].where(spec_out['rmacs'].notnull())
+                    
+                    
+                    
+                    # Mask the ICSM
+                    if getattr(par,'compress_icsm'):
+                        # Mask for removing values beyond 3x cutoff wn
+                        mask = np.fft.fftshift(_res[2]).T
+                        
+                        spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}]    *= mask
+                        spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}]    *= mask
+                        spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}]  *= mask
+                        spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}]    *= mask
+                        spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}]    *= mask
+                        spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}]  *= mask
+                        
+                        if getattr(par,'save_noise_free_icsm',False):
+                            spec_out['cospec_r_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] *= mask
+                            spec_out['cospec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] *= mask
+                            spec_out['crspec_r_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] *= mask
+                            spec_out['crspec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] *= mask
                     
             if 'longitude' in model.keys():
                 lon[ii, jj] = model['longitude'][i, j]
@@ -1002,12 +1067,12 @@ def make_SAR_spectra(
 
 
 def spectrum_short_waves(
-        model: dict,
-        lambda_min: float,
-        lambda_max: float,
-        n_k: int,
-        fetch: Optional[float] = 100e3,
-        short_wave_spec_type: Optional[str] = 'polar',
+    model: dict,
+    lambda_min: float,
+    lambda_max: float,
+    n_k: int,
+    fetch: Optional[float] = 100e3,
+    short_wave_spec_type: Optional[str] = 'polar',
 ):
     """Get reference spectrum from SWAN or other implemented model
     Parameters:

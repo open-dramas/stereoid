@@ -57,12 +57,14 @@ def read_scene(par):
     scene_file      = getattr(par,'scene_file')
     l1_resolution   = getattr(par,'l1_resolution')
 
-    model_readers = {"California" : read_scenario_California.read_scenario_California,
-                     "DALES": read_scenarios.read_scenario_DALES_KNMI,
-                     "Ifremer": read_scenarios.read_scenario_ifremer,
-                     "xarray": read_scenarios.read_scenario_xarray,
-                     "Med": read_scenarios.read_scenario_med,
-                     "swath": read_scenarios.read_scenario_swath}
+    model_readers = {
+        "California" : read_scenario_California.read_scenario_California,
+        "DALES": read_scenarios.read_scenario_DALES_KNMI,
+        "Ifremer": read_scenarios.read_scenario_ifremer,
+        "xarray": read_scenarios.read_scenario_xarray,
+        "Med": read_scenarios.read_scenario_med,
+        "swath": read_scenarios.read_scenario_swath
+    }
     
     read_function = model_readers[getattr(par,'model_reader')]
 
@@ -79,14 +81,7 @@ def read_scene(par):
     for key in list(model.keys()):
         _shp = len(np.shape(model[key]))
         
-        # Remove nans
-        if _shp == 2:
-            model[key] = tools.fill_nans_nearest(model[key])
-        
         if _shp == 3:
-            model[key][:, :, 0] = tools.fill_nans_nearest(model[key][:, :, 0])
-            model[key][:, :, 1] = tools.fill_nans_nearest(model[key][:, :, 1])
-            
             model[f"{key}_u"] = model[key][:, :, 0]
             model[f"{key}_v"] = model[key][:, :, 1]
             del model[key]
@@ -95,15 +90,12 @@ def read_scene(par):
     model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
     model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
     
-    # Replace values that give norm less than 1 with values that will
-    # give a norm of at least 4.
-    # wnd_norm = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    # wnd_norm_less_than_one_index = wnd_norm < 1
-    # Preserve the ratio of the two components so that the direction
-    # of the wind is not changed.
-    # model["wnd_u"][wnd_norm_less_than_one_index] = 4
-    # model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    # model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
+    # Mask values with wind speed less than 2
+    wnd_mask = model["wnd_norm"] < 2
+    model["wnd_u"][wnd_mask] = np.nan
+    model["wnd_v"][wnd_mask] = np.nan
+    model["wnd_norm"][wnd_mask] = np.nan
+    model["wnd_dir"][wnd_mask] = np.nan
 
     # Project current to estimate roughly interior currents:
     model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
@@ -137,6 +129,16 @@ def read_scene(par):
             # variations should not be too big and scene size also not too large
             model[f"{key}_anomaly"] = model[key] - mean_model[key]
 
+    # Store rotation of the scene as an azimuth angle of the 
+    # S-1 grg vector in right-handed convention
+    if getattr(par,'model_reader') == 'swath':
+        phi_r = -model['rot_angle']
+    else:
+        phi_r = -model['rot_angle'] * np.pi/180 
+        
+    phi_r = (phi_r+np.pi) % (2*np.pi) - np.pi
+    model['phi_r'] = phi_r
+    
     if getattr(par,'save_input_scene'):
         model_out = xr.Dataset(
             data_vars = {
@@ -149,8 +151,9 @@ def read_scene(par):
             coords = {
                 "az": model['az'], 
                 "grg": model['grg'], 
-                "latitude": (("az","grg"),model['lat']), 
-                "longitude": (("az","grg"),model['lon']),
+                "latitude": (("az","grg"), model['lat']), 
+                "longitude": (("az","grg"), model['lon']),
+                "phi_r": (("az","grg"), model['phi_r']),
             },
             attrs= {
                 'scenario': getattr(par,'scenario'),
@@ -165,11 +168,11 @@ def read_scene(par):
             model_out.attrs['rot_angle'] = getattr(par,'rot_angle')
         
         # Set the output path
-        main_out = getattr(par,'main_out')
-        os.makedirs(main_out, exist_ok=True)
-        scene_dir = os.path.join(main_out,'input_scene')
+        run_dir = getattr(par,'run_dir')
+        os.makedirs(run_dir, exist_ok=True)
+        scene_dir = os.path.join(run_dir,'input_scene')
         os.makedirs(scene_dir, exist_ok=True)
-        model_out.to_netcdf(os.path.join(scene_dir,f'input_scene.nc'))
+        model_out.to_netcdf(os.path.join(scene_dir,'input_scene.nc'))
         
 
     return model, mean_model
