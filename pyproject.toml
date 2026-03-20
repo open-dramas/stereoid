@@ -20,7 +20,7 @@ dependencies = [
     "dask",
     "matplotlib"
 ]
-requires-python = "==3.12"
+requires-python = "==3.12.13"
 authors = [
   {name = "Paco Lopez Dekker", email = "F.LopezDekker@tudelft.nl"},
   {name = "Andreas Theodosiou", email = "a.theodosiou@tudelft.nl"},
