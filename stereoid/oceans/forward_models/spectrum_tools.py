@@ -186,6 +186,8 @@ def rotation_cutoff(HX_angles, wn_grid: dict
 
 
 def compute_swh(grid_wn: dict) -> float:
+    
+    # FIXME: i think this grid is the SAR wn grid, not the wave spectrum
     dkx = grid_wn["k_x"][0, 1] - grid_wn["k_x"][0, 0]
     dky = grid_wn["k_y"][1, 0] - grid_wn["k_x"][0, 0]
     
@@ -755,7 +757,7 @@ def make_SAR_spectra(
             'rmacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
             'imacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
             'cutoff': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
-            'Hs': (('az','grg'),  np.zeros((mshp[0],mshp[1])))
+            # 'Hs': (('az','grg'),  np.zeros((mshp[0],mshp[1])))
         },
         coords={
             'az': az_ds,
@@ -1047,7 +1049,7 @@ def make_SAR_spectra(
                 lon[ii, jj] = model['longitude'][i, j]
             if 'latitude' in model.keys():
                 lat[ii, jj] = model['latitude'][i, j]
-            swh[ii, jj] = compute_swh(wn_grid)
+            # swh[ii, jj] = compute_swh(wn_grid)
 
             # For debugging
             # Plot MACS phase vs EFTH
@@ -1059,7 +1061,7 @@ def make_SAR_spectra(
             # wsplt.plot_polar_efth(ws,lat=model['lat'][i, j],lon=model['lon'][i, j],figsize=(8,6), rad_lims=(0,0.9), plotVec=phi_macs_HB)
 
     # Update swh and downsampled lat/lon coords
-    spec_out["Hs"]        = (('az','grg'), swh)
+    # spec_out["Hs"]        = (('az','grg'), swh)
     spec_out["latitude"]  = (('az','grg'), lat)
     spec_out["longitude"] = (('az','grg'), lon)
     
