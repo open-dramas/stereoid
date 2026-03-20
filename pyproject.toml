@@ -11,7 +11,7 @@ dependencies = [
     "scipy<1.17.0",
     "numexpr>=2.7",
     "netcdf4",
-    "xarray=2025.8.0",
+    "xarray==2025.8.0",
     "drama>=0.7",
     "tqdm",
     "reportlab",
