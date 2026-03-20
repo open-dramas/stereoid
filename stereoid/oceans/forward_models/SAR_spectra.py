@@ -1474,7 +1474,10 @@ def cutoff_and_macs(
         # plt.plot(y,rho_y)
         # plt.show()
         
-        max_k = 3*2*np.pi/cutoff
+        if cutoff < 1.0:
+            max_k = 3*2*np.pi
+        else:
+            max_k = 3*2*np.pi/cutoff
         mask = np.where(np.abs(ky_h)>max_k,0,1)
        
 
