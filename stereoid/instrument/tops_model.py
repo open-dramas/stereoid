@@ -260,9 +260,9 @@ class TOPSAcquisitions:
             posting  = (burst.az[1]-burst.az[0]).to_numpy()
             
             obs_geo = ObsGeo(
-                b_drop_nan.sel(sat="S1", pol="M").isel(az=0).inc.to_numpy(),
-                b_drop_nan.sel(sat="HA", pol="M").isel(az=0).inc.to_numpy(),
-                b_drop_nan.sel(sat="HA", pol="M").isel(az=0).bist_ang.to_numpy(),
+                b_drop_nan['inc'].sel(sat="S1").values,
+                b_drop_nan['inc'].sel(sat="HA").values,
+                b_drop_nan['bist_ang'].sel(sat="HA").values,
             )
 
             zero_doppler_time = b_drop_nan.azimuth_time - np.median(b_drop_nan.azimuth_time)
