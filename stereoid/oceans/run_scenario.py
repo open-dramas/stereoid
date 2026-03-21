@@ -327,8 +327,8 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
                 par,
             )
         
-        # Save noise-free L1b data
-        write_tools.save_l1b(l1b_sim, par, noise=0)
+            # Save noise-free L1b data
+            write_tools.save_l1b(l1b_sim, par, noise=0)
     
         if getattr(par,'noise') is True:
             dgeom = {
