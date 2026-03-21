@@ -659,14 +659,14 @@ def backscatter_doppler(
 # FIXME move this to instrument/something
 def add_noise(l1b_in, model, par, dic_geom: dict):
     
+    if "bist_ang" not in l1b_in.coords:
+        l1b_in['bist_ang'] = -l1b_in['phi_s']
+    
     nrcs    = l1b_in['nrcs']
     dop     = l1b_in['dop']
     dx      = getattr(par,'l1_resolution')
     f0      = getattr(par,'f0')
     
-    if "bist_ang" not in l1b_in.coords:
-        l1b_in['bist_ang'] = -l1b_in['phi_s']
-
     if "obs_geo" in dic_geom.keys():
         obs_geo = dic_geom["obs_geo"]
     else:
