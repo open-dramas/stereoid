@@ -661,6 +661,7 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
     
     if "bist_ang" not in l1b_in.coords:
         l1b_in['bist_ang'] = -l1b_in['phi_s']
+        l1b_in = l1b_in.set_coords('bist_ang')
     
     nrcs    = l1b_in['nrcs']
     dop     = l1b_in['dop']
