@@ -374,9 +374,9 @@ def save_l1b(l1b, par, noise):
     # Rename bist_ang to phi_s
     # The PSD defines all angles according to a right-handed convention
     # ie. HA, looking backwards, has a negative angle
-    if "bist_ang" in l1b.coords:
-        l1b = l1b.rename({"bist_ang": "phi_s"})
-        l1b['phi_s'] = -l1b['phi_s']
+    if 'phi_s' not in l1b.coords or 'phi_s' not in l1b:
+        l1b['phi_s'] = -l1b['bist_ang']
+        l1b = l1b.set_coords('phi_s')
        
     # -- Prepare datasets
     # NRCS dataset
