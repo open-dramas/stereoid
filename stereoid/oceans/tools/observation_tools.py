@@ -24,10 +24,7 @@ def build_geometry(par_geometry: str, incident: float, dau: float):
     """
 
     # Geometry and Performance
-    # TODO: see notes in ObsGeo, this needs to be
-    # initialized with CompanionPolarizations, and we need two instances
-    # since the geometry for the two Harmonies is not symmetric
-    # AT: REVIEW
+    # We need two instances since the geometry for the two Harmonies is not symmetric
     cp_concordia = CompanionPolarizations(
         par_file=par_geometry, companion_delay=-dau / 7.4e3
     )
