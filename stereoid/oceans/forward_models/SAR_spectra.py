@@ -6,6 +6,7 @@ import numpy as np
 import math
 import copy
 from typing import Optional
+import matplotlib.pyplot as plt
 from scipy.optimize import curve_fit
 from stereoid.oceans.waves.wave_spectra import tuning_param_wb
 from stereoid.oceans.forward_models.RIM_constants import constants as co
@@ -26,24 +27,38 @@ from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023
 from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023_polar
 import logging
 
+# This turns off the "covariance of parameters could not be estimated" warning that comes
+# when trying to estimate the cutoff
+import warnings
+from scipy.optimize import OptimizeWarning
+warnings.simplefilter("ignore", OptimizeWarning)
+
 logger = logging.getLogger(__name__)
 
 # Radar Wave length
-K_R = 2 * np.pi / co.la_r
+# K_R = 2 * np.pi / co.la_r
 
 
 # FIXME: only works for 'V' transmit now
 # FIXME: The noise of kx,ky should be 'conjugately' replicated for the
 # co-spectra (for SWB, we only use the cr_spectra)
 # run multistatic SAR spectra for the Harmony scientific work bench
-def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
-                    u10: float, phi_w: float, num_looks: int,
-                    cross: Optional[bool] = True,
-                    noise: Optional[bool] = True,
-                    polbase: Optional[list] = ['m', 'M'],
-                    nord: Optional[int] = 5,
-                    fetch: Optional[float] = 100E3,
-                    short_wave_spec_type: Optional[str] = 'polar'):
+def run_spectra_SWB(
+    obsgeo, 
+    inc_m: float, 
+    long_waves: dict, 
+    short_waves: dict,
+    u10: float, 
+    phi_w: float, 
+    num_looks: int,
+    k_r: float, 
+    cross: Optional[bool] = True,
+    noise: Optional[bool] = True,
+    pol: str = "V",
+    polbase = ['m', 'M'],
+    nord: Optional[int] = 5,
+    fetch: Optional[float] = 100E3,
+    short_wave_spec_type: Optional[str] = 'polar'):
     """
 
     Parameters
@@ -83,10 +98,19 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     # output SAR spectra
     SAR_cospectra = {"S1": {}, "HA": {}, "HB": {}}
     SAR_crspectra = {"S1": {}, "HA": {}, "HB": {}}
+    
+    # Output SAR spectra uncertainty
+    SAR_cospectra_std = {"S1": {}, "HA": {}, "HB": {}}
+    SAR_crspectra_std = {"S1": {}, "HA": {}, "HB": {}}
+    
+    # Output SAR spectra noise-free
+    SAR_cospectra_nf = {"S1": {}, "HA": {}, "HB": {}}
+    SAR_crspectra_nf = {"S1": {}, "HA": {}, "HB": {}}
+    
     for key in SAR_cospectra.keys():
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just
-            # stay with I (=H) and O (=V)
+            # stay with m (=H) and M (=V)
             SAR_cospectra[key] = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
             SAR_crspectra[key] = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
         else:
@@ -113,6 +137,7 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
 
     # get the spectral content (wave spectrum/wave numbers and direction)
     obsgeo_angles = ObsGeoAngles(inc_m, None, 0)
+    
     # FIXME: this wrapper implicitely assumes 'V' as transmit pol
     if short_wave_spec_type == 'polar':
         S_ku = copy.deepcopy(short_waves["S"])
@@ -126,45 +151,73 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
     kx = copy.deepcopy(long_waves["k_x"])
     ky = copy.deepcopy(long_waves["k_y"])
 
-    #nwnd = np.mean(u10)
 
     # compute monostatic transfer functions and the scattering components (I think we can do this in the bistatic way)
     # the scattering components are required to weight the RAR transfer functions
     if short_wave_spec_type == 'polar':
         # scattering coefficients (and Doppler, not required)
-        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(S_ku, k_ku, phi_ku,
-                                                              phi_w,
-                                                              obsgeo_angles, u10,
-                                                              fetch, degrees=False)
+        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(
+            S_ku, 
+            k_ku, 
+            phi_ku,
+            phi_w,
+            obsgeo_angles, 
+            u10,
+            fetch,
+            pol=pol,
+            k_r=k_r,
+            degrees=False)
 
         # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_m,
-                                                              0., mtf='RIM2023',
-                                                              S_ku=S_ku,
-                                                              k_ku=k_ku,
-                                                              phi_ku=phi_ku,
-                                                              phi_w=phi_w, u10=u10)
+        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(
+            kx, 
+            ky, 
+            theta_t=inc_m, 
+            theta_r=inc_m,
+            alpha=0., 
+            k_r=k_r,
+            mtf='RIM2023',
+            S_ku=S_ku,
+            k_ku=k_ku,
+            phi_ku=phi_ku,
+            phi_w=phi_w, 
+            u10=u10)
     else:
         # scattering coefficients (and Doppler, not required)
-        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(S_ku, kx_ku, ky_ku,
-                                                          dks_ku, phi_w,
-                                                          obsgeo_angles, u10,
-                                                          fetch, degrees=False)
+        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(  
+            S_ku, 
+            kx_ku, 
+            ky_ku,
+            dks_ku, 
+            phi_w,
+            obsgeo_angles, 
+            u10,
+            fetch=fetch,
+            k_r=k_r,
+            pol=pol,
+            degrees=False)
 
         # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(kx, ky, inc_m, inc_m,
-                                                              0, mtf='RIM2023',
-                                                              S_ku=S_ku,
-                                                              kx_ku=kx_ku,
-                                                              ky_ku=ky_ku, dks_ku=dks_ku,
-                                                              phi_w=phi_w, u10=u10)
+        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(
+            kx, 
+            ky, 
+            theta_t=inc_m, 
+            theta_r=inc_m,
+            alpha=0., 
+            k_r=k_r,
+            mtf='RIM2023',
+            S_ku=S_ku,
+            kx_ku=kx_ku,
+            ky_ku=ky_ku, 
+            dks_ku=dks_ku,
+            phi_w=phi_w, 
+            u10=u10)
 
 
 
     # monostatic scattering and scattering ratios
     nrcs_co = (s_mono["Bragg"] + s_mono["specular"]) * (1 - q) + s_mono["wave_breaking"] * q
-    rat = np.array(
-        [s_mono["specular"] * (1 - q), s_mono["Bragg"] * (1 - q), s_mono["wave_breaking"] * q]) / nrcs_co
+    rat = np.array([s_mono["specular"] * (1 - q), s_mono["Bragg"] * (1 - q), s_mono["wave_breaking"] * q]) / nrcs_co
 
     # compute monostatic co-col (VV) transfer functions and associated covariance (correlation) functions
     TV_I = rat[0] * T_sp + rat[1] * T_br_vv + rat[2] * T_wb
@@ -173,19 +226,22 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
 
     # co-polar (VV) SAR spectrum
     MV = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
-    MV = np.absolute(MV)
-    # probably some rounding issues, or problems at (kx,ky==0.5ks)
-    MV[0, 0] = 0
-
-    # compute monostatic cross-col (VH) transfer functions and covarianc functions
+    MV = np.real(MV)
+    
+    # compute monostatic cross-col (VH) transfer functions and covariance functions
     TH_I = T_wb * 1.0
     _res = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt)
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
 
     # cross-polar (VH) SAR spectrum
     MH = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
-    MH = np.absolute(MH)
+    MH = np.real(MH)
+    
+    MV[0, 0] = 0
     MH[0, 0] = 0
+
+    MV_nf = MV
+    MH_nf = MH
 
     # add noise to the co-spectrum
     if noise is True:
@@ -193,88 +249,176 @@ def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict,
         shp = S.shape
         dy = long_waves["k_y"][1, 0] - long_waves["k_y"][0, 0]
         dx = long_waves["k_x"][0, 1] - long_waves["k_x"][0, 0]
-        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy,
-                                 grg_res=dx)
+        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy,grg_res=dx)
 
         Sc, sigma_SV = SNM.add_noise_correlated(MV, kx, ky, num_looks, inc_m)
-        MV = Sc + compute_noise(sigma_SV)
+        # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
+        sigma_SV = np.real(sigma_SV)
+        MV = MV + compute_noise(sigma_SV)
+        
         Sc, sigma_SH = SNM.add_noise_correlated(MH, kx, ky, num_looks, inc_m)
-        MH = Sc + compute_noise(sigma_SH)
+        sigma_SH = np.real(sigma_SH)
+        MH = MH + compute_noise(sigma_SH)
 
+        SAR_cospectra_std["S1"]["V"] = sigma_SV
+        SAR_cospectra_std["S1"]["H"] = sigma_SH
+
+        MH[0, 0] = 0
+        MV[0, 0] = 0
+
+    MV_nf[0, 0] = 0
+    MH_nf[0, 0] = 0
+    
     # two mono-static cospectra get stored
     SAR_cospectra["S1"]["V"] = MV
     SAR_cospectra["S1"]["H"] = MH
+    SAR_cospectra_nf["S1"]["V"] = MV_nf
+    SAR_cospectra_nf["S1"]["H"] = MH_nf
 
     # compute monostatic co-pol and cross-pol cross-spectra
     if cross is True:
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt, dT=0.075)
-        MV_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
+        cr_spec_mono_V_nf = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
+        
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt, dT=0.075)
-        MH_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
+        cr_spec_mono_H_nf = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
+
+        cr_spec_mono_V = cr_spec_mono_V_nf
+        cr_spec_mono_H = cr_spec_mono_H_nf
+
+        cr_spec_mono_V_nf[0, 0] = 0
+        cr_spec_mono_H_nf[0, 0] = 0
 
         # add noise to the cross-spectra
         if noise is True:
-            MV_cr = MV_cr + (compute_noise(sigma_SV)
-                             + 1j * compute_noise(sigma_SV)) / np.sqrt(2)
-            MH_cr = MH_cr + (compute_noise(sigma_SH)
-                             + 1j * compute_noise(sigma_SH)) / np.sqrt(2)
-        MV_cr[0, 0] = 0
-        MH_cr[0, 0] = 0
+            cr_spec_mono_V = cr_spec_mono_V_nf + compute_noise(sigma_SV)
+            cr_spec_mono_H = cr_spec_mono_H_nf + compute_noise(sigma_SH)
+        
+            SAR_crspectra_std["S1"]["V"] = sigma_SV
+            SAR_crspectra_std["S1"]["H"] = sigma_SH
+        
+        cr_spec_mono_V[0, 0] = 0
+        cr_spec_mono_H[0, 0] = 0
+        cr_spec_mono_V_nf[0, 0] = 0
+        cr_spec_mono_H_nf[0, 0] = 0
 
         # two mono-static cross-spectra get stored
-        SAR_crspectra["S1"]["V"] = MV_cr
-        SAR_crspectra["S1"]["H"] = MH_cr
+        SAR_crspectra["S1"]["V"] = cr_spec_mono_V
+        SAR_crspectra["S1"]["H"] = cr_spec_mono_H
+        SAR_crspectra_nf["S1"]["V"] = cr_spec_mono_V_nf
+        SAR_crspectra_nf["S1"]["H"] = cr_spec_mono_H_nf
 
-    # ######### bistatic heading Harmony ##########
+    # ######### bistatic leading Harmony ##########
     # two mono-static cospectra
-    Cm, CM, Cm_cr, CM_cr = func_spectrum(obs_geo_concordia, inc_m,
-                                         obsgeo_angles,
-                                         long_waves, short_waves, u10, phi_w,
-                                         num_looks, Rt,
-                                         cross=cross, noise=noise, nord=nord,
-                                         magic_num=100, fetch=fetch,
-                                         pol='V', rxpol=polbase)
+    Cm, CM, Cm_cr, CM_cr, sigma_Cm, sigma_CM, Cm_nf, CM_nf, Cm_cr_nf, CM_cr_nf = func_spectrum(
+        obs_geo_concordia, 
+        inc_m,
+        obsgeo_angles,
+        long_waves, 
+        short_waves, 
+        u10, 
+        phi_w,
+        num_looks, 
+        Rt,
+        k_r=k_r,
+        cross=cross, 
+        noise=noise, 
+        nord=nord,
+        magic_num=100, 
+        fetch=fetch,
+        pol=pol, 
+        rxpol=polbase)
+    
+    # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
+    sigma_Cm = np.real(sigma_Cm)
+    sigma_CM = np.real(sigma_CM)
+    
     SAR_cospectra["HA"][polbase[0]] = Cm
     SAR_cospectra["HA"][polbase[1]] = CM
+    SAR_cospectra_std["HA"][polbase[0]] = sigma_Cm
+    SAR_cospectra_std["HA"][polbase[1]] = sigma_CM
+    SAR_cospectra_nf["HA"][polbase[0]] = Cm_nf
+    SAR_cospectra_nf["HA"][polbase[1]] = CM_nf
 
     # compute cross-spectrum
     if cross is True:
         SAR_crspectra["HA"][polbase[0]] = Cm_cr
         SAR_crspectra["HA"][polbase[1]] = CM_cr
+        SAR_crspectra_std["HA"][polbase[0]] = sigma_Cm
+        SAR_crspectra_std["HA"][polbase[1]] = sigma_CM
+        SAR_crspectra_nf["HA"][polbase[0]] = Cm_cr_nf
+        SAR_crspectra_nf["HA"][polbase[1]] = CM_cr_nf
 
     # ######### bistatic trailing Harmony ##########
-    Dm, DM, Dm_cr, DM_cr = func_spectrum(obs_geo_discordia, inc_m,
-                                         # Dm, DM, Dm_cr, DM_cr = func_spectrum(obs_geo_concordia, inc_m,
-                                         obsgeo_angles,
-                                         long_waves, short_waves, u10, phi_w,
-                                         num_looks, Rt,
-                                         cross=cross, noise=noise, nord=nord,
-                                         magic_num=100, fetch=fetch,
-                                         pol='V', rxpol=polbase)
+    Dm, DM, Dm_cr, DM_cr, sigma_Dm, sigma_DM, Dm_nf, DM_nf, Dm_cr_nf, DM_cr_nf = func_spectrum(
+        obs_geo_discordia, 
+        inc_m,
+        obsgeo_angles,
+        long_waves, 
+        short_waves, 
+        u10, 
+        phi_w,
+        num_looks, 
+        Rt,
+        k_r=k_r,
+        cross=cross, 
+        noise=noise, 
+        nord=nord,
+        magic_num=100, 
+        fetch=fetch,
+        pol=pol, 
+        rxpol=polbase)
+    
+    # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
+    sigma_Cm = np.real(sigma_Cm)
+    sigma_CM = np.real(sigma_CM)
+    
     SAR_cospectra["HB"][polbase[0]] = Dm
     SAR_cospectra["HB"][polbase[1]] = DM
+    SAR_cospectra_std["HB"][polbase[0]] = sigma_Dm
+    SAR_cospectra_std["HB"][polbase[1]] = sigma_DM
+    SAR_cospectra_nf["HB"][polbase[0]] = Dm_nf
+    SAR_cospectra_nf["HB"][polbase[1]] = DM_nf
 
     # compute cross-spectrum
     if cross is True:
         SAR_crspectra["HB"][polbase[0]] = Dm_cr
         SAR_crspectra["HB"][polbase[1]] = DM_cr
-
+        SAR_crspectra_std["HB"][polbase[0]] = sigma_Dm
+        SAR_crspectra_std["HB"][polbase[1]] = sigma_DM
+        SAR_crspectra_nf["HB"][polbase[0]] = Dm_cr_nf
+        SAR_crspectra_nf["HB"][polbase[1]] = DM_cr_nf
+        
     if cross is True:
-        return SAR_cospectra, SAR_crspectra
+        return SAR_cospectra, SAR_crspectra, SAR_cospectra_std, SAR_crspectra_std, SAR_cospectra_nf, SAR_crspectra_nf
     else:
-        return SAR_cospectra
+        return SAR_cospectra, SAR_cospectra_std, SAR_cospectra_nf
 
 
-def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
-                  short_waves: dict, nwnd_local: float, phi_w: float, n: int,
-                  Rt: float,
-                  cross: Optional[bool] = True, noise: Optional[bool] = True,
-                  nord: Optional[int] = 4, magic_num: Optional[float] = 100,
-                  pol: Optional[str] = 'V', rxpol: Optional[list] = ['m', 'M'],
-                  fetch: Optional[float] = 100E3, short_wave_spec_type: Optional[str] = 'polar'):
+def func_spectrum(
+    obs_geo_x, 
+    inc_m: float, 
+    obsgeo_angles, 
+    long_waves: dict,
+    short_waves: dict, 
+    nwnd_local: float, 
+    phi_w: float, 
+    n: int,
+    Rt: float,
+    k_r,
+    cross: Optional[bool] = True, 
+    noise: Optional[bool] = True,
+    nord: Optional[int] = 4, 
+    magic_num: Optional[float] = 100,
+    pol: Optional[str] = 'V', 
+    rxpol: Optional[list] = ['m', 'M'],
+    fetch: Optional[float] = 100E3, 
+    short_wave_spec_type: Optional[str] = 'polar'):
+    
     S = copy.deepcopy(long_waves["S"])
     kx = copy.deepcopy(long_waves["k_x"])
     ky = copy.deepcopy(long_waves["k_y"])
+    
     if short_wave_spec_type == 'polar':
         S_ku = copy.deepcopy(short_waves["S"])
         k_ku = copy.deepcopy(short_waves["k"])
@@ -301,21 +445,66 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
         vtx, wts = griddata_step1(xy, uv)
         S_ku_rot = griddata_step2(S_ku.flatten(), vtx, wts)
         S_ku_rot = S_ku_rot.reshape(S_ku.shape)
+    
     obsgeo_me = ObsGeoAngles(inc_me_x, None, alpha_rot_x)
-    k_rx = K_R * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
+    k_rx = k_r * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
 
     if short_wave_spec_type == 'polar':
-        s_me, d_bi = wrappers.backscatter_Doppler_monoeq_polar(S_ku_rot, k_ku, phi_ku, phi_w, obsgeo_me, obsgeo_angles,
-                                                         nwnd_local, fetch, pol, k_r=k_rx, degrees=False)
-        _res = transfer_func_RAR_bist_polar(kx, ky, inc_m, inc_b_x, bist_ang_x,
-                                      mtf='RIM2023', S_ku=S_ku_rot, k_ku=k_ku,
-                                      phi_ku=phi_ku, phi_w=phi_w, u10=nwnd_local)
+        s_me, d_bi = wrappers.backscatter_Doppler_monoeq_polar(
+            S_ku_rot, 
+            k_ku, 
+            phi_ku, 
+            phi_w, 
+            obsgeo_me, 
+            obsgeo_angles,
+            nwnd_local, 
+            fetch, 
+            pol, 
+            k_r=k_rx, 
+            degrees=False)
+        
+        _res = transfer_func_RAR_bist_polar(
+            kx, 
+            ky, 
+            inc_m, 
+            inc_b_x, 
+            bist_ang_x,
+            k_r=k_rx,
+            mtf='RIM2023', 
+            S_ku=S_ku_rot, 
+            k_ku=k_ku,
+            phi_ku=phi_ku, 
+            phi_w=phi_w, 
+            u10=nwnd_local)
     else:
-        s_me, d_bi = wrappers.backscatter_Doppler_monoeq(S_ku_rot, kx_ku, ky_ku, dks_ku, phi_w, obsgeo_me, obsgeo_angles,
-                                                     nwnd_local, fetch, pol, k_r=k_rx, degrees=False)
-        _res = transfer_func_RAR_bist(kx, ky, inc_m, inc_b_x, bist_ang_x,
-                                      mtf='RIM2023', S_ku=S_ku_rot, kx_ku=kx_ku,
-                                      ky_ku=ky_ku, dks_ku=dks_ku, phi_w=phi_w, u10=nwnd_local)
+        s_me, d_bi = wrappers.backscatter_Doppler_monoeq(
+            S_ku_rot, 
+            kx_ku, 
+            ky_ku, 
+            dks_ku, 
+            phi_w, 
+            obsgeo_me, 
+            obsgeo_angles,
+            nwnd_local, 
+            fetch, 
+            pol, 
+            k_r=k_rx, 
+            degrees=False)
+        
+        _res = transfer_func_RAR_bist(
+            kx, 
+            ky, 
+            inc_m, 
+            inc_b_x, 
+            bist_ang_x,
+            k_r=k_rx,
+            mtf='RIM2023', 
+            S_ku=S_ku_rot, 
+            kx_ku=kx_ku,
+            ky_ku=ky_ku, 
+            dks_ku=dks_ku, 
+            phi_w=phi_w, 
+            u10=nwnd_local)
 
     # compute RAR transfer functions
     msg = f'angles inc {np.degrees(inc_m):.3f}, inc_b {np.degrees(inc_b_x):.3f}, bist_ang {np.degrees(bist_ang_x):.3f}'
@@ -324,13 +513,24 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
 
     T_sp, T_br_hh, T_br_vv, T_wb = _res
 
-    # polarimetry (I think this will only work without any cross-terms,
-    # which we do not use)
-    T_r_MM = s_me['Bragg'] * np.exp(1j * np.absolute(T_br_vv) / magic_num)
-    T_r_mm = s_me['Bragg'] * np.exp(1j * np.absolute(T_br_hh) / magic_num)
-    T_s = (s_me["specular"] * np.exp(1j * np.absolute(T_sp) / magic_num)
-           + s_me["wave_breaking"] * np.exp(1j * np.absolute(T_wb) / magic_num))
-    T_cp = s_me["wave_breaking_cross"] * np.exp(1j * np.absolute(T_wb) / magic_num)
+    # polarimetry (I think this will only work without any cross-terms, which we do not use)
+    # T_r_MM = s_me['Bragg'] * np.exp(1j * np.absolute(T_br_vv) / magic_num)
+    # T_r_mm = s_me['Bragg'] * np.exp(1j * np.absolute(T_br_hh) / magic_num)
+    # T_s = (s_me["specular"] * np.exp(1j * np.absolute(T_sp) / magic_num) + s_me["wave_breaking"] * np.exp(1j * np.absolute(T_wb) / magic_num))
+    # T_cp = s_me["wave_breaking_cross"] * np.exp(1j * np.absolute(T_wb) / magic_num)
+    
+    T_r_MM      = s_me['Bragg']
+    T_r_mm      = s_me['Bragg']
+    T_s         = s_me["specular"] + s_me["wave_breaking"]
+    T_cp        = s_me["wave_breaking_cross"]
+    
+    dphase_vv_r = np.absolute(T_br_vv) / magic_num
+    dphase_hh_r = np.absolute(T_br_hh) / magic_num
+    dphase_s    = ((s_me["specular"] * (np.absolute(T_sp) / magic_num) + s_me["wave_breaking"]*(np.absolute(T_wb) / magic_num)) 
+                /  (s_me["specular"] + s_me["wave_breaking"]))
+    dphase_cp   = np.absolute(T_wb) / magic_num
+    
+    
     xcov_bi2 = polrot.monoeq2bistatic(
         T_r_MM,
         T_s,
@@ -341,8 +541,12 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
         txpol=pol,
         rxpol=rxpol,
         method="fp",
+        dphase_vv_r=dphase_vv_r, 
+        dphase_hh_r=dphase_hh_r, 
+        dphase_s=dphase_s, 
+        dphase_cp=dphase_cp
     )
-    # we haFIXME: at the Bragg transfer functions there is a line at kx=0,
+    # FIXME: at the Bragg transfer functions there is a line at kx=0,
     # we have to check what this is
 
     # compute co-spectra
@@ -351,59 +555,85 @@ def func_spectrum(obs_geo_x, inc_m: float, obsgeo_angles, long_waves: dict,
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
     Bm = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
     Bm = np.absolute(Bm)
-    # probably some rounding issues, or problems at (kx,ky==0.5ks)
-    Bm[0, 0] = 0
+    
 
     TM_I = np.angle(xcov_bi2[:, :, 1, 1]) * magic_num
     _res = corr_func_bist(long_waves, TM_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr)
     II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
     BM = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
     BM = np.absolute(BM)
-    # probably some rounding issues, or problems at (kx,ky==0.5ks)
+    
+    Bm[0, 0] = 0
     BM[0, 0] = 0
+
+    Bm_nf = Bm
+    BM_nf = BM
 
     # add noise to the co-spectrum
     if noise is True:
         shp = S.shape
         dy = long_waves["k_y"][1, 0] - long_waves["k_y"][0, 0]
         dx = long_waves["k_x"][0, 1] - long_waves["k_x"][0, 0]
-        SNM = SpectralNoiseModel(obs_geo_x.swth_geo, az_res=dy,
-                                 grg_res=dx)
+        SNM = SpectralNoiseModel(obs_geo_x.swth_geo, az_res=dy, grg_res=dx)
 
         Sc, sigma_Sm = SNM.add_noise_correlated(Bm, kx, ky, n, inc_m)
-        Bm = Sc + compute_noise(sigma_Sm)
+        sigma_Sm = np.real(sigma_Sm)
+        
+        # Bm = Sc + compute_noise(sigma_Sm)
+        Bm = Bm + compute_noise(sigma_Sm)
+        
         Sc, sigma_SM = SNM.add_noise_correlated(BM, kx, ky, n, inc_m)
-        BM = Sc + compute_noise(sigma_SM)
+        sigma_SM = np.real(sigma_SM)
+        
+        # BM = Sc + compute_noise(sigma_SM)
+        BM = BM + compute_noise(sigma_SM)
+
+    Bm[0, 0] = 0
+    BM[0, 0] = 0
+    Bm_nf[0, 0] = 0
+    BM_nf[0, 0] = 0
 
     # two mono-static cross-spectra
     # SAR_cospectra["HB"][polbase[0]] = Bm
     # SAR_cospectra["HB"][polbase[1]] = BM
     Bm_cr = Bm * 0
     BM_cr = BM * 0
+    
     # compute cross-spectrum
     if cross is True:
-        _res = corr_func_bist(long_waves, Tm_I, inc_m, inc_b_x, bist_ang_x, Rt,
-                              Rr, dT=0.075)
+        _res = corr_func_bist(long_waves, Tm_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr, dT=0.075)
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
+        
         Bm_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
-        _res = corr_func_bist(long_waves, TM_I, inc_m, inc_b_x, bist_ang_x, Rt,
-                              Rr, dT=0.075)
+        
+        _res = corr_func_bist(long_waves, TM_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr, dT=0.075)
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
+        
         BM_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
+
+        Bm_cr_nf = Bm_cr
+        BM_cr_nf = BM_cr
 
         # add noise to the cross-spectrum
         if noise is True:
-            Bm_cr = (Bm_cr + (compute_noise(sigma_Sm)
-                              + 1j * compute_noise(sigma_Sm)) / np.sqrt(2))
-            BM_cr = (BM_cr + (compute_noise(sigma_SM)
-                              + 1j * compute_noise(sigma_SM)) / np.sqrt(2))
+            # Bm_cr = (Bm_cr + (compute_noise(sigma_Sm) + 1j * compute_noise(sigma_Sm)) / np.sqrt(2))
+            # BM_cr = (BM_cr + (compute_noise(sigma_SM) + 1j * compute_noise(sigma_SM)) / np.sqrt(2))
+            Bm_cr = Bm_cr + compute_noise(sigma_Sm) 
+            BM_cr = BM_cr + compute_noise(sigma_SM)
+        
         Bm_cr[0, 0] = 0
         BM_cr[0, 0] = 0
+        Bm_cr_nf[0, 0] = 0
+        BM_cr_nf[0, 0] = 0
 
         # two mono-static cross-spectra
         # SAR_crspectra["HB"][polbase[0]] = Bm_cr
         # SAR_crspectra["HB"][polbase[1]] = BM_cr
-    return Bm, BM, Bm_cr, BM_cr
+        
+    if noise is True:
+        return Bm, BM, Bm_cr, BM_cr, sigma_Sm, sigma_SM, Bm_nf, BM_nf, Bm_cr_nf, BM_cr_nf
+    else:
+        return Bm, BM, Bm_cr, BM_cr, np.zeros_like(Bm), np.zeros_like(Bm), Bm_nf, BM_nf, Bm_cr_nf, BM_cr_nf
 
 # ensures the noise is flipped and conjugated
 def compute_noise(sigma_n):
@@ -420,35 +650,58 @@ def compute_noise(sigma_n):
     realization of noise to be added to the spectra
     for cross-spectra divide by sqrt(2) and add to both real and imaginary values
     """
+    
+    epsilon = 1e-6
 
     # realization of noise
     shp=sigma_n.shape
-    N_temp=np.random.randn(shp[0], shp[1])
+    
+    # If this looks backwards to you, that's because it is! This has been fft-shifted, but the zero is at [0,0]. 
+    # So we deal with it like this
+    N_temp=np.fft.fftshift(sigma_n*(np.random.randn(shp[0], shp[1]) + 1j*np.random.randn(shp[0], shp[1]))/np.sqrt(2))
+    N=N_temp*0.0
+    
+    pos = N_temp[:,int(shp[1] / 2):] # include zero
+    neg = np.conj(np.flipud(np.fliplr(pos[:,1:]))) # exclude zero
+    
+    N[:,int(shp[1] / 2):] = pos
+    N[:,0:int(shp[1] / 2)] = neg
+    N[np.abs(N)<epsilon] = 0.0
+    N = np.fft.ifftshift(N) # Apply the inverse shift again
 
-    # ensure complex conjugates have absolute values equal at kx,ky and -kx,-ky
-    # first handled the four quadrants
-    N=N_temp*1.0
-    q1 = N_temp[1:int(shp[0] / 2), 1:int(shp[1] / 2)]
-    q3 = np.conj(np.flipud(np.fliplr(q1)))
-    q2 = N_temp[int(shp[0] / 2 + 1):, 1:int(shp[1] / 2)]
-    q4 = np.conj(np.flipud(np.fliplr(q2)))
-    N[-int(shp[0] / 2 - 1):, -int(shp[1] / 2 - 1):] = q3
-    N[1:int(shp[0] / 2), -int(shp[1] / 2 - 1):] = q4
+    # N_temp=np.random.randn(shp[0], shp[1])
+    # q1 = N_temp[1:int(shp[0] / 2), 1:int(shp[1] / 2)]
+    # q3 = np.conj(np.flipud(np.fliplr(q1)))
+    # q2 = N_temp[int(shp[0] / 2 + 1):, 1:int(shp[1] / 2)]
+    # q4 = np.conj(np.flipud(np.fliplr(q2)))
+    # N[-int(shp[0] / 2 - 1):, -int(shp[1] / 2 - 1):] = q3
+    # N[1:int(shp[0] / 2), -int(shp[1] / 2 - 1):] = q4
 
-    # handle the 'zero axis' (kx=0 or ky=0)
-    N[0, -int(shp[1] / 2 - 1):] = np.flip(N_temp[0, 1:int(shp[1] / 2)])
-    N[-int(shp[0] / 2 - 1):, 0] = np.flip(N_temp[1:int(shp[0] / 2), 0])
+    # # handle the 'zero axis' (kx=0 or ky=0)
+    # N[0, -int(shp[1] / 2 - 1):] = np.flip(N_temp[0, 1:int(shp[1] / 2)])
+    # N[-int(shp[0] / 2 - 1):, 0] = np.flip(N_temp[1:int(shp[0] / 2), 0])
 
-    # handle the 'Nyquist axis' (kx=max(ky) or ky=max(ky))
-    N[int(shp[0] / 2), -int(shp[1] / 2 - 1):] = np.flip(N_temp[int(shp[0] / 2), 1:int(shp[1] / 2)])
-    N[-int(shp[0] / 2 - 1):, int(shp[1] / 2)] = np.flip(N_temp[1:int(shp[0] / 2), int(shp[1] / 2)])
+    # # handle the 'Nyquist axis' (kx=max(ky) or ky=max(ky))
+    # N[int(shp[0] / 2), -int(shp[1] / 2 - 1):] = np.flip(N_temp[int(shp[0] / 2), 1:int(shp[1] / 2)])
+    # N[-int(shp[0] / 2 - 1):, int(shp[1] / 2)] = np.flip(N_temp[1:int(shp[0] / 2), int(shp[1] / 2)])
 
     return N
 
 # bistatic RAR transfer functions
-def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
-                           phi_w=0.0, u10=10.0, S_ku=0,
-                           k_ku=0, phi_ku=0, fetch=100E3):
+def transfer_func_RAR_bist_polar(kx, 
+                                 ky, 
+                                 theta_t, 
+                                 theta_r, 
+                                 alpha, 
+                                 k_r, 
+                                 mtf='Schulz',
+                                 phi_w=0.0, 
+                                 u10=10.0, 
+                                 S_ku=0,
+                                 k_ku=0, 
+                                 phi_ku=0, 
+                                 fetch=100E3):
+
     """Transfer function for RAR bistatic
     kx: array
         Wave number in range
@@ -487,7 +740,7 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
     theta_m = np.arccos(r2w_hat[2]/np.linalg.norm(r2w_hat))  # monostatic-equivalent incident angle
     alpha_m = np.arctan2(np.sin(alpha) * np.sin(theta_r),
                          np.sin(theta_t) + np.cos(alpha) * np.sin(theta_r))  # monostatic-equivalent range direction
-    k_r = K_R * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
+    k_r = k_r * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
     #print(alpha,alpha_m)
 
     k_l = (kx * np.cos(alpha_m) - ky * np.sin(alpha_m))
@@ -567,9 +820,22 @@ def transfer_func_RAR_bist_polar(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
 
 
 # bistatic RAR transfer functions
-def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
-                           phi_w=0.0, u10=10.0, S_ku=0,
-                           kx_ku=0, ky_ku=0, dks_ku=0, fetch=100E3, pol='V'):
+def transfer_func_RAR_bist(kx, 
+                           ky, 
+                           theta_t, 
+                           theta_r, 
+                           alpha, 
+                           k_r,
+                           mtf='Schulz',
+                           phi_w=0.0, 
+                           u10=10.0, 
+                           S_ku=0,
+                           kx_ku=0, 
+                           ky_ku=0, 
+                           dks_ku=0, 
+                           fetch=100E3, 
+                           pol='V'):
+    
     """Transfer function for RAR bistatic
     kx: array
         Wave number in range
@@ -610,7 +876,7 @@ def transfer_func_RAR_bist(kx, ky, theta_t, theta_r, alpha, mtf='Schulz',
     theta_m = np.arccos(r2w_hat[2]/np.linalg.norm(r2w_hat))  # monostatic-equivalent incident angle
     alpha_m = np.arctan2(np.sin(alpha) * np.sin(theta_r),
                          np.sin(theta_t) + np.cos(alpha) * np.sin(theta_r))  # monostatic-equivalent range direction
-    k_r = K_R * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
+    k_r = k_r * np.linalg.norm(r2w_hat) / 2  # scaled radar wavenumber FIXME: check this, it should be okay
     #print(alpha,alpha_m)
 
     k_l = (kx * np.cos(alpha_m) - ky * np.sin(alpha_m))
@@ -1133,11 +1399,14 @@ def SAR_spec_bist_windwaves(wrho_II, wrho_yy, wrho_xx, wrho_xy, wrho_yx,
 
     return S2
 
-def cutoff_and_macs(waves: dict, obsgeo,
-                    compute_macs: Optional[bool] = True,
-                    compute_cutoff: Optional[bool] = True,
-                    vtx: Optional[np.ndarray] = np.zeros((3, 3)),
-                    wts: Optional[np.ndarray] = np.zeros((3, 3))):
+def cutoff_and_macs(
+    waves: dict, 
+    obsgeo,
+    compute_macs: Optional[bool] = True,
+    compute_cutoff: Optional[bool] = True,
+    vtx: Optional[np.ndarray] = np.zeros((3, 3)),
+    wts: Optional[np.ndarray] = np.zeros((3, 3))
+):
     """
     Parameters
     ----------
@@ -1154,6 +1423,7 @@ def cutoff_and_macs(waves: dict, obsgeo,
     """
     macs = 0
     cutoff = 0
+    bragg_macs = 0
     S = copy.deepcopy(waves["S"])
     kx = copy.deepcopy(waves["k_x"])
     ky = copy.deepcopy(waves["k_y"])
@@ -1183,8 +1453,8 @@ def cutoff_and_macs(waves: dict, obsgeo,
             vtx, wts = griddata_step1(uv, xy)
         S_rot = griddata_step2(S.flatten(), vtx, wts)
         S_rot = S_rot.reshape(S.shape)
-        S_rot[np.absolute(ky_h) > np.max(ky)] = 0
-        S_rot[np.absolute(kx_h) > np.max(kx)] = 0
+        # S_rot[np.absolute(ky_h) > np.max(ky)] = 0
+        # S_rot[np.absolute(kx_h) > np.max(kx)] = 0
 
     if compute_cutoff is True:
         # get one-dimensional cross-correlation
@@ -1197,12 +1467,19 @@ def cutoff_and_macs(waves: dict, obsgeo,
         p0 = [0., 100.]  # initial settings
         try:
             Fcoeff, var_matrix = curve_fit(fit_cut_off, y, rho_y, p0=p0)
-        except RuntimeError:
+        except (ValueError,RuntimeError):
             Fcoeff = [0, 0]
         cutoff = np.real(Fcoeff[1])
         # from matplotlib import pyplot as plt
         # plt.plot(y,rho_y)
         # plt.show()
+        
+        if cutoff < 1.0:
+            max_k = 3*2*np.pi
+        else:
+            max_k = 3*2*np.pi/cutoff
+        mask = np.where(np.abs(ky_h)>max_k,0,1)
+       
 
     if compute_macs is True:
         # MACS region
@@ -1219,16 +1496,16 @@ def cutoff_and_macs(waves: dict, obsgeo,
         kx_0 = 2 * np.pi / 17.5
         sigma_kx = 0.05
         sigma_ky = 2 * np.pi / 600
-        macs_filt = (np.exp(-(ky_h) ** 2 / sigma_ky ** 2)
-                     * np.exp(-(kx_h - kx_0) ** 2 / sigma_kx ** 2))
+        macs_filt = (np.exp(-(ky_h) ** 2 / sigma_ky ** 2) * np.exp(-(kx_h - kx_0) ** 2 / sigma_kx ** 2))
         macs_filt = macs_filt / np.sum(macs_filt)
+        
         # from matplotlib import pyplot as plt
-        # plt.imshow( np.fft.fftshift( macs_filt ), origin = 'lower' )
-        # plt.show()
+        # plt.imshow( np.fft.fftshift( macs_filt ), origin = 'lower' ); plt.show()
+        
         # compute MACS
         macs = np.sum(S * macs_filt * dky * dkx)
 
-    return cutoff, macs
+    return cutoff, macs, mask
 
 
 def fit_cut_off(y, *p):
@@ -1736,96 +2013,16 @@ def SAR_spec(rho_II, rho_yy, rho_Iy, rho_yI, kx, ky, al=1, be=0, we=1, ord=4):
 
     return S2
 
-#
-#
-# ########################### \Deprecated ##########################
-
-# Goldfinger 1982
-# assumption is that neighbouring intensities are uncorrelated,
-# which is not true
-def remove_bias_Goldfinger(Sc, kx, ky, n):
-    """
-    # S: SAR spectrum
-    # kx,ky: across-track and along-track wave numbers
-    # n: number of independent looks
-    """
-
-    # some values
-    dkx = kx[0, 1] - kx[0, 0]
-    dky = ky[1, 0] - ky[0, 0]
-    A = 2 * np.pi / dkx * 2 * np.pi / dky  # surface area
-    shp = Sc.shape
-
-    # DC is removed, but would be by definition 1 * surface area
-    Idc = 1
-    DC = Idc * A
-
-    # first mean, then the biased spectrum
-    Sc_bar = (np.sum(Sc) + DC) / shp[0] / shp[1]
-    S = Sc - Sc_bar / (n + 1)
-
-    return S
-
-# ########################### Deprecated ##########################
-#
-#
-# I will keep this here for Fred for now, but it will be moved
-# Goldfinger 1982
-# assumption is that neighbouring intensities are uncorrelated,
-# which is not true
-def add_noise_Goldfinger(S, kx, ky, n):
-    """
-    # S: SAR spectrum
-    # kx,ky: across-track and along-track wave numbers
-    # n: number of independent looks
-    """
-
-    # some values
-    dkx = kx[0, 1] - kx[0, 0]
-    dky = ky[1, 0] - ky[0, 0]
-    A = 2 * np.pi / dkx * 2 * np.pi / dky  # surface area
-    shp = S.shape
-
-    # DC is removed, but would be by definition 1 * surface area
-    Idc = 1
-    DC = Idc * A
-
-    # first mean, then the biased spectrum
-    S_bar = (np.sum(S) + DC) / shp[0] / shp[1]
-    Sc = S + S_bar / n
-
-    # the uncertainty on the co-spectra (for I and Q of the cross-spectra
-    # use sqrt(2)*sigma_Sc)
-    sigma_Sc = Sc / np.sqrt(n)
-
-    return Sc, sigma_Sc
-
-
-
-if __name__ == '__main__':
-    import numpy as np
-
-    # wave numbers in a Cartesian grids (kx=cross,ky=along)
-    g = 9.81
-    Nk = 128
-    lambda_max = 5000  # maximum wavelength (size of image)
-    kx = np.ones((1, Nk))
-    dk = 2 * np.pi / lambda_max  # fundamental frequency
-    fs = lambda_max / Nk  # sampling rate
-    kx[0, 0:int(Nk / 2)] = dk * np.arange(0, Nk / 2)
-    kx[0, int(Nk / 2):] = dk * np.arange(-Nk / 2, 0)
-    kx = np.dot(np.ones((Nk, 1)), kx)
-    ky = np.transpose(kx)
-    lambda_y = 2 * np.pi / ky
-    lambda_x = 2 * np.pi / kx
-    k = np.sqrt(kx ** 2 + ky ** 2)
-    omega = np.sqrt(g * k)  # angular velocity
-    phi = np.arctan2(ky, kx)  # 0 is cross-track direction waves, 90along-track
-
-    phi_s = np.deg2rad(45)  # swell direction
-    f_p = 0.068  # peak frequency
-    sigma_f = 0.007  # spread in frequency
-    sigma_phi = np.deg2rad(8)  # spreadk in direction
-    Hs = 1  # significant wave height
-    k_p = (f_p * 2 * np.pi) ** 2 / g
-    lambda_p = (2 * np.pi) / k_p
+def rotate_sar_spec(S,alpha_rot,kx,ky,vtx,wts):
+    kx_h = kx * np.cos(alpha_rot) - ky * np.sin(alpha_rot)
+    ky_h = ky * np.cos(alpha_rot) + kx * np.sin(alpha_rot)
+    if vtx.shape[0] == 3:
+        xy = np.column_stack((kx.flatten(), ky.flatten()))
+        uv = np.column_stack((kx_h.flatten(), ky_h.flatten()))
+        vtx, wts = griddata_step1(uv, xy)
+    S_rot = griddata_step2(S.flatten(), vtx, wts)
+    S_rot = S_rot.reshape(S.shape)
+    # S_rot[np.absolute(ky_h) > np.max(ky)] = 0
+    # S_rot[np.absolute(kx_h) > np.max(kx)] = 0
+    
+    return S_rot

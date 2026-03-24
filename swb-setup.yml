@@ -1,0 +1,20 @@
+name: swb-env
+channels:
+  - conda-forge
+channel_priority: strict
+dependencies:
+  - python=3.12
+  - dask
+  - gdal
+  - fiona
+  - shapely
+  - cartopy
+  - matplotlib
+  - pandas
+  - numpy
+  - scipy=1.16.1
+  - jupyterlab
+  - xarray=2025.8.0
+  - geopandas
+  - rasterio
+  - h5netcdf

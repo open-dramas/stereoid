@@ -212,4 +212,4 @@ if __name__ == "__main__":
     plt.plot(U, 10 * np.log10(sigma_0))
     plt.grid()
     plt.xlabel("$U_{10}$ [m/s]")
-    plt.ylabel("$\sigma_0$ [dB]")
+    plt.ylabel(r"$\sigma_0$ [dB]")

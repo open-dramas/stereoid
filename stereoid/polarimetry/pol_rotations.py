@@ -1,3 +1,4 @@
+# %%
 import os
 
 import numpy as np
@@ -6,8 +7,7 @@ import matplotlib.pyplot as plt
 from drama import utils as utls
 from drama.io import cfg
 from drama import geo as sargeo
-from drama.geo.bistatic_pol import CompanionPolarizations
-
+from drama.geo.bistatic_pol import CompanionPolarizations, elfouhaily
 
 def fullpol_rotation_matrix(dphi_p, dphi_q):
     """Comptes rotation matrix to change pol covariance matrix from one basis into
@@ -47,7 +47,8 @@ def fullpol_rotation_matrix(dphi_p, dphi_q):
     r_fp[...,2:4, 2:4] = rq[..., 1, 1, np.newaxis, np.newaxis] * rp
     return r_fp
 
-def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=None, txpol='V', ascending=True, rxpol='IO'):
+def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=None, txpol='V', ascending=True, rxpol='IO',
+                       dphase_vv_r=None, dphase_hh_r=None, dphase_s=None, dphase_cp=None):
     """Short summary.
 
     Parameters
@@ -67,7 +68,14 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_
         as full-pol.
     ascending : bool
         True for ascending orbit.
-
+    dphase_vv_r : float or np.ndarray, optional
+        Doppler phase of the regular (Bragg-like) NRCS for the equivalent monostatic case
+    dphase_hh_r : float or np.ndarray, optional
+        Doppler phase of the regular (Bragg-like) NRCS for the equivalent monostatic case
+    dphase_s : float or np.ndarray, optional
+        Doppler phase of the scalar (specular-like) NRCS for the equivalent monostatic case
+    dphase_cp : float or np.ndarray, optional
+        Doppler phase of the cross-pol  NRCS for the equivalent monostatic case
     Returns
     -------
     np.ndarray
@@ -79,24 +87,31 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_
 
     # Amplitude reference for equivalent monostatic case
     theta_i_me = polgeo.inc2me_inc(theta_i)
-    from drama.geo.bistatic_pol import elfouhaily
-    (rot_ang_1, rot_ang_2, rot_ang_tot,
-     Ps_KA_mono, Ps2, Ps_2nd_mono) = elfouhaily(np.pi/2, 0,
-                                                theta_i_me, 0,
-                                                theta_i_me)
+    
+    (rot_ang_1, rot_ang_2, rot_ang_tot, Ps_KA_mono, Ps2, Ps_2nd_mono) = elfouhaily(
+        np.pi/2, 
+        0,
+        theta_i_me, 
+        0,
+        theta_i_me)
+    
     phi_p = polgeo.inc2PTProt(theta_i, ascending=ascending)
     phi_q = polgeo.inc2PRProt(theta_i, ascending=ascending)
+    
     if rxpol == 'mM':
         r_fp = fullpol_rotation_matrix(-phi_p, 0)
     else:
         phi_IO = polgeo.inc2IOrot(theta_i, ascending=ascending)
         r_fp = fullpol_rotation_matrix(-phi_p, -(phi_q - phi_IO))
-    if np.iscomplexobj(sigma_vv_r):
+    
+    if not dphase_vv_r is None:
         complexcov = True
-        cov_mM = np.zeros(sigma_vv_r.shape + (4,4), dtype=complex)
+        # cov_mM = np.zeros(sigma_vv_r.shape + (4,4), dtype=complex)
+        cov_mM = np.zeros(dphase_vv_r.shape + (4,4), dtype=complex)
     else:
         complexcov = False
         cov_mM = np.zeros(sigma_vv_r.shape + (4,4))
+    
     # Add Bragg-like component
     sigma_norm_vv_r = sigma_vv_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
     if sigma_hh_r is None:
@@ -105,31 +120,50 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_
         # This is conceptually wrong and will only work if the user knows what he/she is doing
         # it is intended to for Doppler computations.
         sigma_norm_hh_r = sigma_hh_r / (np.linalg.norm(Ps_2nd_mono, axis=-1)**2)
-
-    cov_mM[...,0, 0] = sigma_norm_hh_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='m', ascending=ascending)**2)
-    cov_mM[...,3, 3] = sigma_norm_vv_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='M', ascending=ascending)**2)
-    # Here we assume full correlation
-    cov_mM[...,0, 3] = np.sqrt(cov_mM[...,0, 0] * cov_mM[...,3, 3])
-    cov_mM[...,3, 0] = cov_mM[...,0, 3]
-    # Add scalar component
-    cov_mM[...,0, 0] += sigma_s
-    cov_mM[...,3, 3] += sigma_s
-    # Here we assume full correlation
-    cov_mM[...,0, 3] += sigma_s
-    cov_mM[...,3, 0] += sigma_s
-    #cov_mM[...,0, 0] = sigma_norm_r * (2 - polgeo.inc2Elfouhailiynorm(inc, txpol='m'))
-    # Cross-pol component. Assumptions
-    # 1. cross-pol is uncorrelated from co-pol
-    # 2. we assume, and this is wrong, that the two cross-pol scattering coeffients are the same, which is
-    # true in the monostatic limit but must likely wrong in the bistatic case. For moderate bistatic geometries
-    # the assumption should not be a dissaster, in particular considering that we operate dual-pol, so we never
-    # really see the effect
-    # 3. In the monostatic case sigma_hv = sigma_vh, which means that the magnitude of the cross-pol is
-    # independent of the incidence polarization, event though the second order scattering isn't.
-    cov_mM[...,1, 1] =  1.1*sigma_cp#[..., np.newaxis, np.newaxis]
-    cov_mM[...,2, 2] =  sigma_cp#[..., np.newaxis, np.newaxis]
-    cov_mM[...,1, 2] =  np.sqrt(1.1) * sigma_cp#[..., np.newaxis, np.newaxis]
-    cov_mM[...,2, 1] =  np.sqrt(1.1) * sigma_cp
+    
+    # We assume that either all phases are given or none
+    if dphase_hh_r is None:
+        cov_mM[...,0, 0] = sigma_norm_hh_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='m', ascending=ascending)**2)
+        cov_mM[...,3, 3] = sigma_norm_vv_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='M', ascending=ascending)**2)
+        # Here we assume full correlation
+        cov_mM[...,0, 3] = np.sqrt(cov_mM[...,0, 0] * cov_mM[...,3, 3])
+        cov_mM[...,3, 0] = cov_mM[...,0, 3]
+        # Add scalar component
+        cov_mM[...,0, 0] += sigma_s
+        cov_mM[...,3, 3] += sigma_s
+        # Here we assume full correlation
+        cov_mM[...,0, 3] += sigma_s
+        cov_mM[...,3, 0] += sigma_s
+        #cov_mM[...,0, 0] = sigma_norm_r * (2 - polgeo.inc2Elfouhailiynorm(inc, txpol='m'))
+        # Cross-pol component. Assumptions
+        # 1. cross-pol is uncorrelated from co-pol
+        # 2. we assume, and this is wrong, that the two cross-pol scattering coeffients are the same, which is
+        # true in the monostatic limit but must likely wrong in the bistatic case. For moderate bistatic geometries
+        # the assumption should not be a dissaster, in particular considering that we operate dual-pol, so we never
+        # really see the effect
+        # 3. In the monostatic case sigma_hv = sigma_vh, which means that the magnitude of the cross-pol is
+        # independent of the incidence polarization, event though the second order scattering isn't.
+        cov_mM[...,1, 1] =  1.1*sigma_cp#[..., np.newaxis, np.newaxis]
+        cov_mM[...,2, 2] =  sigma_cp#[..., np.newaxis, np.newaxis]
+        cov_mM[...,1, 2] =  np.sqrt(1.1) * sigma_cp#[..., np.newaxis, np.newaxis]
+        cov_mM[...,2, 1] =  np.sqrt(1.1) * sigma_cp
+    else:
+        cov_mM[...,0, 0] = sigma_norm_hh_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='m', ascending=ascending)**2) * np.exp(1j * dphase_hh_r)
+        cov_mM[...,3, 3] = sigma_norm_vv_r * (polgeo.inc2Elfouhailiynorm(theta_i, txpol='M', ascending=ascending)**2) * np.exp(1j * dphase_vv_r)
+        # Here we assume full correlation
+        cov_mM[...,0, 3] = np.sqrt(cov_mM[...,0, 0] * cov_mM[...,3, 3]) * np.exp(1j * dphase_hh_r)
+        cov_mM[...,3, 0] = cov_mM[...,0, 3] * np.exp(1j * dphase_vv_r)
+        # Add scalar component
+        cov_mM[...,0, 0] += sigma_s * np.exp(1j * dphase_s)
+        cov_mM[...,3, 3] += sigma_s * np.exp(1j * dphase_s)
+        # Here we assume full correlation
+        cov_mM[...,0, 3] += sigma_s * np.exp(1j * dphase_s)
+        cov_mM[...,3, 0] += sigma_s * np.exp(1j * dphase_s)
+        # Now, like before
+        cov_mM[...,1, 1] =  1.1*sigma_cp * np.exp(1j * dphase_cp)
+        cov_mM[...,2, 2] =  sigma_cp * np.exp(1j * dphase_cp)
+        cov_mM[...,1, 2] =  np.sqrt(1.1) * sigma_cp * np.exp(1j * dphase_cp)
+        cov_mM[...,2, 1] =  np.sqrt(1.1) * sigma_cp * np.exp(1j * dphase_cp)
     # Now we rotate from minor-mayor basis to HV-IO
     aux = np.einsum("...ij,...jk->...ik", r_fp, cov_mM)
     cov_HV2IO = np.einsum("...ij,...kj->...ik", aux, r_fp)
@@ -142,7 +176,8 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_
         return cov_HV2IO
 
 
-def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', ascending=True):
+def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', ascending=True,
+                       dphase_vv_r=None, dphase_hh_r=None, dphase_s=None, dphase_cp=None):
     """Short summary.
 
     Parameters
@@ -224,7 +259,8 @@ def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     return cov_r_IO + cov_s_IO + cov_s_cp
 
 
-def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=None, txpol='V', ascending=True, method='fp', rxpol='IO'):
+def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=None, txpol='V', ascending=True, method='fp', rxpol='IO',
+                    dphase_vv_r=None, dphase_hh_r=None, dphase_s=None, dphase_cp=None):
     """Short summary.
 
     Parameters
@@ -247,8 +283,16 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=N
     ascending : bool
         True for ascending orbit.
     method: string
-      "dp" (default) for dual-pol approach, which should be quicker, "fp" for full-pol
+      "dp" for dual-pol approach, which should be quicker, "fp" (default) for full-pol
       approach. fp is forced if tx pol is neither 'h' nor 'v'
+    dphase_vv_r : float or np.ndarray, optional
+        Doppler phase of the regular (Bragg-like) NRCS for the equivalent monostatic case
+    dphase_hh_r : float or np.ndarray, optional
+        Doppler phase of the regular (Bragg-like) NRCS for the equivalent monostatic case
+    dphase_s : float or np.ndarray, optional
+        Doppler phase of the scalar (specular-like) NRCS for the equivalent monostatic case
+    dphase_cp : float or np.ndarray, optional
+        Doppler phase of the cross-pol  NRCS for the equivalent monostatic case
 
     Returns
     -------
@@ -261,9 +305,13 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=N
     if not (txpol in ['v', 'V', 'h', "H"]):
         method = 'fp'
     if method in ['fp', 'FP']:
-        return monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r, txpol, ascending, rxpol)
+        return monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r, txpol, ascending, rxpol,
+                                  dphase_vv_r, dphase_hh_r, dphase_s, dphase_cp)
+    
     else:
-        return monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol, ascending)
+        return monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol, ascending,
+                                  dphase_vv_r, dphase_hh_r, dphase_s, dphase_cp)
+    
 
 
 # %%
@@ -293,22 +341,25 @@ if __name__ == '__main__':
     sigma_s = np.zeros_like(inc) + 0.2
     sigma_cp = np.zeros_like(inc) +0.1
 
-    wdop_r = sigma_r *  np.exp(1j*0.1)
-    wdop_r_h = sigma_r *  np.exp(1j*0.1)
-    wdop_s = sigma_s *  np.exp(1j*0.2)
-    wdop_cp = sigma_cp *  np.exp(1j*0.2)
-    cov_IO = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='fp')
+    dphase_vv_r = 0.1
+    dphase_hh_r = 0.1
+    dphase_s = 0.2
+    dphase_cp = 0.2
+    cov_mM = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='fp', rxpol='mM')
+    dcov_mM = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='fp', rxpol='mM',
+                             dphase_vv_r=dphase_vv_r, dphase_hh_r=dphase_hh_r, dphase_s=dphase_s, dphase_cp=dphase_cp)                         
     #xcov_mM = monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='mM')
     #xcov_mM2 = monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo_2, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='mM')
     #xcov_IO= monoeq2bistatic(wdop_r, wdop_s, wdop_cp, inc, polandgeo, sigma_hh_r=wdop_r_h, txpol='V', method='fp', rxpol='IO')
     ind = 10
     print("FP approach")
-    print(cov_IO[ind])
-    print(np.linalg.eigvals(cov_IO[ind]))
-    eigv = np.linalg.eig(cov_IO[ind])[1]
+    print(cov_mM[ind])
+    print(np.linalg.eigvals(cov_mM[ind]))
+    eigv = np.linalg.eig(cov_mM[ind])[1]
     print(eigv)
-    print(np.degrees(np.arctan2(-eigv[0,np.argmax(np.linalg.eigvals(cov_IO[ind]))], -eigv[1,np.argmax(np.linalg.eigvals(cov_IO[ind]))])))
-    cov_IO.shape
+    print(np.degrees(np.arctan2(-eigv[0,np.argmax(np.linalg.eigvals(cov_mM[ind]))], -eigv[1,np.argmax(np.linalg.eigvals(cov_mM[ind]))])))
+    print(dcov_mM[ind])
+    #%%
     print("DP approach")
     cov_IO2 = monoeq2bistatic(sigma_r, sigma_s, sigma_cp, inc, polandgeo, txpol='v', method='dp')
     print(cov_IO2[ind])

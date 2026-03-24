@@ -22,7 +22,7 @@
 # Extended to multi-variate input following Gerig et al. 1992.
 
 # third-party modules
-import numpy
+import numpy as np
 from scipy.ndimage.filters import gaussian_filter
 
 # path changes
@@ -40,7 +40,7 @@ def anisotropic_diffusion(img, niter=1, kappa=50, gamma=0.1, voxelspacing=None, 
     Parameters
     ----------
     img : array_like
-        Input image (will be cast to numpy.float).
+        Input image (will be cast to float).
     niter : integer
         Number of iterations.
     kappa : integer
@@ -97,7 +97,7 @@ def anisotropic_diffusion(img, niter=1, kappa=50, gamma=0.1, voxelspacing=None, 
     # define conduction gradients functions
     if option == 1:
         def condgradient(delta, spacing):
-            return numpy.exp(-(delta/kappa)**2.)/float(spacing)
+            return np.exp(-(delta/kappa)**2.)/float(spacing)
     elif option == 2:
         def condgradient(delta, spacing):
             return 1./(1.+(delta/kappa)**2.)/float(spacing)
@@ -106,24 +106,24 @@ def anisotropic_diffusion(img, niter=1, kappa=50, gamma=0.1, voxelspacing=None, 
 
         def condgradient(delta, spacing):
             top = 0.5*((1.-(delta/kappa_s)**2.)**2.)/float(spacing)
-            return numpy.where(numpy.abs(delta) <= kappa_s, top, 0)
+            return np.where(np.abs(delta) <= kappa_s, top, 0)
 
     # initialize output array
-    out = numpy.array(img, dtype=numpy.float32, copy=True)
+    out = np.array(img, dtype=np.float32, copy=True)
 
     # set default voxel spacing if not supplied
     if voxelspacing is None:
         voxelspacing = tuple([1.] * img.ndim)
 
     # initialize some internal variables
-    deltas = [numpy.zeros_like(out) for _ in range(out.ndim)]
+    deltas = [np.zeros_like(out) for _ in range(out.ndim)]
 
     for _ in range(niter):
 
         # calculate the diffs
         for i in range(out.ndim):
             slicer = [slice(None, -1) if j == i else slice(None) for j in range(out.ndim)]
-            deltas[i][slicer] = numpy.diff(out, axis=i)
+            deltas[i][slicer] = np.diff(out, axis=i)
 
         # update matrices
         matrices = [condgradient(delta, spacing) * delta for delta, spacing in zip(deltas, voxelspacing)]
@@ -132,10 +132,10 @@ def anisotropic_diffusion(img, niter=1, kappa=50, gamma=0.1, voxelspacing=None, 
         # pixel. Don't as questions. just do it. trust me.
         for i in range(out.ndim):
             slicer = [slice(1, None) if j == i else slice(None) for j in range(out.ndim)]
-            matrices[i][slicer] = numpy.diff(matrices[i], axis=i)
+            matrices[i][slicer] = np.diff(matrices[i], axis=i)
 
         # update the image
-        out += gamma * (numpy.sum(matrices, axis=0))
+        out += gamma * (np.sum(matrices, axis=0))
 
     return out
 
@@ -213,25 +213,25 @@ def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=No
     # define conduction gradients functions
     if option == 1:
         def condgradient(delta_kap2, spacing):
-            return numpy.exp(-delta_kap2)/float(spacing)
+            return np.exp(-delta_kap2)/float(spacing)
     elif option == 2:
         def condgradient(delta_kap2, spacing):
             return 1./(1.+delta_kap2)/float(spacing)
     elif option == 3:
         def condgradient(delta_kap2, spacing):
             top = 0.5 * (1. - delta_kap2/2)**2 / float(spacing)
-            return numpy.where(delta_kap2 <= 2, top, 0)
+            return np.where(delta_kap2 <= 2, top, 0)
 
     # kappa_s = kappa * (2**0.5)
     #
     # def condgradient(delta, spacing):
     #     top = 0.5*((1.-(delta/kappa_s)**2.)**2.)/float(spacing)
-    #     return numpy.where(numpy.abs(delta) <= kappa_s, top, 0)
+    #     return np.where(np.abs(delta) <= kappa_s, top, 0)
 
     # initialize output array
-    out = numpy.array(data, dtype=numpy.float32, copy=True)
+    out = np.array(data, dtype=np.float32, copy=True)
     # initialize kappa_e
-    if isinstance(kappa, (list,  tuple, numpy.ndarray)):
+    if isinstance(kappa, (list,  tuple, np.ndarray)):
         kappa_e = kappa
     else:
         kappa_e = tuple([kappa] * (data.shape[-1]))
@@ -239,30 +239,30 @@ def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=No
     if voxelspacing is None:
         voxelspacing = [1.] * (data.ndim - 1)
     if diagdiff:
-        voxelspacing_d = [numpy.sqrt(numpy.sum(numpy.array(voxelspacing)**2))] * (data.ndim - 1)
+        voxelspacing_d = [np.sqrt(np.sum(np.array(voxelspacing)**2))] * (data.ndim - 1)
         voxelspacing = voxelspacing + voxelspacing_d
     voxelspacing = tuple(voxelspacing)
     # initialize some internal variables
-    # deltas = [[numpy.zeros_like(out) for _ in range(out.ndim - 1)] for vnd in range(out.shape[-1])]
+    # deltas = [[np.zeros_like(out) for _ in range(out.ndim - 1)] for vnd in range(out.shape[-1])]
     if diagdiff:
-        deltas = numpy.zeros((int((out.ndim - 1)**2),) + out.shape)
-        grads = numpy.zeros((int((out.ndim - 1)**2),) + out.shape)
+        deltas = np.zeros((int((out.ndim - 1)**2),) + out.shape)
+        grads = np.zeros((int((out.ndim - 1)**2),) + out.shape)
     else:
-        deltas = numpy.zeros((out.ndim - 1,) + out.shape)
-        grads = numpy.zeros((out.ndim - 1,) + out.shape)
+        deltas = np.zeros((out.ndim - 1,) + out.shape)
+        grads = np.zeros((out.ndim - 1,) + out.shape)
     for _ in range(niter):
 
         # calculate the diffs
         if diagdiff:
-            deltas[0][0:-1, :] = numpy.diff(out, axis=0)
-            deltas[1][:, :-1] = numpy.diff(out, axis=1)
+            deltas[0][0:-1, :] = np.diff(out, axis=0)
+            deltas[1][:, :-1] = np.diff(out, axis=1)
             deltas[2][0:-1, 0:-1] = (out[1:,1:] - out[:-1, :-1])
             deltas[3][0:-1, 0:-1] = (out[0:-1, 1:] - out[1:, :-1])
             grads = deltas
         else:
             for i in range(out.ndim - 1):
                 slicer = [slice(None, -1) if j == i else slice(None) for j in range(out.ndim)]
-                deltas[i][tuple(slicer)] = numpy.diff(out, axis=i)
+                deltas[i][tuple(slicer)] = np.diff(out, axis=i)
             if gf is None:
                 grads = deltas
             else:
@@ -277,31 +277,31 @@ def anisotropic_diffusion_mv(data, niter=1, kappa=50, gamma=0.1, voxelspacing=No
             for vnd in range(out.shape[-1]):
                 delta_kap2 = delta_kap2 + (grads[i, ..., vnd] / kappa_e[vnd])**2
             condgr = condgradient(delta_kap2, voxelspacing[i])
-            matrices.append(condgr[..., numpy.newaxis] * deltas[i])
+            matrices.append(condgr[..., np.newaxis] * deltas[i])
 
         # subtract a copy that has been shifted ('Up/North/West' in 3D case) by one
         # pixel. Don't ask questions. just do it. trust me.
         # for i in range(out.ndim - 1):
         #     slicer = [slice(1, None) if j == i else slice(None) for j in range(out.ndim)]
-        #     matrices[i][tuple(slicer)] = numpy.diff(matrices[i], axis=i)
+        #     matrices[i][tuple(slicer)] = np.diff(matrices[i], axis=i)
         if diagdiff:
-            matrices[0][1:, :] = numpy.diff(matrices[0], axis=0)
-            matrices[1][:, 1:] = numpy.diff(matrices[1], axis=1)
+            matrices[0][1:, :] = np.diff(matrices[0], axis=0)
+            matrices[1][:, 1:] = np.diff(matrices[1], axis=1)
             matrices[2][1:, 1:] = matrices[2][1:,1:] - matrices[2][:-1, :-1]
             matrices[3][1:, 1:] = matrices[3][0:-1, 1:] - matrices[3][1:, :-1]
         else:
             for i in range(out.ndim - 1):
                 slicer = [slice(1, None) if j == i else slice(None) for j in range(out.ndim)]
-                matrices[i][tuple(slicer)] = numpy.diff(matrices[i], axis=i)
+                matrices[i][tuple(slicer)] = np.diff(matrices[i], axis=i)
 
         # update the image
-        out += gamma * (numpy.sum(matrices, axis=0))
+        out += gamma * (np.sum(matrices, axis=0))
 
     return out
 
 
 #%%
 if __name__ == "__main__":
-    dat = numpy.random.rand(1000,1000,3)
+    dat = np.random.rand(1000,1000,3)
     fdat = anisotropic_diffusion_mv(dat, 10, diagdiff=True)
-    isinstance(numpy.array([1,2]), (tuple, list, numpy.ndarray))
+    isinstance(np.array([1,2]), (tuple, list, np.ndarray))

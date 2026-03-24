@@ -5,7 +5,6 @@ from drama import constants as cnst
 from drama import utils as drtls
 from scipy import ndimage
 import os
-from typing import Tuple, Optional
 
 #  to ignore the warnings by nan
 import warnings
@@ -13,9 +12,7 @@ import warnings
 warnings.simplefilter(action="ignore", category=RuntimeWarning)
 
 
-def read_scenario_California(matfile: str, smp_out: Optional[float] = None,
-                             rot_angle: Optional[float] = 0
-                             ) -> Tuple[dict, float]:
+def read_scenario_California(matfile: str, smp_out = 1e3, rot_angle = 0):
     """
     Read tsc and wind from mat file (in Claudia Pasquero's format)
     :param matfile:
@@ -90,14 +87,23 @@ def read_scenario_California(matfile: str, smp_out: Optional[float] = None,
         sst = ndimage.rotate(sst, rot_angle)
         lat = ndimage.rotate(lat, rot_angle)
         lon = ndimage.rotate(lon, rot_angle)
-        rot_m = np.array([[np.cos(np.radians(rot_angle)), np.sin(np.radians(rot_angle))],
+        rot_m = np.array([[ np.cos(np.radians(rot_angle)), np.sin(np.radians(rot_angle))],
                           [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
         wind_v = np.einsum("lk,ijk->ijl", rot_m, wind_v)
         tsc_v = np.einsum("lk,ijk->ijl", rot_m, tsc_v)
         # FIXME: temporary insertion
         wind_v=wind_v+tsc_v
-    dic_out = {'tsc': tsc_v, 'wnd': wind_v, 'sst': sst,
-               'lon': lon, 'lat': lat, 'grid_spacing': smp_out}
+    
+    dic_out = {
+        'tsc': tsc_v, 
+        'wnd': wind_v, 
+        'sst': sst,
+        'lon': lon, 
+        'lat': lat, 
+        'grid_spacing': smp_out,
+        'rot_angle': rot_angle*np.ones_like(lon)
+    }
+    
     return dic_out, smp_out
 
 

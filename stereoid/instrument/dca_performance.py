@@ -17,7 +17,7 @@ from drama.performance import sar as sar
 
 class ATIPerf(object):
     def __init__(self, nesz_data, b_ati, prod_res=2e3,
-                 f0=5.4e9, sys_coh=0.99, az_res=20, grg_res=5,
+                 f0=None, sys_coh=0.99, az_res=20, grg_res=5,
                  tau_ati=None):
         """
 
@@ -64,7 +64,8 @@ class ATIPerf(object):
     def sigma_dop(self, inc_0, sigma_0, coh_t=1, az=None, tau=None):
         if tau is None:
             tau = self.tau
-        sigma_fd = self.sigma_phase(inc_0, sigma_0, coh_t=coh_t, az=az) / np.pi / 2 / tau
+        # az, grg, pol
+        sigma_fd = self.sigma_phase(inc_0, sigma_0, coh_t=coh_t, az=az) / np.pi / 2 / tau[:,:,np.newaxis]
         return sigma_fd
 
     def sigma_vdop(self, inc_0, sigma_0, coh_t=1, az=None, tau=None):
@@ -78,7 +79,7 @@ class ATIPerf(object):
 class DCAPerf(object):
     def __init__(self, nesz_data, b_ati, prod_res,
                  tx_name='sentinel', rx_name='airbus_dual_rx',
-                 f0=5.4e9, sys_coh=0.99, az_res=20, grg_res=5,
+                 f0=None, sys_coh=0.99, az_res=20, grg_res=5,
                  tx_ant=None, rx_ant=None):
         """
 
@@ -200,8 +201,14 @@ class DCAPerf(object):
         # Need a better strategy for different values of PRF
         swths = self.sar_modes.inc2swath(inc_0, degree=degree)
         swths = np.broadcast_to(swths, snr.shape)
+        
+        # Wave mode: 
+        if self.sar_modes.short_name == 'WV':
+            swths = swths + 1
+            
         unique_swaths = np.unique(swths)
         sigma_fd = np.zeros_like(sigma_0_in)
+        
         for swth in unique_swaths:
             # print(swth)
             if swth > 0:
@@ -210,25 +217,39 @@ class DCAPerf(object):
                     # We need to filter
                     selected = np.where(swths == swth)
                     snr_ = snr[selected]
-                    sigma_fd_ = doppler_centroid.stripmap(12, self.grg_res, self.prod_res, numerical=True,
-                                                          snr_db=snr_, La2=None,
-                                                          v_ef=orbit_to_vel(698e3),
-                                                          az_res=self.az_res,
-                                                          rx_pat=self.rx_az_pat,
-                                                          tx_pat=self.tx_az_pat,
-                                                          f0=self.f0,
-                                                          prf=prf)
+                    
+                    # FIXME antenna length is hardcoded
+                    sigma_fd_ = doppler_centroid.stripmap(
+                        12, 
+                        self.grg_res, 
+                        self.prod_res, 
+                        numerical=True,
+                        snr_db=snr_, 
+                        La2=None,
+                        v_ef=orbit_to_vel(698e3),
+                        az_res=self.az_res,
+                        rx_pat=self.rx_az_pat,
+                        tx_pat=self.tx_az_pat,
+                        f0=self.f0,
+                        prf=prf)
+                    
                     sigma_fd[selected] = sigma_fd_
                 else:
                     snr_ = snr
-                    sigma_fd = doppler_centroid.stripmap(12, self.grg_res, self.prod_res, numerical=True,
-                                                         snr_db=snr_, La2=None,
-                                                         v_ef=orbit_to_vel(698e3),
-                                                         az_res=self.az_res,
-                                                         rx_pat=self.rx_az_pat,
-                                                         tx_pat=self.tx_az_pat,
-                                                         f0=self.f0,
-                                                         prf=prf)
+                    # FIXME antenna length is hardcoded
+                    sigma_fd = doppler_centroid.stripmap(
+                        12, 
+                        self.grg_res, 
+                        self.prod_res, 
+                        numerical=True,
+                        snr_db=snr_, 
+                        La2=None,
+                        v_ef=orbit_to_vel(698e3),
+                        az_res=self.az_res,
+                        rx_pat=self.rx_az_pat,
+                        tx_pat=self.tx_az_pat,
+                        f0=self.f0,
+                        prf=prf)
 
         return sigma_fd
 
@@ -239,7 +260,7 @@ class DCAPerf(object):
 
 
 def ATI_perf(Ltx=12, Lrx=2, rg_res=5, B_at=4.5, prod_res=1e3, v=4, phi=90, theta_i_range=(20, 45), NESZ=-20,
-             f0=5.4e9, overplot=False, fontsize=12, az_ovs=1.2, dtar=None, label=None,
+             f0=None, overplot=False, fontsize=12, az_ovs=1.2, dtar=None, label=None,
              sys_coh=0.99, az_res=None, linestyle=None, do_plot=True, theta_i=None, figsize=(6, 4)):
     if theta_i is None:
         theta_i = np.linspace(theta_i_range[0], theta_i_range[1])
@@ -283,14 +304,14 @@ def ATI_perf(Ltx=12, Lrx=2, rg_res=5, B_at=4.5, prod_res=1e3, v=4, phi=90, theta
         ax = plt.gca()
         ax.grid(True)
         plt.xlabel("Incident angle [deg]")
-        plt.ylabel("$\sigma_{v,r}$ [m/s]")
+        plt.ylabel(r"$\sigma_{v,r}$ [m/s]")
         plt.tight_layout()
         plt.xlim(theta_i_range)
     return sigma_fd, sigma_v
 
 
 def DCA_perf(Ltx=12, Lrx=12, rg_res=5, prod_res=1e3, v=4, phi=90, theta_i_range=(20, 45), NESZ=-20,
-             f0 = 5.4e9, overplot=False, fontsize=12, az_ovs=1.2, dtar=15, label=None,
+             f0 = None, overplot=False, fontsize=12, az_ovs=1.2, dtar=15, label=None,
              az_res=None, rx_pat=None, linestyle=None, do_plot=True, theta_i=None, figsize=(6, 4)):
     # L = np.sqrt(Ltx * Lrx)//
     if theta_i is None:
@@ -330,7 +351,7 @@ def DCA_perf(Ltx=12, Lrx=12, rg_res=5, prod_res=1e3, v=4, phi=90, theta_i_range=
         ax = plt.gca()
         ax.grid(True)
         plt.xlabel("Incident angle [deg]")
-        plt.ylabel("$\sigma_{v,r}$ [m/s]")
+        plt.ylabel(r"$\sigma_{v,r}$ [m/s]")
         plt.tight_layout()
         plt.xlim(theta_i_range)
 

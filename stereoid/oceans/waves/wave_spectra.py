@@ -16,13 +16,14 @@ S = 0.072  # Surface tension of water in N/m
 X_0 = 22e3  # Dimensionless fetch
 
 from scipy.constants import g
+from stereoid.oceans.forward_models.RIM_constants import constants as co
 
 # Sea water rel.dielectric constant
 epsilon_sw = complex(73, 18)
 # Constant in close agreement with [Thompson, 1988] Kudryavtsev [2005]
 d = 1 / 4
 # C-band radio wave number. Estimate of sea state from Sentinel-1 SAR imagery for maritime situation awareness 1.1, 5.6 cm
-kr = 2 * np.pi / 5.6e-2
+kr = 2 * np.pi / co.la_r #5.6e-2
 # Divide two intervals (small and large scale waves) [Kudryavstev, 2005]
 kd = d * kr
 # Mean square slope of enhanced roughness of the wave breaking zone [Kudryavstev, 2003]
@@ -312,7 +313,8 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     ## some required paramaters
     if fetch != 0:
         k_p = spec_peak(u_10, fetch)
-    if fetch == 0:
+    #if fetch == 0:
+    else:
         I_kp = np.argmax(S)
         k_p = k.ravel()[I_kp]
     k_wb = 2 * np.pi / 0.3
@@ -475,7 +477,8 @@ def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0, k_cut=None):
     ## some required paramaters
     if fetch != 0:
         k_p = spec_peak(u_10, fetch)
-    if fetch == 0:
+    #if fetch == 0:
+    else:
         I_kp = np.argmax(S)
         k_p = np.sqrt(kx.ravel()[I_kp] ** 2 + ky.ravel()[I_kp] ** 2)
     k_wb = 2 * np.pi / 0.3
@@ -678,6 +681,9 @@ def phi_func(x):
     f = x ** 4 / (1 + x ** 4)
     return f
 
+def phi_func_quad(x):
+    f = x ** 2 / (1 + x ** 2)
+    return f
 
 # based on Kudry et al. (2003) eqs. 19-28
 def tuning_param_wb(u_star, C, k):
@@ -721,6 +727,7 @@ def merge_spectra(B_lw, B_sw, k_x, k_y, k_l):
     # merge spectra
     k = np.sqrt(k_x ** 2 + k_y ** 2)
     f = phi_func((k / k_l) ** 2)  # I want to have multiple phi-functions, this one rolls off very fast
+    # f = phi_func_quad((k / k_l) ** 2) 
     B = (1 - f) * B_lw + f * B_sw
 
     # returns merged spectrum
@@ -742,9 +749,12 @@ def merge_spectra_polar(B_lw, B_sw, k, phi, k_l):
     -------
 
     '''
-    k, phi = np.meshgrid(k, phi)
-    f = phi_func((k / k_l) ** 2)  # I want to have multiple phi-functions, this one rolls off very fast
+    kgrid, phigrid = np.meshgrid(k, phi)
+    f = phi_func((kgrid / k_l) ** 2)  # I want to have multiple phi-functions, this one rolls off very fast
     B = (1 - f) * B_lw + f * B_sw
+
+    # import stereoid.oceans.visualization.wave_spectra_plot as wsplt
+    # wsplt.plot_merged_spec(B,B_lw,B_sw,k,phi,f)
 
     # returns merged spectrum
     return B
@@ -958,3 +968,155 @@ if __name__ == "__main__":
         plt.ylim( [ 1e-5, 1e5 ] );
         plt.show()
     '''
+
+def ww3_spec_from_moments(moments_ds,ndirs):
+
+# This function calculates the Maximum Entropy Method estimate of
+# the Directional Distribution of a wave field. Lygre & Krogstad, JPO V16 1986
+ 
+# From https://github.com/ardhuin/OPTOOLS/blob/main/MATLAB/MEM_calc.m and translated to python
+
+    deg2r   = np.pi/180
+    
+
+    # get a's and b's from th's and sth's
+    th1m    = moments_ds.th1m.values
+    th2m    = moments_ds.th2m.values
+    sth1m   = moments_ds.sth1m.values
+    sth2m   = moments_ds.sth1m.values
+    ef      = moments_ds.ef.values
+    nfreq   = th1m.shape[0]
+    nlat    = th1m.shape[1]
+    nlon    = th1m.shape[2]
+ 
+    m1 = np.abs(1 - 0.5*(sth1m*deg2r)**2)
+    m2 = np.abs(1 - 2*(sth2m*deg2r)**2)
+
+    a1 = np.cos(th1m*deg2r)*m1
+    b1 = np.sin(th1m*deg2r)*m1
+    a2 = np.cos(2*th2m*deg2r)*m2
+    b2 = np.sin(2*th2m*deg2r)*m2
+
+    # switch to Krogstad notation
+    d1 = a1
+    d2 = b1
+    d3 = a2
+    d4 = b2
+    c1 = d1 + d2*1j
+    c2 = d3 + d4*1j
+    p1 = (c1 - c2*np.conj(c1))/(1-np.abs(c1)**2)
+    p2 = c2 - c1*p1
+    x1 = 1 - p1*np.conj(c1) - p2*np.conj(c2)
+
+    # define directional domain, this is still in Datawell convention
+    dtheta = 360/ndirs
+    dthetar = dtheta*np.pi/180
+    direc = np.arange(0,360,dtheta)
+
+    # get distribution with "dtheta" degree resolution (still in right hand system)
+    # S is the directional distribution across all frequencies (:) and directions (n).
+    S = np.zeros((ndirs,nfreq,nlat,nlon),dtype=complex)
+    for n in range(0,len(direc)):
+        alpha=direc[n]*deg2r
+        e1 = np.cos(alpha) - 1j*np.sin(alpha)
+        e2 = np.cos(2*alpha) - 1j*np.sin(2*alpha)
+        y1 = np.abs(1 - p1*e1 - p2*e2)**2 
+        S[n,:,:,:] = x1/y1
+    S = np.real(S)
+
+    # normalize each frequency band by the total across all directions
+    # so that the integral of S(theta:f) is 1. Sn is the normalized directional
+    # distribution
+    tot = np.sum(S,axis=0) #* dthetar
+    Sn = S / tot
+
+    # calculate energy density by multiplying the energies at each frequency
+    # by the normalized directional distribution at that frequency
+    E = Sn * ef
+
+    NS = Sn
+    NE = E
+
+    # convert to a geographic coordinate frame
+    # ndirec = np.abs(direc-360)
+
+    # convert from direction towards to direction from
+    # ndirec = ndirec + 180
+    # ndirec = direc + 180
+    # ndirec[ndirec >= 360] -= 360
+    
+    # # the Energy and distribution arrays now don't go from 0-360.
+    # # They now go from 180-5 and then from 360-185. Create new Energy and
+    # # distribution matrices that go from 0-360.
+
+    # for ii in range(len(direc)):
+    #     ia = np.where(ndirec == direc[ii])[0]
+    #     if ia.size > 0:
+    #         idx = ia[0]
+    #         NE[ii, :, :, :] = E[idx, :, :, :]
+    #         NS[ii, :, :, :] = Sn[idx, :, :, :]
+    #     else:
+    #         print("\n Error converting to geographic coordinate frame !!!")
+
+    return NS, NE
+
+def ww3_spec_from_moments2(ws_in,ndirs,lat,lon,time):
+    
+    ws      = ws_in.sel(lat=lat, lon=lon, method='nearest')
+    ws      = ws.isel(time=time)
+    nfreqs  = len(ws.freq.values)
+    deg2r   = np.pi / 180
+
+    # inputs from wave spectrum
+    th1m    = ws.th1m.values
+    th2m    = ws.th2m.values
+    sth1m   = ws.sth1m.values
+    sth2m   = ws.sth1m.values
+    ef      = ws.ef.values
+ 
+    # get a's and b's from th's and sth's
+    m1      = np.abs(1 - 0.5*(sth1m*deg2r)**2)
+    m2      = np.abs(1 - 2*(sth2m*deg2r)**2)
+    a1      = np.cos(th1m*deg2r)*m1
+    b1      = np.sin(th1m*deg2r)*m1
+    a2      = np.cos(2*th2m*deg2r)*m2
+    b2      = np.sin(2*th2m*deg2r)*m2
+    	
+	# magic coefficients
+    c1      = a1+b1*1j
+    c2      = a2+b2*1j
+    c3      = np.multiply(c2,np.conjugate(c1))
+    c12     = np.absolute(np.multiply(c1,c1))
+    p1      = np.divide(c1-c3,(1-c12))
+    p2      = c2-np.multiply(c1,p1)
+    p12     = np.multiply(p1,np.conjugate(c1))
+    p22     = np.multiply(p2,np.conjugate(c2))
+    x1      = 1-p12-p22	
+	
+	# define directional domain
+    dtheta  = 360/ndirs
+    angles  = np.arange(0,360,dtheta)
+    dthetar = dtheta*deg2r
+	
+	# Directional distribution (right hand system, 0=East, 90=North)
+	# Dimension directions, f, lat, lon
+    S = np.zeros((ndirs,nfreqs),dtype=complex)
+    for n in range(0,ndirs):
+        alpha   = angles[n]*deg2r
+        e1      = np.cos(alpha)-np.sin(alpha)*1j
+        e2      = np.cos(2*alpha)-np.sin(2*alpha)*1j
+        y1      = np.absolute(1-np.multiply(p1,e1)-np.multiply(p2,e2))
+        # y1      = np.absolute(1-np.multiply(p1,e1))
+        y12     = np.multiply(y1,y1)
+        S[n]    = np.divide(x1,y12)
+    Sr = np.real(S)
+	
+	# Normalize each frequency	  
+    tot = np.sum(Sr,0)*dthetar	
+    Sn  = np.zeros(np.shape(Sr))
+    E   = np.zeros(np.shape(Sr))
+    for f in range(0,nfreqs):
+        Sn[:,f] = Sr[:,f]/tot[f]
+        E[:,f]  = Sn[:,f]*ef[f]
+	
+    return E,Sn

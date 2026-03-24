@@ -12,7 +12,7 @@ from stereoid.instrument import ObsGeo
 
 class SceneGenerator(object):
     def __init__(self, fwdm, shp, wspd=6, wdir=45, tsc=0,
-                 grid_spacing=1e3, wave_doppler_corr_length=20e3, cartesian=True):
+                 grid_spacing=1e3, wave_doppler_corr_length=20e3, cartesian=True, f0=None):
         """
 
         :param fwdm:
@@ -29,7 +29,7 @@ class SceneGenerator(object):
         self.wspd = wspd
         self.wdir = wdir
         self.tsc = 0
-        self.f0 = 5.4e9
+        self.f0 = f0
         self.grid_spacing = grid_spacing
         self.wave_doppler_corr_length = wave_doppler_corr_length
         self.cart = cartesian

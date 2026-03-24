@@ -8,9 +8,10 @@ from stereoid.oceans.waves.wave_spectra import Kudry_spec
 from stereoid.oceans.waves.wave_spectra import Kudry_spec_polar
 from stereoid.oceans.waves.wave_spectra import spec_peak
 from stereoid.oceans.forward_models.RIM_constants import constants as co
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
-
-def backscatter_Kudry2023_polar(S, k, phi, phi_w=0, theta=np.deg2rad(35), u_10=10, k_r=0):
+# ***** This is the one that is actually used *****
+def backscatter_Kudry2023_polar(S, k, phi, k_r, phi_w=0, theta=np.deg2rad(35), u_10=10):
     """
 
     Parameters
@@ -18,10 +19,10 @@ def backscatter_Kudry2023_polar(S, k, phi, phi_w=0, theta=np.deg2rad(35), u_10=1
     S: wave spectrum
     k: wave number
     phi: direction with respect to cross-track
+    k_r: wave number corrected for the bistatic geometry
     phi_w: wind direction
     theta: incident angle
     u_10: wind speed
-    k_r: wave number corrected for the bistatic geometry
 
     Returns
     -------
@@ -37,11 +38,6 @@ def backscatter_Kudry2023_polar(S, k, phi, phi_w=0, theta=np.deg2rad(35), u_10=1
     # wind stress
     u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)
 
-    # radar wave length
-    if k_r == 0:
-        la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
-        k_r = 2 * np.pi / la_r  # radar wave number
-
     # angular frequency and some conversions
     k_inv = 1 / k
     k_inv[0, 0] = 0
@@ -56,6 +52,11 @@ def backscatter_Kudry2023_polar(S, k, phi, phi_w=0, theta=np.deg2rad(35), u_10=1
     # we have to be careful, single sided B might be required
     B = k ** 4 * S  # saturation spectrum
     B[0, 0] = 0
+
+    # determine k_p
+    I_kp = np.argmax(np.sum(S, axis=0))
+    k_p = k[0,I_kp]
+    k_l = 10*k_p
 
     ### specular scattering
     # FIXME: not considered for now, do not use this script at low incident angles
@@ -139,6 +140,8 @@ def backscatter_Kudry2023_polar(S, k, phi, phi_w=0, theta=np.deg2rad(35), u_10=1
     # fraction of wave breakers
     # FIXME: check this, maybe the lowest k should be related to k_p (Lambda is only valid in the equilibrium range)
     I_lims = np.logical_and(k > 0, k < k_wb_r)
+    # I_lims = np.logical_and(k > k_l, k < k_wb_r)
+    # I_lims = np.logical_and(k > 4*k_p, k < k_wb_r)
     Lambda_int = np.sum(Lambda[I_lims] * dphi[I_lims] * dk[I_lims])
     A_wb = np.sum(Lambda[I_lims] * dphi[I_lims] * dk[I_lims] * np.cos(-phi[I_lims])) / Lambda_int
     q = co.c_q * Lambda_int  # eq. 27 in Kudry et al. (2005) and eq. 56 in Kudry et al. (2003)
@@ -154,10 +157,15 @@ def backscatter_Kudry2023_polar(S, k, phi, phi_w=0, theta=np.deg2rad(35), u_10=1
     # sigma_duc=np.array([sigma_wb_do, sigma_wb_up, sigma_wb_cr1, sigma_wb_cr2])
     dsigmadth = np.array([0, dsigmadt_br_VV, dsigmadt_br_HH, dsigmadt_wb])
 
+    # wsplt.plot_wave_breaking(S, k[0,:], phi[:,0], u_10)
+    # wsplt.plot_polar_spec(S, k[0,:], phi[:,0], title='merged wave spectrum (wavenumber, trig)', vmax=1, rad_lims=(0,1))
+    # wsplt.plot_polar_spec(np.log10(B), k[0,:], phi[:,0], title='merged curvature spectrum (wavenumber, trig)', vmax=-1, rad_lims=(0,1))
+    # wsplt.plot_wavenumber_spectra(S, k[0,:], phi[:,0], u10=u_10, k_p=k_p)
+
     return sigma_los, dsigmadth, q
 
 
-def backscatter_Kudry2023(S, kx, ky, dks, phi_w=0, theta=35, u_10=10, k_r=0, degrees: Optional[bool] = True):
+def backscatter_Kudry2023(S, kx, ky, dks, k_r, phi_w=0, theta=35, u_10=10, degrees: Optional[bool] = True):
     """
 
     Parameters
@@ -182,11 +190,6 @@ def backscatter_Kudry2023(S, kx, ky, dks, phi_w=0, theta=35, u_10=10, k_r=0, deg
         theta = np.deg2rad(theta)
         phi_w = np.deg2rad(phi_w)
     u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)
-
-    # radar wave length
-    if k_r == 0:
-        la_r = co.c / co.f_c  # radar wave length (this should be picked up from the Harmony cards)
-        k_r = 2 * np.pi / la_r  # radar wave number
 
     # angular frequency and some conversions
     k = np.sqrt(kx ** 2 + ky ** 2)
@@ -315,13 +318,13 @@ def backscatter_Kudry2023(S, kx, ky, dks, phi_w=0, theta=35, u_10=10, k_r=0, deg
 # Kudryavtsev et al. (2005) backscatter
 # for a bistatic system, a polarization rotation is required for each scattering mechanism 'backscatter_Kudry2005'
 # for bi-static variants, rotate the input spectrum and wind speed by -alpha/2 or alpha/2
-def backscatter_Kudry2005(S, kx, ky, dks,
+def backscatter_Kudry2005(S, kx, ky, dks, 
+                          k_r: float =0,
                           phi_w: Optional[float] = 0,
                           theta: Optional[float] = 35,
                           alpha: Optional[float] = 0,
                           pol: Optional[str] = 'V',
                           u_10: Optional[float] = 10,
-                          k_r: Optional[float] = 0,
                           degrees: Optional[bool] = True):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
@@ -401,6 +404,7 @@ def backscatter_Kudry2005(S, kx, ky, dks,
     k_b = 2 * k_r * np.sin(theta_prime)  # check this np.absolute()
 
     # reflection coefficients (for each local incidence angle)
+    # FIXME: we ignore the effects of along-track slope on H pol (could be relevant for bistatic?)
     G = scattering_coeff(theta_prime, pol=pol)
 
     # recompute the spectrum for the wave numbers k_b # this has to be fixed, it works with a double sided spectrum
@@ -441,11 +445,14 @@ def backscatter_Kudry2005(S, kx, ky, dks,
     # wave breaking backscatter
     s_break = s_0wb * (1 + M_wb * co.theta_wb * A_wb)
 
+    if q > 1:
+        print('hi')
+
     return s_spec, s_bragg, s_break, q  # output: NRCS of specular reflection, Bragg scattering and wave breaking + fraction
 
 
 # this is based on Kudryavtsev et al. (2019)
-def backscatter_crosspol_polar(S, k, phi, theta=35, u_10=20, k_r=0, fetch=500E3):
+def backscatter_crosspol_polar(S, k, phi, k_r, theta=35, u_10=20, fetch=500E3):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
     # dks: two-dimensional wave number resolution of the spectrum
@@ -496,7 +503,7 @@ def backscatter_crosspol_polar(S, k, phi, theta=35, u_10=20, k_r=0, fetch=500E3)
 
 
 # this is based on Kudryavtsev et al. (2019)
-def backscatter_crosspol(S, kx, ky, dks, theta=35, alpha=0, u_10=20, k_r=0, fetch=500E3, degrees=True):
+def backscatter_crosspol(S, kx, ky, dks, k_r=0, theta=35, alpha=0, u_10=20, fetch=500E3, degrees=True):
     # S: long-wave two-dimensional spectrum
     # kx,ky: wave numbers
     # dks: two-dimensional wave number resolution of the spectrum
@@ -673,11 +680,11 @@ if __name__ == '__main__':
             print(s_bragg_vv, s_break)
 
             if i == 0:
-                plt.plot(theta_i[i], 10 * np.log10(s_spec * (1 - q)), 'b*', label='$\sigma_{sp}$')
-                plt.plot(theta_i[i], 10 * np.log10(s_bragg_vv * (1 - q)), 'g*', label='$\sigma_{br,vv}$')
-                plt.plot(theta_i[i], 10 * np.log10(s_bragg_hh * (1 - q)), 'y*', label='$\sigma_{br,hh}$')
-                # plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'y*', label='$\sigma_{br,vv}$' )
-                plt.plot(theta_i[i], 10 * np.log10(s_break * q), 'r*', label='$\sigma_{wb}$')
+                plt.plot(theta_i[i], 10 * np.log10(s_spec * (1 - q)), 'b*', label=r'$\sigma_{sp}$')
+                plt.plot(theta_i[i], 10 * np.log10(s_bragg_vv * (1 - q)), 'g*', label=r'$\sigma_{br,vv}$')
+                plt.plot(theta_i[i], 10 * np.log10(s_bragg_hh * (1 - q)), 'y*', label=r'$\sigma_{br,hh}$')
+                # plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'y*', label=r'$\sigma_{br,vv}$' )
+                plt.plot(theta_i[i], 10 * np.log10(s_break * q), 'r*', label=r'$\sigma_{wb}$')
 
             if i != 0:
                 plt.plot(theta_i[i], 10 * np.log10(s_spec * (1 - q)), 'b*')
@@ -725,46 +732,46 @@ if __name__ == '__main__':
     plt.show()
 
     # RIM
-    '''
-    plt.figure(figsize=(15,5))
-    for j in range( 0, 3 ):
-        phi_w=j*90.0
+    # '''
+    # plt.figure(figsize=(15,5))
+    # for j in range( 0, 3 ):
+    #     phi_w=j*90.0
 
-        # wave spectrum using Elfouhaily et al. (1997)
-        u_10 = 10
-        fetch = 500E3
-        B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks )
-        S = np.where( k > 0, B * k ** -4, 0 )
+    #     # wave spectrum using Elfouhaily et al. (1997)
+    #     u_10 = 10
+    #     fetch = 500E3
+    #     B, _, _, _ = Kudry_spec( k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks )
+    #     S = np.where( k > 0, B * k ** -4, 0 )
 
-        plt.subplot( 1, 3, j + 1 )
-        plt.grid('on')
-        theta_i = np.arange( 1, 80, 2 )
-        for i in range( 0, len( theta_i ) ):
-            s_spec, s_bragg, s_break, q = backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ], pol = 'V', u_10 = u_10, k_r = 0 )
-            sigma_los, dsigmadth, q=backscatter_Kudry2023(S, k_x, k_y, dks,phi_w=phi_w,theta=theta_i[i], u_10=u_10, k_r=0, degrees = True)
-            #s_spec=sigma_los[0]
-            s_bragg_vv=sigma_los[1]
-            s_bragg_hh = sigma_los[2]
-            #s_break=sigma_los[3]
+    #     plt.subplot( 1, 3, j + 1 )
+    #     plt.grid('on')
+    #     theta_i = np.arange( 1, 80, 2 )
+    #     for i in range( 0, len( theta_i ) ):
+    #         s_spec, s_bragg, s_break, q = backscatter_Kudry2005( S, k_x, k_y, dks, phi_w, theta = theta_i[ i ], pol = 'V', u_10 = u_10, k_r = 0 )
+    #         sigma_los, dsigmadth, q=backscatter_Kudry2023(S, k_x, k_y, dks,phi_w=phi_w,theta=theta_i[i], u_10=u_10, k_r=0, degrees = True)
+    #         #s_spec=sigma_los[0]
+    #         s_bragg_vv=sigma_los[1]
+    #         s_bragg_hh = sigma_los[2]
+    #         #s_break=sigma_los[3]
 
-            if i == 0:
-                plt.plot( theta_i[ i ], 10 * np.log10( s_spec * (1 - q) ), 'b*', label='$\sigma_{sp}$' )
-                plt.plot( theta_i[ i ], 10 * np.log10( s_bragg_vv * (1 - q) ), 'g*', label='$\sigma_{br,vv}$' )
-                plt.plot( theta_i[i], 10 * np.log10(s_bragg_hh * (1 - q)), 'y*', label='$\sigma_{br,hh}$')
-                #plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'y*', label='$\sigma_{br,vv}$' )
-                plt.plot( theta_i[ i ], 10 * np.log10( s_break * q ), 'r*', label='$\sigma_{wb}$' )
+    #         if i == 0:
+    #             plt.plot( theta_i[ i ], 10 * np.log10( s_spec * (1 - q) ), 'b*', label='$\sigma_{sp}$' )
+    #             plt.plot( theta_i[ i ], 10 * np.log10( s_bragg_vv * (1 - q) ), 'g*', label='$\sigma_{br,vv}$' )
+    #             plt.plot( theta_i[i], 10 * np.log10(s_bragg_hh * (1 - q)), 'y*', label='$\sigma_{br,hh}$')
+    #             #plt.plot( theta_i[ i ], 10 * np.log10( s_bragg * (1 - q) ), 'y*', label='$\sigma_{br,vv}$' )
+    #             plt.plot( theta_i[ i ], 10 * np.log10( s_break * q ), 'r*', label='$\sigma_{wb}$' )
 
-            if i != 0:
-                plt.plot( theta_i[ i ], 10 * np.log10( s_spec * (1 - q) ), 'b*' )
-                plt.plot( theta_i[ i ], 10 * np.log10( s_bragg_vv * (1 - q) ), 'g*' )
-                plt.plot( theta_i[i], 10 * np.log10( s_bragg_hh * (1 - q)), 'y*')
-                #plt.plot( theta_i[i], 10 * np.log10( s_bragg * (1 - q)), 'y*')
-                plt.plot( theta_i[ i ], 10 * np.log10( s_break * q ), 'r*' )
+    #         if i != 0:
+    #             plt.plot( theta_i[ i ], 10 * np.log10( s_spec * (1 - q) ), 'b*' )
+    #             plt.plot( theta_i[ i ], 10 * np.log10( s_bragg_vv * (1 - q) ), 'g*' )
+    #             plt.plot( theta_i[i], 10 * np.log10( s_bragg_hh * (1 - q)), 'y*')
+    #             #plt.plot( theta_i[i], 10 * np.log10( s_bragg * (1 - q)), 'y*')
+    #             plt.plot( theta_i[ i ], 10 * np.log10( s_break * q ), 'r*' )
 
 
 
-        plt.ylim( -40, 20 )
-        plt.legend()
-    plt.show()
-    '''
+    #     plt.ylim( -40, 20 )
+    #     plt.legend()
+    # plt.show()
+    # '''
     # '''
