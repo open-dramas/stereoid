@@ -633,7 +633,7 @@ def run_inversion(inv_config_path, overrides=None):
             print(f'Overriding config option {key}: {value}')
             
             if key == 'run_name':
-                run_dir = os.path.join(getattr(par,'main_path'),'RESULTS',value)
+                run_dir = os.path.join(getattr(par,'fwd_model_dir'),value)
                 setattr(par,'run_dir',run_dir)
                 setattr(par_fwd,'run_dir',run_dir)
     
