@@ -189,7 +189,10 @@ def read_L1_xr(l1_dir: str, par):
     # Filter and resample cutoff
     for sat in cutoff_data['sat']:
         for pol in cutoff_data['pol']:
-            cutoff = cutoff_data['cut_off'].sel(dict(sat=sat,pol=pol)).values
+            if 'cut_off' in cutoff_data:
+                cutoff = cutoff_data['cut_off'].sel(dict(sat=sat,pol=pol)).values
+            else:
+                cutoff = cutoff_data['cutoff'].sel(dict(sat=sat,pol=pol)).values
             if getattr(par,'filter_l1c'):
                 cutoff = median_filter(cutoff,(filt_cutoff, filt_cutoff))
             
