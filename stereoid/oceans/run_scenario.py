@@ -607,7 +607,7 @@ def worker_lut(*args):
 
 
 
-def run_inversion(inv_config_path):
+def run_inversion(inv_config_path, overrides=None):
     """Runs the harmony/stereoid inversion based on a user-specified 
     configuration file for L2 product generation. 
     Refer to Harmony Oceans and Air-Sea Interations ATBD for details.
@@ -623,7 +623,21 @@ def run_inversion(inv_config_path):
     
     # -- Read params
     par             = read_inv_config(inv_config_path)
-    run_dir         = getattr(par,'run_dir')
+    
+    # -- Check for parameter overrides (for modifying params in batch scripts)
+    if overrides is not None:
+        for key, value in overrides.items():
+            setattr(par, key, value)
+            print(f'Overriding config option {key}: {value}')
+            
+            if key == 'run_name':
+                run_dir = os.path.join(getattr(par,'main_path'),'RESULTS',value)
+                setattr(par,'run_dir',run_dir)
+    
+                if not os.path.exists(run_dir):
+                    os.makedirs(run_dir)
+    
+    run_dir = getattr(par,'run_dir')
     
     # -- Read LUTs
     lut = read_tools.read_lut_xr(par)

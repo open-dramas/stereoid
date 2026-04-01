@@ -983,7 +983,7 @@ def make_SAR_spectra(
                         spec_out['crspec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp_nf[sat][pol])).T
 
                     # plot for debugging
-                    # wsplt.plot_sar_spec(spec_out,'crspec_r_nf',ii,jj,sat,pol_)
+                    # wsplt.plot_sar_spec(spec_out,'crspec_r',ii,jj,sat,pol_)
 
             # cut-off and macs
             dic_angles = {"S1": S1_angles, "HA": HA_angles, "HB": HB_angles}
