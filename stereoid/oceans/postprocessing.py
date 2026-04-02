@@ -11,7 +11,6 @@ from reportlab.lib.units import cm
 import io
 
 import stereoid.oceans.visualization.geo_plot as gplt
-import stereoid.oceans.run_scenario as run_scenario
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 
 def write_report_inv(params_inv,params_fwd):
@@ -30,7 +29,7 @@ def write_report_inv(params_inv,params_fwd):
     
     # Paths
     run_dir         = getattr(params_inv,'run_dir')
-    output_pdf      = os.path.join(run_dir,f'swb_report_{tnowshort}.pdf')
+    output_pdf      = os.path.join(run_dir,f'swb_report_inv_{tnowshort}.pdf')
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     
     # Level 1
@@ -41,9 +40,7 @@ def write_report_inv(params_inv,params_fwd):
 
     # Level 2
     l2_file         = f'L2_{pattern}.nc'
-    resi_file       = f'L2_residuals_{pattern}.nc'
     l2Path          = os.path.join(run_dir,'L2',l2_file)
-    resi_path       = os.path.join(run_dir,'L2',resi_file)
 
     # === Set up PDF document ===
     doc         = SimpleDocTemplate(output_pdf, pagesize=A4, leftMargin=1*cm,rightMargin=1*cm,topMargin=1.5*cm,bottomMargin=1*cm)

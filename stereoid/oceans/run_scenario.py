@@ -311,24 +311,24 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         run_name = getattr(par,'run_name')
         int_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
         
-        if os.path.isfile(int_file):
-            print('L1b result file found.')
-            l1b_sim = xr.open_dataset(int_file)
-            setattr(par, 'save_intermediate_vars', False)
-        else:
-            print("Simulating backscatter and Doppler (L1b)")
-            l1b_sim = bkscatter_doppler.backscatter_doppler(
-                ws,
-                model,
-                obs_geo, 
-                mod_transfer,
-                wn,
-                None, # Pre-assigned fetch is for LUT generation
-                par,
-            )
+        # if os.path.isfile(int_file):
+        #     print('L1b result file found.')
+        #     l1b_sim = xr.open_dataset(int_file)
+        #     setattr(par, 'save_intermediate_vars', False)
+        # else:
+        print("Simulating backscatter and Doppler (L1b)")
+        l1b_sim = bkscatter_doppler.backscatter_doppler(
+            ws,
+            model,
+            obs_geo, 
+            mod_transfer,
+            wn,
+            None, # Pre-assigned fetch is for LUT generation
+            par,
+        )
         
-            # Save noise-free L1b data
-            write_tools.save_l1b(l1b_sim, par, noise=0)
+        # Save noise-free L1b data
+        write_tools.save_l1b(l1b_sim, par, noise=0)
     
         if getattr(par,'noise') is True:
             dgeom = {
@@ -704,4 +704,4 @@ def run_inversion(inv_config_path, overrides=None):
     l2_out['spec_run'] = getattr(par_fwd,'spec_run')
     
     write_tools.save_L2(l2_out, par)
-    postprocessing.write_report_inv(par,par_inv)
+    postprocessing.write_report_inv(par,par_fwd)
