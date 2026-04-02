@@ -9,23 +9,18 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib import colors
 from reportlab.lib.units import cm
 import io
-import subprocess
 
 import stereoid.oceans.visualization.geo_plot as gplt
 import stereoid.oceans.run_scenario as run_scenario
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 
-def write_report_inv(params_inv):
+def write_report_inv(params_inv,params_fwd):
     
     print('Generating processing report...')
     
     tnowshort       = datetime.now().strftime("%Y%m%dT%H%M")
     tnowlong        = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     # commit_hash     = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"]).strip().decode()
-
-    # Model inputs
-    param_file_fwd  = getattr(params_inv,'fwd_config_file')
-    params_fwd      = run_scenario.read_fwd_config(param_file_fwd)
         
     # Attributes
     dau             = getattr(params_inv,'dau')

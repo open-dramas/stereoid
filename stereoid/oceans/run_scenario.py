@@ -704,4 +704,4 @@ def run_inversion(inv_config_path, overrides=None):
     l2_out['spec_run'] = getattr(par_fwd,'spec_run')
     
     write_tools.save_L2(l2_out, par)
-    postprocessing.write_report_inv(par)
+    postprocessing.write_report_inv(par,par_inv)
