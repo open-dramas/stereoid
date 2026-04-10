@@ -9,23 +9,17 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib import colors
 from reportlab.lib.units import cm
 import io
-import subprocess
 
 import stereoid.oceans.visualization.geo_plot as gplt
-import stereoid.oceans.run_scenario as run_scenario
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 
-def write_report_inv(params_inv):
+def write_report_inv(params_inv,params_fwd):
     
     print('Generating processing report...')
     
     tnowshort       = datetime.now().strftime("%Y%m%dT%H%M")
     tnowlong        = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    commit_hash     = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"]).strip().decode()
-
-    # Model inputs
-    param_file_fwd  = getattr(params_inv,'fwd_config_file')
-    params_fwd      = run_scenario.read_fwd_config(param_file_fwd)
+    # commit_hash     = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"]).strip().decode()
         
     # Attributes
     dau             = getattr(params_inv,'dau')
@@ -35,7 +29,7 @@ def write_report_inv(params_inv):
     
     # Paths
     run_dir         = getattr(params_inv,'run_dir')
-    output_pdf      = os.path.join(run_dir,f'swb_report_{tnowshort}.pdf')
+    output_pdf      = os.path.join(run_dir,f'swb_report_inv_{tnowshort}.pdf')
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     
     # Level 1
@@ -46,9 +40,7 @@ def write_report_inv(params_inv):
 
     # Level 2
     l2_file         = f'L2_{pattern}.nc'
-    resi_file       = f'L2_residuals_{pattern}.nc'
     l2Path          = os.path.join(run_dir,'L2',l2_file)
-    resi_path       = os.path.join(run_dir,'L2',resi_file)
 
     # === Set up PDF document ===
     doc         = SimpleDocTemplate(output_pdf, pagesize=A4, leftMargin=1*cm,rightMargin=1*cm,topMargin=1.5*cm,bottomMargin=1*cm)
@@ -60,7 +52,7 @@ def write_report_inv(params_inv):
     elements.append(Paragraph("Harmony SWB Report", styles["Title"]))
     elements.append(Paragraph(f'Run name: {getattr(params_inv,'run_name')}', styles["BodyText"]))
     elements.append(Paragraph(f'Created on {tnowlong}', styles["BodyText"]))
-    elements.append(Paragraph(f'SWB version: {commit_hash}', styles["BodyText"]))
+    # elements.append(Paragraph(f'SWB version: {commit_hash}', styles["BodyText"]))
     elements.append(Spacer(1, 10))
 
 

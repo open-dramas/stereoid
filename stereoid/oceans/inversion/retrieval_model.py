@@ -365,35 +365,49 @@ class RetrievalModel(object):
                     j1 = j1a + j1b + j1d0
 
                     # Get best overall fit
-                    v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
-
-                    # find an updated estimate of the iwa from the cut-off and iterate one more time
-                    if it == 0:
-                        coff_err = cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv
-                        j2 = np.sum(coff_err ** 2, axis=-1)
+                    if np.isnan(j1).all():
+                        wnd_u[ind]          = np.nan
+                        wnd_v[ind]          = np.nan
+                        wave_dop[ind]       = np.nan
+                        j1amat[ind]         = np.nan
+                        j1bmat[ind]         = np.nan
+                        j1d0mat[ind]        = np.nan
+                        u0_err_mat[ind]     = np.nan
+                        v0_err_mat[ind]     = np.nan
+                        nrcs_err_mat[ind]   = np.nan
+                        macs_err_mat[ind]   = np.nan
+                        coff_err_mat[ind]   = np.nan
                         
-                        cut_off_ind = np.argmin(j2)
+                    else:
+                        v_ind, u_ind = np.unravel_index(np.nanargmin(j1), j1.shape)
 
-                        # for whenever you do not want to use the cutoff (in par file set no_iwa=1)
-                        if np.mean(cut_off_tv) == 0:
-                            cut_off_ind = 0
+                        # find an updated estimate of the iwa from the cut-off and iterate one more time
+                        if it == 0:
+                            coff_err = cut_off_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], pol=pol_ind).values - cut_off_tv
+                            j2 = np.sum(coff_err ** 2, axis=-1)
+                            
+                            cut_off_ind = np.argmin(j2)
 
-                # get stress-equivalent wind speed
-                wnd_u[ind] = self.fwdm.w_u[u_ind]
-                wnd_v[ind] = self.fwdm.w_v[v_ind]
+                            # for whenever you do not want to use the cutoff (in par file set no_iwa=1)
+                            if np.mean(cut_off_tv) == 0:
+                                cut_off_ind = 0
 
-                # get wave-Doppler
-                wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
+                    # get stress-equivalent wind speed
+                    wnd_u[ind] = self.fwdm.w_u[u_ind]
+                    wnd_v[ind] = self.fwdm.w_v[v_ind]
 
-                # Update cost function values
-                j1amat[ind]         = j1a[v_ind, u_ind] # type: ignore
-                j1bmat[ind]         = j1b[v_ind, u_ind] # type: ignore
-                j1d0mat[ind]        = j1d0[v_ind, u_ind]
-                u0_err_mat[ind]     = np.squeeze(u0_err)[u_ind]
-                v0_err_mat[ind]     = np.squeeze(v0_err)[v_ind]
-                nrcs_err_mat[ind]   = nrcs_err[v_ind, u_ind] # type: ignore
-                macs_err_mat[ind]   = macs_err[v_ind, u_ind] # type: ignore
-                coff_err_mat[ind]   = coff_err[cut_off_ind,:] # type: ignore
+                    # get wave-Doppler
+                    wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values
+
+                    # Update cost function values
+                    j1amat[ind]         = j1a[v_ind, u_ind] # type: ignore
+                    j1bmat[ind]         = j1b[v_ind, u_ind] # type: ignore
+                    j1d0mat[ind]        = j1d0[v_ind, u_ind]
+                    u0_err_mat[ind]     = np.squeeze(u0_err)[u_ind]
+                    v0_err_mat[ind]     = np.squeeze(v0_err)[v_ind]
+                    nrcs_err_mat[ind]   = nrcs_err[v_ind, u_ind] # type: ignore
+                    macs_err_mat[ind]   = macs_err[v_ind, u_ind] # type: ignore
+                    coff_err_mat[ind]   = coff_err[cut_off_ind,:] # type: ignore
 
         # Return flattened outputs to original shape
         wave_dop        = wave_dop.reshape(shp_in)

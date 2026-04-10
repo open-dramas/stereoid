@@ -326,7 +326,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
                 None, # Pre-assigned fetch is for LUT generation
                 par,
             )
-        
+            
             # Save noise-free L1b data
             write_tools.save_l1b(l1b_sim, par, noise=0)
     
@@ -607,7 +607,7 @@ def worker_lut(*args):
 
 
 
-def run_inversion(inv_config_path):
+def run_inversion(inv_config_path, overrides=None):
     """Runs the harmony/stereoid inversion based on a user-specified 
     configuration file for L2 product generation. 
     Refer to Harmony Oceans and Air-Sea Interations ATBD for details.
@@ -622,8 +622,25 @@ def run_inversion(inv_config_path):
     """
     
     # -- Read params
-    par             = read_inv_config(inv_config_path)
-    run_dir         = getattr(par,'run_dir')
+    par     = read_inv_config(inv_config_path)
+    par_fwd = read_fwd_config(getattr(par,'fwd_config_file'))
+    
+    # -- Check for parameter overrides (for modifying params in batch scripts)
+    if overrides is not None:
+        for key, value in overrides.items():
+            setattr(par, key, value)
+            setattr(par_fwd, key, value)
+            print(f'Overriding config option {key}: {value}')
+            
+            if key == 'run_name':
+                run_dir = os.path.join(getattr(par,'fwd_model_dir'),value)
+                setattr(par,'run_dir',run_dir)
+                setattr(par_fwd,'run_dir',run_dir)
+    
+                if not os.path.exists(run_dir):
+                    os.makedirs(run_dir)
+    
+    run_dir = getattr(par,'run_dir')
     
     # -- Read LUTs
     lut = read_tools.read_lut_xr(par)
@@ -642,7 +659,6 @@ def run_inversion(inv_config_path):
     # -- Read prior(s)
     # This is used as an initial guess for the wind direction and speed. 
     # Operationally this would come from a numerical weather model
-    par_fwd     = read_fwd_config(getattr(par,'fwd_config_file'))
     model, _    = scene_tools.read_scene(par_fwd)
     dir0        = model['wnd_dir']
     norm0       = model['wnd_norm']
@@ -688,4 +704,4 @@ def run_inversion(inv_config_path):
     l2_out['spec_run'] = getattr(par_fwd,'spec_run')
     
     write_tools.save_L2(l2_out, par)
-    postprocessing.write_report_inv(par)
+    postprocessing.write_report_inv(par,par_fwd)

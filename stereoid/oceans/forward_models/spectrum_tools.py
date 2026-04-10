@@ -891,7 +891,7 @@ def make_SAR_spectra(
                 # # on this grid the SAR spectrum is computed
                 # get long-wave spectrum as the average of
                 spec_count = 0
-                ws_dir = ws.dir
+                ws_dir = 90 - (ws.dir - 180)
                 E = np.zeros((ws.freq.values.shape[0],ws.dir.values.shape[0]))
                 # These loops add up the spectra over the region designated by spec_samp and averages them
                 # This can probably be done more efficiently
@@ -983,7 +983,7 @@ def make_SAR_spectra(
                         spec_out['crspec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp_nf[sat][pol])).T
 
                     # plot for debugging
-                    # wsplt.plot_sar_spec(spec_out,'crspec_r_nf',ii,jj,sat,pol_)
+                    # wsplt.plot_sar_spec(spec_out,'crspec_r',ii,jj,sat,pol_)
 
             # cut-off and macs
             dic_angles = {"S1": S1_angles, "HA": HA_angles, "HB": HB_angles}
