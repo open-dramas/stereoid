@@ -659,9 +659,15 @@ def run_inversion(inv_config_path, overrides=None):
     # -- Read prior(s)
     # This is used as an initial guess for the wind direction and speed. 
     # Operationally this would come from a numerical weather model
-    model, _    = scene_tools.read_scene(par_fwd)
-    dir0        = model['wnd_dir']
-    norm0       = model['wnd_norm']
+    # Also used for performance assessment in postprocessing
+    if os.path.isfile(os.path.join(run_dir,'input_scene','input_scene.nc')):
+        input_scene = xr.open_dataset(os.path.join(run_dir,'input_scene','input_scene.nc'))
+        dir0        = np.arctan2(input_scene['wnd_v'].values, input_scene['wnd_u'].values)
+        norm0       = np.sqrt(input_scene['wnd_v'].values**2 + input_scene['wnd_u'].values**2)
+    else:
+        model, _    = scene_tools.read_scene(par_fwd)
+        dir0        = model['wnd_dir']
+        norm0       = model['wnd_norm']
 
     # -- Compute Geometry
     print('Compute geometry')

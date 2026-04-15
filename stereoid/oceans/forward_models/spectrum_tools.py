@@ -891,7 +891,9 @@ def make_SAR_spectra(
                 # # on this grid the SAR spectrum is computed
                 # get long-wave spectrum as the average of
                 spec_count = 0
-                ws_dir = 90 - (ws.dir - 180)
+                # ws_dir = 90 - (ws.dir - 180)
+                ws_dir = (270 - ws.dir) % 360
+                ws_dir = np.sort(ws_dir)
                 E = np.zeros((ws.freq.values.shape[0],ws.dir.values.shape[0]))
                 # These loops add up the spectra over the region designated by spec_samp and averages them
                 # This can probably be done more efficiently

@@ -56,7 +56,8 @@ def fwd_model_rim(lut, obs_geo, par):
 
 def mask_invalid_retrieval(
     w_u, 
-    w_v, 
+    w_v,
+    wave_dop, 
     j1a,
     j1b,
     j1d0, 
@@ -67,14 +68,17 @@ def mask_invalid_retrieval(
         
     w_u[np.where(j1a > threshold_j)] = np.nan
     w_v[np.where(j1a > threshold_j)] = np.nan
+    wave_dop[np.where(j1a > threshold_j)] = np.nan
     
     w_u[np.where(j1b > threshold_j)] = np.nan
     w_v[np.where(j1b > threshold_j)] = np.nan
+    wave_dop[np.where(j1b > threshold_j)] = np.nan
     
     w_u[np.where(j1d0 > threshold_j)] = np.nan
     w_v[np.where(j1d0 > threshold_j)] = np.nan
+    wave_dop[np.where(j1d0 > threshold_j)] = np.nan
     
-    return w_u, w_v
+    return w_u, w_v, wave_dop
 
 
 def mask_invalid_nrcs(
@@ -127,11 +131,16 @@ def filter_nrcs(
     tmp = nan_gaussian_filter(cut_off, sigma=(rfac / 2), axes=(0,1))
     lr_cut_off = tmp[::rfac, ::rfac, ...]
 
-    tmp = nan_gaussian_filter(wnd_dir, sigma=(rfac / 2), axes=(0,1))
-    lr_wnd_dir = tmp[::rfac, ::rfac]
+    wnd_u = wnd_norm * np.cos(wnd_dir)
+    wnd_v = wnd_norm * np.sin(wnd_dir)
+    tmp_u = nan_gaussian_filter(wnd_u, sigma=(rfac / 2), axes=(0,1))
+    tmp_v = nan_gaussian_filter(wnd_v, sigma=(rfac / 2), axes=(0,1))
     
-    tmp = nan_gaussian_filter(wnd_norm, sigma=(rfac / 2), axes=(0,1))
-    lr_wnd_norm = tmp[::rfac, ::rfac]
+    tmp_n = np.sqrt(tmp_u**2+tmp_v**2)
+    lr_wnd_norm = tmp_n[::rfac, ::rfac]
+    
+    tmp_d = np.arctan2(tmp_v,tmp_u)
+    lr_wnd_dir = tmp_d[::rfac, ::rfac]
     
     lr_incm = incm[::rfac]
     
@@ -186,6 +195,9 @@ def retrieve_wind(
         dir0    = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
     if norm0 is None:
         norm0   = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
+
+    idx         = norm0 < 4
+    nrcs[idx]   = np.nan
 
     wnd_dir0    = dir0.copy()
     wnd_norm0   = norm0.copy()
@@ -259,7 +271,7 @@ def retrieve_wind(
         wnd_norm0    = np.sqrt(wnd_u_tmp**2 + wnd_v_tmp**2)
 
     # mask invalid retrievals
-    wnd_u, wnd_v = mask_invalid_retrieval(wnd_u, wnd_v, j1a, j1b, j1d0, getattr(par,'threshold_cost'))
+    wnd_u, wnd_v, wave_dop = mask_invalid_retrieval(wnd_u, wnd_v, wave_dop, j1a, j1b, j1d0, getattr(par,'threshold_cost'))
 
     # apply filter to estimated Dopplers
     if output_filt_len is not None:

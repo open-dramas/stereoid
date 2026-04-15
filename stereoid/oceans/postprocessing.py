@@ -59,33 +59,42 @@ def write_report_inv(params_inv,params_fwd):
     # === Read data ===
     
     # Input scene
-    model, _  = scene_tools.read_scene(params_fwd)
-    modelData = xr.Dataset(
-        data_vars=dict(
-            wnd_u       = (["az", "grg"], model['wnd_u']),
-            wnd_v       = (["az", "grg"], model['wnd_v']),
-            wnd_norm    = (["az", "grg"], model['wnd_norm']),
-            wnd_dir     = (["az", "grg"], model['wnd_dir']),
-            tsc_u       = (["az", "grg"], model['tsc_u']),
-            tsc_v       = (["az", "grg"], model['tsc_v']),
-            tsc_dir     = (['az','grg'], np.arctan2(model['tsc_v'], model['tsc_u'])),
-        ),
-        coords=dict(
-            longitude   = (["az", "grg"], model['longitude']),
-            latitude    = (["az", "grg"], model['latitude'])
-        ),
-        attrs=dict(
-            dx          = model['dx'],
-            dy          = model['dy'],
-        )
-    )
-    if 'wave_breaking' in model.keys():
-        modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
-    if 'depth' in model.keys():
-        modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
+    if os.path.isfile(os.path.join(run_dir,'input_scene','input_scene.nc')):
+        modelData           = xr.open_dataset(os.path.join(run_dir,'input_scene','input_scene.nc'))
+        modelData['dir0']   = np.arctan2(modelData['wnd_v'], modelData['wnd_u'])
+        modelData['norm0']  = np.sqrt(modelData['wnd_v']**2 + modelData['wnd_u']**2)
+        rot_angle           = -modelData['phi_r']
         
-    if getattr(params_fwd,'model_reader') != 'swath':
-        model['rot_angle'] = np.radians(model['rot_angle'])
+    else:
+        model, _  = scene_tools.read_scene(params_fwd)
+        modelData = xr.Dataset(
+            data_vars=dict(
+                wnd_u       = (["az", "grg"], model['wnd_u']),
+                wnd_v       = (["az", "grg"], model['wnd_v']),
+                wnd_norm    = (["az", "grg"], model['wnd_norm']),
+                wnd_dir     = (["az", "grg"], model['wnd_dir']),
+                tsc_u       = (["az", "grg"], model['tsc_u']),
+                tsc_v       = (["az", "grg"], model['tsc_v']),
+                tsc_dir     = (['az','grg'], np.arctan2(model['tsc_v'], model['tsc_u'])),
+            ),
+            coords=dict(
+                longitude   = (["az", "grg"], model['longitude']),
+                latitude    = (["az", "grg"], model['latitude'])
+            ),
+            attrs=dict(
+                dx          = model['dx'],
+                dy          = model['dy'],
+            )
+        )
+        if 'wave_breaking' in model.keys():
+            modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
+        if 'depth' in model.keys():
+            modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
+            
+        if getattr(params_fwd,'model_reader') != 'swath':
+            model['rot_angle'] = np.radians(model['rot_angle'])
+            
+        rot_angle = model['rot_angle']
 
     # === Input scene and Estimated L2 ===
     # Title
@@ -103,7 +112,7 @@ def write_report_inv(params_inv,params_fwd):
     figsize     = (4, 4*ratio)
 
     u10s                = np.stack([modelData.wnd_u, modelData.wnd_v], axis=-1)
-    u10s                = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    u10s                = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(rot_angle))
     modelData["u10s"]   = (['az', 'grg'], np.linalg.norm(u10s, axis=-1))
 
     wnd_model_fig = gplt.geoquiver(modelData, u10s, decim=11, basedata=modelData, bvarname='u10s', sat='S1', figsize=figsize, 
@@ -127,7 +136,7 @@ def write_report_inv(params_inv,params_fwd):
     # --- Wind ---
     # Determine U10 in polar
     u10s            = np.stack([l2Data.wnd_u, l2Data.wnd_v], axis=-1)
-    u10s            = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    u10s            = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(rot_angle))
     l2Data["u10s"]  = (['az', 'grg'], np.linalg.norm(u10s, axis=-1))
 
     # Plot
@@ -188,7 +197,7 @@ def write_report_inv(params_inv,params_fwd):
 
     # --- TSC ---
     tsc = np.stack([modelData['tsc_u'], modelData['tsc_v']], axis=-1)
-    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(rot_angle))
     modelData["tsc_norm"] = (['az', 'grg'], np.linalg.norm(tsc, axis=-1))
 
     tsc_model_fig = gplt.geoquiver(modelData, tsc, decim=11, basedata=modelData, bvarname='tsc_norm', sat='S1', figsize=figsize, 
@@ -196,7 +205,7 @@ def write_report_inv(params_inv,params_fwd):
         txt='Input scene TSC (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='white', base_is_same=True)
 
     tsc = np.stack([l2Data['tsc_u'], l2Data['tsc_v']], axis=-1)
-    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(rot_angle))
     l2Data["tsc_norm"] = (['az', 'grg'], np.linalg.norm(tsc, axis=-1))
 
     tsc_l2_fig = gplt.geoquiver(l2Data, tsc, decim=11, basedata=l2Data, bvarname='tsc_norm', sat='S1', figsize=figsize, 
@@ -207,7 +216,7 @@ def write_report_inv(params_inv,params_fwd):
     tsc_err_u           = l2Data.tsc_u - modelData.tsc_u
     tsc_err_v           = l2Data.tsc_v - modelData.tsc_v
     tsc_err             = np.stack([tsc_err_u, tsc_err_v], axis=-1)
-    tsc_err             = gplt.rot_vect(tsc_err, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    tsc_err             = gplt.rot_vect(tsc_err, northing_rad=-np.radians(90)+np.mean(rot_angle))
     l2Data["tsc_err"]   = (['az', 'grg'], np.linalg.norm(tsc_err, axis=-1))
 
 
@@ -262,17 +271,17 @@ def write_report_inv(params_inv,params_fwd):
     
     # === Cost functions ===
     nrcs_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1a']))
+    plt.imshow(np.flipud(l2Data['j1a']), vmin=0, vmax=5)
     plt.title('NRCS cost')
     plt.colorbar(shrink=0.6, pad=0.02)
 
     imacs_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1b']))
+    plt.imshow(np.flipud(l2Data['j1b']), vmin=0, vmax=5)
     plt.title('IMACS cost')
     plt.colorbar(shrink=0.6, pad=0.02)
 
     prior_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1d0']))
+    plt.imshow(np.flipud(l2Data['j1d0']), vmin=0, vmax=5)
     plt.title('Prior cost')
     plt.colorbar(shrink=0.6, pad=0.02)
     

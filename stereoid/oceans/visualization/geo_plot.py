@@ -343,13 +343,19 @@ def plot_scene(scene,value):
         print('Error: must be either "u10s" or "tsc"')
         return 1
     
-    plot_data = rot_vect(plot_data, northing_rad=-np.radians(90)+np.mean(scene.rot_angle))
+    rot_angle = -scene['phi_r']
+    
+    plot_data = rot_vect(plot_data, northing_rad=-np.radians(90)+np.mean(rot_angle))
     scene[value] = (['az', 'grg'], np.linalg.norm(plot_data, axis=-1))
 
-    lat_range   = [scene.lat.values.min(),  scene.lat.values.max()]
-    lon_range   = [scene.lon.values.min(), scene.lon.values.max()]
+    if 'lat' in scene:
+        lat_range   = [scene.lat.values.min(),  scene.lat.values.max()]
+        lon_range   = [scene.lon.values.min(), scene.lon.values.max()]
+    else:
+        lat_range   = [scene.latitude.values.min(),  scene.latitude.values.max()]
+        lon_range   = [scene.longitude.values.min(), scene.longitude.values.max()]
 
     # Plot
-    geoquiver(scene, plot_data, decim=11, basedata=scene, bvarname=value, sat='S1', figsize=(5,8), vmin=0, vmax=0.01, 
-              cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, txt='{value} (m/s)', 
+    geoquiver(scene, plot_data, decim=11, basedata=scene, bvarname=value, sat='S1', figsize=(3,6), vmin=0, vmax=0.01, 
+              cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, txt=f'{value} (m/s)', 
               db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
