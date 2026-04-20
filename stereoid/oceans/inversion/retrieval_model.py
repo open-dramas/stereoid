@@ -254,22 +254,22 @@ class RetrievalModel(object):
             cut_off = cut_off[:,:,:,pol_ind]
             shp_in  = shp_in[0:3]
             
-            # Estimate the equivalent Bragg contribution in the GMF
-            lut_inc         = nrcs_lut['incidence'].values * np.pi/180
+            # # Estimate the equivalent Bragg contribution in the GMF
+            # lut_inc         = nrcs_lut['incidence'].values * np.pi/180
             
-            A_a             = np.zeros(lut_inc.shape+(2,2))+1
-            A_a[...,1,0]    = (polgeo_a.inc2Elfouhailiynorm(lut_inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(lut_inc, txpol='M', ascending=ascending)**2)
+            # A_a             = np.zeros(lut_inc.shape+(2,2))+1
+            # A_a[...,1,0]    = (polgeo_a.inc2Elfouhailiynorm(lut_inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(lut_inc, txpol='M', ascending=ascending)**2)
             
-            A_b             = np.zeros(lut_inc.shape+(2,2))+1
-            A_b[...,1,0]    = (polgeo_b.inc2Elfouhailiynorm(lut_inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(lut_inc, txpol='M', ascending=ascending)**2)
+            # A_b             = np.zeros(lut_inc.shape+(2,2))+1
+            # A_b[...,1,0]    = (polgeo_b.inc2Elfouhailiynorm(lut_inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(lut_inc, txpol='M', ascending=ascending)**2)
             
-            phi_p_a         = polgeo_a.inc2PTProt(lut_inc, ascending=ascending)
-            phi_p_b         = polgeo_b.inc2PTProt(lut_inc, ascending=ascending)
+            # phi_p_a         = polgeo_a.inc2PTProt(lut_inc, ascending=ascending)
+            # phi_p_b         = polgeo_b.inc2PTProt(lut_inc, ascending=ascending)
             
-            nrcs_lut_mm_a   = nrcs_lut.sel(sat='HA',pol='m') / np.sin(phi_p_a)**2
-            nrcs_lut_MM_a   = nrcs_lut.sel(sat='HA',pol='m') / np.cos(phi_p_a)**2
-            nrcs_lut_mm_b   = nrcs_lut.sel(sat='HB',pol='M') / np.sin(phi_p_b)**2
-            nrcs_lut_MM_b   = nrcs_lut.sel(sat='HB',pol='M') / np.cos(phi_p_b)**2
+            # nrcs_lut_mm_a   = nrcs_lut.sel(sat='HA',pol='m') / np.sin(phi_p_a)**2
+            # nrcs_lut_MM_a   = nrcs_lut.sel(sat='HA',pol='m') / np.cos(phi_p_a)**2
+            # nrcs_lut_mm_b   = nrcs_lut.sel(sat='HB',pol='M') / np.sin(phi_p_b)**2
+            # nrcs_lut_MM_b   = nrcs_lut.sel(sat='HB',pol='M') / np.cos(phi_p_b)**2
 
          
         
@@ -353,7 +353,6 @@ class RetrievalModel(object):
 
                     # cost function for the NRCS
                     nrcs_tv     = nrcs_f[ind]
-                    nrcs_tv[10*np.log10(nrcs_tv) < -25] = np.nan 
                     var_nrcs    = (sigma_nrcs_scl * nrcs_tv) ** 2
                     nrcs_err    = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - nrcs_tv)
                     j1a         = np.sum(nrcs_err**2 * weight_nrcs**2 / var_nrcs, axis=-1)
@@ -377,6 +376,8 @@ class RetrievalModel(object):
                     # total cost function (NRCS + MACS + first guess)
                     j1 = j1a + j1b + j1d0
                     
+                    if np.any(10*np.log10(nrcs_tv) < -25) or np.any(10*np.log10(nrcs_tv) > -8):
+                        j1 = j1*np.nan 
 
                     # Get best overall fit
                     if np.isnan(j1).all():
@@ -414,8 +415,8 @@ class RetrievalModel(object):
                     wnd_v[ind] = self.fwdm.w_v[v_ind]
                     
                     # Check for bad results caused by very low NRCS
-                    if np.sqrt(wnd_u[ind]**2+wnd_v[ind]**2) > 20 and np.any(10*np.log10(nrcs_tv) < -25):
-                        print('hi')
+                    # if np.sqrt(wnd_u[ind]**2+wnd_v[ind]**2) > 20 and np.any(10*np.log10(nrcs_tv) < -25):
+                    #     print('hi')
 
                     # get wave-Doppler
                     wave_dop[ind]   = dca_lut.isel(w_v=v_ind, w_u=u_ind, incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values

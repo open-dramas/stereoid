@@ -2,6 +2,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.signal import medfilt
 from scipy.signal import convolve2d
+import xarray as xr
 
 from drama.utils.filtering import smooth1d # type: ignore
 import drama.utils as drtls # type: ignore
@@ -170,11 +171,13 @@ def retrieve_wind(
     output_filt_len     = None
     
     # Make sure everything is sorted correctly
-    l1          = tools.sort_dataset(l1)
-    order       = ['az','grg','sat','pol']
-    l1          = l1.transpose(*order)
-    inc         = l1['inc'].sel(sat='S1').values
-    lat         = l1['lat'].mean().values
+    l1      = tools.sort_dataset(l1)
+    order   = ['az','grg','sat','pol']
+    l1      = l1.transpose(*order)
+    inc     = l1['inc'].sel(sat='S1').values
+    lat     = l1['lat'].mean().values
+    az      = l1['az'].values
+    grg     = l1['grg'].values
 
     if pol == 'dual':
         nrcs        = l1['nrcs'].values
@@ -219,7 +222,9 @@ def retrieve_wind(
         if rfac[ind] != 1:
             _res = filter_nrcs(nrcs, wnd_dir0, wnd_norm0, imacs, cut_off, retm.incm_ind, rfac[ind], dop)
             lr_nrcs, lr_wnd_dir0, lr_wnd_norm0, lr_imacs, retm.incm_ind_lr, lr_cut_off, lr_dop = _res
-            lr_inc = inc[::rfac[ind]]
+            lr_inc  = inc[::rfac[ind]]
+            lr_az   = az[::rfac[ind]]
+            lr_grg  = grg[::rfac[ind]]
         
         else:
             lr_nrcs             = nrcs.copy()
@@ -255,9 +260,22 @@ def retrieve_wind(
 
         # temporary storage for pyramidal retrieval
         if rfac[ind] != 1:
-            wnd_u_tmp   = np.repeat(np.repeat(wnd_u, rfac[ind], axis=0), rfac[ind], axis=1)
-            wnd_v_tmp   = np.repeat(np.repeat(wnd_v, rfac[ind], axis=0), rfac[ind], axis=1)
-
+            
+            lr_ds = xr.Dataset(
+                data_vars = {
+                    'wnd_u': (('az','grg'), wnd_u),
+                    'wnd_v': (('az','grg'), wnd_v),
+                },
+                coords = {
+                    'az': lr_az,
+                    'grg': lr_grg,
+                }
+            )
+            
+            ds_tmp = lr_ds.interp(az=az, grg=grg)
+            wnd_u_tmp = ds_tmp['wnd_u'].values
+            wnd_v_tmp = ds_tmp['wnd_v'].values
+            
         else:
             wnd_u_tmp   = wnd_u
             wnd_v_tmp   = wnd_v
