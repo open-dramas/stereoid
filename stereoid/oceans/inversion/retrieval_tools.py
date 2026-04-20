@@ -260,7 +260,6 @@ def retrieve_wind(
 
         # temporary storage for pyramidal retrieval
         if rfac[ind] != 1:
-            
             lr_ds = xr.Dataset(
                 data_vars = {
                     'wnd_u': (('az','grg'), wnd_u),
