@@ -185,7 +185,7 @@ def retrieve_wind(
         cut_off     = l1['cut_off'].values
         dop         = l1['dop'].values
         # Do another retrieval step with full-res tsc estimates
-        rfac        = np.append(rfac,1)
+        # rfac        = np.append(rfac,1)
     else:
         nrcs        = l1['nrcs'].sel(pol=pol).values
         imacs       = l1['macs'].sel(pol=pol).values
@@ -279,9 +279,9 @@ def retrieve_wind(
             wnd_u_tmp   = wnd_u
             wnd_v_tmp   = wnd_v
             
-            # first estimate of TSC
-            if pol == 'dual':
-                tscv, _, _  = retm.tscv(dop[:,:,:,1], wave_dop, s1_weight=0.25)
+            # # first estimate of TSC
+            # if pol == 'dual':
+            #     tscv, _, _  = retm.tscv(dop[:,:,:,1], wave_dop, s1_weight=0.25)
 
         # update first-guess wind speed and direction
         wnd_dir0     = np.arctan2(wnd_v_tmp, wnd_u_tmp)

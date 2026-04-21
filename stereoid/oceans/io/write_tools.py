@@ -705,8 +705,8 @@ def save_L2(data_out: dict, par):
         )
     )
     
-    if getattr(par,'pol') == 'dual':
-        l2_out['err_flag'] = (('az','grg'), data_out['err_flag'])
+    # if getattr(par,'pol') == 'dual':
+    #     l2_out['err_flag'] = (('az','grg'), data_out['err_flag'])
         
     if getattr(par,'save_residuals'):
         l2_res = xr.Dataset(  

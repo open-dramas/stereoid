@@ -7,6 +7,7 @@ from drama.geo.bistatic_pol import CompanionPolarizations # type: ignore
 import stereoid.utils.tools as tools
 from stereoid.oceans.forward_models.forward_model import ind_clip
 from scipy.ndimage import gaussian_filter
+import matplotlib.pyplot as plt
 
 # %% RetrievalModel class
 
@@ -153,14 +154,6 @@ class RetrievalModel(object):
         # Read LUT data
         if not (self.check_obs_geo() and self.luts_ready):
             self.prepare_luts()
-
-        # Take care of NaNs
-        nrcs_lut    = xr.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
-        dca_lut     = xr.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
-        imacs_lut   = xr.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
-        cut_off_lut = xr.where(np.isnan(self.cut_off_lut), 1e3, self.cut_off_lut)
-        inc_ind     = self.incm_ind_lr + np.zeros(nrcs.shape[:2]).astype(int) # type: ignore
-        inc_ind     = inc_ind.flatten()
         
         # Numba does not like xarrays so we have to do this
         # xarrays/np.arrays should all be correctly sorted before being passed to this function!
@@ -186,99 +179,118 @@ class RetrievalModel(object):
             phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
             
             # First estimate of mm and MM NRCSs
-            nrcs_mm_a       = nrcs[:,:,1,0] / (np.sin(phi_p_a[:])**2)
-            nrcs_MM_a       = nrcs[:,:,1,1] / (np.cos(phi_p_a[:])**2)
-            nrcs_mm_b       = nrcs[:,:,2,0] / (np.sin(phi_p_b[:])**2)
-            nrcs_MM_b       = nrcs[:,:,2,1] / (np.cos(phi_p_b[:])**2)
+            nrcs_mm_a       = nrcs[:,:,1,0] / (np.sin(phi_p_a)**2)
+            nrcs_MM_a       = nrcs[:,:,1,1] / (np.cos(phi_p_a)**2)
+            nrcs_mm_b       = nrcs[:,:,2,0] / (np.sin(phi_p_b)**2)
+            nrcs_MM_b       = nrcs[:,:,2,1] / (np.cos(phi_p_b)**2)
 
             # Decomposition into scalar and regular components
-            A_a             = np.zeros(inc.shape+(2,2))+1
+            A_a             = np.ones(inc.shape+(2,2))
             A_a[...,1,0]    = (polgeo_a.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2)
             
-            A_b             = np.zeros(inc.shape+(2,2))+1
+            A_b             = np.ones(inc.shape+(2,2))
             A_b[...,1,0]    = (polgeo_b.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2)
             
-            iA_a            = np.linalg.inv(A_a)
-            aux             = np.einsum("...ij,...j->...i", iA_a, np.stack([nrcs_MM_a, nrcs_mm_a], axis=-1))
-            nrcs_eMM_r_a    = aux[...,0]
-            nrcs_e_s_a      = aux[...,1]
+            B_a             = np.stack([nrcs_MM_a, nrcs_mm_a], axis=-1)[..., None] # (az, grg, 2, 1)
+            aux             = np.linalg.solve(A_a, B_a)                            # (az, grg, 2, 1)
+            aux             = aux[...,0]                                           # (az, grg, 2)
+            nrcs_MM_r_a     = aux[...,0]                                           # (az, grg)
+            nrcs_s_a        = aux[...,1]
             
-            iA_b            = np.linalg.inv(A_b)
-            aux             = np.einsum("...ij,...j->...i", iA_b, np.stack([nrcs_MM_b, nrcs_mm_b], axis=-1))
-            nrcs_eMM_r_b    = aux[...,0]
-            nrcs_e_s_b      = aux[...,1]
             
-            # NRCS cant be negative. Any negative Bragg component is an overestimation of the scalar component
-            correction                      = -1*nrcs_eMM_r_a[nrcs_eMM_r_a < 0] + 1e-4
-            nrcs_e_s_a[nrcs_eMM_r_a < 0]    = nrcs_e_s_a[nrcs_eMM_r_a < 0] - correction
-            nrcs_eMM_r_a[nrcs_eMM_r_a < 0]  = nrcs_eMM_r_a[nrcs_eMM_r_a < 0] + correction
+            B_b             = np.stack([nrcs_MM_b, nrcs_mm_b], axis=-1)[..., None]
+            aux             = np.linalg.solve(A_b, B_b)
+            aux             = aux[...,0]
+            nrcs_MM_r_b     = aux[...,0]
+            nrcs_s_b        = aux[...,1]
             
-            correction                      = -1*nrcs_eMM_r_b[nrcs_eMM_r_b < 0] + 1e-4
-            nrcs_e_s_b[nrcs_eMM_r_b < 0]    = nrcs_e_s_b[nrcs_eMM_r_b < 0] - correction
-            nrcs_eMM_r_b[nrcs_eMM_r_b < 0]  = nrcs_eMM_r_b[nrcs_eMM_r_b < 0] + correction
+            # Remove areas where the estimate fails
+            nrcs_MM_r_a     = np.where(nrcs_MM_r_a > 0, nrcs_MM_r_a, np.nan)
+            nrcs_MM_r_b     = np.where(nrcs_MM_r_b > 0, nrcs_MM_r_b, np.nan)
             
-            # Convert components back to VM pol
-            # nrcs_VM_r_a     = np.cos(phi_p_a)**2 * nrcs_eMM_r_a
-            # nrcs_VM_r_b     = np.cos(phi_p_b)**2 * nrcs_eMM_r_b
-            nrcs_VM_s_a     = np.cos(phi_p_a)**2 * nrcs_e_s_a
-            nrcs_VM_s_b     = np.cos(phi_p_b)**2 * nrcs_e_s_b
+            # Estimate the equivalent Bragg contribution in the GMF
+            nrcs_lut        = self.nrcs_lut
+            lut_inc         = nrcs_lut['incidence'].values * np.pi/180
             
-            # # FIXME: This is a quick estimate of the proportion of wave breaking caused by wave-current vs 
-            # # wave-wave interaction. Wave-wave is in the GMF, wave-current is not. This needs to be estimated somehow.
-            # # Alternatively, a Bragg-only GMF needs to be generated.            
-            tsc_u                       = nan_gaussian_filter2(tscv[:,:,0], 2, axes=(0,1))
-            tsc_v                       = nan_gaussian_filter2(tscv[:,:,1], 2, axes=(0,1))
-            factor                      = np.sqrt(tsc_u**2+tsc_v**2)/1.5 * 0.67
-            factor[factor>1]            = 1
-            factor[np.isnan(factor)]    = 0
+            phi_p_a         = polgeo_a.inc2PTProt(lut_inc, ascending=ascending)
+            phi_p_b         = polgeo_b.inc2PTProt(lut_inc, ascending=ascending)
             
-            wb_tsc_ha                   = nrcs_VM_s_a * factor
-            wb_tsc_hb                   = nrcs_VM_s_b * factor
-            wb_tsc_s1                   = (wb_tsc_ha+wb_tsc_hb)/2 # Estimate S1 term. This is just an average, probably wrong
-            wb_tsc                      = np.stack([wb_tsc_s1,wb_tsc_ha,wb_tsc_hb],axis=-1)
+            order           = ['w_v','w_u','iwa','incidence','sat','pol']
+            nrcs_lut_t      = nrcs_lut.transpose(*order)
             
-            # Threshold to remove artifacts from the vorticity estimate, i.e. caused by fronts
-            threshold   = 0.006
-            err_flag    = np.zeros_like(wb_tsc_ha)
-            err_flag[np.any(wb_tsc>threshold,axis=-1)] = 1
+            nrcs_lut_mm_a   = nrcs_lut_t.sel(sat='HA',pol='m') / np.sin(phi_p_a)**2
+            nrcs_lut_MM_a   = nrcs_lut_t.sel(sat='HA',pol='M') / np.cos(phi_p_a)**2
+            nrcs_lut_mm_b   = nrcs_lut_t.sel(sat='HB',pol='m') / np.sin(phi_p_b)**2
+            nrcs_lut_MM_b   = nrcs_lut_t.sel(sat='HB',pol='M') / np.cos(phi_p_b)**2
             
-            # Apply correction to observed nrcs
-            nrcs_in         = nrcs.copy()
-            nrcs[:,:,0,1]   = nrcs_in[:,:,0,1] - wb_tsc_s1 
-            nrcs[:,:,1,1]   = nrcs_in[:,:,1,1] - wb_tsc_ha 
-            nrcs[:,:,2,1]   = nrcs_in[:,:,2,1] - wb_tsc_hb
+            # Decomposition into scalar and regular components       
+            A_a             = np.ones(lut_inc.shape+(2,2))
+            A_a[...,1,0]    = (polgeo_a.inc2Elfouhailiynorm(lut_inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(lut_inc, txpol='M', ascending=ascending)**2)
             
+            A_b             = np.ones(lut_inc.shape+(2,2))
+            A_b[...,1,0]    = (polgeo_b.inc2Elfouhailiynorm(lut_inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(lut_inc, txpol='M', ascending=ascending)**2)
+            
+            B_a             = np.stack([nrcs_lut_MM_a, nrcs_lut_mm_a], axis=-1)[..., None]
+            aux             = np.linalg.solve(A_a, B_a)
+            aux             = aux[...,0]
+            nrcs_lut_MM_r_a = aux[...,0]
+            nrcs_lut_s_a    = aux[...,1]
+            
+            B_b             = np.stack([nrcs_lut_MM_b, nrcs_lut_mm_b], axis=-1)[..., None]
+            aux             = np.linalg.solve(A_b, B_b)
+            aux             = aux[...,0]
+            nrcs_lut_MM_r_b = aux[...,0]
+            nrcs_lut_s_b    = aux[...,1]
+            
+            # Remove areas where the estimate fails
+            nrcs_lut_MM_r_a = np.where(nrcs_lut_MM_r_a > 0, nrcs_lut_MM_r_a, np.nan)
+            nrcs_lut_MM_r_b = np.where(nrcs_lut_MM_r_b > 0, nrcs_lut_MM_r_b, np.nan)
+            
+            nrcs_bragg_lut = xr.Dataset(
+                data_vars={
+                    'nrcs': (('w_v','w_u','iwa','incidence','sat'), np.stack([nrcs_lut_MM_r_a,nrcs_lut_MM_r_b], axis=-1))
+                },
+                coords={
+                    'w_v': nrcs_lut['w_v'].values,
+                    'w_u': nrcs_lut['w_u'].values,
+                    'iwa': nrcs_lut['iwa'].values,
+                    'incidence': nrcs_lut['incidence'].values,
+                    'sat': ['HA','HB']
+                }
+            )
+            
+            order           = ['w_v','w_u','incidence','iwa','sat']
+            nrcs_bragg_lut  = nrcs_bragg_lut.transpose(*order)
+            
+            # Keep the Bragg component of the NRCS and NRCS lut for HA/HB
             pol_ind = 1
             nrcs    = nrcs[:,:,:,pol_ind]
+            nrcs[:,:,1] = nrcs_MM_r_a
+            nrcs[:,:,2] = nrcs_MM_r_b
             imacs   = imacs[:,:,:,pol_ind]
             cut_off = cut_off[:,:,:,pol_ind]
             shp_in  = shp_in[0:3]
             
-            # # Estimate the equivalent Bragg contribution in the GMF
-            # lut_inc         = nrcs_lut['incidence'].values * np.pi/180
-            
-            # A_a             = np.zeros(lut_inc.shape+(2,2))+1
-            # A_a[...,1,0]    = (polgeo_a.inc2Elfouhailiynorm(lut_inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(lut_inc, txpol='M', ascending=ascending)**2)
-            
-            # A_b             = np.zeros(lut_inc.shape+(2,2))+1
-            # A_b[...,1,0]    = (polgeo_b.inc2Elfouhailiynorm(lut_inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(lut_inc, txpol='M', ascending=ascending)**2)
-            
-            # phi_p_a         = polgeo_a.inc2PTProt(lut_inc, ascending=ascending)
-            # phi_p_b         = polgeo_b.inc2PTProt(lut_inc, ascending=ascending)
-            
-            # nrcs_lut_mm_a   = nrcs_lut.sel(sat='HA',pol='m') / np.sin(phi_p_a)**2
-            # nrcs_lut_MM_a   = nrcs_lut.sel(sat='HA',pol='m') / np.cos(phi_p_a)**2
-            # nrcs_lut_mm_b   = nrcs_lut.sel(sat='HB',pol='M') / np.sin(phi_p_b)**2
-            # nrcs_lut_MM_b   = nrcs_lut.sel(sat='HB',pol='M') / np.cos(phi_p_b)**2
+            nrcs_lut = nrcs_lut.sel(pol='M')
+            nrcs_lut.loc[{'sat':'HA'}] = nrcs_bragg_lut['nrcs'].sel(sat='HA')
+            nrcs_lut.loc[{'sat':'HB'}] = nrcs_bragg_lut['nrcs'].sel(sat='HB')
+            nrcs_lut = xr.where(np.isnan(nrcs_lut), 1e3, nrcs_lut)
 
-         
-        
+        # Take care of NaNs
+        if pol != 'dual':
+            nrcs_lut = xr.where(np.isnan(self.nrcs_lut), 1e3, self.nrcs_lut)
+        dca_lut     = xr.where(np.isnan(self.dca_lut), 1e3, self.dca_lut)
+        imacs_lut   = xr.where(np.isnan(self.imacs_lut), 1e3, self.imacs_lut)
+        cut_off_lut = xr.where(np.isnan(self.cut_off_lut), 1e3, self.cut_off_lut)
+        inc_ind     = self.incm_ind_lr + np.zeros(nrcs.shape[:2]).astype(int) # type: ignore
+        inc_ind     = inc_ind.flatten()
+
         # Flatten inputs/outputs
         shp_l1b_flat    = (-1,) + nrcs.shape[2:]
         shp_l1c_flat    = (-1,) + imacs.shape[2:]
         
         nrcs_f          = nrcs.reshape(shp_l1b_flat)
-        cut_off_f       = cut_off.reshape((-1,3))
+        cut_off_f       = cut_off.reshape(shp_l1c_flat)
         imacs_f         = imacs.reshape(shp_l1c_flat)
         norm0_f         = norm0.reshape(-1)
         dir0_f          = dir0.reshape(-1)
@@ -354,7 +366,10 @@ class RetrievalModel(object):
                     # cost function for the NRCS
                     nrcs_tv     = nrcs_f[ind]
                     var_nrcs    = (sigma_nrcs_scl * nrcs_tv) ** 2
-                    nrcs_err    = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - nrcs_tv)
+                    if pol == 'dual':
+                        nrcs_err    = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind).values - nrcs_tv)
+                    else:
+                        nrcs_err    = (nrcs_lut.isel(incidence=inc_ind[ind], iwa=cut_off_ind, pol=pol_ind).values - nrcs_tv)
                     j1a         = np.sum(nrcs_err**2 * weight_nrcs**2 / var_nrcs, axis=-1)
                     
                     # MACS ratio
