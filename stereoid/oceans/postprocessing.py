@@ -261,18 +261,19 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(table)
     
     # === Cost functions ===
+    vmax = getattr(params_inv,'threshold_cost')
     nrcs_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1a']))
+    plt.imshow(np.flipud(l2Data['j1a']), vmax=vmax)
     plt.title('NRCS cost')
     plt.colorbar(shrink=0.6, pad=0.02)
 
     imacs_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1b']))
+    plt.imshow(np.flipud(l2Data['j1b']), vmax=vmax)
     plt.title('IMACS cost')
     plt.colorbar(shrink=0.6, pad=0.02)
 
     prior_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1d0']))
+    plt.imshow(np.flipud(l2Data['j1d0']), vmax=vmax)
     plt.title('Prior cost')
     plt.colorbar(shrink=0.6, pad=0.02)
     
