@@ -169,8 +169,11 @@ def read_L1_xr(l1_dir: str, par):
     l1c_dir     = os.path.join(l1_dir,'L1c')
     contents    = os.listdir(l1b_dir)
 
-    # -- NRCS
-    idx         = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
+    # -- NRCS/COV
+    if getattr(par,'pol') == 'dual':
+        idx = int(np.where(np.array([s.find('COV') for s in contents]) == 0)[0])
+    else:
+        idx = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
     nrcs_file   = contents[idx]
     l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,nrcs_file))],compat='override',combine_attrs='override')
     shape_l1b   = [l1.sizes['az'],l1.sizes['grg']]

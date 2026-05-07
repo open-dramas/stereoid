@@ -191,7 +191,7 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, f
 def conv2(x, y, mode='same'):
     return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
 
-def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 10),
+def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 6),
               vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None,widths=1,
               cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
               txt=None, draw_labels=True, db=True, ascending=True, cblabeltxt='',

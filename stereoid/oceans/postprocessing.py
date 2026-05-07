@@ -53,7 +53,7 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(Paragraph(f'Run name: {getattr(params_inv,'run_name')}', styles["BodyText"]))
     elements.append(Paragraph(f'Created on {tnowlong}', styles["BodyText"]))
     # elements.append(Paragraph(f'SWB version: {commit_hash}', styles["BodyText"]))
-    elements.append(Spacer(1, 10))
+    elements.append(Spacer(1, 5))
 
 
     # === Read data ===
@@ -99,17 +99,14 @@ def write_report_inv(params_inv,params_fwd):
     # === Input scene and Estimated L2 ===
     # Title
     elements.append(Paragraph("<b>U10s estimation</b>", styles["Heading2"]))
-    elements.append(Spacer(1, 5))
 
     # Spatial extent of plots
     lat_range   = [modelData.latitude.values.min(),  modelData.latitude.values.max()]
     lon_range   = [modelData.longitude.values.min(), modelData.longitude.values.max()]
     
-    grg_range   = [modelData.grg.values.min(),  modelData.grg.values.max()]
-    az_range    = [modelData.az.values.min(), modelData.az.values.max()]
-    
-    ratio       = (az_range[1] - az_range[0])/(grg_range[1] - grg_range[0])
-    figsize     = (4, 4*ratio)
+    # grg_range   = [modelData.grg.values.min(),  modelData.grg.values.max()]
+    # az_range    = [modelData.az.values.min(), modelData.az.values.max()]
+    figsize     = (4, 6)
 
     u10s                = np.stack([modelData.wnd_u, modelData.wnd_v], axis=-1)
     u10s                = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(rot_angle))
@@ -172,6 +169,28 @@ def write_report_inv(params_inv,params_fwd):
         ('BOTTOMPADDING', (0,0), (-1,-1), 0),
     ]))
     elements.append(table)
+    
+    wnd_hist = plt.figure()
+    f=plt.hist(wnd_err_u.values.flatten(),bins=100,alpha=0.5)
+    f=plt.hist(wnd_err_v.values.flatten(),bins=100,alpha=0.5)
+    plt.grid('minor')
+    plt.xlim([-10,10])
+    plt.legend({'Wind U error','Wind V error'})
+    plt.xlabel('Wind speed error (m/s)')
+    wnd_hist_i   = add_fig_to_pdf(wnd_hist, max_width=2*width)
+    data = [[wnd_hist_i]]
+    table = Table(data, colWidths=2*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
+    elements.append(table)
+    elements.append(Spacer(1, 10))
+    
 
     # Table
     wind_mean_sim = np.nanmean(modelData["u10s"].values)
@@ -193,6 +212,7 @@ def write_report_inv(params_inv,params_fwd):
         ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
     ]))
+    elements.append(Spacer(1, 5))
     elements.append(table)
 
     # --- TSC ---
@@ -244,8 +264,29 @@ def write_report_inv(params_inv,params_fwd):
     # Title
     elements.append(PageBreak())
     elements.append(Paragraph("<b>TSC estimation</b>", styles["Heading2"]))
-    elements.append(Spacer(1, 5))
     elements.append(table)
+    
+    # Error histogram
+    tsc_hist = plt.figure()
+    f=plt.hist(tsc_err_u.values.flatten(),bins=100,alpha=0.5)
+    f=plt.hist(tsc_err_v.values.flatten(),bins=100,alpha=0.5)
+    plt.grid('minor')
+    plt.xlim([-1,1])
+    plt.legend({'TSC U error','TSC V error'})
+    plt.xlabel('TSC error (m/s)')
+    tsc_hist_i = add_fig_to_pdf(tsc_hist, max_width=2*width)
+    data = [[tsc_hist_i]]
+    table = Table(data, colWidths=2*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
+    elements.append(table)
+    elements.append(Spacer(1, 10))
 
     # Table
     tsc_mean_sim = np.nanmean(modelData["tsc_norm"].values)
@@ -267,23 +308,13 @@ def write_report_inv(params_inv,params_fwd):
         ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
     ]))
+    elements.append(Spacer(1, 5))
     elements.append(table)
     
     # === Cost functions ===
-    nrcs_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1a']), vmin=0, vmax=5)
-    plt.title('NRCS cost')
-    plt.colorbar(shrink=0.6, pad=0.02)
-
-    imacs_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1b']), vmin=0, vmax=5)
-    plt.title('IMACS cost')
-    plt.colorbar(shrink=0.6, pad=0.02)
-
-    prior_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1d0']), vmin=0, vmax=5)
-    plt.title('Prior cost')
-    plt.colorbar(shrink=0.6, pad=0.02)
+    nrcs_cost_fig  = gplt.geoplot(l2Data, "j1a", cmap='viridis', vmin=0, vmax=5, figsize=figsize, db=True, txt=["NRCS cost"] ,cblabelcolor='white')
+    imacs_cost_fig = gplt.geoplot(l2Data, "j1b", cmap='viridis', vmin=0, vmax=5, figsize=figsize, db=True, txt=["MACS cost"] ,cblabelcolor='white')
+    prior_cost_fig = gplt.geoplot(l2Data, "j1d0", cmap='viridis', vmin=0, vmax=5, figsize=figsize, db=True, txt=["Prior cost"] ,cblabelcolor='white')
     
     width = np.round(doc.width*0.32).astype(int)
     nrcs_cost_i     = add_fig_to_pdf(nrcs_cost_fig, max_width=width)
@@ -312,7 +343,7 @@ def write_report_inv(params_inv,params_fwd):
     # === L1 Data ===
     elements.append(PageBreak())
     elements.append(Paragraph("L1 data", styles['Heading1']))
-    elements.append(Paragraph("NRCS", styles['Heading2']))
+    elements.append(Paragraph("NRCS", styles["Heading2"]))
     
     # Backscatter
     nrcsHAm     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HA', pol='m', vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "HA (m)"],cblabelcolor='white')
@@ -322,7 +353,7 @@ def write_report_inv(params_inv,params_fwd):
     nrcsS1M     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='S1', pol='M', vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "S1 (V)"],cblabelcolor='white')
     nrcsHBM     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HB', pol='M', vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "HB (M)"],cblabelcolor='white')
 
-    width = np.round(doc.width*0.32).astype(int)
+    width = np.round(doc.width*0.31).astype(int)
     nrcsHAm_i = add_fig_to_pdf(nrcsHAm, max_width=width)
     nrcsS1m_i = add_fig_to_pdf(nrcsS1m, max_width=width)
     nrcsHBm_i = add_fig_to_pdf(nrcsHBm, max_width=width)
@@ -474,7 +505,7 @@ def write_report_inv(params_inv,params_fwd):
             ('BOTTOMPADDING', (0,0), (-1,-1), 0),
         ]))
         elements.append(table)
-        
+    
         elements.append(Paragraph("NRCS", styles['Heading2']))
         nrcsHA_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HA', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HA (m/s)"])
         nrcsS1_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='S1', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "S1 (m/s)"])
@@ -496,6 +527,7 @@ def write_report_inv(params_inv,params_fwd):
         ]))
         elements.append(table)
         
+        elements.append(PageBreak())
         elements.append(Paragraph("MACS", styles['Heading2']))
         macsHA_err_fig = gplt.geoplot(l2Data, "macs_err", sat='HA', cmap='RdBu', vmin=-0.5, vmax=0.5, figsize=figsize, basedata=None, txt=["MACS residual", "HA (m/s)"])
         macsS1_err_fig = gplt.geoplot(l2Data, "macs_err", sat='S1', cmap='RdBu', vmin=-0.5, vmax=0.5, figsize=figsize, basedata=None, txt=["MACS residual", "S1 (m/s)"])

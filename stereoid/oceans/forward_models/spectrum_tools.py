@@ -567,7 +567,8 @@ def make_SAR_spectra(
     mod_transfer,
     wn,
     par,
-    k_r, 
+    k_r,
+    fetch = None, 
     progress_bar = True,
 ):
     """
@@ -621,11 +622,12 @@ def make_SAR_spectra(
     swell       = getattr(par,'swell')
     spec_type   = getattr(par,'spec_type_imacs_cutoff')
     spec_model  = getattr(par,'spec_model')
-    fetch       = getattr(par,'fetch')
     k_l         = getattr(par,'k_l')
     noise       = getattr(par,'SAR_spectra_noise')
-    sizeaz      = getattr(par,'sizeaz')
-    sizer       = getattr(par,'sizer')
+
+    # Fetch is set in LUT generation
+    if fetch is None:
+        fetch   = getattr(par,'fetch')
     
     # FIXME: add to param file
     short_wave_spec_type = 'polar'
@@ -752,8 +754,6 @@ def make_SAR_spectra(
             'cospec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
             'crspec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
             'crspec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'cospec_std': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'crspec_std': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
             'rmacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
             'imacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
             'cutoff': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
@@ -774,6 +774,10 @@ def make_SAR_spectra(
             "phi_r": (("az","grg"), phi_r),
         }
     )
+    
+    if noise:
+        spec_out['cospec_std']  = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
+        spec_out['crspec_std']  = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
     
     if getattr(par,'save_noise_free_icsm',False):
         spec_out['cospec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
@@ -889,9 +893,15 @@ def make_SAR_spectra(
                                 spec_count = spec_count + 1
                 E = E / spec_count
                 S = spectral_conv.SWAN2Cartesian(
-                    E, ws.freq.values, ws_dir.values, wn_grid["k_x"],
-                    wn_grid["k_y"], wn_grid["dks"])
+                    E, 
+                    ws.freq.values, 
+                    ws_dir.values, 
+                    wn_grid["k_x"],
+                    wn_grid["k_y"], 
+                    wn_grid["dks"]
+                )
                 S[0, 0] = 0
+            
             elif spec_type == "WW3" or spec_type == "Elf_noneq":
                 # # on this grid the SAR spectrum is computed
                 # get long-wave spectrum as the average of
@@ -917,15 +927,19 @@ def make_SAR_spectra(
                                 spec_count = spec_count + 1
                 E = E / spec_count
                 S = spectral_conv.SWAN2Cartesian(
-                    E, ws.freq.values, ws_dir.values, wn_grid["k_x"],
-                    wn_grid["k_y"], wn_grid["dks"])
+                    E, 
+                    ws.freq.values, 
+                    ws_dir.values, 
+                    wn_grid["k_x"],
+                    wn_grid["k_y"], 
+                    wn_grid["dks"]
+                )
                 S[0, 0] = 0
             else:
-                dphi = np.angle(np.exp(1j * (wn_grid["phi"] - rwnd_dir)))
-                k = wn_grid["k"]
-                elf = (swave_spectra.DandP_spread(k, dphi, nwnd_local, fetch)
-                       * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
-                S = np.where(k > 0, elf, 0)
+                dphi    = np.angle(np.exp(1j * (wn_grid["phi"] - rwnd_dir)))
+                k       = wn_grid["k"]
+                elf     = (swave_spectra.DandP_spread(k, dphi, nwnd_local, fetch) * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
+                S       = np.where(k > 0, elf, 0)
 
 
             # scaling to work with Fourier transforms
@@ -960,7 +974,6 @@ def make_SAR_spectra(
                 short_wave_spec_type='polar')
 
             # store co-spectra and cross-spectra
-            # PC: added fft shift to the spectra
             for sat in cospec_tmp.keys():
                 for pol in cospec_tmp[sat].keys():
                     
@@ -975,13 +988,15 @@ def make_SAR_spectra(
                     # co_spec[sat][pol][ii, jj, :, :] = cospec_tmp[sat][pol][:, :]
                     spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp[sat][pol])).T
                     spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp[sat][pol])).T
-                    spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol]).T
+                    if noise:
+                        spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol]).T
                     
                     # cr-spectra
                     # cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
                     spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp[sat][pol])).T
                     spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp[sat][pol])).T
-                    spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol]).T
+                    if noise:
+                        spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol]).T
                     
                     if getattr(par,'save_noise_free_icsm',False):
                         spec_out['cospec_r_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp_nf[sat][pol])).T
@@ -1031,8 +1046,6 @@ def make_SAR_spectra(
                     spec_out['imacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(_res[1])
                     spec_out['cutoff'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = _res[0]
                     spec_out['cutoff'] = spec_out['cutoff'].where(spec_out['rmacs'].notnull())
-                    
-                    
                     
                     # Mask the ICSM
                     if getattr(par,'compress_icsm'):

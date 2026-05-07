@@ -389,16 +389,11 @@ def compute_lut(lut_cfg_path):
 
     # Read params
     date    = getattr(par,'date')
-    dau     = getattr(par,'dau')
+    dau     = int(getattr(par,'dau')/1e3)
     res_dir = getattr(par,'res_dir')
 
     if not os.path.exists(res_dir):
             os.makedirs(res_dir)
-
-    # Set up multiprocessing pool
-    # import multiprocessing
-    # THREADS = getattr(par,'nprocessor')
-    # pool = multiprocessing.Pool(THREADS)
 
     # Observation geometry
     inc_near = np.deg2rad(getattr(par,'inc_near'))
@@ -447,41 +442,31 @@ def compute_lut(lut_cfg_path):
     # Approx 1.25 hours per job
     num_jobs = len(jobs)
 
-    # run_time = 1.25 * num_jobs / 24 / THREADS
-    # logger.info('Estimated run time = ' + str(run_time))
+    # Set up multiprocessing pool
+    import multiprocessing
+    THREADS = getattr(par,'nprocessor')
+    pool = multiprocessing.Pool(THREADS)
+
+    run_time = 1.25 * num_jobs / 24 / THREADS
+    print('Estimated run time = ' + str(run_time) + ' days')
     
     # Distribute the jobs
-    # pool.map(worker_lut, jobs)
-    # pool.close()
+    pool.map(worker_lut, jobs)
+    pool.close()
     
     # For debugging locally 
     # Comment calls to pool to use
-    num_done = 0
-    for _job in jobs:
-        worker_lut(_job)
-        num_done = num_done + 1
-        print('Done ' + str(num_done) + ' of ' + str(num_jobs))
+    # num_done = 0
+    # for _job in jobs:
+    #     worker_lut(_job)
+    #     num_done = num_done + 1
+    #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
-    pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km_'
-    file_out        = r'wind_(?P<wind>\d{2,3})_iwa_(?P<iwa>\d{3}).nc'
-    list_variable   = getattr(par,'list_variable')
-
-    if "GDC" in getattr(par,'l1_variables'):
-        file_in = f'dop_{pattern_in}'
-        write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
-
-    if "NRCS" in getattr(par,'l1_variables'):
-        file_in = f'nrcs_{pattern_in}'
-        write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
-
-    if "MACS" in getattr(par,'l1_variables'):
-        file_in = f'imacs_{pattern_in}'
-        write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
-
-    if "cutoff" in getattr(par,'l1_variables'):
-        file_in = f'cut_off_{pattern_in}'
-        write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
+    write_tools.aggregate_luts('nrcs', res_dir, date, dau)
+    write_tools.aggregate_luts('gdc', res_dir, date, dau)
+    write_tools.aggregate_luts('macs', res_dir, date, dau)
+    write_tools.aggregate_luts('cut_off', res_dir, date, dau)
 
 
 def worker_lut(*args):
@@ -525,9 +510,8 @@ def worker_lut(*args):
     daun        = int(np.round(dau/1000))
     iwn         = int(np.round(_wnd_norm*10))
     wan         = int(np.round(_iwa*100))
-    pattern     = 'lut_' + date + f'_companion{daun:03d}km_'
-    out_file    = f"{pattern}wind_{iwn:02d}_iwa_{wan:03d}.nc"
-    out_path    = os.path.join(res_dir,out_file)
+    pattern     = f'lut_{date}_companion{daun:03d}km_wind_{iwn:02d}_iwa_{wan:03d}'
+    out_path    = os.path.join(res_dir,pattern)
 
     # Compute fetch from iwa
     X_0     = 22E3 # dimensionless fetch scalar
@@ -560,14 +544,15 @@ def worker_lut(*args):
     mod_transfer['vy'] = np.zeros(mod_transfer['ux'].shape)
     
     # Add some dummy coordinates
-    model['az']  = np.arange(1,model['wnd_norm'].shape[0]+1)
-    model['grg'] = np.arange(1,model['wnd_norm'].shape[1]+1)
+    model['az']     = np.arange(1,model['wnd_norm'].shape[0]+1)
+    model['grg']    = np.arange(1,model['wnd_norm'].shape[1]+1)
     model['lat'], model['lon'] = np.meshgrid(model['grg'], model['az'])
+    model['phi_r']  = np.zeros_like(model['lat'])
 
     # Polarimetric bistatics backscatter and Doppler
-    if any(item in l1_variables for item in ("NRCS", "GDC")):
+    if 'l1b' in l1_variables:
         print("Polarimetric backscatter and Doppler")
-        l1b_out = bkscatter_doppler.backscatter_doppler(
+        lut = bkscatter_doppler.backscatter_doppler(
             ws,
             model,
             obs_geo, 
@@ -577,17 +562,19 @@ def worker_lut(*args):
             par,
         )
         
-        lut = l1b_out
-        
+        # Fix coordinates to match LUT        
         lut = lut.assign_coords({'iwa': _iwa})
+        lut = lut.assign_coords({'wnd_dir': ('az', model['wnd_dir'][:,0])})
+        lut = lut.swap_dims({'az':'wnd_dir'})
+        lut = lut.drop_vars('az')
         
         # Save output
         write_tools.save_lut(lut, out_path, ["NRCS", "GDC"], par)
     
     # Compute IMACS and cut-off
-    if any(item in l1_variables for item in ("MACS", "cutoff")):
+    if 'l1c' in l1_variables:
         print("SAR co-spectra, cross-spectra, MACS and Cut Off")
-        l1c_out = spectrum_tools.make_SAR_spectra(
+        lut = spectrum_tools.make_SAR_spectra(
             ws,
             model,
             obs_geo,
@@ -595,12 +582,14 @@ def worker_lut(*args):
             wn,
             par,
             k_r=2*np.pi * co.f_c / co.c,
+            fetch=fetch,
             progress_bar=False,
         )
         
-        lut = lut.assign_coords(
-            {'iwa': _iwa}
-        )
+        lut = lut.assign_coords({'iwa': _iwa})
+        lut = lut.assign_coords({'wnd_dir': ('az', model['wnd_dir'][:,0])})
+        lut = lut.swap_dims({'az':'wnd_dir'})
+        lut = lut.drop_vars('az')
         
         # Save output
         write_tools.save_lut(lut, out_path, ["MACS", "cutoff"], par)
@@ -662,12 +651,28 @@ def run_inversion(inv_config_path, overrides=None):
     # Also used for performance assessment in postprocessing
     if os.path.isfile(os.path.join(run_dir,'input_scene','input_scene.nc')):
         input_scene = xr.open_dataset(os.path.join(run_dir,'input_scene','input_scene.nc'))
-        dir0        = np.arctan2(input_scene['wnd_v'].values, input_scene['wnd_u'].values)
-        norm0       = np.sqrt(input_scene['wnd_v'].values**2 + input_scene['wnd_u'].values**2)
+        
     else:
         model, _    = scene_tools.read_scene(par_fwd)
-        dir0        = model['wnd_dir']
-        norm0       = model['wnd_norm']
+        input_scene = xr.Dataset(
+            data_vars = {
+                'wnd_u': (('az','grg'), model['wnd_u']),
+                'wnd_v': (('az','grg'), model['wnd_v']),
+            },
+            coords = {
+                "az": model['az'], 
+                "grg": model['grg'], 
+                "latitude": (("az","grg"), model['lat']), 
+                "longitude": (("az","grg"), model['lon']),
+                "phi_r": (("az","grg"), model['phi_r']),
+            },
+        )
+    
+    if input_scene.sizes != l1[['az','grg']].sizes:
+        print('Warning: input scene and L2 data are different sizes! Interpolating...')    
+        input_scene = input_scene.interp(az=l1['az'],grg=l1['grg'])
+    dir0    = np.arctan2(input_scene['wnd_v'].values, input_scene['wnd_u'].values)
+    norm0   = np.sqrt(input_scene['wnd_v'].values**2 + input_scene['wnd_u'].values**2)
 
     # -- Compute Geometry
     print('Compute geometry')

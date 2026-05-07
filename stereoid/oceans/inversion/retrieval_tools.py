@@ -10,7 +10,7 @@ import drama.utils as drtls # type: ignore
 import stereoid.utils.tools as tools
 from stereoid.oceans import RetrievalModel, FwdModelRIM
 
-
+xr.set_options(use_new_combine_kwarg_defaults=True)
 
 
 def fwd_model_rim(lut, obs_geo, par):
@@ -113,6 +113,7 @@ def filter_nrcs(
     cut_off, 
     incm, 
     rfac,
+    cov,
     dop = None,
 ):
     
@@ -145,13 +146,19 @@ def filter_nrcs(
     
     lr_incm = incm[::rfac]
     
+    if cov is not None:
+        tmp = nan_gaussian_filter(cov, sigma=(rfac / 2), axes=(0,1))
+        lr_cov = tmp[::rfac, ::rfac]
+    else:
+        lr_cov = None        
+    
     if dop is not None:
         tmp = nan_gaussian_filter(dop, sigma=(rfac / 2), axes=(0,1))
         lr_dop = tmp[::rfac, ::rfac]
-        return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off, lr_dop
-    
     else:
-        return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
+        lr_dop = None
+        
+    return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off, lr_cov, lr_dop
 
 
 def retrieve_wind(
@@ -163,45 +170,40 @@ def retrieve_wind(
     
     ''' Wind stress retrieval '''
     # Read parameters
-    rfac                = np.atleast_1d(np.asarray(getattr(par,'pyramid_factor')).astype(int))
-    pol                 = getattr(par,'pol')
+    rfac        = np.atleast_1d(np.asarray(getattr(par,'pyramid_factor')).astype(int))
+    pol         = getattr(par,'pol')
     
     # Move to cfg file
     # output_filt_len     = 3
     output_filt_len     = None
     
+    
     # Make sure everything is sorted correctly
-    l1      = tools.sort_dataset(l1)
-    order   = ['az','grg','sat','pol']
-    l1      = l1.transpose(*order)
-    inc     = l1['inc'].sel(sat='S1').values
-    lat     = l1['lat'].mean().values
-    az      = l1['az'].values
-    grg     = l1['grg'].values
-
+    l1          = tools.sort_dataset(l1)
+    order       = ['az','grg','sat','pol']
+    l1          = l1.transpose(*order)
+    inc         = l1['inc'].sel(sat='S1').values
+    lat         = l1['lat'].mean().values
+    az          = l1['az'].values
+    grg         = l1['grg'].values
+    nrcs        = l1['nrcs']
+    imacs       = l1['macs']
+    cut_off     = l1['cut_off']
+    dop         = l1['dop']
     if pol == 'dual':
-        nrcs        = l1['nrcs'].values
-        imacs       = l1['macs'].values
-        cut_off     = l1['cut_off'].values
-        dop         = l1['dop'].values
-        # Do another retrieval step with full-res tsc estimates
-        # rfac        = np.append(rfac,1)
+        cov     = l1['cov_r'] # Imag component is just speckle
+        nrcs    = xr.merge([nrcs, cov])
     else:
-        nrcs        = l1['nrcs'].sel(pol=pol).values
-        imacs       = l1['macs'].sel(pol=pol).values
-        cut_off     = l1['cut_off'].sel(pol=pol).values
-        dop         = l1['dop'].sel(pol=pol).values
-        
+        cov     = None
     
     # Dummy values which should not be used
-    if dir0 is None:
+    if dir0 is None or norm0 is None:
         dir0    = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
-    if norm0 is None:
         norm0   = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
-
-    idx         = norm0 < 4
-    nrcs[idx]   = np.nan
-
+    else:
+        mask    = xr.DataArray((norm0 < 4), dims=('az', 'grg'))
+        nrcs    = nrcs.where(~mask)
+        
     wnd_dir0    = dir0.copy()
     wnd_norm0   = norm0.copy()
     tscv        = None
@@ -212,6 +214,30 @@ def retrieve_wind(
     j1b         = np.zeros_like(dir0)
     j1d0        = np.zeros_like(dir0)
     l2_out      = dict()
+    
+    # Filter regions where the forward model has failed
+    # Wave breaking fraction cannot physically be > 1, very unlikely to be > 0.5
+    if 'q' in l1:
+        mask = (l1['q'] >= 1)
+        nrcs = nrcs.where(~mask)
+    
+    # Filter NRCS by pol ratio
+    pol_ratio   = nrcs.sel(pol='m')/nrcs.sel(pol='M')
+    mask        = (pol_ratio > 0.1).any(dim=('sat')) # -10 dB
+    nrcs        = nrcs.where(~mask)
+    
+    # Filter by min/max NRCS
+    nrcs    = nrcs.where(10*np.log10(nrcs.sel(pol='M')) > -25)
+    nrcs    = nrcs.where(10*np.log10(nrcs.sel(pol='M')) < -9)
+
+    if pol == 'dual':
+        cov     = nrcs['cov_r'].values
+        nrcs    = nrcs['nrcs'].values
+    else:
+        nrcs    = nrcs.values
+    imacs   = imacs.values
+    cut_off = cut_off.values
+    dop     = dop.values
 
     # pyramidal processing, the index goes through the pyramidal levels
     for ind in range(len(rfac)):
@@ -220,8 +246,8 @@ def retrieve_wind(
         print(f'Process level {ind} of pyramid with {rfac[ind]} filtering')
         
         if rfac[ind] != 1:
-            _res = filter_nrcs(nrcs, wnd_dir0, wnd_norm0, imacs, cut_off, retm.incm_ind, rfac[ind], dop)
-            lr_nrcs, lr_wnd_dir0, lr_wnd_norm0, lr_imacs, retm.incm_ind_lr, lr_cut_off, lr_dop = _res
+            _res = filter_nrcs(nrcs, wnd_dir0, wnd_norm0, imacs, cut_off, retm.incm_ind, rfac[ind], cov, dop)
+            lr_nrcs, lr_wnd_dir0, lr_wnd_norm0, lr_imacs, retm.incm_ind_lr, lr_cut_off, lr_cov, lr_dop = _res
             lr_inc  = inc[::rfac[ind]]
             lr_az   = az[::rfac[ind]]
             lr_grg  = grg[::rfac[ind]]
@@ -234,12 +260,20 @@ def retrieve_wind(
             lr_cut_off          = cut_off.copy()
             retm.incm_ind_lr    = retm.incm_ind.copy()
             lr_inc              = inc.copy()
-            lr_dop              = dop.copy()
+            if cov is not None:
+                lr_cov          = cov.copy()
+            else:
+                lr_cov          = None
+            if dop is not None:
+                lr_dop          = dop.copy()
+            else:
+                lr_dop          = None
 
         l2_out = retm.retrieval_2(
             lr_nrcs, 
             lr_imacs, 
             lr_cut_off,
+            lr_cov,
             lr_dop,
             lr_inc, 
             lr_wnd_dir0,
