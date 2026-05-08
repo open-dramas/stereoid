@@ -433,6 +433,11 @@ def worker_lut(*args):
         lut = lut.assign_coords({'wnd_dir': ('az', model['wnd_dir'][:,0])})
         lut = lut.swap_dims({'az':'wnd_dir'})
         lut = lut.drop_vars('az')
+        lut['inc'] = lut['inc'].sel(sat='S1').squeeze()
+        lut = lut.swap_dims({'grg':'inc'})
+        lut = lut.drop_vars('grg')
+        lut = lut.drop_vars('bist_ang')
+        lut = lut.drop_vars('phi_s_me')
         
         # Save output
         write_tools.save_lut(lut, out_path, ["NRCS", "GDC"], par)
@@ -456,6 +461,11 @@ def worker_lut(*args):
         lut = lut.assign_coords({'wnd_dir': ('az', model['wnd_dir'][:,0])})
         lut = lut.swap_dims({'az':'wnd_dir'})
         lut = lut.drop_vars('az')
+        lut['inc'] = lut['inc'].sel(sat='S1').squeeze()
+        lut = lut.swap_dims({'grg':'inc'})
+        lut = lut.drop_vars('grg')
+        lut = lut.drop_vars('bist_ang')
+        lut = lut.drop_vars('phi_s_me')
         
         # Save output
         write_tools.save_lut(lut, out_path, ["MACS", "cutoff"], par)

@@ -180,7 +180,7 @@ def save_lut(data_out, filename, var_out, par):
         dop_out.to_netcdf(f'{filename}_gdc.nc')
         
     if 'MACS' in var_out:
-        vars_to_keep = ["MACS"]
+        vars_to_keep = ['rmacs','imacs']
         list_to_keep = [v for v in vars_to_keep if v in data_out]
         macs_out = data_out[list_to_keep]
         macs_out.attrs = dict(
@@ -244,7 +244,7 @@ def aggregate_luts(prod: str, path: str, datestr: str, dau: int):
         if not match:
             continue
 
-        wnd = float(match.group("wnd"))
+        wnd = float(match.group("wnd"))/10
         iwa = float(match.group("iwa"))/100
         ds  = xr.open_dataset(f)
 
@@ -256,7 +256,31 @@ def aggregate_luts(prod: str, path: str, datestr: str, dau: int):
 
         datasets.append(ds)
     
-    combined = xr.combine_by_coords(datasets)    
+    combined = xr.combine_by_coords(datasets, combine_attrs="drop_conflicts")    
+    
+    if 'grg' in combined:
+        combined['inc'] = combined['inc'].sel(sat='S1').squeeze()
+        combined = combined.swap_dims({'grg':'inc'})
+        combined = combined.drop_vars('grg')
+    
+    if 'bist_ang' in combined:
+        combined = combined.drop_vars('bist_ang')
+
+    if 'phi_s_me' in combined:
+        combined = combined.drop_vars('phi_s_me')
+        
+    if 'latitude' in combined:
+        combined = combined.drop_vars('latitude')
+    
+    if 'longitude' in combined:
+        combined = combined.drop_vars('longitude')
+    
+    if 'phi_r' in combined:
+        combined = combined.drop_vars('phi_r')
+        
+    if 'phi_s' in combined:
+        combined = combined.drop_vars('phi_s')
+    
     combined.to_netcdf(os.path.join(path,f"{prod}_lut_{datestr}_companion{dau}km.nc"))
 
 def save_l1b(l1b, par, noise):
