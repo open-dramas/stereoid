@@ -278,8 +278,8 @@ def compute_lut(lut_cfg_path):
     iwa_sweep       = tools.arange_phil(lut_iwa_range[0], lut_iwa_range[1], lut_iwa_range[2])
     wind_sweep      = tools.arange_phil(lut_wind_range[0], lut_wind_range[1], lut_wind_range[2])
 
-    print(iwa_sweep)
-    print(wind_sweep)
+    print('iwa sweep: ', iwa_sweep)
+    print('wnd sweep: ', wind_sweep)
 
     # Prepare jobs
     print("Prepare jobs")
@@ -307,29 +307,23 @@ def compute_lut(lut_cfg_path):
             job = (_wnd, _iwa, nb_points, par, obs_geo)
             jobs.append(job)
             
-    # Estimate the run time
-    # Approx 1.25 hours per job
     num_jobs = len(jobs)
+    print(f'{num_jobs} jobs')
 
     # Set up multiprocessing pool
-    # import multiprocessing
-    # THREADS = getattr(par,'nprocessor')
-    # pool = multiprocessing.Pool(THREADS)
-
-    # run_time = 1.25 * num_jobs / 24 / THREADS
-    # print('Estimated run time = ' + str(run_time) + ' days')
-    
-    # # Distribute the jobs
-    # pool.map(worker_lut, jobs)
-    # pool.close()
+    import multiprocessing
+    THREADS = getattr(par,'nprocessor')
+    pool = multiprocessing.Pool(THREADS)
+    pool.map(worker_lut, jobs)
+    pool.close()
     
     # For debugging locally 
     # Comment calls to pool to use
-    num_done = 0
-    for _job in jobs:
-        worker_lut(_job)
-        num_done = num_done + 1
-        print('Done ' + str(num_done) + ' of ' + str(num_jobs))
+    # num_done = 0
+    # for _job in jobs:
+    #     worker_lut(_job)
+    #     num_done = num_done + 1
+    #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
     write_tools.aggregate_luts('nrcs', res_dir, date, dau)
