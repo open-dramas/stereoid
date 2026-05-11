@@ -433,8 +433,10 @@ def worker_lut(*args):
         lut['inc'] = lut['inc'].sel(sat='S1').squeeze()
         lut = lut.swap_dims({'grg':'inc'})
         lut = lut.drop_vars('grg')
-        lut = lut.drop_vars('bist_ang')
-        lut = lut.drop_vars('phi_s_me')
+        if 'bist_ang' in lut:
+            lut = lut.drop_vars('bist_ang')
+        if 'phi_s_me' in lut:
+            lut = lut.drop_vars('phi_s_me')
         
         # Save output
         write_tools.save_lut(lut, out_path, ["NRCS", "GDC"], par)
@@ -461,8 +463,10 @@ def worker_lut(*args):
         lut['inc'] = lut['inc'].sel(sat='S1').squeeze()
         lut = lut.swap_dims({'grg':'inc'})
         lut = lut.drop_vars('grg')
-        lut = lut.drop_vars('bist_ang')
-        lut = lut.drop_vars('phi_s_me')
+        if 'bist_ang' in lut:
+            lut = lut.drop_vars('bist_ang')
+        if 'phi_s_me' in lut:
+            lut = lut.drop_vars('phi_s_me')
         
         # Save output
         write_tools.save_lut(lut, out_path, ["MACS", "cutoff"], par)
