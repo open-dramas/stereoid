@@ -84,7 +84,9 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
             ds_sim = ds_sim.drop_vars('latitude')
         if 'longitude' in ds_sim:
             ds_sim = ds_sim.drop_vars('longitude')
-        ds_combined = xr.merge([ds_scene, ds_sim], compat='no_conflicts', join='outer')
+        if 'phi_r' in ds_sim:
+            ds_sim = ds_sim.drop_vars('phi_r')
+        ds_combined = xr.merge([ds_scene, ds_sim], compat='override', join='outer')
 
         # --- Add a file dimension ---
         ds_combined = ds_combined.expand_dims(file=[file_counter])
