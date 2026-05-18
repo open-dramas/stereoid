@@ -227,8 +227,8 @@ def retrieve_wind(
     nrcs        = nrcs.where(~mask)
     
     # Filter by min/max NRCS
-    nrcs    = nrcs.where(10*np.log10(nrcs.sel(pol='M')) > -25)
-    nrcs    = nrcs.where(10*np.log10(nrcs.sel(pol='M')) < -9)
+    # nrcs    = nrcs.where(10*np.log10(nrcs.sel(pol='M')) > -25)
+    # nrcs    = nrcs.where(10*np.log10(nrcs.sel(pol='M')) < -9)
 
     if pol == 'dual':
         cov     = nrcs['cov_r'].values

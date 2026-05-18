@@ -171,12 +171,13 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(table)
     
     wnd_hist = plt.figure()
-    f=plt.hist(wnd_err_u.values.flatten(),bins=100,alpha=0.5)
-    f=plt.hist(wnd_err_v.values.flatten(),bins=100,alpha=0.5)
-    plt.grid('minor')
-    plt.xlim([-10,10])
-    plt.legend({'Wind U error','Wind V error'})
-    plt.xlabel('Wind speed error (m/s)')
+    f=plt.scatter(modelData["u10s"].values.flatten(),l2Data["u10s"].values.flatten(), marker='.')
+    f=plt.plot(np.linspace(0,20,200),np.linspace(0,20,200),'r--')
+    plt.grid()
+    plt.xlabel('True wind speed (m/s)')
+    plt.ylabel('Estimated wind speed (m/s)')
+    plt.xlim([0,18])
+    plt.ylim([0,18])
     wnd_hist_i   = add_fig_to_pdf(wnd_hist, max_width=2*width)
     data = [[wnd_hist_i]]
     table = Table(data, colWidths=2*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
@@ -268,12 +269,13 @@ def write_report_inv(params_inv,params_fwd):
     
     # Error histogram
     tsc_hist = plt.figure()
-    f=plt.hist(tsc_err_u.values.flatten(),bins=100,alpha=0.5)
-    f=plt.hist(tsc_err_v.values.flatten(),bins=100,alpha=0.5)
-    plt.grid('minor')
-    plt.xlim([-1,1])
+    # f=plt.hist(tsc_err_u.values.flatten(),bins=100,alpha=0.5)
+    # f=plt.hist(tsc_err_v.values.flatten(),bins=100,alpha=0.5)
+    f=plt.hist(l2Data["tsc_norm"].values.flatten()-modelData["tsc_norm"].values.flatten())
+    plt.grid()
+    plt.xlim([-0.5,0.5])
     plt.legend({'TSC U error','TSC V error'})
-    plt.xlabel('TSC error (m/s)')
+    plt.xlabel('TSC magnitude error (m/s)')
     tsc_hist_i = add_fig_to_pdf(tsc_hist, max_width=2*width)
     data = [[tsc_hist_i]]
     table = Table(data, colWidths=2*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)

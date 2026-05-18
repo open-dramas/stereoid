@@ -76,7 +76,15 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
         ds_sim   = xr.open_dataset(sim_file, chunks={}, engine='netcdf4')[[prod_map[product],'fetch','inc','sat','pol']]
 
         # --- Merge scene and sim ---
-        ds_combined = xr.merge([ds_scene, ds_sim], compat='no_conflicts', join='outer').drop_vars(['bist_ang','azimuth_time','latitude','longitude'])
+        if 'bist_ang' in ds_sim:
+            ds_sim = ds_sim.drop_vars('bist_ang')
+        if 'azimuth_time' in ds_sim:
+            ds_sim = ds_sim.drop_vars('azimuth_time')
+        if 'latitude' in ds_sim:
+            ds_sim = ds_sim.drop_vars('latitude')
+        if 'longitude' in ds_sim:
+            ds_sim = ds_sim.drop_vars('longitude')
+        ds_combined = xr.merge([ds_scene, ds_sim], compat='no_conflicts', join='outer')
 
         # --- Add a file dimension ---
         ds_combined = ds_combined.expand_dims(file=[file_counter])

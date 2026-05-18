@@ -558,7 +558,7 @@ def read_scenario_DALES_KNMI(
     smp_out=500,
     wind_adjustment_func=dummy_wind_adjustment,
     SST0=292,
-    rot_angle: Optional[float] = 0,
+    rot_angle=0,
     add_margin=22e3,
 ):
     swind = xr.open_dataset(ncfile)
@@ -641,6 +641,7 @@ def read_scenario_DALES_KNMI(
         "lon": lon,
         "lat": lat,
         "grid_spacing": smp_out,
+        "rot_angle": rot_angle,
     }
     return dic_out, smp_out
 

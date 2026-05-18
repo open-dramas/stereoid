@@ -134,7 +134,7 @@ def read_scene(par):
     if getattr(par,'model_reader') == 'swath':
         phi_r = -model['rot_angle']
     else:
-        phi_r = -model['rot_angle'] * np.pi/180 
+        phi_r = -rot_angle * np.pi/180 * np.ones_like(model['wnd_u'])
         
     phi_r = (phi_r+np.pi) % (2*np.pi) - np.pi
     model['phi_r'] = phi_r

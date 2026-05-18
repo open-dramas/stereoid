@@ -46,22 +46,16 @@ def reconstruct_compressed_icsm(
 def read_lut(par):
     lut_directory   = getattr(par,'lut_directory')
     lut_pattern     = getattr(par,'lut_pattern')
-    lut             = xr.Dataset()
-    prod_list       = ('nrcs', 'gdc', 'macs', 'cutoff')
+    lut_path        = os.path.join(lut_directory, lut_pattern)
+    lut             = xr.open_dataset(lut_path)
     
-    for prod in prod_list:
-        lut_file    = f'{prod}_{lut_pattern}'
-        lut_path    = os.path.join(lut_directory, lut_file)
-        data_in     = xr.open_dataset(lut_path)
-        lut         = xr.merge([lut, data_in])
-        
-        if prod == 'nrcs':
-            if getattr(par,'pol') == 'dual':
-                lut = lut.drop_vars('cov_i')
-            else:
-                lut = lut.drop_vars('cov_r')
-                lut = lut.drop_vars('cov_i')
-                lut = lut.drop_vars('nrcs_bragg')
+    if 'nrcs' in lut:
+        if getattr(par,'pol') == 'dual':
+            lut = lut.drop_vars('cov_i')
+        else:
+            lut = lut.drop_vars('cov_r')
+            lut = lut.drop_vars('cov_i')
+            lut = lut.drop_vars('nrcs_bragg')
                     
     return lut
 

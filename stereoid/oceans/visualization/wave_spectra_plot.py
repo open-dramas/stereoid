@@ -405,7 +405,7 @@ def plot_merged_spec(B,B_lw,B_sw,k,phi,f=None):
     ax1.grid()    
     plt.show()
     
-def plot_sar_spec(spec_ds,var,az_ind,grg_ind,sat,pol,halved=False):
+def plot_sar_spec(spec_ds,var,az_ind,grg_ind,sat,pol,halved=False,vmin=None,vmax=None,plot_log=False):
     
     if var == 'crspec':
         data = np.abs( spec_ds['crspec_r'].sel(sat=sat,pol=pol).isel(az=az_ind,grg=grg_ind).values +
@@ -423,8 +423,15 @@ def plot_sar_spec(spec_ds,var,az_ind,grg_ind,sat,pol,halved=False):
         kx  = spec_ds['kx'].values
     
     plt.figure(figsize=(8,6))
-    plt.pcolormesh(kx, ky, data.T, shading="nearest")
-    plt.colorbar()
-    plt.title(f'{var} ({sat}, {pol})')
-    plt.xlabel('kx (rad/m)')
-    plt.ylabel('ky (rad/m)')
+    if plot_log == True:
+        data[np.abs(data<1e-9)] = 1e-9
+        plt.pcolormesh(kx, ky, np.log10(data.T), shading="nearest", vmin=vmin, vmax=vmax)
+    else:
+        plt.pcolormesh(kx, ky, data.T, shading="nearest", vmin=vmin, vmax=vmax)
+    cbar = plt.colorbar()
+    cbar.ax.tick_params(labelsize=12)
+    # plt.title(f'{var} ({sat}, {pol})')
+    plt.xlabel('kx (rad/m)',fontsize=14)
+    plt.ylabel('ky (rad/m)',fontsize=14)
+    plt.xticks(fontsize=12)
+    plt.yticks(fontsize=12)

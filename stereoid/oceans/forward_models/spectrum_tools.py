@@ -1048,7 +1048,7 @@ def make_SAR_spectra(
                     spec_out['cutoff'] = spec_out['cutoff'].where(spec_out['rmacs'].notnull())
                     
                     # Mask the ICSM
-                    if getattr(par,'compress_icsm'):
+                    if getattr(par,'compress_icsm',False):
                         # Mask for removing values beyond 3x cutoff wn
                         mask = np.fft.fftshift(_res[2]).T
                         

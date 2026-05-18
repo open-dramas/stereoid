@@ -233,55 +233,65 @@ def search_file(pattern: str, path: str, key: str):
     return listfile, listwind, listkey
 
 
-def aggregate_luts(prod: str, path: str, datestr: str, dau: int):
+def aggregate_luts(prod_list: list, path: str, datestr: str, dau: int):
     
-    files       = glob.glob(os.path.join(path,f"lut_{datestr}_companion{dau}km_wind_*_iwa_*_{prod}.nc"))
-    datasets    = []
-    pattern     = re.compile(r"lut_(?P<datestr>.+?)_companion(?P<dau>\d+)km_wind_(?P<wnd>\d+)_iwa_(?P<iwa>\d+)_(?P<prod>[\w-]+)\.nc")
+    datasets = []
+    for prod in prod_list:
+        files       = glob.glob(os.path.join(path,f"lut_{datestr}_companion{dau}km_wind_*_iwa_*_{prod}.nc"))
+        pattern     = re.compile(r"lut_(?P<datestr>.+?)_companion(?P<dau>\d+)km_wind_(?P<wnd>\d+)_iwa_(?P<iwa>\d+)_(?P<prod>[\w-]+)\.nc")
 
-    for f in files:
-        match = pattern.search(f)
-        if not match:
-            continue
+        for f in files:
+            match = pattern.search(f)
+            if not match:
+                continue
 
-        wnd = float(match.group("wnd"))/10
-        iwa = float(match.group("iwa"))/100
-        ds  = xr.open_dataset(f)
+            wnd = float(match.group("wnd"))/10
+            iwa = float(match.group("iwa"))/100
+            ds  = xr.open_dataset(f)
 
-        # expand dims so we can concatenate later
-        ds = ds.expand_dims({
-            "wnd_speed": [wnd],
-            "iwa": [iwa]
-        })
-
-        datasets.append(ds)
-    
-    combined = xr.combine_by_coords(datasets, combine_attrs="drop_conflicts")    
-    
-    if 'grg' in combined:
-        combined['inc'] = combined['inc'].sel(sat='S1').squeeze()
-        combined = combined.swap_dims({'grg':'inc'})
-        combined = combined.drop_vars('grg')
-    
-    if 'bist_ang' in combined:
-        combined = combined.drop_vars('bist_ang')
-
-    if 'phi_s_me' in combined:
-        combined = combined.drop_vars('phi_s_me')
+            # expand dims so we can concatenate later
+            ds = ds.expand_dims({
+                "wnd_speed": [wnd],
+                "iwa": [iwa]
+            })
+            
+            if 'grg' in ds:
+                if ds['inc'].ndim > 1:
+                    ds['inc'] = np.round(ds['inc'].sel(sat='S1').squeeze(), 4)
+                else:
+                    ds['inc'] = np.round(ds['inc'].values, 4)
+                ds = ds.swap_dims({'grg':'inc'})
+                ds = ds.drop_vars('grg')
+            else:
+                ds['inc'] = np.round(ds['inc'].values, 4)
         
-    if 'latitude' in combined:
-        combined = combined.drop_vars('latitude')
-    
-    if 'longitude' in combined:
-        combined = combined.drop_vars('longitude')
-    
-    if 'phi_r' in combined:
-        combined = combined.drop_vars('phi_r')
+            if 'bist_ang' in ds:
+                ds = ds.drop_vars('bist_ang')
+
+            if 'phi_s_me' in ds:
+                ds = ds.drop_vars('phi_s_me')
+                
+            if 'latitude' in ds:
+                ds = ds.drop_vars('latitude')
+            
+            if 'longitude' in ds:
+                ds = ds.drop_vars('longitude')
+            
+            if 'phi_r' in ds:
+                ds = ds.drop_vars('phi_r')
+                
+            if 'phi_s' in ds:
+                ds = ds.drop_vars('phi_s')
         
-    if 'phi_s' in combined:
-        combined = combined.drop_vars('phi_s')
+            datasets.append(ds)
     
-    combined.to_netcdf(os.path.join(path,f"{prod}_lut_{datestr}_companion{dau}km.nc"))
+    combined = xr.combine_by_coords(datasets, combine_attrs="drop_conflicts", join="outer")
+    
+    # Fix cutoff at 4 m/s
+    slope = combined['cutoff'].sel(wnd_speed=6.0)-combined['cutoff'].sel(wnd_speed=5.0)
+    combined['cutoff'].loc[{'wnd_speed': 4.0}] = combined['cutoff'].sel(wnd_speed=5.0) - slope
+        
+    combined.to_netcdf(os.path.join(path,f"lut_{datestr}_companion{dau}km.nc"))
 
 def save_l1b(l1b, par, noise):
     

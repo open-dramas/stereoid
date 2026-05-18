@@ -509,7 +509,7 @@ def run_inversion(inv_config_path, overrides=None):
     run_dir = getattr(par,'run_dir')
     
     # -- Read LUTs
-    lut = read_tools.read_lut_xr(par)
+    lut = read_tools.read_lut_old(par)
 
     # -- Read L1 data
     print('Read L1 data')
@@ -546,8 +546,12 @@ def run_inversion(inv_config_path, overrides=None):
         )
     
     if input_scene.sizes != l1[['az','grg']].sizes:
-        print('Warning: input scene and L2 data are different sizes! Interpolating...')    
+        print('Warning: input scene and L1 data are different sizes! Interpolating...')    
         input_scene = input_scene.interp(az=l1['az'],grg=l1['grg'])
+        
+    if 'phi_r' not in l1:
+        l1['phi_r']  = input_scene['phi_r']
+        
     dir0    = np.arctan2(input_scene['wnd_v'].values, input_scene['wnd_u'].values)
     norm0   = np.sqrt(input_scene['wnd_v'].values**2 + input_scene['wnd_u'].values**2)
 
@@ -587,9 +591,9 @@ def run_inversion(inv_config_path, overrides=None):
     l2_out['latitude'] = latitude
     l2_out['az'] = az
     l2_out['grg'] = grg
-    l2_out['phi_r'] = l1['phi_r']
     l2_out['scenario'] = getattr(par_fwd,'scenario')
     l2_out['spec_run'] = getattr(par_fwd,'spec_run')
+    l2_out['phi_r'] = l1['phi_r']
     
     write_tools.save_L2(l2_out, par)
     postprocessing.write_report_inv(par,par_fwd)
