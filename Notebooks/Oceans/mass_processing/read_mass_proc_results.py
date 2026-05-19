@@ -15,7 +15,7 @@ scene_pattern   = os.path.join(path_str,"RESULTS/*/input_scene/*.nc")
 nrcs_pattern    = os.path.join(path_str,f"RESULTS/*/L1b/{product}_*.nc")
 
 # Output file
-output_file     = os.path.join(path_str, f'combined_outputs_{product}_jan.nc')
+output_file     = os.path.join(path_str, f'combined_outputs_{product}.nc')
 
 
 def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
@@ -78,15 +78,27 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
         # --- Merge scene and sim ---
         if 'bist_ang' in ds_sim:
             ds_sim = ds_sim.drop_vars('bist_ang')
-        if 'azimuth_time' in ds_sim:
-            ds_sim = ds_sim.drop_vars('azimuth_time')
+        if 't_az' in ds_sim:
+            ds_sim = ds_sim.drop_vars('t_az')
         if 'latitude' in ds_sim:
             ds_sim = ds_sim.drop_vars('latitude')
         if 'longitude' in ds_sim:
             ds_sim = ds_sim.drop_vars('longitude')
         if 'phi_r' in ds_sim:
             ds_sim = ds_sim.drop_vars('phi_r')
-        ds_combined = xr.merge([ds_scene, ds_sim], compat='override', join='outer')
+        if 'phi_s' in ds_sim:
+            ds_sim = ds_sim.drop_vars('phi_s')
+        if 'phi_s_me' in ds_sim:
+            ds_sim = ds_sim.drop_vars('phi_s_me')
+            
+        if 'latitude' in ds_scene:
+            ds_scene = ds_scene.drop_vars('latitude')
+        if 'longitude' in ds_scene:
+            ds_scene = ds_scene.drop_vars('longitude')
+        if 'phi_r' in ds_scene:
+            ds_scene = ds_scene.drop_vars('phi_r')
+            
+        ds_combined = xr.merge([ds_scene, ds_sim], join='outer')
 
         # --- Add a file dimension ---
         ds_combined = ds_combined.expand_dims(file=[file_counter])
