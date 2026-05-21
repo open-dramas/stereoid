@@ -1,22 +1,25 @@
 import xarray as xr
 import glob
 import os
-import dask
 from dask.diagnostics.progress import ProgressBar
+import argparse
 
-# Root dir path
-path_str        = "/project/harmony/Share/med"
-product         = 'NRCS'
-# product         = 'GDC'
+def run_combine(product):
+    
+    # Root dir path
+    path_str        = "/project/harmony/Share/med"
 
-# Scene file pattern
-scene_pattern   = os.path.join(path_str,"RESULTS/*/input_scene/*.nc")
+    # Scene file pattern
+    scene_pattern   = os.path.join(path_str,"RESULTS/*/input_scene/*.nc")
 
-# Simulation file pattern
-nrcs_pattern    = os.path.join(path_str,f"RESULTS/*/L1b/{product}_*.nc")
+    # Simulation file pattern
+    nrcs_pattern    = os.path.join(path_str,f"RESULTS/*/L1b/{product}_*.nc")
 
-# Output file
-output_file     = os.path.join(path_str, f'combined_outputs_{product}.nc')
+    # Output file
+    output_file     = os.path.join(path_str, f'combined_outputs_{product}.nc')
+    
+    combine_flat_xarray(scene_pattern, nrcs_pattern, output_file, product)
+
 
 def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
 
@@ -50,9 +53,9 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
         print(f"Processing {i}/{len(common_runs)}")
 
         # EXPLICIT chunking
-        ds_scene = xr.open_dataset(scene_file, engine='h5netcdf', chunks={'az': 527, 'grg': 249})[['wnd_u','wnd_v']]
+        ds_scene = xr.open_dataset(scene_file, engine='h5netcdf', chunks="auto")[['wnd_u','wnd_v']]
 
-        ds_sim = xr.open_dataset(sim_file, engine='h5netcdf', chunks={'az': 527, 'grg': 249})[[
+        ds_sim = xr.open_dataset(sim_file, engine='h5netcdf', chunks="auto")[[
             prod_map[product],
             'fetch',
             'inc',
@@ -106,5 +109,10 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
 
     return combined
 
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
 
-combine_flat_xarray(scene_pattern, nrcs_pattern, output_file, product)
+    parser.add_argument("product")
+    args = parser.parse_args()
+    
+    run_combine(args.product)

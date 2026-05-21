@@ -23,7 +23,7 @@ def reconstruct_compressed_icsm(
     xr.Dataset
         Dataset with reconstructed symmetric variables.
     """
-    icsm_in = xr.open_dataset(path,engine='h5netcdf')
+    icsm_in = xr.open_dataset(path,engine='h5netcdf',chunks={})
     new_vars = {}
     kx = np.append(-np.flip(icsm_in['kx'].values[1:]), icsm_in['kx'].values)
 

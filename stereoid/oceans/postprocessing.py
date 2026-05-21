@@ -170,7 +170,7 @@ def write_report_inv(params_inv,params_fwd):
     ]))
     elements.append(table)
     
-    wnd_hist = plt.figure()
+    wnd_scat = plt.figure(figsize=(5,4))
     f=plt.scatter(modelData["u10s"].values.flatten(),l2Data["u10s"].values.flatten(), marker='.')
     f=plt.plot(np.linspace(0,20,200),np.linspace(0,20,200),'r--')
     plt.grid()
@@ -178,9 +178,9 @@ def write_report_inv(params_inv,params_fwd):
     plt.ylabel('Estimated wind speed (m/s)')
     plt.xlim([0,18])
     plt.ylim([0,18])
-    wnd_hist_i   = add_fig_to_pdf(wnd_hist, max_width=2*width)
-    data = [[wnd_hist_i]]
-    table = Table(data, colWidths=2*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
+    wnd_scat_i   = add_fig_to_pdf(wnd_scat, max_width=3*width)
+    data = [[wnd_scat_i]]
+    table = Table(data, colWidths=3*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
         ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -267,18 +267,18 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(Paragraph("<b>TSC estimation</b>", styles["Heading2"]))
     elements.append(table)
     
-    # Error histogram
-    tsc_hist = plt.figure()
-    # f=plt.hist(tsc_err_u.values.flatten(),bins=100,alpha=0.5)
-    # f=plt.hist(tsc_err_v.values.flatten(),bins=100,alpha=0.5)
-    f=plt.hist(l2Data["tsc_norm"].values.flatten()-modelData["tsc_norm"].values.flatten())
+    tsc_scat = plt.figure(figsize=(5,4))
+    f=plt.scatter(modelData["tsc_norm"].values.flatten(),l2Data["tsc_norm"].values.flatten(), marker='.')
+    f=plt.plot(np.linspace(0,1.5,150),np.linspace(0,1.5,150),'r--')
     plt.grid()
-    plt.xlim([-0.5,0.5])
-    plt.legend({'TSC U error','TSC V error'})
-    plt.xlabel('TSC magnitude error (m/s)')
-    tsc_hist_i = add_fig_to_pdf(tsc_hist, max_width=2*width)
-    data = [[tsc_hist_i]]
-    table = Table(data, colWidths=2*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
+    plt.xlabel('True TSC (m/s)')
+    plt.ylabel('Estimated TSC (m/s)')
+    plt.xlim([0,1.5])
+    plt.ylim([0,1.5])
+   
+    tsc_scat_i = add_fig_to_pdf(tsc_scat, max_width=3*width, max_height=3*width)
+    data = [[tsc_scat_i]]
+    table = Table(data, colWidths=3*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
         ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -577,6 +577,8 @@ def write_report_inv(params_inv,params_fwd):
     styles = getSampleStyleSheet()
     normal = styles["BodyText"]
     elements.append(Paragraph("Forward model parameters", styles['Heading2']))
+    if getattr(params_fwd,'spec_file') is None:
+        setattr(params_fwd,'spec_file','None')
     data_table = [
         ["Parameter", "Value"],
         [Paragraph("main_path", normal), Paragraph(getattr(params_fwd,'main_path'), normal)],
@@ -1025,6 +1027,9 @@ def write_report_fwd(params_fwd):
     elements.append(Paragraph("Forward model parameters", styles['Heading2']))
     
     if getattr(params_fwd,'model_reader') == 'swath':
+        if getattr(params_fwd,'spec_file') is None:
+            setattr(params_fwd,'spec_file','None')
+        
         data_table = [
             ["Parameter", "Value"],
             [Paragraph("main_path", normal), Paragraph(getattr(params_fwd,'main_path'), normal)],
