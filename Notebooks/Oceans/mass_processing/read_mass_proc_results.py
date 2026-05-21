@@ -28,8 +28,13 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
         'GDC': 'dop',
     }
 
+    print("Finding scene files...", flush=True)
     scene_files = sorted(glob.glob(scene_pattern))
-    sim_files   = sorted(glob.glob(sim_pattern))
+    print(f"Found {len(scene_files)} scene files", flush=True)
+
+    print("Finding sim files...", flush=True)
+    sim_files = sorted(glob.glob(sim_pattern))
+    print(f"Found {len(sim_files)} sim files", flush=True)
 
     scene_dict = {}
     for f in scene_files:
@@ -50,7 +55,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
         scene_file = scene_dict[run][0]
         sim_file   = sim_dict[run][0]
 
-        print(f"Processing {i}/{len(common_runs)}")
+        print(f"Processing {i}/{len(common_runs)}", flush=True)
 
         # EXPLICIT chunking
         ds_scene = xr.open_dataset(scene_file, engine='h5netcdf', chunks="auto")[['wnd_u','wnd_v']]
