@@ -11,9 +11,9 @@ import stereoid.oceans.run_scenario as run_scenario
 
 # Run the inversion
 # cfg_file_inv = '/Users/pconroy/postdoc/projects/develop_swb/PAR/inv_params.cfg'
-# cfg_file_inv = '/Users/pconroy/postdoc/projects/develop_swb/PAR/inv_params_med_mass.cfg'
+cfg_file_inv = '/Users/pconroy/postdoc/projects/develop_swb/PAR/inv_params_med_mass.cfg'
 # cfg_file_inv = '/Users/pconroy/postdoc/projects/develop_swb/PAR/inv_params_med.cfg'
-cfg_file_inv = '/Users/pconroy/postdoc/projects/develop_swb/PAR/inv_params_med_HEEPS.cfg'
+# cfg_file_inv = '/Users/pconroy/postdoc/projects/develop_swb/PAR/inv_params_med_HEEPS.cfg'
 run_scenario.run_inversion(cfg_file_inv)
 
 # Run look-up table generation

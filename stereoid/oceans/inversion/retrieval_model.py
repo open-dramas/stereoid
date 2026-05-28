@@ -5,7 +5,7 @@ from drama import constants as cnst # type: ignore
 from drama.geo.bistatic_pol import CompanionPolarizations # type: ignore
 
 import stereoid.utils.tools as tools
-from stereoid.oceans.forward_models.forward_model import ind_clip
+from stereoid.oceans.forward_models.lut_tools import ind_clip
 from scipy.ndimage import gaussian_filter
 import matplotlib.pyplot as plt
 

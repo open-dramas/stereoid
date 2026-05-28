@@ -17,6 +17,7 @@ import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.oceans.io.read_tools as read_tools
 import stereoid.oceans.io.write_tools as write_tools
 import stereoid.oceans.postprocessing as postprocessing
+import stereoid.oceans.forward_models.lut_tools as lut_tools
 
 
 def run_stereoid_fwd(fwd_config_path, overrides=None):
@@ -27,6 +28,10 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     fwd_config_path: string
         Path to forward configuration file containing settings for 
         the forward model run.
+    
+    overrides: dict
+        Optional parameter overrides used for mass processing workflows
+        (see mass_processing.py)
 
     Returns:
     None
@@ -509,7 +514,11 @@ def run_inversion(inv_config_path, overrides=None):
     run_dir = getattr(par,'run_dir')
     
     # -- Read LUTs
-    lut = read_tools.read_lut_old(par)
+    lut_old = read_tools.read_lut_old(par)
+    lut = read_tools.read_lut(par)
+    
+    print('Interpolate lookup tables')
+    lut_np = lut_tools.prepare_lut(lut,par)
 
     # -- Read L1 data
     print('Read L1 data')
@@ -559,20 +568,16 @@ def run_inversion(inv_config_path, overrides=None):
     print('Compute geometry')
     obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
 
-    # -- Initialize retrieval
-    print('Interpolate lookup tables')
-    _, retm = retrieval_tools.fwd_model_rim(lut, obs_geo, par)
-
     # -- Retrieve wind
     print('Retrieve wind')
-    l2_out      = retrieval_tools.retrieve_wind(l1, retm, norm0, dir0, par)
+    l2_out      = retrieval_tools.retrieve_wind(l1, lut_np, norm0, dir0, par)
     wnd_u       = l2_out['wnd_u']
     wnd_v       = l2_out['wnd_v']
     wave_dop    = l2_out['wave_dop']
 
     # -- Retrieve current
     print('Retrieve currents')
-    tsc_u, tsc_v, tsc_u_no_wnd, tsc_v_no_wnd = retrieval_tools.retrieve_tsc(l1, retm, wave_dop, par)
+    tsc_u, tsc_v = retrieval_tools.retrieve_tsc(l1, wave_dop, obs_geo, par)
 
     # -- Correct stress-equivalent wind for currents
     wnd_u = wnd_u + tsc_u
@@ -585,8 +590,8 @@ def run_inversion(inv_config_path, overrides=None):
     l2_out['wnd_v'] = wnd_v
     l2_out['tsc_u'] = tsc_u
     l2_out['tsc_v'] = tsc_v
-    l2_out['tsc_u_no_wnd'] = tsc_u_no_wnd
-    l2_out['tsc_v_no_wnd'] = tsc_v_no_wnd
+    # l2_out['tsc_u_no_wnd'] = tsc_u_no_wnd
+    # l2_out['tsc_v_no_wnd'] = tsc_v_no_wnd
     l2_out['longitude'] = longitude
     l2_out['latitude'] = latitude
     l2_out['az'] = az

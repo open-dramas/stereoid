@@ -47,7 +47,8 @@ def read_lut(par):
     lut_directory   = getattr(par,'lut_directory')
     lut_pattern     = getattr(par,'lut_pattern')
     lut_path        = os.path.join(lut_directory, lut_pattern)
-    lut             = xr.open_dataset(lut_path)
+    lut             = xr.open_dataset('/Users/pconroy/postdoc/projects/develop_swb/LUT/20260501/lut_20260501_companion350km.nc')
+    # lut             = xr.open_dataset(lut_path)
     
     if 'nrcs' in lut:
         if getattr(par,'pol') == 'dual':
@@ -56,6 +57,33 @@ def read_lut(par):
             lut = lut.drop_vars('cov_r')
             lut = lut.drop_vars('cov_i')
             lut = lut.drop_vars('nrcs_bragg')
+    
+    if 'inc' in lut:
+        lut['inc'] = lut['inc']*180/np.pi
+        lut = lut.rename_dims({'inc':'incidence'})
+        lut = lut.rename_vars({'inc':'incidence'})
+        
+    if 'wnd_dir' in lut:
+        lut['wnd_dir'] = lut['wnd_dir']*180/np.pi
+        lut = lut.rename_dims({'wnd_dir':'wind_direction'})
+        lut = lut.rename_vars({'wnd_dir':'wind_direction'})
+        
+    if 'wnd_speed' in lut:
+        lut = lut.rename_dims({'wnd_speed':'wind_norm'})
+        lut = lut.rename_vars({'wnd_speed':'wind_norm'})
+        
+    if 'cutoff' in lut:
+        lut = lut.rename_vars({'cutoff':'cut_off'})
+        
+    if 'rmacs' in lut and 'imacs' in lut:
+        lut['macs_ratio'] = lut['imacs']/lut['rmacs']
+        lut = lut.drop_vars('rmacs')
+        lut = lut.drop_vars('imacs')
+    else:
+        lut['macs_ratio'] = np.imag(lut['macs'])/np.real(lut['macs'])
+    
+    order = ['incidence', 'wind_direction', 'wind_norm', 'iwa', 'sat', 'pol']
+    lut = lut.transpose(*order)
                     
     return lut
 
