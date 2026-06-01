@@ -93,28 +93,6 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
             not_nan_index = (~ind).nonzero()[0][0]
             # nonzero returns a tuple of an array so index twice
             ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
-    
-    elif getattr(par,'spec_model') == 'WW3_ifremer':
-        print(f"Reading WWIII long-wave spectra from {getattr(par,'spec_file')}")
-        ws = xr.open_dataset(getattr(par,'spec_file'))
-        
-        # Rename the WWIII variable names to match those expected by the SWB
-        ws = ws.rename(WW3_VARIABLE_NAMES_MAP)
-        # Drop unused dimension
-        to_drop = list(set(ws.data_vars.keys()) - WW3_VARIABLES_TO_KEEP)
-        ws = ws.drop_vars(to_drop)
-        ws = ws.drop_dims("string40")
-        ws = ws.squeeze("site", drop=True).expand_dims(
-            {"site": np.arange(model["sst"].size)}
-        )
-        # Change order of dimensions to match those of SWAN.
-        ws = ws.transpose("time", "site", "freq", "dir")
-        # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
-        ws["efth"] = ws.efth * np.pi / 180
-        # Convert from the oceanographic convention to the nautical to
-        # match our saved SWAN data.
-        ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
-        ws = ws.sortby("dir")
 
     elif getattr(par,'spec_model') == 'WW3': 
         print(f"Reading WWIII long-wave spectra from {getattr(par,'spec_file')}")
@@ -512,13 +490,6 @@ def run_inversion(inv_config_path, overrides=None):
                     os.makedirs(run_dir)
     
     run_dir = getattr(par,'run_dir')
-    
-    # -- Read LUTs
-    lut_old = read_tools.read_lut_old(par)
-    lut = read_tools.read_lut(par)
-    
-    print('Interpolate lookup tables')
-    lut_np = lut_tools.prepare_lut(lut,par)
 
     # -- Read L1 data
     print('Read L1 data')
@@ -530,6 +501,11 @@ def run_inversion(inv_config_path, overrides=None):
     az               = l1['az'].values
     grg              = l1['grg'].values
     incidence        = l1['inc'].loc[:,'S1'].values
+    
+    # -- Read LUTs
+    print('Interpolate lookup tables')
+    lut = read_tools.read_lut(par)
+    lut = lut_tools.prepare_lut(lut,par)
     
     # -- Read prior(s)
     # This is used as an initial guess for the wind direction and speed. 
@@ -570,7 +546,7 @@ def run_inversion(inv_config_path, overrides=None):
 
     # -- Retrieve wind
     print('Retrieve wind')
-    l2_out      = retrieval_tools.retrieve_wind(l1, lut_np, norm0, dir0, par)
+    l2_out      = retrieval_tools.retrieve_wind(l1, lut, norm0, dir0, par)
     wnd_u       = l2_out['wnd_u']
     wnd_v       = l2_out['wnd_v']
     wave_dop    = l2_out['wave_dop']
@@ -598,7 +574,7 @@ def run_inversion(inv_config_path, overrides=None):
     l2_out['grg'] = grg
     l2_out['scenario'] = getattr(par_fwd,'scenario')
     l2_out['spec_run'] = getattr(par_fwd,'spec_run')
-    l2_out['phi_r'] = l1['phi_r']
+    l2_out['phi_r'] = l1['phi_r'].values
     
     write_tools.save_L2(l2_out, par)
     postprocessing.write_report_inv(par,par_fwd)

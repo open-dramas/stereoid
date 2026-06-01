@@ -341,6 +341,35 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(Paragraph("Cost functions", styles["Heading2"]))
     elements.append(Spacer(1, 5))
     elements.append(table)
+    
+    # === Wave Doppler ===
+    if 'wave_dop' in l2Data:
+        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='viridis', vmin=-40, vmax=40, figsize=figsize, db=True, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
+        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='viridis', vmin=-40, vmax=40, figsize=figsize, db=True, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
+        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='viridis', vmin=-40, vmax=40, figsize=figsize, db=True, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
+        
+        width = np.round(doc.width*0.32).astype(int)
+        wave_dop_ha_i   = add_fig_to_pdf(wave_dop_ha_fig, max_width=width)
+        wave_dop_s1_i   = add_fig_to_pdf(wave_dop_s1_fig, max_width=width)
+        wave_dop_hb_i   = add_fig_to_pdf(wave_dop_hb_fig, max_width=width)
+        
+        # Create a single row table for tsc images
+        data = [[wave_dop_ha_i, wave_dop_s1_i, wave_dop_hb_i]]
+        
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        
+        # Title
+        elements.append(Paragraph("Wave-Doppler", styles["Heading2"]))
+        elements.append(Spacer(1, 5))
+        elements.append(table)
 
     # === L1 Data ===
     elements.append(PageBreak())

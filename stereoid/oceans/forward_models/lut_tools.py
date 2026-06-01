@@ -26,19 +26,13 @@ def prepare_lut(lut_in, par):
         "wind_norm",
     )
 
-    output_dims = (
-        "sat",
-        "pol",
-        "iwa",
-        "incidence",
-        "w_v",
-        "w_u",
-    )
+    # Make sure everything is in the expected order
+    lut_in = lut_in.transpose(*input_dims)
 
     for var_name in lut_in.data_vars:
 
-        # Convert to numpy in expected ordering
-        var_np = lut_in[var_name].transpose(*input_dims).values
+        # Convert to numpy 
+        var_np = lut_in[var_name].values
 
         # Polar -> Cartesian transform
         var_crt, wind_u, wind_v, inc_new, iwa_new = lut_pol2cart(
@@ -52,7 +46,37 @@ def prepare_lut(lut_in, par):
             iwa_step=iwa_step)
 
         # Build xarray variable
-        var_da = xr.DataArray(
+        if var_name == 'cov_r':
+            output_dims = (
+                "sat",
+                "iwa",
+                "incidence",
+                "w_v",
+                "w_u",
+            )
+            var_name = 'cov'
+            var_da = xr.DataArray(
+                data = var_crt,
+                dims = output_dims,
+                coords = {
+                    "sat": lut_in['sat'].values,
+                    "iwa": iwa_new,
+                    "incidence": inc_new,
+                    "w_u": wind_u,
+                    "w_v": wind_v,
+                },
+                name = var_name,
+            )
+        else:
+            output_dims = (
+                "sat",
+                "pol",
+                "iwa",
+                "incidence",
+                "w_v",
+                "w_u",
+            )
+            var_da = xr.DataArray(
             data = var_crt,
             dims = output_dims,
             coords = {
@@ -71,10 +95,7 @@ def prepare_lut(lut_in, par):
     order       = ['w_v','w_u','incidence','iwa','sat','pol']
     lut_interp  = lut_interp.transpose(*order)
     
-    # Convert to numpy and cache by incidence angle to improve speed
-    lut_np    = lut_xr2np(lut_interp, pol="M", fill_value=1e3)
-    
-    return lut_np
+    return lut_interp
 
 def lut_pol2cart(
     lut_in,
@@ -199,10 +220,11 @@ def lut_pol2cart(
 
     return lut_out, u, v, inc_new, iwa_new
 
-def lut_xr2np(lut, pol="M", fill_value=1e3):
+def lut_xr2np(lut, fill_value=1e3):
     """
     Convert xarray LUT dataset into fast NumPy lookup tables.
     This removes all xarray operations from the retrieval loop.
+    A polarization should already be selected.
 
     Parameters
     ----------
@@ -242,30 +264,15 @@ def lut_xr2np(lut, pol="M", fill_value=1e3):
     # Convert LUT variables to numpy
     #
     # Expected dims:
-    # (w_v, w_u, iwa, incidence, sat, pol)
+    # (w_v, w_u, iwa, incidence, sat)
     # ------------------------------------------------------------
 
 
-    lut             = lut.transpose("w_v","w_u","iwa","incidence","sat","pol")
+    lut             = lut.transpose("w_v","w_u","iwa","incidence","sat")
     out["nrcs"]     = np.nan_to_num(lut["nrcs"].values.astype(np.float32), nan=fill_value)
     out["cut_off"]  = np.nan_to_num(lut["cut_off"].values.astype(np.float32), nan=fill_value)
     out["dop"]      = np.nan_to_num(lut["dop"].values.astype(np.float32), nan=fill_value)
     out['macs']     = np.nan_to_num(lut["macs_ratio"].values.astype(np.float32), nan=fill_value)
-        
-    # ------------------------------------------------------------
-    # Polarization handling
-    # ------------------------------------------------------------
-
-    if pol == "m":
-        pol_ind = 0
-
-    elif pol == "M":
-        pol_ind = 1
-
-    else:
-        pol_ind = None
-
-    out["pol_ind"] = pol_ind
 
     # ------------------------------------------------------------
     # Cache incidence LUT slices
@@ -281,20 +288,11 @@ def lut_xr2np(lut, pol="M", fill_value=1e3):
         for inc_ind in range(n_inc):
             key = (iwa_ind, inc_ind)
 
-            if pol == "dual":
-                out["cache"][key] = {
-                    "nrcs": out["nrcs"][:, :, iwa_ind, inc_ind],
-                    "macs": out["macs"][:, :, iwa_ind, inc_ind],
-                    "cut_off": out["cut_off"][:, :, iwa_ind, inc_ind],
-                    "dop": out["dop"][:, :, iwa_ind, inc_ind],
-                }
-
-            else:
-                out["cache"][key] = {
-                    "nrcs": out["nrcs"][:, :, iwa_ind, inc_ind, :, pol_ind],
-                    "macs": out["macs"][:, :, iwa_ind, inc_ind, :, pol_ind],
-                    "cut_off": out["cut_off"][:, :, iwa_ind, inc_ind, :, pol_ind],
-                    "dop": out["dop"][:, :, iwa_ind, inc_ind, :, pol_ind],
-                }
+            out["cache"][key] = {
+                "nrcs": out["nrcs"][:, :, iwa_ind, inc_ind],
+                "macs": out["macs"][:, :, iwa_ind, inc_ind],
+                "cut_off": out["cut_off"][:, :, iwa_ind, inc_ind],
+                "dop": out["dop"][:, :, iwa_ind, inc_ind],
+            }
 
     return out
