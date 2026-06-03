@@ -188,7 +188,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
             }
 
             # Simulate system noise
-            l1b_noisy = bkscatter_doppler.add_noise(l1b_sim, model, par, dic_geom=dgeom) 
+            l1b_noisy = bkscatter_doppler.add_noise(l1b_sim, par, dic_geom=dgeom) 
             
             # Save noisy L1b data
             write_tools.save_l1b(l1b_noisy, par, noise=1)
@@ -309,10 +309,7 @@ def compute_lut(lut_cfg_path):
     #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
-    write_tools.aggregate_luts('nrcs', res_dir, date, dau)
-    write_tools.aggregate_luts('gdc', res_dir, date, dau)
-    write_tools.aggregate_luts('macs', res_dir, date, dau)
-    write_tools.aggregate_luts('cut_off', res_dir, date, dau)
+    write_tools.aggregate_luts(['nrcs','gdc','macs','cut_off'], res_dir, date, dau)
 
 
 def worker_lut(*args):
@@ -556,8 +553,8 @@ def run_inversion(inv_config_path, overrides=None):
     tsc_u, tsc_v = retrieval_tools.retrieve_tsc(l1, wave_dop, obs_geo, par)
 
     # -- Correct stress-equivalent wind for currents
-    wnd_u = wnd_u + tsc_u
-    wnd_v = wnd_v + tsc_v
+    # wnd_u = wnd_u + tsc_u
+    # wnd_v = wnd_v + tsc_v
 
     # -- Save output
     # Note some ouput fields are already set by retrieve_wind()
@@ -700,3 +697,57 @@ def read_lut_cfg(lut_cfg_path):
         setattr(par,'k_l',None)
 
     return par
+
+def generate_l1b_from_intermediate(fwd_config_path):
+    """ Runs the radar model to (re-)generate an L1b result by loading a pre-existing intermediate file. 
+    This allows you to add L1b variables or change system noise without rerunning the entire forward model.
+    -----------
+    Parameters:
+    fwd_config_path: string
+        Path to forward configuration file containing settings for 
+        the forward model run.
+    
+    Returns:
+    None
+    """
+    par      = read_fwd_config(fwd_config_path)
+
+    # Check if a result already exists
+    run_dir  = getattr(par,'run_dir')
+    scenario = getattr(par,'scenario')
+    spec_run = getattr(par,'spec_run')
+    run_name = getattr(par,'run_name')
+    dau      = getattr(par,'dau')
+    inc_near = np.deg2rad(getattr(par,'inc_near'))
+    int_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
+
+    if os.path.isfile(int_file):
+        print('Intermediate L1b results found.')
+        l1b_sim = xr.open_dataset(int_file)
+        
+        print("Build observation and geometry")
+        obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau)
+
+        # Radar performance model
+        fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   
+        
+        # Geometry and performance objects
+        dgeom = {
+                "obs_geo": obs_geo,
+                "fstr_dual": fstr_dual,
+                "fstr_ati": fstr_ati,
+                "fstr_s1": fstr_s1,
+            }
+
+        # Simulate system noise
+        print("Run radar model")
+        l1b_noisy = bkscatter_doppler.add_noise(l1b_sim, par, dic_geom=dgeom) 
+                
+        # Save noisy L1b data
+        write_tools.save_l1b(l1b_noisy, par, noise=1)
+        
+        # if getattr(par,'save_report'):
+        #     postprocessing.write_report_fwd(par)
+        
+    else:
+        raise(FileNotFoundError('No intermediate file found! Check input parameters.'))

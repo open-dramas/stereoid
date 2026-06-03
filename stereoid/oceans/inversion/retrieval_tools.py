@@ -155,10 +155,6 @@ def retrieve_wind(
         else:
             wnd_u_tmp   = wnd_u
             wnd_v_tmp   = wnd_v
-            
-            # # first estimate of TSC
-            # if pol == 'dual':
-            #     tscv, _, _  = retm.tscv(dop[:,:,:,1], wave_dop, s1_weight=0.25)
 
         # update first-guess wind speed and direction
         wnd_dir0     = np.arctan2(wnd_v_tmp, wnd_u_tmp)
@@ -216,7 +212,7 @@ def retrieval_3(
         (az, grg, sat)
     """
 
-    # PARAMETERS
+    # Parameters
     ind             = min(pyramid_ind, 1)
     sigma_nrcs_db   = getattr(par, "sigma_nrcs_db")
     sigma_macs      = np.atleast_1d(np.asarray(getattr(par, "sigma_imacs")))[ind]
@@ -224,39 +220,56 @@ def retrieval_3(
     weight_macs     = getattr(par, "weight_imacs")[ind]
     weight_nrcs     = getattr(par, "weight_nrcs")[ind]
     sigma_nrcs_scl  = 10 ** (sigma_nrcs_db / 10) - 1
+    
+    # Initialize outputs
+    shp_in          = nrcs.shape
+    n_pix           = shp_in[0] * shp_in[1]
+    n_sat           = shp_in[2]
+    wnd_u           = np.full(n_pix, np.nan, dtype=np.float32)
+    wnd_v           = np.full(n_pix, np.nan, dtype=np.float32)
+    wave_dop        = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
+    iwa             = np.full(n_pix, np.nan, dtype=np.float32)
+    j1amat          = np.full(n_pix, np.nan, dtype=np.float32)
+    j1bmat          = np.full(n_pix, np.nan, dtype=np.float32)
+    j1d0mat         = np.full(n_pix, np.nan, dtype=np.float32)
+    u0_err_mat      = np.full(n_pix, np.nan, dtype=np.float32)
+    v0_err_mat      = np.full(n_pix, np.nan, dtype=np.float32)
+    nrcs_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
+    macs_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
+    coff_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
 
     if pol == "M":
         pol_ind     = 1
         nrcs        = nrcs[:, :, :, pol_ind]
         macs        = macs[:, :, :, pol_ind]
         cut_off     = cut_off[:, :, :, pol_ind]
-        shp_in      = nrcs.shape
         lut         = lut.sel(pol=pol)
+        nrcs_f      = nrcs.reshape(n_pix, n_sat)
 
     elif pol == "m":
         pol_ind     = 0
         nrcs        = nrcs[:, :, :, pol_ind]
         macs        = macs[:, :, :, pol_ind]
         cut_off     = cut_off[:, :, :, pol_ind]
-        shp_in      = nrcs.shape
         lut         = lut.sel(pol=pol)
+        nrcs_f      = nrcs.reshape(n_pix, n_sat)
     
     elif pol == "dual":
         # Pol decomposition of L1 observables
-        # nrcs_MM_r, nrcs_s = pol_decomposition(nrcs, cov, np.radians(inc), par)
-        nrcs_MM_r, nrcs_s, nrcs_Mm = pol_decomposition(nrcs, cov, np.radians(inc), par, rho_a=1.0)
+        print('Applying pol decomposition')
+        
+        nrcs_MM_r, nrcs_s, nrcs_Mm = pol_decomposition(nrcs, cov, np.radians(inc), par, f_a=1.0, f_b=1.0)
         
         # Remove areas where the estimate fails (cannot be negative)
         nrcs_MM_r           = np.where(nrcs_MM_r > 0, nrcs_MM_r, np.nan)
 
         # Replace NRCS with estimated Bragg component
-        nrcs                = np.nan*np.ones_like(nrcs[:,:,:,0])
-        nrcs[:,:,1:3]       = nrcs_MM_r
-        nrcs[:,:,0]         = np.nanmean(nrcs_MM_r, axis=-1)
+        nrcs                = nrcs_MM_r
+        nrcs_f              = nrcs.reshape(n_pix, 2)     
+        nrcs_err_mat        = np.full((n_pix, 2), np.nan, dtype=np.float32)  
         pol_ind             = 1
         macs                = macs[:,:,:,pol_ind]
         cut_off             = cut_off[:,:,:,pol_ind]
-        shp_in              = nrcs.shape
         
         # Estimate the equivalent Bragg contribution in the GMF
         nrcs_lut            = lut['nrcs']
@@ -266,8 +279,8 @@ def retrieval_3(
         cov_lut_t           = cov_lut.transpose(*['w_v','w_u','iwa','incidence','sat'])
         
         nrcs_MM_r_lut, _, _ = pol_decomposition(nrcs_lut_t, cov_lut_t, inc_lut, par)
-        nrcs_MM_r_lut_s1    = np.nanmean(nrcs_MM_r_lut, axis=-1)
-        nrcs_MM_r_lut       = np.stack([nrcs_MM_r_lut_s1,nrcs_MM_r_lut[...,0],nrcs_MM_r_lut[...,1]],axis=-1)
+        # nrcs_MM_r_lut_s1    = np.nanmean(nrcs_MM_r_lut, axis=-1)
+        # nrcs_MM_r_lut       = np.stack([nrcs_MM_r_lut_s1,nrcs_MM_r_lut[...,0],nrcs_MM_r_lut[...,1]],axis=-1)
         
         # Remove areas where the estimate fails
         nrcs_MM_r_lut       = np.where(nrcs_MM_r_lut > 0, nrcs_MM_r_lut, np.nan)
@@ -281,7 +294,7 @@ def retrieval_3(
                 'w_u': nrcs_lut['w_u'].values,
                 'iwa': nrcs_lut['iwa'].values,
                 'incidence': nrcs_lut['incidence'].values,
-                'sat': ['S1','HA','HB']
+                'sat': ['HA','HB']
             }
         )
         
@@ -298,12 +311,9 @@ def retrieval_3(
         )
         
     # Convert LUTs to numpy and cache by incidence angle to improve speed
-    lut_np          = lut_tools.lut_xr2np(lut, fill_value=1e3)
+    lut_np          = lut_tools.lut_xr2np(lut, par, fill_value=1e3)
 
     # Flatten inputs
-    n_pix           = shp_in[0] * shp_in[1]
-    n_sat           = shp_in[2]
-    nrcs_f          = nrcs.reshape(n_pix, n_sat)
     macs_f          = macs.reshape(n_pix, n_sat)
     cutoff_f        = cut_off.reshape(n_pix, n_sat)
     dir0_f          = dir0.reshape(n_pix)
@@ -325,19 +335,9 @@ def retrieval_3(
     # Wind grids
     wnd_u_grid      = lut_np["wnd_u_grid"]
     wnd_v_grid      = lut_np["wnd_v_grid"]
-
-    # Initialize outputs
-    wnd_u           = np.full(n_pix, np.nan, dtype=np.float32)
-    wnd_v           = np.full(n_pix, np.nan, dtype=np.float32)
-    wave_dop        = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
-    j1amat          = np.full(n_pix, np.nan, dtype=np.float32)
-    j1bmat          = np.full(n_pix, np.nan, dtype=np.float32)
-    j1d0mat         = np.full(n_pix, np.nan, dtype=np.float32)
-    u0_err_mat      = np.full(n_pix, np.nan, dtype=np.float32)
-    v0_err_mat      = np.full(n_pix, np.nan, dtype=np.float32)
-    nrcs_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
-    macs_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
-    coff_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
+    
+    # IWA grid
+    iwa_grid        = lut_np["iwa"]
 
     # Loop over all pixels
     for i in tools.progress(0, len(valid_idx), step=1, progress_bar=True):
@@ -412,6 +412,7 @@ def retrieval_3(
         nrcs_err_mat[pix]   = nrcs_err[v_ind, u_ind]
         macs_err_mat[pix]   = macs_err[v_ind, u_ind]
         coff_err_mat[pix]   = coff_err[coff_ind]
+        iwa[pix]            = iwa_grid[coff_ind]
     
     # Reshape final outputs
     wnd_u           = wnd_u.reshape(shp_in[:2])
@@ -422,17 +423,23 @@ def retrieval_3(
     j1d0mat         = j1d0mat.reshape(shp_in[:2])
     u0_err_mat      = u0_err_mat.reshape(shp_in[:2])
     v0_err_mat      = v0_err_mat.reshape(shp_in[:2])
-    nrcs_err_mat    = nrcs_err_mat.reshape(shp_in[:3])
     macs_err_mat    = macs_err_mat.reshape(shp_in[:3])
     coff_err_mat    = coff_err_mat.reshape(shp_in[:3])
-
-    # For debugging
-    du = wnd_u - u0_all.reshape(shp_in[:2])
-    dv = wnd_v - v0_all.reshape(shp_in[:2])
+    iwa             = iwa.reshape(shp_in[:2])
     
-    dspd = np.sqrt((du)**2 + (dv)**2)
+    if getattr(par,'pol') == 'dual':
+        nrcs_err_mat    = nrcs_err_mat.reshape(shp_in[:2]+(2,))
+        nrcs_err_mat    = np.stack([np.zeros(shp_in[0:2]), nrcs_err_mat[:,:,0], nrcs_err_mat[:,:,1]], axis=-1)
+        
+        # Estimate the wave-breaking Doppler term
+        # c_wb_u          = wnd_u/iwa
+        # c_wb_v          = wnd_v/iwa
+        # f_wb            = nrcs_s * c_wb
+        
+    else:
+        nrcs_err_mat    = nrcs_err_mat.reshape(shp_in[:3])
 
-    return {
+    l2_out = {
         "wnd_u": wnd_u,
         "wnd_v": wnd_v,
         "wave_dop": wave_dop,
@@ -445,6 +452,15 @@ def retrieval_3(
         "macs_err": macs_err_mat,
         "coff_err": coff_err_mat,
     }
+    
+    if getattr(par,'pol') == 'dual':       
+        l2_out |= {
+            "nrcs_MM_r": np.stack([np.zeros(shp_in[0:2]), nrcs_MM_r[:,:,0], nrcs_MM_r[:,:,1]], axis=-1), 
+            "nrcs_s": np.stack([np.zeros(shp_in[0:2]), nrcs_s[:,:,0], nrcs_s[:,:,1]], axis=-1), 
+            "nrcs_Mm": np.stack([np.zeros(shp_in[0:2]), nrcs_Mm[:,:,0], nrcs_Mm[:,:,1]], axis=-1)
+        }
+
+    return l2_out
 
 def mask_invalid_retrieval(
     w_u, 
@@ -627,7 +643,7 @@ def nan_gaussian_filter(data, sigma, axes=(0,1)):
 
     return result
 
-def pol_decomposition(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0):
+def pol_decomposition(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.0):
     mission_cfg     = getattr(par,'mission_config_file')
     dau             = getattr(par,'dau')
     polgeo_a        = CompanionPolarizations(mission_cfg, dau/7.4e3)
@@ -639,13 +655,6 @@ def pol_decomposition(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0):
     phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
     
     # Input NRCS and cross-correlation products
-    # nrcs_mm_a       = nrcs[...,1,0] / np.sin(phi_p_a)**2
-    # nrcs_MM_a       = nrcs[...,1,1] / np.cos(phi_p_a)**2
-    # nrcs_mm_b       = nrcs[...,2,0] / np.sin(phi_p_b)**2
-    # nrcs_MM_b       = nrcs[...,2,1] / np.cos(phi_p_b)**2
-    # X_a             = cov[...,1] / (np.sin(phi_p_a)*np.cos(phi_p_a))
-    # X_b             = cov[...,2] / (np.sin(phi_p_b)*np.cos(phi_p_b))
-    
     nrcs_Vm_a       = nrcs[...,1,0]
     nrcs_VM_a       = nrcs[...,1,1]
     nrcs_Vm_b       = nrcs[...,2,0]
@@ -654,8 +663,7 @@ def pol_decomposition(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0):
     X_b             = np.abs(cov[...,2])
     
     # Decomposition into scalar and regular components
-    f_r_a           = (polgeo_a.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2)
-
+    f_r_a           = (polgeo_a.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2) * f_a
     A_a             = np.zeros(inc.shape+(3,3))
     A_a[...,0,0]    = np.sin(phi_p_a)**2 * f_r_a
     A_a[...,0,1]    = np.sin(phi_p_a)**2
@@ -665,7 +673,7 @@ def pol_decomposition(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0):
     A_a[...,2,0]    = rho_a * np.sqrt(f_r_a) * np.abs(np.sin(phi_p_a)) * np.cos(phi_p_a)
     A_a[...,2,1]    = np.abs(np.sin(phi_p_a)) * np.cos(phi_p_a)
     
-    f_r_b           = (polgeo_b.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2)
+    f_r_b           = (polgeo_b.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2) * f_b
     A_b             = np.zeros(inc.shape+(3,3))
     A_b[...,0,0]    = np.sin(phi_p_b)**2 * f_r_b
     A_b[...,0,1]    = np.sin(phi_p_b)**2
@@ -675,6 +683,7 @@ def pol_decomposition(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0):
     A_b[...,2,0]    = rho_b * np.sqrt(f_r_b) * np.abs(np.sin(phi_p_b)) * np.cos(phi_p_b)
     A_b[...,2,1]    = np.abs(np.sin(phi_p_b)) * np.cos(phi_p_b)
     
+    # Solve
     B_a             = np.stack([nrcs_Vm_a, nrcs_VM_a, X_a], axis=-1)[..., None]
     x_hat           = np.linalg.solve(A_a, B_a)
     x_hat           = x_hat[...,0]
@@ -689,6 +698,7 @@ def pol_decomposition(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0):
     nrcs_s_b        = x_hat[...,1]
     nrcs_Mm_b       = x_hat[...,2]
     
+    # Bragg, scalar and cross-pol components
     nrcs_MM_r       = np.stack([nrcs_MM_r_a, nrcs_MM_r_b], axis=-1)
     nrcs_s          = np.stack([nrcs_s_a, nrcs_s_b], axis=-1)
     nrcs_Mm         = np.stack([nrcs_Mm_a, nrcs_Mm_b], axis=-1)

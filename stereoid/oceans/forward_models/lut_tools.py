@@ -220,7 +220,7 @@ def lut_pol2cart(
 
     return lut_out, u, v, inc_new, iwa_new
 
-def lut_xr2np(lut, fill_value=1e3):
+def lut_xr2np(lut, par, fill_value=1e3):
     """
     Convert xarray LUT dataset into fast NumPy lookup tables.
     This removes all xarray operations from the retrieval loop.
@@ -273,6 +273,11 @@ def lut_xr2np(lut, fill_value=1e3):
     out["cut_off"]  = np.nan_to_num(lut["cut_off"].values.astype(np.float32), nan=fill_value)
     out["dop"]      = np.nan_to_num(lut["dop"].values.astype(np.float32), nan=fill_value)
     out['macs']     = np.nan_to_num(lut["macs_ratio"].values.astype(np.float32), nan=fill_value)
+    
+    if getattr(par,'pol') == 'dual':
+        out["nrcs"]     = np.nan_to_num(lut["nrcs"].isel(sat=slice(1,3)).values.astype(np.float32), nan=fill_value)
+    else:
+        out["nrcs"]     = np.nan_to_num(lut["nrcs"].values.astype(np.float32), nan=fill_value)
 
     # ------------------------------------------------------------
     # Cache incidence LUT slices

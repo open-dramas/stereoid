@@ -246,7 +246,7 @@ def backscatter_doppler(
                 omega0      = 15
                 qf          = -0.275
                 fetch_n     = (omega_n/omega0)**(1/qf)
-                fetch[i,j]  = (fetch_n*nwnd_local**2)/9.81
+                fetch[i,j]  = (fetch_n*nwnd_local**2)/9.81  
                 
                 # Estimate significant wave height
                 Ef          = np.trapz(E, ws.dir.values, axis=1)
@@ -509,8 +509,8 @@ def backscatter_doppler(
         me_ang_hb), axis=-1).squeeze()
     
     # Pol decomposition
-    polgeo_a = CompanionPolarizations(getattr(par,'mission_config_file'), 350e3/7.4e3)
-    polgeo_b = CompanionPolarizations(getattr(par,'mission_config_file'), -350e3/7.4e3)
+    polgeo_a = CompanionPolarizations(getattr(par,'mission_config_file'), getattr(par,'dau')/7.4e3)
+    polgeo_b = CompanionPolarizations(getattr(par,'mission_config_file'), -getattr(par,'dau')/7.4e3)
     
     # Rotation angles
     ascending=True
@@ -657,7 +657,7 @@ def backscatter_doppler(
 
 
 # FIXME move this to instrument/something
-def add_noise(l1b_in, model, par, dic_geom: dict):
+def add_noise(l1b_in, par, dic_geom: dict):
     
     if "bist_ang" not in l1b_in.coords or "bist_ang" not in l1b_in:
         l1b_in['bist_ang'] = -l1b_in['phi_s']
@@ -731,7 +731,7 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
         l1_upsampled = xr.merge([nrcs_upsampled,dop_upsampled],compat='override')
 
         # Get the TOPS aquisition geometry
-        latitude = model['latitude']
+        latitude = l1b_in['latitude'].values
         parameters = TOPS.tops_parameters(latitude, getattr(par,'mission_config_file'))
         tops_acqs = TOPS.TOPSAcquisitions(parameters, 0)
 

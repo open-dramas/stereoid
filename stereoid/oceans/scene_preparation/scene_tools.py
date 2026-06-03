@@ -25,21 +25,12 @@ logger = logging.getLogger(__name__)
 
 
 def read_scene(par):
-    """Read california data and SWAN data
-    For now set the rotation angle to zero, so that the input grids can be
-    aligned properly
-    Otherwise, make sure that you run SWAN on the according, rotated gridi
-    as well
+    """Read input scene data and rotate to SAR-aligned frame. 
+    
     Parameters:
     ----------
-    scn_file: str
-        scn_file path
-    size_cut: list
-        min and max of the area to be processed
-    read_function: function
-        read function for the model
-    rot_angle: float
-        angle to rotate the grid (in degrees)
+    par: cfg object
+        configuration object containing input settings
 
     Returns:
     --------

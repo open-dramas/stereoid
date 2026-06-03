@@ -344,9 +344,9 @@ def write_report_inv(params_inv,params_fwd):
     
     # === Wave Doppler ===
     if 'wave_dop' in l2Data:
-        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='viridis', vmin=-40, vmax=40, figsize=figsize, db=True, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
-        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='viridis', vmin=-40, vmax=40, figsize=figsize, db=True, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
-        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='viridis', vmin=-40, vmax=40, figsize=figsize, db=True, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
+        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='RdBu', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
+        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='RdBu', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
+        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='RdBu', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
         
         width = np.round(doc.width*0.32).astype(int)
         wave_dop_ha_i   = add_fig_to_pdf(wave_dop_ha_fig, max_width=width)
@@ -404,6 +404,44 @@ def write_report_inv(params_inv,params_fwd):
         ('BOTTOMPADDING', (0,0), (-1,-1), 0),
     ]))
     elements.append(table)
+    
+    # Pol decomposition
+    if getattr(params_inv,'pol') == 'dual':
+        elements.append(PageBreak())
+        elements.append(Paragraph("NRCS Decomposition", styles["Heading2"]))
+        
+        # Bragg scattering
+        braggHA     = gplt.geoplot(l2Data, "nrcs_bragg", cmap='gray', sat='HA', vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HA (MM)"],cblabelcolor='white')
+        braggHB     = gplt.geoplot(l2Data, "nrcs_bragg", cmap='gray', sat='HB', vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HB (MM)"],cblabelcolor='white')
+        
+        # Specular scattering (wave-breaking)
+        sHA         = gplt.geoplot(l2Data, "nrcs_s", cmap='gray', sat='HA', vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HA"],cblabelcolor='white')
+        sHB         = gplt.geoplot(l2Data, "nrcs_s", cmap='gray', sat='HB', vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HB"],cblabelcolor='white')
+        
+        # Cross-pol
+        MmHA        = gplt.geoplot(l2Data, "nrcs_Mm", cmap='gray', sat='HA', vmin=-40, vmax=-30, figsize=figsize, db=True, txt=["NRCS cross (dB)", "HA (Mm)"],cblabelcolor='white')
+        MmHB        = gplt.geoplot(l2Data, "nrcs_Mm", cmap='gray', sat='HB', vmin=-40, vmax=-30, figsize=figsize, db=True, txt=["NRCS cross (dB)", "HB (Mm)"],cblabelcolor='white')
+
+        width = np.round(doc.width*0.31).astype(int)
+        braggHA_i   = add_fig_to_pdf(braggHA, max_width=width)
+        braggHB_i   = add_fig_to_pdf(braggHB, max_width=width)
+        sHA_i       = add_fig_to_pdf(sHA, max_width=width)
+        sHB_i       = add_fig_to_pdf(sHB, max_width=width)
+        MmHA_i      = add_fig_to_pdf(MmHA, max_width=width)
+        MmHB_i      = add_fig_to_pdf(MmHB, max_width=width)
+
+        # Create a two row table for nrcs images
+        data = [[braggHA_i, sHA_i, MmHA_i], [braggHB_i, sHB_i, MmHB_i]]
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
 
     # Doppler
     elements.append(PageBreak())
@@ -748,33 +786,42 @@ def write_report_fwd(params_fwd):
     # === Read data ===
     
     # Input scene
-    model, _  = scene_tools.read_scene(params_fwd)
-    modelData = xr.Dataset(
-        data_vars=dict(
-            wnd_u       = (["az", "grg"], model['wnd_u']),
-            wnd_v       = (["az", "grg"], model['wnd_v']),
-            wnd_norm    = (["az", "grg"], model['wnd_norm']),
-            wnd_dir     = (["az", "grg"], model['wnd_dir']),
-            tsc_u       = (["az", "grg"], model['tsc_u']),
-            tsc_v       = (["az", "grg"], model['tsc_v']),
-            tsc_dir     = (['az','grg'], np.arctan2(model['tsc_v'], model['tsc_u'])),
-        ),
-        coords=dict(
-            longitude   = (["az", "grg"], model['longitude']),
-            latitude    = (["az", "grg"], model['latitude'])
-        ),
-        attrs=dict(
-            dx          = model['dx'],
-            dy          = model['dy'],
+    if os.path.isfile(os.path.join(run_dir,'input_scene','input_scene.nc')):
+        modelData           = xr.open_dataset(os.path.join(run_dir,'input_scene','input_scene.nc'))
+        modelData['dir0']   = np.arctan2(modelData['wnd_v'], modelData['wnd_u'])
+        modelData['norm0']  = np.sqrt(modelData['wnd_v']**2 + modelData['wnd_u']**2)
+        rot_angle           = -modelData['phi_r']
+        
+    else:
+        model, _  = scene_tools.read_scene(params_fwd)
+        modelData = xr.Dataset(
+            data_vars=dict(
+                wnd_u       = (["az", "grg"], model['wnd_u']),
+                wnd_v       = (["az", "grg"], model['wnd_v']),
+                wnd_norm    = (["az", "grg"], model['wnd_norm']),
+                wnd_dir     = (["az", "grg"], model['wnd_dir']),
+                tsc_u       = (["az", "grg"], model['tsc_u']),
+                tsc_v       = (["az", "grg"], model['tsc_v']),
+                tsc_dir     = (['az','grg'], np.arctan2(model['tsc_v'], model['tsc_u'])),
+            ),
+            coords=dict(
+                longitude   = (["az", "grg"], model['longitude']),
+                latitude    = (["az", "grg"], model['latitude'])
+            ),
+            attrs=dict(
+                dx          = model['dx'],
+                dy          = model['dy'],
+            )
         )
-    )
-    if 'wave_breaking' in model.keys():
-        modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
-    if 'depth' in model.keys():
-        modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
-
-    if getattr(params_fwd,'model_reader') != 'swath':
-        model['rot_angle'] = np.radians(model['rot_angle'])
+        if 'wave_breaking' in model.keys():
+            modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
+        if 'depth' in model.keys():
+            modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
+            
+        if getattr(params_fwd,'model_reader') != 'swath':
+            model['rot_angle'] = np.radians(model['rot_angle'])
+            
+        rot_angle = model['rot_angle']
 
     # === Input scene ===
     # Title
