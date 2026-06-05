@@ -344,9 +344,9 @@ def write_report_inv(params_inv,params_fwd):
     
     # === Wave Doppler ===
     if 'wave_dop' in l2Data:
-        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='RdBu', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
-        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='RdBu', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
-        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='RdBu', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
+        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, db=False, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
+        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, db=False, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
+        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, db=False, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
         
         width = np.round(doc.width*0.32).astype(int)
         wave_dop_ha_i   = add_fig_to_pdf(wave_dop_ha_fig, max_width=width)
@@ -841,7 +841,7 @@ def write_report_fwd(params_fwd):
 
     # --- U10s ---
     u10s                = np.stack([modelData.wnd_u, modelData.wnd_v], axis=-1)
-    u10s                = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    u10s                = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(rot_angle))
     modelData["u10s"]   = (['az', 'grg'], np.linalg.norm(u10s, axis=-1))
 
     wnd_model_fig = gplt.geoquiver(modelData, u10s, decim=11, basedata=modelData, bvarname='u10s', sat='S1', figsize=figsize, 
@@ -853,7 +853,7 @@ def write_report_fwd(params_fwd):
         
     # --- TSC ---
     tsc = np.stack([modelData['tsc_u'], modelData['tsc_v']], axis=-1)
-    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(rot_angle))
     modelData["tsc_norm"] = (['az', 'grg'], np.linalg.norm(tsc, axis=-1))
 
     tsc_model_fig = gplt.geoquiver(modelData, tsc, decim=11, basedata=modelData, bvarname='tsc_norm', sat='S1', figsize=figsize, 

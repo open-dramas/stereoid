@@ -553,6 +553,7 @@ def run_inversion(inv_config_path, overrides=None):
     tsc_u, tsc_v = retrieval_tools.retrieve_tsc(l1, wave_dop, obs_geo, par)
 
     # -- Correct stress-equivalent wind for currents
+    # Only do this if your input is U10, not U10s (if TSC subtracted from U10 at forward model input)
     # wnd_u = wnd_u + tsc_u
     # wnd_v = wnd_v + tsc_v
 

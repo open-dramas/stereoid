@@ -278,9 +278,7 @@ def retrieval_3(
         nrcs_lut_t          = nrcs_lut.transpose(*['w_v','w_u','iwa','incidence','sat','pol'])
         cov_lut_t           = cov_lut.transpose(*['w_v','w_u','iwa','incidence','sat'])
         
-        nrcs_MM_r_lut, _, _ = pol_decomposition(nrcs_lut_t, cov_lut_t, inc_lut, par)
-        # nrcs_MM_r_lut_s1    = np.nanmean(nrcs_MM_r_lut, axis=-1)
-        # nrcs_MM_r_lut       = np.stack([nrcs_MM_r_lut_s1,nrcs_MM_r_lut[...,0],nrcs_MM_r_lut[...,1]],axis=-1)
+        nrcs_MM_r_lut, _, _ = pol_decomposition(nrcs_lut_t, cov_lut_t, inc_lut, par, f_a=1.0, f_b=1.0)
         
         # Remove areas where the estimate fails
         nrcs_MM_r_lut       = np.where(nrcs_MM_r_lut > 0, nrcs_MM_r_lut, np.nan)
