@@ -314,9 +314,9 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(table)
     
     # === Cost functions ===
-    nrcs_cost_fig  = gplt.geoplot(l2Data, "j1a", cmap='viridis', vmin=0, vmax=5, figsize=figsize, db=True, txt=["NRCS cost"] ,cblabelcolor='white')
-    imacs_cost_fig = gplt.geoplot(l2Data, "j1b", cmap='viridis', vmin=0, vmax=5, figsize=figsize, db=True, txt=["MACS cost"] ,cblabelcolor='white')
-    prior_cost_fig = gplt.geoplot(l2Data, "j1d0", cmap='viridis', vmin=0, vmax=5, figsize=figsize, db=True, txt=["Prior cost"] ,cblabelcolor='white')
+    nrcs_cost_fig  = gplt.geoplot(l2Data, "j1a", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["NRCS cost"] ,cblabelcolor='white')
+    imacs_cost_fig = gplt.geoplot(l2Data, "j1b", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["MACS cost"] ,cblabelcolor='white')
+    prior_cost_fig = gplt.geoplot(l2Data, "j1d0", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["Prior cost"] ,cblabelcolor='white')
     
     width = np.round(doc.width*0.32).astype(int)
     nrcs_cost_i     = add_fig_to_pdf(nrcs_cost_fig, max_width=width)

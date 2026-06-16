@@ -566,10 +566,12 @@ def geoquiver_fast(
 
     return fig
 
-def plot_scene(scene,value):
+def plot_scene(scene,value,vmin=0,vmax=15):
     
     if value == 'u10s':
         plot_data = np.stack([scene.wnd_u, scene.wnd_v], axis=-1)
+    elif value == 'u10s_wrf':
+        plot_data = np.stack([scene.wnd_u_wrf, scene.wnd_v_wrf], axis=-1)
     elif value == 'tsc':
         plot_data = np.stack([scene.tsc_u, scene.tsc_v], axis=-1)
     else:
@@ -589,6 +591,8 @@ def plot_scene(scene,value):
         lon_range   = [scene.longitude.values.min(), scene.longitude.values.max()]
 
     # Plot
-    geoquiver(scene, plot_data, decim=11, basedata=scene, bvarname=value, sat='S1', figsize=(3,6), vmin=0, vmax=0.01, 
-              cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, txt=f'{value} (m/s)', 
+    fig = geoquiver(scene, plot_data, decim=11, basedata=scene, bvarname=value, sat='S1', figsize=(3,6), vmin=0, vmax=0.01, 
+              cmap="gray_r", bmin=vmin, bmax=vmax, bcmap='cividis', alpha=0.5, scale=300, widths=1, txt=f'{value} (m/s)', 
               db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
+    
+    plt.show()

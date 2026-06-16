@@ -150,42 +150,45 @@ def read_scenario_swath(
     l1_resolution   = getattr(par,'l1_resolution')
     ascending       = getattr(par,'ascending')
     time            = datetime.datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
-    data_in         = xr.open_dataset(scene_file).sel(time=time)
+    data_in         = xr.open_dataset(scene_file)
+    if time in data_in:
+        data_in     = data_in.sel(time=time)
    
     # Cut out swath of the given orbit, resample, and rotate
-    scene   = data2swath(sys_cfg_file, data_in, track, grg_smp=l1_resolution, ascending=ascending, mode=mode)
+    scene           = data2swath(sys_cfg_file, data_in, track, grg_smp=l1_resolution, ascending=ascending, mode=mode)
+    
+    # Currents are not always provided
+    if 'tsc_u' not in scene.data_vars:
+        Warning('No current data found!')
+        scene['tsc_u'] = scene['wnd_u'] * 0.0
+        scene['tsc_v'] = scene['wnd_v'] * 0.0
     
     # Filter land areas
-    tsc     = np.sqrt(scene['tsc_u']**2 + scene['tsc_v']**2)
-    scene   = scene.map(lambda da: da.where(tsc>1e-6))
-
-    # scene   = scene.where(tsc>1e-6)
+    tsc             = np.sqrt(scene['tsc_u']**2 + scene['tsc_v']**2)
+    scene           = scene.map(lambda da: da.where(tsc>1e-6))
+    
+    # Convert U10 to U10s
+    # scene['wnd_u']  = scene['wnd_u'] - scene['tsc_u']
+    # scene['wnd_v']  = scene['wnd_v'] - scene['tsc_v']
     
     #FIXME: In the future, just return this xarray. For now convert to dictionary to match the other model readers
-    wnd_u       = scene['wnd_u'].values
-    wnd_v       = scene['wnd_v'].values
-    lat         = scene['lat'].values
-    lon         = scene['lon'].values
-    rot_angle   = scene['rot_angle'].values
+    wnd_u           = scene['wnd_u'].values
+    wnd_v           = scene['wnd_v'].values
+    tsc_u           = scene['tsc_u'].values
+    tsc_v           = scene['tsc_v'].values
+    lat             = scene['lat'].values
+    lon             = scene['lon'].values
+    rot_angle       = scene['rot_angle'].values
 
     dic_out = {
         'wnd': np.stack([wnd_u,wnd_v],axis=-1),
+        'tsc': np.stack([tsc_u,tsc_v],axis=-1),
         'lon': lon, 
         'lat': lat,
         'az': scene.az.values,
         'grg': scene.grg.values,
         'grid_spacing': l1_resolution,
         'rot_angle': rot_angle}
-
-    # Currents are not always provided
-    if 'tsc_u' in scene.data_vars:
-        tsc = np.stack([scene['tsc_u'].values, scene['tsc_v'].values],axis=-1)
-        dic_out |= {'tsc': tsc}
-    
-    else:
-        Warning('No current data found!')
-        tsc = np.zeros_like(dic_out['wnd'])
-        dic_out |= {'tsc': tsc}
     
     # Sea surface temperature
     if 'sst' in scene.data_vars:    
@@ -354,10 +357,7 @@ def read_scenario_med(ncfile: str,
     return dic_out, smp_out
 
 
-def read_scenario_xarray(ncfile: str, 
-                         smp_out: Optional[float] = 1000.0,
-                         rot_angle: Optional[float] = 0
-                        ) -> Tuple[dict, float]:
+def read_scenario_xarray(ncfile, smp_out, rot_angle) -> Tuple[dict, float]:
     """Read the inputs from generic model and return a dictionary variables in the form
     that the workbench expects.
 
@@ -382,31 +382,31 @@ def read_scenario_xarray(ncfile: str,
     """
     data_in = xr.open_dataset(ncfile)
 
-    tsc_v   = data_in['tsc_v'].to_numpy()
-    tsc_u   = data_in['tsc_u'].to_numpy()
-    wnd_v   = data_in['wnd_v'].to_numpy()
-    wnd_u   = data_in['wnd_u'].to_numpy()
-    sst     = data_in['sst'].to_numpy()
-    lat     = data_in['latitude'].to_numpy()
-    lon     = data_in['longitude'].to_numpy()
-    az      = data_in['az'].to_numpy()
-    grg     = data_in['grg'].to_numpy()
-    dx      = data_in.attrs['dx']
+    tsc_v   = data_in['v'].values
+    tsc_u   = data_in['u'].values
+    wnd_v   = data_in['vwnd'].values
+    wnd_u   = data_in['uwnd'].values
+    lat     = data_in['lat'].values
+    lon     = data_in['lon'].values
+    az      = data_in['az'].values
+    grg     = data_in['grg'].values
+    dx      = az[1]-az[0]
+    if 'sst' in data_in:
+        sst     = data_in['sst'].values
 
     dic_out = {
         'tsc_u': tsc_u,
         'tsc_v': tsc_v, 
         'wnd_u': wnd_u,
         'wnd_v': wnd_v,  
-        'sst': sst,
         'lon': lon, 
         'lat': lat,
         'az': az,
         'grg': grg, 
-        'grid_spacing': smp_out
+        'grid_spacing': dx
     }
     
-    return dic_out, smp_out
+    return dic_out, dx
 
 
 def read_scenario_ifremer(

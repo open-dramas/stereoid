@@ -56,9 +56,6 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     # Save some params that are used a lot
     dau         = getattr(par,'dau')
     inc_near    = np.deg2rad(getattr(par,'inc_near'))
-    sizeaz      = getattr(par,'sizeaz')
-    sizer       = getattr(par,'sizer')
-    rot_angle   = getattr(par,'rot_angle')
     lambda_min  = getattr(par,'lambda_min')
     lambda_max  = getattr(par,'lambda_max')
     f0          = getattr(par,'f0')
@@ -77,6 +74,10 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     model_shape = model["wnd_norm"].shape
     
     if getattr(par,'spec_model') == 'SWAN':
+        sizeaz      = getattr(par,'sizeaz')
+        sizer       = getattr(par,'sizer')
+        rot_angle   = getattr(par,'rot_angle')
+        
         if getattr(par,'read_from_netcdf'):
             swan_nc_file = scene_tools.construct_swan_filepath(getattr(par,'spec_file'), getattr(par,'swan_dir'), sizeaz, sizer)
             print(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
@@ -112,7 +113,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
         ws["efth"] = ws.efth * np.pi / 180
 
-        # Convert from the trigonometric convention to the nautical to
+        # Convert from the oceanographic convention to the nautical to
         # match our saved SWAN data.
         ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
         ws = ws.sortby("dir")

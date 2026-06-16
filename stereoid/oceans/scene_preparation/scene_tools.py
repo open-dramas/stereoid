@@ -165,6 +165,10 @@ def read_scene(par):
         os.makedirs(scene_dir, exist_ok=True)
         model_out.to_netcdf(os.path.join(scene_dir,'input_scene.nc'))
         
+        # Plot scene (for debugging)
+        # from stereoid.oceans.visualization import geo_plot
+        # geo_plot.plot_scene(model_out,'u10s',vmax=10)
+        
 
     return model, mean_model
 
