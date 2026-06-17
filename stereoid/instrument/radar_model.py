@@ -303,9 +303,93 @@ class RadarModel(object):
                 bounds_error=False,
                 fill_value=None,
             )
-            self.inc2ati_nesz = interp.interp1d(
+            self.inc2s1_nesz_tap = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_nesz_tap = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise = interp.interp1d(
                 np.radians(self.ati_nesz.inc_v),
-                self.ati_nesz.nesz,
+                self.ati_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise_tap = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise_tap = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise_tap = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow_tab = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.sigma02pow_tab,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow_tab = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.sigma02pow_tab,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow_tab = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.sigma02pow_tab,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_nesz_tap = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.nesz_tap,
                 bounds_error=False,
                 fill_value=None,
             )
@@ -325,6 +409,96 @@ class RadarModel(object):
             self.inc2ati_nesz = interp.interp1d(
                 self.ati_nesz.inc_v,
                 self.ati_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_nesz_tap = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_nesz_tap = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_nesz_tap = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise_tap = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise_tap = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise_tap = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow_tab = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.sigma02pow_tab,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow_tab = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.sigma02pow_tab,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow_tab = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.sigma02pow_tab,
                 bounds_error=False,
                 fill_value=None,
             )
