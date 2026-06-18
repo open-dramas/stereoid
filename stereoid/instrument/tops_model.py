@@ -635,6 +635,40 @@ def tops_parameters(
 
 
 class TopsModel(stereoid.instrument.radar_model.RadarModel):
+    @staticmethod
+    def _nesz_field(nesz_data, field_name):
+        if field_name == "sigma02pow_tap" and not hasattr(nesz_data, field_name):
+            return getattr(nesz_data, "sigma02pow_tab")
+        return getattr(nesz_data, field_name)
+
+    def _make_tops_nesz_interpolator(self, nesz_data, inc_v, field_name):
+        return RegularGridInterpolator(
+            (nesz_data.t_in_burst, inc_v),
+            self._nesz_field(nesz_data, field_name),
+            method="linear",
+            bounds_error=False,
+            fill_value=None,
+        )
+
+    def _set_tops_nesz_interpolators(self, sat_name, nesz_data, inc_v):
+        field_names = (
+            "nesz",
+            "nesz_tap",
+            "noise",
+            "noise_tap",
+            "sigma02pow",
+            "sigma02pow_tap",
+        )
+        for field_name in field_names:
+            interpolator = self._make_tops_nesz_interpolator(
+                nesz_data,
+                inc_v,
+                field_name,
+            )
+            setattr(self, f"inc2{sat_name}_{field_name}", interpolator)
+            if field_name == "sigma02pow_tap":
+                setattr(self, f"inc2{sat_name}_sigma02pow_tab", interpolator)
+
     def __init__(
         self,
         t_in_bs: Union[float, npt.ArrayLike],
@@ -666,27 +700,9 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
             s1_inc_v = np.deg2rad(s1_inc_v)
             dual_inc_v = np.deg2rad(dual_inc_v)
             ati_inc_v = np.deg2rad(ati_inc_v)
-        self.inc2s1_nesz = RegularGridInterpolator(
-            (self.s1_nesz.t_in_burst, s1_inc_v),
-            self.s1_nesz.nesz,
-            method="linear",
-            bounds_error=False,
-            fill_value=None,
-        )
-        self.inc2dual_nesz = RegularGridInterpolator(
-            (self.dual_nesz.t_in_burst, dual_inc_v),
-            self.dual_nesz.nesz,
-            method="linear",
-            bounds_error=False,
-            fill_value=None,
-        )
-        self.inc2ati_nesz = RegularGridInterpolator(
-            (self.ati_nesz.t_in_burst, ati_inc_v),
-            self.ati_nesz.nesz,
-            method="linear",
-            bounds_error=False,
-            fill_value=None,
-        )
+        self._set_tops_nesz_interpolators("s1", self.s1_nesz, s1_inc_v)
+        self._set_tops_nesz_interpolators("dual", self.dual_nesz, dual_inc_v)
+        self._set_tops_nesz_interpolators("ati", self.ati_nesz, ati_inc_v)
 
     def sigma_nrcs(self, nrcs_v):
         """
