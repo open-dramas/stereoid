@@ -569,7 +569,10 @@ def geoquiver_fast(
 def plot_scene(scene,value,vmin=0,vmax=15):
     
     if value == 'u10s':
-        plot_data = np.stack([scene.wnd_u, scene.wnd_v], axis=-1)
+        if 'wnd_u' in scene:
+            plot_data = np.stack([scene.wnd_u, scene.wnd_v], axis=-1)
+        elif 'uwnd' in scene: 
+            plot_data = np.stack([scene.uwnd, scene.vwnd], axis=-1)
     elif value == 'u10s_wrf':
         plot_data = np.stack([scene.wnd_u_wrf, scene.wnd_v_wrf], axis=-1)
     elif value == 'tsc':

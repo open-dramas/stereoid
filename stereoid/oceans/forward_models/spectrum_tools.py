@@ -3,8 +3,8 @@ from collections import namedtuple
 from typing import Tuple, Optional
 import numpy as np
 from scipy.signal import convolve2d
-import numpy.typing as npt
 import xarray as xr
+from scipy.spatial import cKDTree
 
 import stereoid.oceans.waves.wave_spectra as swave_spectra
 import stereoid.oceans.waves.spectral_conversions as spectral_conv
@@ -272,7 +272,9 @@ def compute_spec(
             if 'lat' in ws.dims:
                 E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
             elif 'lat' in ws.coords:
-                E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
+                # E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
+                interp = SpectralInterpolator(ws, k=3)
+                E = interp(model['lat'][i, j].item(),model['lon'][i, j].item())
             else:
                 raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
             
@@ -1208,24 +1210,60 @@ def hs_fetch_from_spec(ws,lat,lon,wind):
     
     return Hs, fetch
 
-def interpolate_ws(ws, lat, lon):
-    # Interplate irregularily sampled wave spectra at a given lat/lon
-    from scipy.interpolate import griddata
-    
-    # Known sample coordinates
-    points = np.column_stack((ws['lat'].values, ws['lon'].values))  # shape (N, 2)
-    values = ws['efth'].values  # shape (N_stations,N_freqs,N_dirs)
+# This interpolates ungridded WW3 wave spectra
+class SpectralInterpolator:
+    def __init__(self, ws, k=4):
+        """
+        Parameters
+        ----------
+        ws : xarray.Dataset
+            Dataset containing:
+                - ws.lat
+                - ws.lon
+                - ws.efth(station, ...)
+        k : int
+            Number of nearest neighbors to use.
+        """
+        self.ws = ws
+        self.k = k
 
-    # Interpolate
-    ws_interp = np.empty((ws.freq.size, ws.dir.size))
-    for i in range(ws.freq.size):
-        for j in range(ws.dir.size):
-            # Extract scalar values at all stations for this mag/dir
-            vals_2d = values[:, i, j]
+        coords = np.column_stack([
+            ws.lat.values,
+            ws.lon.values
+        ])
 
-            # Interpolate at the query point
-            interp_val = griddata(points, vals_2d, (lat, lon), method='linear')
+        self.tree = cKDTree(coords)
 
-            ws_interp[i, j] = interp_val
-            
-    return ws_interp
+    def __call__(self, lat, lon):
+        """
+        Interpolate efth at (lat, lon).
+
+        Returns
+        -------
+        np.ndarray
+            Interpolated spectrum.
+        """
+        d, idx = self.tree.query([lat, lon], k=self.k)
+
+        # Handle k=1 case
+        d = np.atleast_1d(d)
+        idx = np.atleast_1d(idx)
+
+        # Exact station match
+        if np.any(d < 1e-12):
+            return self.ws.efth.isel(
+                station=idx[np.argmin(d)]
+            ).values
+
+        # Inverse-distance weights
+        w = 1.0 / d
+        w /= w.sum()
+
+        efth = self.ws.efth.isel(station=idx)
+
+        # Broadcast weights across all non-station dimensions
+        weight_shape = (len(w),) + (1,) * (efth.ndim - 1)
+
+        return (efth * w.reshape(weight_shape)).sum(
+            dim="station"
+        ).values

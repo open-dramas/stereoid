@@ -214,7 +214,9 @@ def backscatter_doppler(
                 if 'lat' in ws.dims:
                     E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
                 elif 'lat' in ws.coords:
-                    E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
+                    # E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
+                    interp = spec_tools.SpectralInterpolator(ws, k=3)
+                    E = interp(model['lat'][i, j].item(),model['lon'][i, j].item())
                 else:
                     raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
                 

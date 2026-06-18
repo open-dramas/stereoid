@@ -18,6 +18,7 @@ import stereoid.oceans.io.read_tools as read_tools
 import stereoid.oceans.io.write_tools as write_tools
 import stereoid.oceans.postprocessing as postprocessing
 import stereoid.oceans.forward_models.lut_tools as lut_tools
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
 
 def run_stereoid_fwd(fwd_config_path, overrides=None):
@@ -127,6 +128,9 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
 
         ws = ws.assign_coords({"dir": (ws.dir - rot_angle) % 360})
         ws = ws.sortby("dir")
+        
+        # Visulize the spectrum (for debugging)
+        # wsplt.plot_polar_efth(ws,lat=48.8,lon=-5.25,figsize=(8,6), rad_lims=(0,0.6), db=True, vmin=-40, vmax=-20, style='nautical')
         
     else:
         ws = None   
