@@ -709,17 +709,6 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         self.hrmny_a_gain_err_fact_rx = 1
         self.hrmny_b_gain_err_fact_rx = 1
 
-
-    def perturb_gains(self, nrcs2pows):
-        """
-        Adde errors to the assumed nrcs to intensity (total gain including system, antennas
-        patterns, processing...
-        """
-
-    def inc2s1_sigma02pow_perturbed(self, t_new, inc_new):
-        nrcs2pow_nom = self.inc2s1_sigma02pow((t_new, inc_new))
-        nrcs2pow_pert = nrcs2pow_nom * self.s1_gain_err_fact_tx * self.s1_gain_err_fact_rx
-        return nrcs2pow_pert
     
     def inc2sigma02pow_perturbed(self, t_new, inc_new):
         nrcs2pow_nom = self.inc2s1_sigma02pow((t_new, inc_new))
