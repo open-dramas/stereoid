@@ -7,7 +7,7 @@ from scipy import ndimage
 import scipy.io as spio
 import scipy.io
 from scipy.interpolate import griddata
-from scipy.integrate import cumtrapz, trapz
+from scipy.integrate import cumtrapz, trapezoid
 from matplotlib import pyplot as plt
 from drama import constants as cnst
 from drama import utils as drtls
@@ -129,7 +129,7 @@ def tc_wake_kudry19(input_file, show_plots=False):
     G2T1 = np.gradient(drtls.smooth(GT1,5), dz)
     indh1 = np.argmin(G2T1)
     h1 = z[indh1]
-    indH = np.argmin(np.abs(cumtrapz(GT1, z, initial=0) - 0.95*np.trapz(GT1, z)))
+    indH = np.argmin(np.abs(cumtrapz(GT1, z, initial=0) - 0.95*trapezoid(GT1, z)))
 
     # Calculate values for t2
     t3 = T1[indH]
@@ -139,11 +139,11 @@ def tc_wake_kudry19(input_file, show_plots=False):
     H1 = z[indH] - h1
     T = T1[indh1:indH]
     TD = T1[indh1+1:indH-1]
-    cumD = cumtrapz(TD, zD, initial=0) + np.trapz(T[:2], z1[:2])
-    cumDH = np.trapz(T, z1) - cumD #[-1]
-    cumzD = cumtrapz(TD*zD, zD, initial=0) + np.trapz(T[:2]*z1[:2], z1[:2])
-    # cumzDH = np.trapz(T*z1, z1-h1) - cumzD[-1] - zD[-1]*cumDH
-    cumzDH = np.trapz(T*z1, z1) - cumzD - zD*cumDH
+    cumD = cumtrapz(TD, zD, initial=0) + trapezoid(T[:2], z1[:2])
+    cumDH = trapezoid(T, z1) - cumD #[-1]
+    cumzD = cumtrapz(TD*zD, zD, initial=0) + trapezoid(T[:2]*z1[:2], z1[:2])
+    # cumzDH = trapezoid(T*z1, z1-h1) - cumzD[-1] - zD[-1]*cumDH
+    cumzDH = trapezoid(T*z1, z1) - cumzD - zD*cumDH
     t2 = 3/H1 * (1/zD*cumzD - 1/(H1-zD)*cumzDH + cumDH) - 0.5*(t1*zD/H1 + t3*(H1-zD)/H1)
 
     # Calculate values for F1 and F2
@@ -258,7 +258,7 @@ def tc_wake_kudry19(input_file, show_plots=False):
                     RTfy = np.fft.fft(rotT[:,ixx])
                     fint = RTfy*np.sin(Kx0.flatten()*(x1-x2))/Kx0.flatten()
                     w2[:,ixx] = np.fft.ifft(fint)
-                w[:,ix] = np.trapz(w2, axis=1)*dx
+                w[:,ix] = trapezoid(w2, axis=1)*dx
             w = f / (C**2) / par * w
             wr = np.real(w)
             w0[nm,:,:] = np.real(w)
@@ -274,8 +274,8 @@ def tc_wake_kudry19(input_file, show_plots=False):
             aa = np.squeeze(w0[nm,:,:])
             d0[nm,:,:] = -cumtrapz(aa, axis=1, initial=0)/U*dx
 
-        E[nm] = trapz(N**2*wz[nm,:]**2)*dz*np.max(d0[nm,:,:])**2
-        E1[nm] = trapz(N**2*wz[nm,:]**2)*dz*np.std(d0[nm,:,:])**2
+        E[nm] = trapezoid(N**2*wz[nm,:]**2)*dz*np.max(d0[nm,:,:])**2
+        E1[nm] = trapezoid(N**2*wz[nm,:]**2)*dz*np.std(d0[nm,:,:])**2
 
     # Thermocline depth
     iD1 = np.argmin(abs(z-d1))
@@ -328,7 +328,7 @@ def tc_wake_kudry19(input_file, show_plots=False):
             if h[jy, jx] > hh[jy, max(0, jx - 1)]:
                 hh[jy, jx] = h[jy, jx]
                 We[jy, jx] = -U * (h[jy, jx] - h[jy, max(0, jx - 1)]) / dx + wh
-                G[jy, jx] = 2 / (hh[jy, jx]) ** 2 * np.trapz(-z[z <= hh[jy, jx]] * GT[z <= hh[jy, jx]], z[z <= hh[jy, jx]])
+                G[jy, jx] = 2 / (hh[jy, jx]) ** 2 * trapezoid(-z[z <= hh[jy, jx]] * GT[z <= hh[jy, jx]], z[z <= hh[jy, jx]])
                 SST[jy, jx] = SST[jy, max(0, jx - 1)] + dx / 2 / U * G[jy, jx] * We[jy, jx]
             else:
                 hh[jy, jx] = hh[jy, max(0, jx - 1)] + wh * dx / U

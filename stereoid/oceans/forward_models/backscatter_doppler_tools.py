@@ -3,6 +3,7 @@ from collections import namedtuple
 from typing import Tuple, Optional
 
 import numpy as np
+from scipy.integrate import trapezoid
 from scipy import signal
 import xarray as xr
 from scipy.ndimage import zoom
@@ -249,8 +250,8 @@ def backscatter_doppler(
                 fetch[i,j]  = (fetch_n*nwnd_local**2)/9.81
                 
                 # Estimate significant wave height
-                Ef          = np.trapz(E, ws.dir.values, axis=1)
-                m0          = np.trapz(Ef, ws.freq.values)
+                Ef          = trapezoid(E, ws.dir.values, axis=1)
+                m0          = trapezoid(Ef, ws.freq.values)
                 Hs[i,j]     = 4 * np.sqrt(m0) 
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
@@ -853,4 +854,3 @@ def resample_l1(data,osr):
         resolution=(az[1] - az[0]), resolution_units="m", posting=d_az_new, posting_units="m"
     )
     return da_resampled, d_grg_new, d_az_new
-
