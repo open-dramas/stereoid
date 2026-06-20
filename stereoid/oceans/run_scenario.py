@@ -47,9 +47,16 @@ def read_fwd_config(fwd_config):
 
     # Mission config
     mission_config = cfg.ConfigFile(getattr(par,'mission_config_file'))
+    rx_cpc_name = getattr(par,'rx_cpc_name')
+    rx_ipc_name = getattr(par,'rx_ipc_name')
+    # I am going to the parameter the relevant sections of the mission
+    # configuration file
+    setattr(par,'rx_cpc', getattr(mission_config, rx_cpc_name))
+    setattr(par,'rx_ipc', getattr(mission_config, rx_ipc_name))
+    setattr(par,'tx', getattr(mission_config, 'sentinel'))
     dau = getattr(getattr(mission_config,'formation_primary'),'dau')[0]
     setattr(par,'dau',dau)
-    b_ati = getattr(getattr(mission_config,'hrmny_2021_tripple'),'azimuth_spacing') * 2
+    b_ati = getattr(getattr(mission_config,rx_cpc_name),'azimuth_spacing') * 2
     setattr(par,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
     setattr(par,'f0',f0)
