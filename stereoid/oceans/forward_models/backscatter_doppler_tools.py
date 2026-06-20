@@ -695,6 +695,7 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
             fstr_s1,
             fstr_dual,
             fstr_ati,
+            par=par,
             az_res=getattr(par,'az_res'),
             prod_res=dx,
             b_ati=getattr(par,'b_ati'),
@@ -734,7 +735,16 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
         # Get the TOPS aquisition geometry
         latitude = model['latitude']
         parameters = TOPS.tops_parameters(latitude, getattr(par,'mission_config_file'))
-        tops_acqs = TOPS.TOPSAcquisitions(parameters, 0)
+        tops_acqs = TOPS.TOPSAcquisitions(
+            parameters,
+            0,
+            fstr_s1=fstr_s1,
+            fstr_dual=fstr_dual,
+            fstr_ati=fstr_ati,
+            aasr=aasr,
+            obs_geo_normal=obs_geo,
+            par=par,
+        )
 
         # Loop over the subswaths, ex. IW1,IW2,IW3
         subswaths_noisy = []
@@ -743,14 +753,7 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
             subswath = tops_acqs.extract_subswath(l1_upsampled, i, drop_invalid=False)
 
             # Find all the bursts in each subswath, add noise and system artefacts
-            bursts = tops_acqs.get_noisy_bursts(
-                subswath, 
-                fstr_s1,
-                fstr_dual,
-                fstr_ati,
-                aasr,
-                obs_geo,  
-                par)
+            bursts = tops_acqs.get_noisy_bursts(subswath)
             
             # Recombine bursts back together
             subswaths_noisy.append(tops_acqs.mosaic(bursts, remove_overlap=True))
