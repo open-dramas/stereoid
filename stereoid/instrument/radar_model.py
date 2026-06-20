@@ -9,7 +9,7 @@ import scipy.interpolate as interp
 import xarray as xr
 
 import drama.utils as drtls
-from drama.performance.sar import NESZdata
+from drama.performance.sar import AASRdata, NESZdata, RASRdata
 import drama.geo as geo
 from drama.geo import QuickRadarGeometry
 from drama.geo.derived_geo import BistaticRadarGeometry
@@ -223,6 +223,7 @@ class RadarModel(object):
         dual_name="tud_2020_dual6m",
         ati_name="tud_2020_half",
         degrees=False,
+        par = None
     ):
         """
         Implements the STEREOID/Harmomy multistatic radar model.
@@ -243,6 +244,7 @@ class RadarModel(object):
             Supersedes NESZ in dual_fls.
         ati_nesz : NESZdata or None, optional
             Supersedes NESZ in ati_fls.
+        par : ConfigFile instance
         az_res : float
             Azimuth resolution, (Defaults to 20 m (IWS)).
         grg_res : float
@@ -279,7 +281,55 @@ class RadarModel(object):
             self.rx_ati_name = ati_fls["rxname"]
         else:
             self.rx_ati_name = ati_name
-        # TODO read ambiguities, etc.
+
+        # Initialized correction errors
+        self.s1_gain_err_fact_tx = 1 
+        self.s1_gain_err_fact_rx = 1 
+        self.hrmny_a_gain_err_fact_rx = 1
+        self.hrmny_b_gain_err_fact_rx = 1 
+        if not par is None:
+            gain_error_factors = getattr(par, "_radar_model_gain_error_factors", None)
+            if gain_error_factors is None:
+                if par.tx.gain_err_random:
+                    gain_err_tx = (np.random.rand()-0.5)*2*par.tx.gain_err_tx
+                    gain_err_rx = (np.random.rand()-0.5)*2*par.tx.gain_err_rx
+                else:
+                    gain_err_tx = par.tx.gain_err_tx
+                    gain_err_rx = par.tx.gain_err_rx
+                if par.rx_cpc.gain_err_random:
+                    gain_cpc_rx_a = (np.random.rand()-0.5)*2*par.rx_cpc.gain_err_rx
+                    gain_cpc_rx_b = (np.random.rand()-0.5)*2*par.rx_cpc.gain_err_rx
+                else:
+                    gain_cpc_rx_a = par.rx_cpc.gain_err_rx
+                    gain_cpc_rx_b = - par.rx_cpc.gain_err_rx
+                gain_error_factors = (
+                    10 ** (gain_err_tx / 10),
+                    10 ** (gain_err_rx / 10),
+                    10 ** (gain_cpc_rx_a / 10),
+                    10 ** (gain_cpc_rx_b / 10),
+                )
+                par._radar_model_gain_error_factors = gain_error_factors
+            else:
+                gain_error_factors = tuple(gain_error_factors)
+            (
+                self.s1_gain_err_fact_tx,
+                self.s1_gain_err_fact_rx,
+                self.hrmny_a_gain_err_fact_rx,
+                self.hrmny_b_gain_err_fact_rx,
+            ) = gain_error_factors
+
+        def read_ambiguity_data(files):
+            if not isinstance(files, dict):
+                return None, None
+            aasr_file = files.get("aasr")
+            rasr_file = files.get("rasr")
+            aasr = AASRdata.from_file(aasr_file) if aasr_file and os.path.exists(aasr_file) else None
+            rasr = RASRdata.from_file(rasr_file) if rasr_file and os.path.exists(rasr_file) else None
+            return aasr, rasr
+
+        self.s1_aasr, self.s1_rasr = read_ambiguity_data(sentinel_fls)
+        self.dual_aasr, self.dual_rasr = read_ambiguity_data(dual_fls)
+        self.ati_aasr, self.ati_rasr = read_ambiguity_data(ati_fls)
 
         # if provided use provided NESZ data
         if isinstance(sentinel_nesz, NESZdata):
