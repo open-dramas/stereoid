@@ -64,11 +64,39 @@ class TOPSAcquisitions:
         az_offset: float,
         az_sampling: float = SLC_AZ_SAMPLING,
         nr_demarc_lines: int = SLC_NR_DEMARC_LINES,
+        fstr_s1=None,
+        fstr_dual=None,
+        fstr_ati=None,
+        aasr=None,
+        obs_geo_normal=None,
+        par=None,
     ):
         self.parameters = parameters
         self.az_offset = az_offset
         self.az_sampling = az_sampling
         self.nr_demarc_lines = nr_demarc_lines
+        self.aasr = aasr
+        self.obs_geo_normal = obs_geo_normal
+        self.par = par
+        self.radarm = None
+        if (
+            fstr_s1 is not None
+            and fstr_dual is not None
+            and fstr_ati is not None
+            and par is not None
+        ):
+            self.radarm = TopsModel(
+                np.array([0.0]),
+                getattr(par, "l1_resolution"),
+                ObsGeo(0.0, 0.0, 0.0),
+                fstr_s1,
+                fstr_dual,
+                fstr_ati,
+                par=par,
+                az_res=getattr(par, "az_res"),
+                prod_res=getattr(par, "l1_resolution"),
+                b_ati=getattr(par, "b_ati"),
+            )
 
     def get_burst(
         self,
@@ -237,19 +265,23 @@ class TOPSAcquisitions:
     def get_noisy_bursts(
             self,
             subswath, 
-            fstr_s1,
-            fstr_dual,
-            fstr_ati,
-            aasr,
-            obs_geo_normal, 
-            par):
+            fstr_s1=None,
+            fstr_dual=None,
+            fstr_ati=None,
+            aasr=None,
+            obs_geo_normal=None, 
+            par=None):
 
         # FIXME: there are two different obs_geo classes and I dont know what the difference is!
 
+        aasr = self.aasr if aasr is None else aasr
+        obs_geo_normal = self.obs_geo_normal if obs_geo_normal is None else obs_geo_normal
+        par = self.par if par is None else par
         az_res      = getattr(par,'az_res')
         prod_res    = getattr(par,'l1_resolution')
         b_ati       = getattr(par,'b_ati')
         bursts      = []
+        radarm      = self.radarm
 
         # Iteratively find number of bursts in scene
         _, nr_of_bursts = self.get_all_bursts(subswath, demarc=True, data_var_name='nrcs')
@@ -266,17 +298,22 @@ class TOPSAcquisitions:
             )
 
             zero_doppler_time = b_drop_nan.azimuth_time - np.median(b_drop_nan.azimuth_time)
-            radarm = TopsModel(
-                zero_doppler_time,
-                posting,
-                obs_geo,
-                fstr_s1,
-                fstr_dual,
-                fstr_ati,
-                az_res=az_res,
-                prod_res=posting,
-                b_ati=b_ati,
-            )
+            if radarm is None:
+                radarm = TopsModel(
+                    zero_doppler_time,
+                    posting,
+                    obs_geo,
+                    fstr_s1,
+                    fstr_dual,
+                    fstr_ati,
+                    par=par,
+                    az_res=az_res,
+                    prod_res=posting,
+                    b_ati=b_ati,
+                )
+                self.radarm = radarm
+            else:
+                radarm.update_burst_geometry(zero_doppler_time, posting, obs_geo)
             # Apply noise model to burst
             # sigma_nrcs, nesz = radarm.sigma_nrcs(b_drop_nan.nrcs)
             # b_nrcs = b_drop_nan.nrcs + np.random.randn(*b_drop_nan.nrcs.shape) * sigma_nrcs
@@ -703,12 +740,17 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         self._set_tops_nesz_interpolators("s1", self.s1_nesz, s1_inc_v)
         self._set_tops_nesz_interpolators("dual", self.dual_nesz, dual_inc_v)
         self._set_tops_nesz_interpolators("ati", self.ati_nesz, ati_inc_v)
-        # Initialized correction errors
-        self.s1_gain_err_fact_tx = 1 
-        self.s1_gain_err_fact_rx = 1 
-        self.hrmny_a_gain_err_fact_rx = 1
-        self.hrmny_b_gain_err_fact_rx = 1
 
+
+    def update_burst_geometry(
+        self,
+        t_in_bs: Union[float, npt.ArrayLike],
+        posting: float,
+        obs_geo: ObsGeo,
+    ):
+        self.t_in_bs = t_in_bs
+        self.posting = posting
+        self.obs_geo = obs_geo
     
     def inc2sigma02pow_perturbed(self, t_new, inc_new):
         nrcs2pow_nom = self.inc2s1_sigma02pow((t_new, inc_new))
