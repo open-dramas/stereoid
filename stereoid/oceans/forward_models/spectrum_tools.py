@@ -1089,14 +1089,84 @@ def make_SAR_spectra(
     
     return spec_out
 
+def spectrum_short_waves_local(
+    wnd_norm: float,
+    phi_w: float,
+    lambda_min: float,
+    lambda_max: float,
+    n_k: int,
+    fetch: Optional[float] = 100e3,
+    short_wave_spec_type: Optional[str] = 'polar',
+):
+    """Get reference spectrum from SWAN or other implemented model
+    Parameters:
+    -----------
+    wnd_norm: float
+        local wind speed
+    phi_w: float
+        local wind dir (radians)
+    lambda_min: float
+        minimal wavelength value
+    lambda_max: float
+        maximal wavelength value
+    n_k: int
+        Number of wavelength for the spectrum
+    fetch: float
+        Length of fetch in m
+
+
+    """
+    
+    if short_wave_spec_type == 'polar':
+        wave_number = wave_number_grids_polar(lambda_min, lambda_max, n_k)
+    else:
+        wave_number = wave_number_grids(lambda_min, lambda_max, n_k)
+
+    wave_number["phi_w"] = phi_w
+    # (short-wave) spectrum from Kudry1999, Kudry2003, Kudry2005 based on
+    # appendices from Yuroyskaya2013, KCM2014
+    # we use one reference spectrum here for short waves, maybe it is better
+    # to directly put the long waves into Kudry_spec to get right equilibrium
+    
+    if short_wave_spec_type == 'polar':
+        Bm, B_neq, B_eq, I_swpc = swave_spectra.Kudry_spec_polar(
+            wave_number["k"], wave_number["phi"], wnd_norm, fetch, phi_w
+        )
+    else:
+        Bm, B_neq, B_eq, I_swpc = swave_spectra.Kudry_spec(
+            wave_number["k_x"], wave_number["k_y"], wnd_norm, fetch, phi_w, wave_number["dks"]
+        )
+    Sm = np.where(wave_number["k"] > 0, Bm * wave_number["k"] ** -4, 0)
+    
+    # - Compute spatial transfer function for short-wave variations
+    # These current modulation transfer functions should be applied to the
+    # action spectrum 'Nm'
+    if short_wave_spec_type == 'polar':
+        Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
+            Sm, wave_number["k"], wave_number["phi"], wnd_norm, fetch, m_star=0.9
+        )
+        # FIXME: wind transfer function set to zero (not used anyway)
+        Tw=0
+    else:
+        Tux, Tvx, Tuy, Tvy = hr_var.Rascle2017_currents(
+            Sm, wave_number["k_x"], wave_number["k_y"], wnd_norm, fetch, m_star=0.9
+        )
+        # This wind modulation transfer function should be applied to the
+        # curvature spectrum 'Bm'
+        Tw = hr_var.Johannessen2005_wind(
+            wave_number["k_x"], wave_number["k_y"], wnd_norm, phi_w, m_star=0.9
+        )
+
+    mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
+    return mod_transfer, wave_number
 
 def spectrum_short_waves(
     model: dict,
     lambda_min: float,
     lambda_max: float,
     n_k: int,
-    fetch: Optional[float] = 100e3,
-    short_wave_spec_type: Optional[str] = 'polar',
+    fetch: float = 100e3,
+    short_wave_spec_type: str = 'polar',
 ):
     """Get reference spectrum from SWAN or other implemented model
     Parameters:

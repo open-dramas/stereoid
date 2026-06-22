@@ -6,6 +6,7 @@ import numpy as np
 import xarray as xr
 from drama.io import cfg as cfg
 from datetime import datetime
+import timeit
 
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.utils.tools as tools
@@ -142,6 +143,10 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     # set_swath modifies the properties of obs_geo
     obs_geo.concordia.set_swath(inc_near, _spac)
     obs_geo.discordia.set_swath(inc_near, _spac)
+
+    execution_time = timeit.timeit(lambda: spectrum_tools.spectrum_short_waves(model, lambda_min, lambda_max, getattr(par,'n_k'), fetch=getattr(par,'fetch')), number=1000)
+    print(f"Total time: {execution_time:.6f} seconds")
+    print(f"Average time per call: {execution_time / 10000:.9f} seconds")
 
     # -- Spectrum for short waves
     # The next line computes the transfer functions that will be used later to  model

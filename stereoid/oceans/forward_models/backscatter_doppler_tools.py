@@ -144,6 +144,9 @@ def backscatter_doppler(
             nrcsd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
             dopd[key]  = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
 
+    if spec_model == 'WW3' and 'lat' in ws.coords:
+        interp = spec_tools.SpectralInterpolator(ws, k=3)
+
     # Change reference for direction of waves from SWAN:
     nwnd_mean = np.mean(model["wnd_norm"])
     tools.print_info_spec(spec_type)
@@ -161,6 +164,12 @@ def backscatter_doppler(
     # goes over each column (x-direction)
     k0 = np.pi * 2 * f0 / co.c
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
+        
+        # Detect which pixels are valid in this column
+        valid_i = np.flatnonzero(np.isfinite(model["wnd_norm"][:, j]))
+
+        if valid_i.size == 0:
+            continue
 
         # we use the griddata interpolator to rotate the spectrum
         # in azimuth this is always more-or-less the same, so we can use the same indices
@@ -203,7 +212,7 @@ def backscatter_doppler(
         obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
         kr_d                = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
 
-        for i in range(0, SHP[0]):  # goes over each row (y-direction)
+        for i in valid_i:  # goes over each valid pixel (y-direction)
 
             # Local wind
             wnd_dir     = model["wnd_dir"][i, j]
@@ -214,8 +223,6 @@ def backscatter_doppler(
                 if 'lat' in ws.dims:
                     E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
                 elif 'lat' in ws.coords:
-                    # E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
-                    interp = spec_tools.SpectralInterpolator(ws, k=3)
                     E = interp(model['lat'][i, j].item(),model['lon'][i, j].item())
                 else:
                     raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
