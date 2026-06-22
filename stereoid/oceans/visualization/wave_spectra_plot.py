@@ -7,6 +7,7 @@ This module provides functionality to create plots of wave and SAR spectra.
 
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.integrate import trapezoid
 import xarray as xr
 
 
@@ -187,7 +188,7 @@ def plot_wavenumber_spectra(S, k, phi, u10=None, k_p=None):
     from stereoid.oceans.waves.wave_spectra import tuning_param_wb
     from stereoid.oceans.forward_models.RIM_constants import constants as co
     
-    Sk = np.trapz(S*k, phi, axis=0)
+    Sk = trapezoid(S*k, phi, axis=0)
     omega = np.sqrt(k * 9.81)
     dk = np.gradient(k)
     
@@ -381,9 +382,9 @@ def plot_wave_breaking(S, k, phi, u_10):
     
 def plot_merged_spec(B,B_lw,B_sw,k,phi,f=None):
     
-    B_lw_int = np.trapz(B_lw.T,phi)
-    B_sw_int = np.trapz(B_sw.T,phi)
-    B_int = np.trapz(B.T,phi)
+    B_lw_int = trapezoid(B_lw.T, phi)
+    B_sw_int = trapezoid(B_sw.T, phi)
+    B_int = trapezoid(B.T, phi)
     
     I_kp = np.argmax(B_lw_int/k**4)
     k_p = k[I_kp]

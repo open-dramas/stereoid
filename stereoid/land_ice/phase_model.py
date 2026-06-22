@@ -1,4 +1,5 @@
 from mpmath import hyp2f3, hyp2f1, hyp3f2, mpf
+from scipy.integrate import trapezoid
 from scipy.special import loggamma
 import numpy as np
 import matplotlib.pyplot as plt
@@ -122,7 +123,7 @@ class PhaseModel():
                     prob_curve[i] = np.exp(loggamma(fL + 0.5) - loggamma(fL)) * (mpf(1 - coh**2)**fL * b) / (
                                     2 * np.sqrt(np.pi) * mpf(1 - b**2)**(fL + 0.5)) + (
                                     mpf(1 - coh**2)**fL / (2 * np.pi) * hyp2f1(fL, 1, 0.5, b**2))
-                self.lookup_phase_std[L][id] = np.sqrt(np.trapz(phases**2 * prob_curve, phases))
+                self.lookup_phase_std[L][id] = np.sqrt(trapezoid(phases**2 * prob_curve, phases))
 
     def create_coherence_lookup(self, n_looks):
         """

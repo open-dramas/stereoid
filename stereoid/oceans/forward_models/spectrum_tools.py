@@ -2,6 +2,7 @@ import logging
 from collections import namedtuple
 from typing import Tuple, Optional
 import numpy as np
+from scipy.integrate import trapezoid
 from scipy.signal import convolve2d
 import numpy.typing as npt
 import xarray as xr
@@ -374,7 +375,7 @@ def compute_spec(
                 
                 # Compute k_p based on non-directional (1D) spectrum
                 # Prevents peak from swell being identified as max
-                Sk_lw = np.trapz(S_lw, wn['phi'], axis=0)
+                Sk_lw = trapezoid(S_lw, wn['phi'], axis=0)
                 I_kp = np.argmax(Sk_lw)
                 k_p_0 = wn['k'][I_kp]
                 
@@ -495,7 +496,7 @@ def compute_spec(
                 
                 # Compute k_p based on non-directional (1D) spectrum
                 # Prevents peak from swell being identified as max
-                Sk_lw = np.trapz(S_lw, wn['phi'], axis=0)
+                Sk_lw = trapezoid(S_lw, wn['phi'], axis=0)
                 I_kp = np.argmax(Sk_lw)
                 k_p_0 = wn['k'][I_kp]
                 
@@ -1179,8 +1180,8 @@ def hs_fetch_from_spec(ws,lat,lon,wind):
     # Significant wave height
     E  = ws_test.efth.values * 10
     # int r * dtheta
-    ef = np.trapz(freq[np.newaxis,:] * E,theta,axis=0)
-    m0 = np.trapz(ef,freq)
+    ef = trapezoid(freq[np.newaxis,:] * E, theta, axis=0)
+    m0 = trapezoid(ef, freq)
     Hs = 4 * np.sqrt(m0)
 
     print("Significant wave height: ", Hs)

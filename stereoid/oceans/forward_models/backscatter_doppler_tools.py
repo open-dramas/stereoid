@@ -3,6 +3,7 @@ from collections import namedtuple
 from typing import Tuple, Optional
 
 import numpy as np
+from scipy.integrate import trapezoid
 from scipy import signal
 import xarray as xr
 from scipy.ndimage import zoom
@@ -249,8 +250,8 @@ def backscatter_doppler(
                 fetch[i,j]  = (fetch_n*nwnd_local**2)/9.81
                 
                 # Estimate significant wave height
-                Ef          = np.trapz(E, ws.dir.values, axis=1)
-                m0          = np.trapz(Ef, ws.freq.values)
+                Ef          = trapezoid(E, ws.dir.values, axis=1)
+                m0          = trapezoid(Ef, ws.freq.values)
                 Hs[i,j]     = 4 * np.sqrt(m0) 
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
@@ -694,6 +695,7 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
             fstr_s1,
             fstr_dual,
             fstr_ati,
+            par=par,
             az_res=getattr(par,'az_res'),
             prod_res=dx,
             b_ati=getattr(par,'b_ati'),
@@ -733,7 +735,16 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
         # Get the TOPS aquisition geometry
         latitude = model['latitude']
         parameters = TOPS.tops_parameters(latitude, getattr(par,'mission_config_file'))
-        tops_acqs = TOPS.TOPSAcquisitions(parameters, 0)
+        tops_acqs = TOPS.TOPSAcquisitions(
+            parameters,
+            0,
+            fstr_s1=fstr_s1,
+            fstr_dual=fstr_dual,
+            fstr_ati=fstr_ati,
+            aasr=aasr,
+            obs_geo_normal=obs_geo,
+            par=par,
+        )
 
         # Loop over the subswaths, ex. IW1,IW2,IW3
         subswaths_noisy = []
@@ -742,14 +753,7 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
             subswath = tops_acqs.extract_subswath(l1_upsampled, i, drop_invalid=False)
 
             # Find all the bursts in each subswath, add noise and system artefacts
-            bursts = tops_acqs.get_noisy_bursts(
-                subswath, 
-                fstr_s1,
-                fstr_dual,
-                fstr_ati,
-                aasr,
-                obs_geo,  
-                par)
+            bursts = tops_acqs.get_noisy_bursts(subswath)
             
             # Recombine bursts back together
             subswaths_noisy.append(tops_acqs.mosaic(bursts, remove_overlap=True))
@@ -853,4 +857,3 @@ def resample_l1(data,osr):
         resolution=(az[1] - az[0]), resolution_units="m", posting=d_az_new, posting_units="m"
     )
     return da_resampled, d_grg_new, d_az_new
-
