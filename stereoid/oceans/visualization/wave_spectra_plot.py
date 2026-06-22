@@ -11,7 +11,7 @@ from scipy.integrate import trapezoid
 import xarray as xr
 
 
-def plot_polar_efth(ds, time_index=0, lat=None, lon=None, site=None, plotVec=None, figsize=(8, 6), rad_lims=(0,0.4), vmin=0, vmax=0.2, style=None):
+def plot_polar_efth(ds, time_index=0, lat=None, lon=None, site=None, plotVec=None, figsize=(8, 6), rad_lims=(0,0.4), vmin=0, vmax=0.2, style=None, db=False):
     """
     Creates a polar plot from an xarray dataset with variable 'efth',
     using 'freq' as radial and 'dir' as azimuthal dimension.
@@ -77,7 +77,10 @@ def plot_polar_efth(ds, time_index=0, lat=None, lon=None, site=None, plotVec=Non
 
     # Plot
     fig, ax = plt.subplots(subplot_kw={'projection': 'polar'}, figsize=figsize)
-    pcm = ax.pcolormesh(theta_grid, r_grid, efth.values, shading='auto', cmap='RdPu', vmin=vmin, vmax=vmax)
+    if db == True:
+        pcm = ax.pcolormesh(theta_grid, r_grid, 10*np.log10(efth.values), shading='auto', cmap='RdPu', vmin=vmin, vmax=vmax)
+    else:
+        pcm = ax.pcolormesh(theta_grid, r_grid, efth.values, shading='auto', cmap='RdPu', vmin=vmin, vmax=vmax)
 
     if style == 'nautical':
         ax.set_theta_zero_location("N")
@@ -109,7 +112,10 @@ def plot_polar_efth(ds, time_index=0, lat=None, lon=None, site=None, plotVec=Non
         ax.set_title(f"efth Polar Plot (frequency) \nlat={lat:.3f}, lon={lon:.3f}", va='bottom')
     elif site is not None:
         ax.set_title(f"efth Polar Plot (frequency) \nsite={site}", va='bottom')
-    plt.colorbar(pcm, ax=ax, label='efth')
+    if db == True:
+        plt.colorbar(pcm, ax=ax, label='efth (dB)')
+    else:
+        plt.colorbar(pcm, ax=ax, label='efth')
     plt.show()
     
     
@@ -406,7 +412,7 @@ def plot_merged_spec(B,B_lw,B_sw,k,phi,f=None):
     ax1.grid()    
     plt.show()
     
-def plot_sar_spec(spec_ds,var,az_ind,grg_ind,sat,pol,halved=False):
+def plot_sar_spec(spec_ds,var,az_ind,grg_ind,sat,pol,halved=False,vmin=None,vmax=None,plot_log=False):
     
     if var == 'crspec':
         data = np.abs( spec_ds['crspec_r'].sel(sat=sat,pol=pol).isel(az=az_ind,grg=grg_ind).values +
@@ -424,8 +430,15 @@ def plot_sar_spec(spec_ds,var,az_ind,grg_ind,sat,pol,halved=False):
         kx  = spec_ds['kx'].values
     
     plt.figure(figsize=(8,6))
-    plt.pcolormesh(kx, ky, data.T, shading="nearest")
-    plt.colorbar()
-    plt.title(f'{var} ({sat}, {pol})')
-    plt.xlabel('kx (rad/m)')
-    plt.ylabel('ky (rad/m)')
+    if plot_log == True:
+        data[np.abs(data<1e-9)] = 1e-9
+        plt.pcolormesh(kx, ky, np.log10(data.T), shading="nearest", vmin=vmin, vmax=vmax)
+    else:
+        plt.pcolormesh(kx, ky, data.T, shading="nearest", vmin=vmin, vmax=vmax)
+    cbar = plt.colorbar()
+    cbar.ax.tick_params(labelsize=12)
+    # plt.title(f'{var} ({sat}, {pol})')
+    plt.xlabel('kx (rad/m)',fontsize=14)
+    plt.ylabel('ky (rad/m)',fontsize=14)
+    plt.xticks(fontsize=12)
+    plt.yticks(fontsize=12)

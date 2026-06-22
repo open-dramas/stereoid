@@ -9,6 +9,9 @@ import numpy as np
 from cartopy.mpl.gridliner import LONGITUDE_FORMATTER, LATITUDE_FORMATTER
 from scipy.signal import convolve2d
 
+land_10m = cartopy.feature.NaturalEarthFeature('physical', 'land', '10m', edgecolor='face', facecolor=cartopy.feature.COLORS['land'])
+sea_10m = cartopy.feature.NaturalEarthFeature('physical', 'ocean', '10m', edgecolor='face', facecolor=cartopy.feature.COLORS['water'])
+
 def guess_cmap(vmin, vmax):
     if vmax < 0:
         cmap = 'bone'
@@ -191,7 +194,7 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, f
 def conv2(x, y, mode='same'):
     return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
 
-def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 10),
+def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', figsize=(3.25, 6),
               vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None,widths=1,
               cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
               txt=None, draw_labels=True, db=True, ascending=True, cblabeltxt='',
@@ -333,23 +336,266 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
 
     return fig
 
-def plot_scene(scene,value):
+def geoquiver_fast(
+        xrdata, field, decim=10, basedata=None, bvarname='SST',
+        sat='S1', figsize=(3.25, 6),
+        vmin=None, vmax=None, bmin=None, bmax=None,
+        bcmap=None, alpha=1, scale=None, widths=1,
+        cmap=None, pproj=ccrs.Mercator(),
+        txt=None, draw_labels=True, db=True,
+        ascending=True, cblabeltxt='',
+        lon_range=None, lat_range=None,
+        base_is_same=False, cblabelcolor=None,
+        xlabels_top=False, xlabels_bottom=True,
+        ylabels_left=False, ylabels_right=True):
+
+    if 'lat' in xrdata and 'latitude' not in xrdata:
+        xrdata = xrdata.rename({'lat': 'latitude',
+                                'lon': 'longitude'})
+
+    if basedata is not None:
+        if 'lat' in basedata and 'latitude' not in basedata:
+            basedata = basedata.rename({'lat': 'latitude',
+                                        'lon': 'longitude'})
+
+    # ------------------------------------------------------------------
+    # Faster vector smoothing section
+    # ------------------------------------------------------------------
+
+    u = field[:, :, 0]
+    v = field[:, :, 1]
+
+    mask = (u * u + v * v) > 0
+
+    fmask = drutl.smooth(mask.astype(np.float32), decim)
+
+    sm_u = drutl.smooth(u, decim)
+    sm_v = drutl.smooth(v, decim)
+
+    d = np.zeros_like(field)
+
+    valid = mask & (fmask > 0)
+
+    d[:, :, 0][valid] = sm_u[valid] / fmask[valid]
+    d[:, :, 1][valid] = sm_v[valid] / fmask[valid]
+
+    d = d[2:-2:decim, ::decim, :]
+
+    mag = np.sqrt(d[:, :, 0]**2 + d[:, :, 1]**2)
+
+    # ------------------------------------------------------------------
+    # Color limits
+    # ------------------------------------------------------------------
+
+    if vmin is None:
+        vmin = np.nanmin(mag)
+
+    if vmax is None:
+        vmax = np.nanmax(mag)
+
+    if cmap is None:
+        cmap = guess_cmap(vmin, vmax)
+
+    txt = txt2txt(txt)
+
+    # ------------------------------------------------------------------
+    # Cache coordinate arrays
+    # ------------------------------------------------------------------
+
+    lon = xrdata.longitude.values
+    lat = xrdata.latitude.values
+
+    lon_inner = lon[2:-2]
+    lat_inner = lat[2:-2]
+
+    fig = plt.figure(figsize=figsize)
+
+    img_extent = [
+        lon_inner.min(),
+        lon_inner.max(),
+        lat_inner.min(),
+        lat_inner.max()
+    ]
+
+    if lon_range is not None:
+        img_extent[0] = lon_range[0]
+        img_extent[1] = lon_range[1]
+
+    if lat_range is not None:
+        img_extent[2] = lat_range[0]
+        img_extent[3] = lat_range[1]
+
+    ax = plt.axes(projection=pproj)
+    ax.set_extent(img_extent, ccrs.PlateCarree())
+
+    gl = ax.gridlines(
+        crs=ccrs.PlateCarree(),
+        color='gray',
+        draw_labels=draw_labels
+    )
+
+    if draw_labels:
+        gl.top_labels = xlabels_top
+        gl.left_labels = ylabels_left
+        gl.bottom_labels = xlabels_bottom
+        gl.right_labels = ylabels_right
+        gl.xlines = True
+        gl.ylines = True
+        gl.xformatter = LONGITUDE_FORMATTER
+        gl.yformatter = LATITUDE_FORMATTER
+        gl.xlabel_style = {'size': 12}
+        gl.ylabel_style = {'size': 12}
+
+    ax.add_feature(sea_10m, zorder=1)
+    ax.add_feature(land_10m, zorder=2)
+
+    # ------------------------------------------------------------------
+    # Background field
+    # ------------------------------------------------------------------
+
+    if basedata is not None:
+
+        based = basedata[bvarname]
+
+        if bmin is None:
+            bmin = np.nanmin(based)
+
+        if bmax is None:
+            bmax = np.nanmax(based)
+
+        if bcmap is None:
+            bcmap = guess_cmap(bmin, bmax)
+
+        bim = ax.pcolormesh(
+            basedata.longitude.values,
+            basedata.latitude.values,
+            based,
+            transform=ccrs.PlateCarree(),
+            zorder=3,
+            vmin=bmin,
+            vmax=bmax,
+        )
+
+        bim.set_cmap(bcmap)
+
+    # ------------------------------------------------------------------
+    # Quiver
+    # ------------------------------------------------------------------
+
+    lon_dec = lon[2:-2:decim, ::decim]
+    lat_dec = lat[2:-2:decim, ::decim]
+
+    cnorm = matplotlib.colors.Normalize(vmin=vmin, vmax=vmax)
+
+    strm_wst = ax.quiver(
+        lon_dec,
+        lat_dec,
+        d[:, :, 0],
+        d[:, :, 1],
+        mag,
+        transform=ccrs.PlateCarree(),
+        zorder=4,
+        cmap=cmap,
+        norm=cnorm,
+        scale=scale,
+        linewidths=widths
+    )
+
+    if ascending:
+        cbaxes = inset_axes(
+            ax,
+            width="7%",
+            height="20%",
+            loc='upper right'
+        )
+    else:
+        cbaxes = inset_axes(
+            ax,
+            width="7%",
+            height="20%",
+            loc='lower right'
+        )
+
+    if base_is_same:
+        cb = fig.colorbar(
+            bim,
+            cax=cbaxes,
+            ticks=[bmin, bmax],
+            orientation='vertical'
+        )
+    else:
+        cb = fig.colorbar(
+            strm_wst,
+            cax=cbaxes,
+            ticks=[vmin, vmax],
+            orientation='vertical'
+        )
+
+    if cblabelcolor is not None:
+        cbaxes.tick_params(labelcolor=cblabelcolor)
+
+    cbaxes.yaxis.tick_left()
+    cb.ax.set_xlabel(cblabeltxt, color=cblabelcolor)
+
+    if txt is not None:
+
+        props = dict(
+            boxstyle='round',
+            facecolor='white',
+            alpha=0.75
+        )
+
+        if ascending:
+            ax.text(
+                0.05, 0.02, txt,
+                transform=ax.transAxes,
+                fontsize=14,
+                verticalalignment='bottom',
+                bbox=props,
+                zorder=6
+            )
+        else:
+            ax.text(
+                0.05, 0.98, txt,
+                transform=ax.transAxes,
+                fontsize=14,
+                verticalalignment='top',
+                bbox=props,
+                zorder=6
+            )
+
+    return fig
+
+def plot_scene(scene,value,vmin=0,vmax=15):
     
     if value == 'u10s':
-        plot_data = np.stack([scene.wnd_u, scene.wnd_v], axis=-1)
+        if 'wnd_u' in scene:
+            plot_data = np.stack([scene.wnd_u, scene.wnd_v], axis=-1)
+        elif 'uwnd' in scene: 
+            plot_data = np.stack([scene.uwnd, scene.vwnd], axis=-1)
+    elif value == 'u10s_wrf':
+        plot_data = np.stack([scene.wnd_u_wrf, scene.wnd_v_wrf], axis=-1)
     elif value == 'tsc':
         plot_data = np.stack([scene.tsc_u, scene.tsc_v], axis=-1)
     else:
         print('Error: must be either "u10s" or "tsc"')
         return 1
     
-    plot_data = rot_vect(plot_data, northing_rad=-np.radians(90)+np.mean(scene.rot_angle))
+    rot_angle = -scene['phi_r']
+    
+    plot_data = rot_vect(plot_data, northing_rad=-np.radians(90)+np.mean(rot_angle))
     scene[value] = (['az', 'grg'], np.linalg.norm(plot_data, axis=-1))
 
-    lat_range   = [scene.lat.values.min(),  scene.lat.values.max()]
-    lon_range   = [scene.lon.values.min(), scene.lon.values.max()]
+    if 'lat' in scene:
+        lat_range   = [scene.lat.values.min(),  scene.lat.values.max()]
+        lon_range   = [scene.lon.values.min(), scene.lon.values.max()]
+    else:
+        lat_range   = [scene.latitude.values.min(),  scene.latitude.values.max()]
+        lon_range   = [scene.longitude.values.min(), scene.longitude.values.max()]
 
     # Plot
-    geoquiver(scene, plot_data, decim=11, basedata=scene, bvarname=value, sat='S1', figsize=(5,8), vmin=0, vmax=0.01, 
-              cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, txt='{value} (m/s)', 
+    fig = geoquiver(scene, plot_data, decim=11, basedata=scene, bvarname=value, sat='S1', figsize=(3,6), vmin=0, vmax=0.01, 
+              cmap="gray_r", bmin=vmin, bmax=vmax, bcmap='cividis', alpha=0.5, scale=300, widths=1, txt=f'{value} (m/s)', 
               db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
+    
+    plt.show()

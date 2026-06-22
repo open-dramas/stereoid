@@ -25,21 +25,12 @@ logger = logging.getLogger(__name__)
 
 
 def read_scene(par):
-    """Read california data and SWAN data
-    For now set the rotation angle to zero, so that the input grids can be
-    aligned properly
-    Otherwise, make sure that you run SWAN on the according, rotated gridi
-    as well
+    """Read input scene data and rotate to SAR-aligned frame. 
+    
     Parameters:
     ----------
-    scn_file: str
-        scn_file path
-    size_cut: list
-        min and max of the area to be processed
-    read_function: function
-        read function for the model
-    rot_angle: float
-        angle to rotate the grid (in degrees)
+    par: cfg object
+        configuration object containing input settings
 
     Returns:
     --------
@@ -134,7 +125,7 @@ def read_scene(par):
     if getattr(par,'model_reader') == 'swath':
         phi_r = -model['rot_angle']
     else:
-        phi_r = -model['rot_angle'] * np.pi/180 
+        phi_r = -rot_angle * np.pi/180 * np.ones_like(model['wnd_u'])
         
     phi_r = (phi_r+np.pi) % (2*np.pi) - np.pi
     model['phi_r'] = phi_r
@@ -173,6 +164,10 @@ def read_scene(par):
         scene_dir = os.path.join(run_dir,'input_scene')
         os.makedirs(scene_dir, exist_ok=True)
         model_out.to_netcdf(os.path.join(scene_dir,'input_scene.nc'))
+        
+        # Plot scene (for debugging)
+        # from stereoid.oceans.visualization import geo_plot
+        # geo_plot.plot_scene(model_out,'u10s',vmax=10)
         
 
     return model, mean_model

@@ -6,6 +6,7 @@ import numpy as np
 import xarray as xr
 from drama.io import cfg as cfg
 from datetime import datetime
+import timeit
 
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.utils.tools as tools
@@ -17,20 +18,575 @@ import stereoid.oceans.tools.observation_tools as obs_tools
 import stereoid.oceans.io.read_tools as read_tools
 import stereoid.oceans.io.write_tools as write_tools
 import stereoid.oceans.postprocessing as postprocessing
+import stereoid.oceans.forward_models.lut_tools as lut_tools
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
-WW3_VARIABLE_NAMES_MAP = {
-    "time": "time",
-    "frequency": "freq",
-    "direction": "dir",
-    "station": "site",
-    "efth": "efth",
-    "longitude": "lon",
-    "latitude": "lat",
-    "wnddir": "wdir",
-    "wnd": "wspd",
-}
-WW3_VARIABLES_TO_KEEP = set(WW3_VARIABLE_NAMES_MAP.values())
 
+def run_stereoid_fwd(fwd_config_path, overrides=None):
+    """Runs the harmony/stereoid forward model to simulate all 
+    observations in the level-1 product tree in netcdf format:
+    -----------
+    Parameters:
+    fwd_config_path: string
+        Path to forward configuration file containing settings for 
+        the forward model run.
+    
+    overrides: dict
+        Optional parameter overrides used for mass processing workflows
+        (see mass_processing.py)
+
+    Returns:
+    None
+    """
+    
+    # -- Read parameter config file
+    par         = read_fwd_config(fwd_config_path)
+    
+    # -- Check for parameter overrides (for modifying params in batch scripts)
+    if overrides is not None:
+        for key, value in overrides.items():
+            setattr(par, key, value)
+            print(f'Overriding config option {key}: {value}')
+            
+            if key == 'run_name':
+                run_dir = os.path.join(getattr(par,'main_path'),'RESULTS',value)
+                setattr(par,'run_dir',run_dir)
+    
+                if not os.path.exists(run_dir):
+                    os.makedirs(run_dir)
+    
+    # Save some params that are used a lot
+    dau         = getattr(par,'dau')
+    inc_near    = np.deg2rad(getattr(par,'inc_near'))
+    lambda_min  = getattr(par,'lambda_min')
+    lambda_max  = getattr(par,'lambda_max')
+    f0          = getattr(par,'f0')
+    k0          = 2 * np.pi * f0 / co.c
+
+    # -- Observation geometry
+    print("Build observation and geometry")
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau)
+
+    # -- Radar performance model
+    fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   
+    
+    # -- Read model data and wave spectra
+    print("Read in model data.")
+    model, _ = scene_tools.read_scene(par)
+    model_shape = model["wnd_norm"].shape
+    
+    if getattr(par,'spec_model') == 'SWAN':
+        sizeaz      = getattr(par,'sizeaz')
+        sizer       = getattr(par,'sizer')
+        rot_angle   = getattr(par,'rot_angle')
+        
+        if getattr(par,'read_from_netcdf'):
+            swan_nc_file = scene_tools.construct_swan_filepath(getattr(par,'spec_file'), getattr(par,'swan_dir'), sizeaz, sizer)
+            print(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
+            ws = xr.open_dataset(swan_nc_file)
+            
+            import matplotlib.pyplot as plt
+            plt.imshow(ws.efth.isel(station=1,time=0).values)
+        else:
+            print(f"Read SWAN spectra from {getattr(par,'spec_file')}")
+            ws = scene_tools.read_swan_spectra(getattr(par,'spec_file'), sizeaz, sizer,getattr(par,'swan_as_nc'), rot_angle)
+            ind = np.isnan(ws['efth'][0, :, 0, 0].values)
+            ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
+            # find the index of the first element that is not nan
+            not_nan_index = (~ind).nonzero()[0][0]
+            # nonzero returns a tuple of an array so index twice
+            ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
+
+    elif getattr(par,'spec_model') == 'WW3': 
+        print(f"Reading WWIII long-wave spectra from {getattr(par,'spec_file')}")
+        ws = xr.open_dataset(getattr(par,'spec_file'))
+    
+        # Select time
+        if 'time' in ws.coords and ws.time.size > 1:
+            time = datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
+            ws = ws.sel(time=time).squeeze()
+    
+        # Change order of dimensions to match those of SWAN.
+        if 'lat' in ws.dims and 'lon' in ws.dims:
+            ws = ws.transpose("lat", "lon", "freq", "dir")
+        elif 'lat' in ws.coords and 'lon' in ws.coords:
+            ws = ws.transpose("station", "freq", "dir")
+
+        # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
+        ws["efth"] = ws.efth * np.pi / 180
+
+        # Convert from the oceanographic convention to the nautical to
+        # match our saved SWAN data.
+        ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
+        ws = ws.sortby("dir")
+        
+        # Apply rotation angle to wave spectrum
+        if getattr(par,'model_reader') == 'swath':
+            # Rotation is approximately constant in azimuth, only varies a little in range
+            rot_angle = np.nanmean(model['rot_angle'] * 180/np.pi)
+        else:
+            rot_angle = getattr(par,'rot_angle')
+
+        ws = ws.assign_coords({"dir": (ws.dir - rot_angle) % 360})
+        ws = ws.sortby("dir")
+        
+        # Visulize the spectrum (for debugging)
+        # wsplt.plot_polar_efth(ws,lat=48.8,lon=-5.25,figsize=(8,6), rad_lims=(0,0.6), db=True, vmin=-40, vmax=-20, style='nautical')
+        
+    else:
+        ws = None   
+
+    # adjust observation geometry to match the width of model's swath
+    shp1 = model_shape[1]
+    _spac = np.arange(shp1).reshape((1, shp1)) * model["dx"]
+    
+    # set_swath modifies the properties of obs_geo
+    obs_geo.concordia.set_swath(inc_near, _spac)
+    obs_geo.discordia.set_swath(inc_near, _spac)
+
+    execution_time = timeit.timeit(lambda: spectrum_tools.spectrum_short_waves(model, lambda_min, lambda_max, getattr(par,'n_k'), fetch=getattr(par,'fetch')), number=1000)
+    print(f"Total time: {execution_time:.6f} seconds")
+    print(f"Average time per call: {execution_time / 10000:.9f} seconds")
+
+    # -- Spectrum for short waves
+    # The next line computes the transfer functions that will be used later to  model
+    # the effect of surface currrent gradients and wind variations on the small waves
+    # with some assumptions (transfer functions computed on mean wind)
+    mod_transfer, wn = spectrum_tools.spectrum_short_waves(
+        model, 
+        lambda_min, 
+        lambda_max, 
+        getattr(par,'n_k'), 
+        fetch=getattr(par,'fetch')
+    )
+
+    # -- Bistatic backscatter, covariances and Doppler
+    if any(item in getattr(par,'l1_variables') for item in ("COV", "NRCS", "GDC")): 
+        
+        # Check if a result already exists
+        run_dir  = getattr(par,'run_dir')
+        scenario = getattr(par,'scenario')
+        spec_run = getattr(par,'spec_run')
+        run_name = getattr(par,'run_name')
+        int_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
+        
+        if os.path.isfile(int_file):
+            print('L1b result file found.')
+            l1b_sim = xr.open_dataset(int_file)
+            setattr(par, 'save_intermediate_vars', False)
+        else:
+            print("Simulating backscatter and Doppler (L1b)")
+            l1b_sim = bkscatter_doppler.backscatter_doppler(
+                ws,
+                model,
+                obs_geo, 
+                mod_transfer,
+                wn,
+                None, # Pre-assigned fetch is for LUT generation
+                par,
+            )
+            
+            # Save noise-free L1b data
+            write_tools.save_l1b(l1b_sim, par, noise=0)
+    
+        if getattr(par,'noise') is True:
+            dgeom = {
+                "obs_geo": obs_geo,
+                "fstr_dual": fstr_dual,
+                "fstr_ati": fstr_ati,
+                "fstr_s1": fstr_s1,
+            }
+
+            # Simulate system noise
+            l1b_noisy = bkscatter_doppler.add_noise(l1b_sim, par, dic_geom=dgeom) 
+            
+            # Save noisy L1b data
+            write_tools.save_l1b(l1b_noisy, par, noise=1)
+    
+    
+    # -- SAR co-spectra, cross-spectra imacs and cutoff
+    if any(item in getattr(par,'l1_variables') for item in ["ICSM", "MACS", "cutoff"]):
+        print("Simulating SAR co-spectra, cross-spectra, MACS and cut-off (L1c)")
+        l1c_out = spectrum_tools.make_SAR_spectra(
+            ws,
+            model,
+            obs_geo,
+            mod_transfer,
+            wn,
+            par,
+            k_r=k0,
+            progress_bar=True,
+        )
+        
+        # Save L1c data
+        write_tools.save_l1c(l1c_out,par)
+
+    # Save report
+    # This is not needed if you are also running the inversion, which contains all the same information
+    if getattr(par,'save_report'):
+        postprocessing.write_report_fwd(par)
+
+
+def compute_lut(lut_cfg_path):
+    """Runs the harmony/stereoid forward model with a simplified
+    spectral parameterization over a user-specified range of
+    incidence angles, wind speeds and inverse wave ages to create
+    a look-up table used in the inversion for L2 product generation.
+    Calls worker_lut() to compute LUT result for one set of inputs:
+    -----------
+    Parameters:
+    lut_cfg_path: string
+        Path to lut configuration file containing settings for 
+        the lut generation run.
+
+    Returns:
+    None
+    """
+
+    # Read cfg file
+    par = read_lut_cfg(lut_cfg_path)
+
+    # Read params
+    date    = getattr(par,'date')
+    dau     = int(getattr(par,'dau')/1e3)
+    res_dir = getattr(par,'res_dir')
+
+    if not os.path.exists(res_dir):
+            os.makedirs(res_dir)
+
+    # Observation geometry
+    inc_near = np.deg2rad(getattr(par,'inc_near'))
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=getattr(par,'dau'))
+
+    # set_swath modifies the properties of obs_geo
+    range_length, nb_points = getattr(par,'lut_incidence_range')
+    nb_points = int(nb_points)
+    _spac = np.linspace(0, range_length,num=nb_points).reshape((1, nb_points))
+    obs_geo.concordia.set_swath(inc_near, _spac)
+    obs_geo.discordia.set_swath(inc_near, _spac)
+
+    # Set up parameter sweep
+    lut_iwa_range   = getattr(par,'lut_iwa_range')
+    lut_wind_range  = getattr(par,'lut_wind_range')
+    iwa_sweep       = tools.arange_phil(lut_iwa_range[0], lut_iwa_range[1], lut_iwa_range[2])
+    wind_sweep      = tools.arange_phil(lut_wind_range[0], lut_wind_range[1], lut_wind_range[2])
+
+    print('iwa sweep: ', iwa_sweep)
+    print('wnd sweep: ', wind_sweep)
+
+    # Prepare jobs
+    print("Prepare jobs")
+    list_key_param = [
+        "lambda_min", 
+        "lambda_max", 
+        "n_k", 
+        "txpol", 
+        "rxpolbase",
+        "progress_bar", 
+        "res_dir", 
+        "spec_samp", 
+        "l1_variables",
+        "SAR_spectra_lambda_max", 
+        "SAR_spectra_looks", 
+        "k_l"]
+    
+    from_param = {}
+    for key in list_key_param:
+        from_param[key] = getattr(par, key)
+    
+    jobs = []
+    for _wnd in wind_sweep:
+        for _iwa in iwa_sweep:
+            job = (_wnd, _iwa, nb_points, par, obs_geo)
+            jobs.append(job)
+            
+    num_jobs = len(jobs)
+    print(f'{num_jobs} jobs')
+
+    # Set up multiprocessing pool
+    import multiprocessing
+    THREADS = getattr(par,'nprocessor')
+    pool = multiprocessing.Pool(THREADS)
+    pool.map(worker_lut, jobs)
+    pool.close()
+    
+    # For debugging locally 
+    # Comment calls to pool to use
+    # num_done = 0
+    # for _job in jobs:
+    #     worker_lut(_job)
+    #     num_done = num_done + 1
+    #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
+    
+    # Aggregate the output files
+    write_tools.aggregate_luts(['nrcs','gdc','macs','cut_off'], res_dir, date, dau)
+
+
+def worker_lut(*args):
+    """Called by compute_lut() : This is essentially a simplified version of the forward model, 
+    designed to run with an Elfouhaily spectrum and a set wind speed, iwa, etc. Each result of one of these
+    runs is tabulated within the LUT. 
+    -----------
+    Parameters:
+    _wnd_norm: float
+        Wind speed norm in m/s.
+    _iwa: float
+        Inverse wave age
+    nb_points: int
+        Number of points in incidence angle range
+    par: cfg object
+        Configuration file object containing user-defined settings
+    obs_geo: ObsGeoTrio class
+        Class containing geometry of harmony and sentinel-1 orbits
+
+    Returns:
+    None
+    """
+     
+    _wnd_norm, _iwa, nb_points, par, obs_geo = args[0]
+
+    # Read params
+    dau             = getattr(par,'dau')
+    res_dir         = getattr(par,'res_dir')
+    lambda_min      = getattr(par,'lambda_min')
+    lambda_max      = getattr(par,'lambda_max')
+    n_k             = getattr(par,'n_k')
+    l1_variables    = getattr(par,'l1_variables')
+
+    # Ensure the following params are set
+    setattr(par,'spec_type_doppler_backscatter','LUT')
+    setattr(par,'spec_type_imacs_cutoff','LUT')
+    setattr(par,'progress_bar',False)
+
+    # File naming pattern
+    date        = getattr(par,'date')
+    daun        = int(np.round(dau/1000))
+    iwn         = int(np.round(_wnd_norm*10))
+    wan         = int(np.round(_iwa*100))
+    pattern     = f'lut_{date}_companion{daun:03d}km_wind_{iwn:02d}_iwa_{wan:03d}'
+    out_path    = os.path.join(res_dir,pattern)
+
+    # Compute fetch from iwa
+    X_0     = 22E3 # dimensionless fetch scalar
+    g       = co.g
+    X       = np.arctanh((_iwa / 0.84) ** (-1/0.75)) ** (1 / 0.4) * X_0
+    k_0     = g / _wnd_norm ** 2
+    fetch   = X / k_0
+    ws      = None
+    
+    if ~np.isfinite(fetch):
+        return None
+
+    # model dict should contain wnd_u, wnd_v, wnd_norm, wnd_anomaly
+    model = scene_tools.generate_wind(nb_points, _wnd_norm)
+
+    # Spectrum for short waves
+    mod_transfer, wn = spectrum_tools.spectrum_short_waves(
+        model, 
+        lambda_min, 
+        lambda_max, 
+        n_k, 
+        fetch=fetch
+    )
+
+    # override model transfer functions
+    # I do not think this is really necessary, but it is a precaution
+    mod_transfer['ux'] = np.zeros(mod_transfer['ux'].shape)
+    mod_transfer['uy'] = np.zeros(mod_transfer['ux'].shape)
+    mod_transfer['vx'] = np.zeros(mod_transfer['ux'].shape)
+    mod_transfer['vy'] = np.zeros(mod_transfer['ux'].shape)
+    
+    # Add some dummy coordinates
+    model['az']     = np.arange(1,model['wnd_norm'].shape[0]+1)
+    model['grg']    = np.arange(1,model['wnd_norm'].shape[1]+1)
+    model['lat'], model['lon'] = np.meshgrid(model['grg'], model['az'])
+    model['phi_r']  = np.zeros_like(model['lat'])
+
+    # Polarimetric bistatics backscatter and Doppler
+    if 'l1b' in l1_variables:
+        print("Polarimetric backscatter and Doppler")
+        lut = bkscatter_doppler.backscatter_doppler(
+            ws,
+            model,
+            obs_geo, 
+            mod_transfer,
+            wn,
+            fetch,
+            par,
+        )
+        
+        # Fix coordinates to match LUT        
+        lut = lut.assign_coords({'iwa': _iwa})
+        lut = lut.assign_coords({'wnd_dir': ('az', model['wnd_dir'][:,0])})
+        lut = lut.swap_dims({'az':'wnd_dir'})
+        lut = lut.drop_vars('az')
+        lut['inc'] = lut['inc'].sel(sat='S1').squeeze()
+        lut = lut.swap_dims({'grg':'inc'})
+        lut = lut.drop_vars('grg')
+        if 'bist_ang' in lut:
+            lut = lut.drop_vars('bist_ang')
+        if 'phi_s_me' in lut:
+            lut = lut.drop_vars('phi_s_me')
+        
+        # Save output
+        write_tools.save_lut(lut, out_path, ["NRCS", "GDC"], par)
+    
+    # Compute IMACS and cut-off
+    if 'l1c' in l1_variables:
+        print("SAR co-spectra, cross-spectra, MACS and Cut Off")
+        lut = spectrum_tools.make_SAR_spectra(
+            ws,
+            model,
+            obs_geo,
+            mod_transfer,
+            wn,
+            par,
+            k_r=2*np.pi * co.f_c / co.c,
+            fetch=fetch,
+            progress_bar=False,
+        )
+        
+        lut = lut.assign_coords({'iwa': _iwa})
+        lut = lut.assign_coords({'wnd_dir': ('az', model['wnd_dir'][:,0])})
+        lut = lut.swap_dims({'az':'wnd_dir'})
+        lut = lut.drop_vars('az')
+        lut['inc'] = lut['inc'].sel(sat='S1').squeeze()
+        lut = lut.swap_dims({'grg':'inc'})
+        lut = lut.drop_vars('grg')
+        if 'bist_ang' in lut:
+            lut = lut.drop_vars('bist_ang')
+        if 'phi_s_me' in lut:
+            lut = lut.drop_vars('phi_s_me')
+        
+        # Save output
+        write_tools.save_lut(lut, out_path, ["MACS", "cutoff"], par)
+
+
+
+def run_inversion(inv_config_path, overrides=None):
+    """Runs the harmony/stereoid inversion based on a user-specified 
+    configuration file for L2 product generation. 
+    Refer to Harmony Oceans and Air-Sea Interations ATBD for details.
+    -----------
+    Parameters:
+    inv_config_path: string
+        Path to inversion configuration file containing user settings 
+        for the inversion. 
+
+    Returns:
+    None
+    """
+    
+    # -- Read params
+    par     = read_inv_config(inv_config_path)
+    par_fwd = read_fwd_config(getattr(par,'fwd_config_file'))
+    
+    # -- Check for parameter overrides (for modifying params in batch scripts)
+    if overrides is not None:
+        for key, value in overrides.items():
+            setattr(par, key, value)
+            setattr(par_fwd, key, value)
+            print(f'Overriding config option {key}: {value}')
+            
+            if key == 'run_name':
+                run_dir = os.path.join(getattr(par,'fwd_model_dir'),value)
+                setattr(par,'run_dir',run_dir)
+                setattr(par_fwd,'run_dir',run_dir)
+    
+                if not os.path.exists(run_dir):
+                    os.makedirs(run_dir)
+    
+    run_dir = getattr(par,'run_dir')
+
+    # -- Read L1 data
+    print('Read L1 data')
+    l1 = read_tools.read_L1_xr(run_dir,par)
+    
+    # Read some attributes from the L1 data
+    longitude        = l1['lon'].values
+    latitude         = l1['lat'].values
+    az               = l1['az'].values
+    grg              = l1['grg'].values
+    incidence        = l1['inc'].loc[:,'S1'].values
+    
+    # -- Read LUTs
+    print('Interpolate lookup tables')
+    lut = read_tools.read_lut(par)
+    lut = lut_tools.prepare_lut(lut,par)
+    
+    # -- Read prior(s)
+    # This is used as an initial guess for the wind direction and speed. 
+    # Operationally this would come from a numerical weather model
+    # Also used for performance assessment in postprocessing
+    if os.path.isfile(os.path.join(run_dir,'input_scene','input_scene.nc')):
+        input_scene = xr.open_dataset(os.path.join(run_dir,'input_scene','input_scene.nc'))
+        
+    else:
+        model, _    = scene_tools.read_scene(par_fwd)
+        input_scene = xr.Dataset(
+            data_vars = {
+                'wnd_u': (('az','grg'), model['wnd_u']),
+                'wnd_v': (('az','grg'), model['wnd_v']),
+            },
+            coords = {
+                "az": model['az'], 
+                "grg": model['grg'], 
+                "latitude": (("az","grg"), model['lat']), 
+                "longitude": (("az","grg"), model['lon']),
+                "phi_r": (("az","grg"), model['phi_r']),
+            },
+        )
+    
+    if input_scene.sizes != l1[['az','grg']].sizes:
+        print('Warning: input scene and L1 data are different sizes! Interpolating...')    
+        input_scene = input_scene.interp(az=l1['az'],grg=l1['grg'])
+        
+    if 'phi_r' not in l1:
+        l1['phi_r']  = input_scene['phi_r']
+        
+    dir0    = np.arctan2(input_scene['wnd_v'].values, input_scene['wnd_u'].values)
+    norm0   = np.sqrt(input_scene['wnd_v'].values**2 + input_scene['wnd_u'].values**2)
+
+    # -- Compute Geometry
+    print('Compute geometry')
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
+
+    # -- Retrieve wind
+    print('Retrieve wind')
+    l2_out      = retrieval_tools.retrieve_wind(l1, lut, norm0, dir0, par)
+    wnd_u       = l2_out['wnd_u']
+    wnd_v       = l2_out['wnd_v']
+    wave_dop    = l2_out['wave_dop']
+
+    # -- Retrieve current
+    print('Retrieve currents')
+    tsc_u, tsc_v = retrieval_tools.retrieve_tsc(l1, wave_dop, obs_geo, par)
+
+    # -- Correct stress-equivalent wind for currents
+    # Only do this if your input is U10, not U10s (if TSC subtracted from U10 at forward model input)
+    # wnd_u = wnd_u + tsc_u
+    # wnd_v = wnd_v + tsc_v
+
+    # -- Save output
+    # Note some ouput fields are already set by retrieve_wind()
+    print('Saving outputs')
+    l2_out['wnd_u'] = wnd_u
+    l2_out['wnd_v'] = wnd_v
+    l2_out['tsc_u'] = tsc_u
+    l2_out['tsc_v'] = tsc_v
+    # l2_out['tsc_u_no_wnd'] = tsc_u_no_wnd
+    # l2_out['tsc_v_no_wnd'] = tsc_v_no_wnd
+    l2_out['longitude'] = longitude
+    l2_out['latitude'] = latitude
+    l2_out['az'] = az
+    l2_out['grg'] = grg
+    l2_out['scenario'] = getattr(par_fwd,'scenario')
+    l2_out['spec_run'] = getattr(par_fwd,'spec_run')
+    l2_out['phi_r'] = l1['phi_r'].values
+    
+    write_tools.save_L2(l2_out, par)
+    postprocessing.write_report_inv(par,par_fwd)
+    
 def read_fwd_config(fwd_config):
     par = cfg.ConfigFile(fwd_config)
     
@@ -47,16 +603,9 @@ def read_fwd_config(fwd_config):
 
     # Mission config
     mission_config = cfg.ConfigFile(getattr(par,'mission_config_file'))
-    rx_cpc_name = getattr(par,'rx_cpc_name')
-    rx_ipc_name = getattr(par,'rx_ipc_name')
-    # I am going to the parameter the relevant sections of the mission
-    # configuration file
-    setattr(par,'rx_cpc', getattr(mission_config, rx_cpc_name))
-    setattr(par,'rx_ipc', getattr(mission_config, rx_ipc_name))
-    setattr(par,'tx', getattr(mission_config, 'sentinel'))
     dau = getattr(getattr(mission_config,'formation_primary'),'dau')[0]
     setattr(par,'dau',dau)
-    b_ati = getattr(getattr(mission_config,rx_cpc_name),'azimuth_spacing') * 2
+    b_ati = getattr(getattr(mission_config,'hrmny_2021_tripple'),'azimuth_spacing') * 2
     setattr(par,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
     setattr(par,'f0',f0)
@@ -160,560 +709,56 @@ def read_lut_cfg(lut_cfg_path):
 
     return par
 
-def run_stereoid_fwd(fwd_config_path, overrides=None):
-    """Runs the harmony/stereoid forward model to simulate all 
-    observations in the level-1 product tree in netcdf format:
+def generate_l1b_from_intermediate(fwd_config_path):
+    """ Runs the radar model to (re-)generate an L1b result by loading a pre-existing intermediate file. 
+    This allows you to add L1b variables or change system noise without rerunning the entire forward model.
     -----------
     Parameters:
     fwd_config_path: string
         Path to forward configuration file containing settings for 
         the forward model run.
-
+    
     Returns:
     None
     """
-    
-    # -- Read parameter config file
-    par         = read_fwd_config(fwd_config_path)
-    
-    # -- Check for parameter overrides (for modifying params in batch scripts)
-    if overrides is not None:
-        for key, value in overrides.items():
-            setattr(par, key, value)
-            print(f'Overriding config option {key}: {value}')
-            
-            if key == 'run_name':
-                run_dir = os.path.join(getattr(par,'main_path'),'RESULTS',value)
-                setattr(par,'run_dir',run_dir)
-    
-                if not os.path.exists(run_dir):
-                    os.makedirs(run_dir)
-    
-    # Save some params that are used a lot
-    dau         = getattr(par,'dau')
-    inc_near    = np.deg2rad(getattr(par,'inc_near'))
-    sizeaz      = getattr(par,'sizeaz')
-    sizer       = getattr(par,'sizer')
-    rot_angle   = getattr(par,'rot_angle')
-    lambda_min  = getattr(par,'lambda_min')
-    lambda_max  = getattr(par,'lambda_max')
-    f0          = getattr(par,'f0')
-    k0          = 2 * np.pi * f0 / co.c
+    par      = read_fwd_config(fwd_config_path)
 
-    # -- Observation geometry
-    print("Build observation and geometry")
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau)
+    # Check if a result already exists
+    run_dir  = getattr(par,'run_dir')
+    scenario = getattr(par,'scenario')
+    spec_run = getattr(par,'spec_run')
+    run_name = getattr(par,'run_name')
+    dau      = getattr(par,'dau')
+    inc_near = np.deg2rad(getattr(par,'inc_near'))
+    int_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
 
-    # -- Radar performance model
-    fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   
-    
-    # -- Read model data and wave spectra
-    print("Read in model data.")
-    model, _ = scene_tools.read_scene(par)
-    model_shape = model["wnd_norm"].shape
-    
-    if getattr(par,'spec_model') == 'SWAN':
-        if getattr(par,'read_from_netcdf'):
-            swan_nc_file = scene_tools.construct_swan_filepath(getattr(par,'spec_file'), getattr(par,'swan_dir'), sizeaz, sizer)
-            print(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
-            ws = xr.open_dataset(swan_nc_file)
-            
-            import matplotlib.pyplot as plt
-            plt.imshow(ws.efth.isel(station=1,time=0).values)
-        else:
-            print(f"Read SWAN spectra from {getattr(par,'spec_file')}")
-            ws = scene_tools.read_swan_spectra(getattr(par,'spec_file'), sizeaz, sizer,getattr(par,'swan_as_nc'), rot_angle)
-            ind = np.isnan(ws['efth'][0, :, 0, 0].values)
-            ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
-            # find the index of the first element that is not nan
-            not_nan_index = (~ind).nonzero()[0][0]
-            # nonzero returns a tuple of an array so index twice
-            ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
-    
-    elif getattr(par,'spec_model') == 'WW3_ifremer':
-        print(f"Reading WWIII long-wave spectra from {getattr(par,'spec_file')}")
-        ws = xr.open_dataset(getattr(par,'spec_file'))
+    if os.path.isfile(int_file):
+        print('Intermediate L1b results found.')
+        l1b_sim = xr.open_dataset(int_file)
         
-        # Rename the WWIII variable names to match those expected by the SWB
-        ws = ws.rename(WW3_VARIABLE_NAMES_MAP)
-        # Drop unused dimension
-        to_drop = list(set(ws.data_vars.keys()) - WW3_VARIABLES_TO_KEEP)
-        ws = ws.drop_vars(to_drop)
-        ws = ws.drop_dims("string40")
-        ws = ws.squeeze("site", drop=True).expand_dims(
-            {"site": np.arange(model["sst"].size)}
-        )
-        # Change order of dimensions to match those of SWAN.
-        ws = ws.transpose("time", "site", "freq", "dir")
-        # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
-        ws["efth"] = ws.efth * np.pi / 180
-        # Convert from the oceanographic convention to the nautical to
-        # match our saved SWAN data.
-        ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
-        ws = ws.sortby("dir")
+        print("Build observation and geometry")
+        obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau)
 
-    elif getattr(par,'spec_model') == 'WW3': 
-        print(f"Reading WWIII long-wave spectra from {getattr(par,'spec_file')}")
-        ws = xr.open_dataset(getattr(par,'spec_file'))
-    
-        # Select time
-        if 'time' in ws.coords and ws.time.size > 1:
-            time = datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
-            ws = ws.sel(time=time).squeeze()
-    
-        # Change order of dimensions to match those of SWAN.
-        if 'lat' in ws.dims and 'lon' in ws.dims:
-            ws = ws.transpose("lat", "lon", "freq", "dir")
-        elif 'lat' in ws.coords and 'lon' in ws.coords:
-            ws = ws.transpose("station", "freq", "dir")
-
-        # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
-        ws["efth"] = ws.efth * np.pi / 180
-
-        # Convert from the trigonometric convention to the nautical to
-        # match our saved SWAN data.
-        ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
-        ws = ws.sortby("dir")
+        # Radar performance model
+        fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   
         
-        # Apply rotation angle to wave spectrum
-        if getattr(par,'model_reader') == 'swath':
-            # Rotation is approximately constant in azimuth, only varies a little in range
-            rot_angle = np.nanmean(model['rot_angle'] * 180/np.pi)
-        else:
-            rot_angle = getattr(par,'rot_angle')
-
-        ws = ws.assign_coords({"dir": (ws.dir - rot_angle) % 360})
-        ws = ws.sortby("dir")
-        
-    else:
-        ws = None   
-
-    # adjust observation geometry to match the width of model's swath
-    shp1 = model_shape[1]
-    _spac = np.arange(shp1).reshape((1, shp1)) * model["dx"]
-    
-    # set_swath modifies the properties of obs_geo
-    obs_geo.concordia.set_swath(inc_near, _spac)
-    obs_geo.discordia.set_swath(inc_near, _spac)
-
-    # -- Spectrum for short waves
-    # The next line computes the transfer functions that will be used later to  model
-    # the effect of surface currrent gradients and wind variations on the small waves
-    # with some assumptions (transfer functions computed on mean wind)
-    mod_transfer, wn = spectrum_tools.spectrum_short_waves(
-        model, 
-        lambda_min, 
-        lambda_max, 
-        getattr(par,'n_k'), 
-        fetch=getattr(par,'fetch')
-    )
-
-    # -- Bistatic backscatter, covariances and Doppler
-    if any(item in getattr(par,'l1_variables') for item in ("COV", "NRCS", "GDC")): 
-        
-        # Check if a result already exists
-        run_dir  = getattr(par,'run_dir')
-        scenario = getattr(par,'scenario')
-        spec_run = getattr(par,'spec_run')
-        run_name = getattr(par,'run_name')
-        int_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
-        
-        if os.path.isfile(int_file):
-            print('L1b result file found.')
-            l1b_sim = xr.open_dataset(int_file)
-            setattr(par, 'save_intermediate_vars', False)
-        else:
-            print("Simulating backscatter and Doppler (L1b)")
-            l1b_sim = bkscatter_doppler.backscatter_doppler(
-                ws,
-                model,
-                obs_geo, 
-                mod_transfer,
-                wn,
-                None, # Pre-assigned fetch is for LUT generation
-                par,
-            )
-            
-            # Save noise-free L1b data
-            write_tools.save_l1b(l1b_sim, par, noise=0)
-    
-        if getattr(par,'noise') is True:
-            dgeom = {
+        # Geometry and performance objects
+        dgeom = {
                 "obs_geo": obs_geo,
                 "fstr_dual": fstr_dual,
                 "fstr_ati": fstr_ati,
                 "fstr_s1": fstr_s1,
             }
 
-            # Simulate system noise
-            l1b_noisy = bkscatter_doppler.add_noise(l1b_sim, model, par, dic_geom=dgeom) 
-            
-            # Save noisy L1b data
-            write_tools.save_l1b(l1b_noisy, par, noise=1)
-    
-    
-    # -- SAR co-spectra, cross-spectra imacs and cutoff
-    if any(item in getattr(par,'l1_variables') for item in ["ICSM", "MACS", "cutoff"]):
-        print("Simulating SAR co-spectra, cross-spectra, MACS and cut-off (L1c)")
-        l1c_out = spectrum_tools.make_SAR_spectra(
-            ws,
-            model,
-            obs_geo,
-            mod_transfer,
-            wn,
-            par,
-            k_r=k0,
-            progress_bar=True,
-        )
+        # Simulate system noise
+        print("Run radar model")
+        l1b_noisy = bkscatter_doppler.add_noise(l1b_sim, par, dic_geom=dgeom) 
+                
+        # Save noisy L1b data
+        write_tools.save_l1b(l1b_noisy, par, noise=1)
         
-        # Save L1c data
-        write_tools.save_l1c(l1c_out,par)
-
-    # Save report
-    # This is not needed if you are also running the inversion, which contains all the same information
-    if getattr(par,'save_report'):
-        postprocessing.write_report_fwd(par)
-
-
-def compute_lut(lut_cfg_path):
-    """Runs the harmony/stereoid forward model with a simplified
-    spectral parameterization over a user-specified range of
-    incidence angles, wind speeds and inverse wave ages to create
-    a look-up table used in the inversion for L2 product generation.
-    Calls worker_lut() to compute LUT result for one set of inputs:
-    -----------
-    Parameters:
-    lut_cfg_path: string
-        Path to lut configuration file containing settings for 
-        the lut generation run.
-
-    Returns:
-    None
-    """
-
-    # Read cfg file
-    par = read_lut_cfg(lut_cfg_path)
-
-    # Read params
-    date    = getattr(par,'date')
-    dau     = getattr(par,'dau')
-    res_dir = getattr(par,'res_dir')
-
-    if not os.path.exists(res_dir):
-            os.makedirs(res_dir)
-
-    # Set up multiprocessing pool
-    # import multiprocessing
-    # THREADS = getattr(par,'nprocessor')
-    # pool = multiprocessing.Pool(THREADS)
-
-    # Observation geometry
-    inc_near = np.deg2rad(getattr(par,'inc_near'))
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=getattr(par,'dau'))
-
-    # set_swath modifies the properties of obs_geo
-    range_length, nb_points = getattr(par,'lut_incidence_range')
-    nb_points = int(nb_points)
-    _spac = np.linspace(0, range_length,num=nb_points).reshape((1, nb_points))
-    obs_geo.concordia.set_swath(inc_near, _spac)
-    obs_geo.discordia.set_swath(inc_near, _spac)
-
-    # Set up parameter sweep
-    lut_iwa_range   = getattr(par,'lut_iwa_range')
-    lut_wind_range  = getattr(par,'lut_wind_range')
-    iwa_sweep       = tools.arange_phil(lut_iwa_range[0], lut_iwa_range[1], lut_iwa_range[2])
-    wind_sweep      = tools.arange_phil(lut_wind_range[0], lut_wind_range[1], lut_wind_range[2])
-
-    # Prepare jobs
-    print("Prepare jobs")
-    list_key_param = [
-        "lambda_min", 
-        "lambda_max", 
-        "n_k", 
-        "txpol", 
-        "rxpolbase",
-        "progress_bar", 
-        "res_dir", 
-        "spec_samp", 
-        "l1_variables",
-        "SAR_spectra_lambda_max", 
-        "SAR_spectra_looks", 
-        "k_l"]
-    
-    from_param = {}
-    for key in list_key_param:
-        from_param[key] = getattr(par, key)
-    
-    jobs = []
-    for _wnd in wind_sweep:
-        for _iwa in iwa_sweep:
-            job = (_wnd, _iwa, nb_points, par, obs_geo)
-            jobs.append(job)
-            
-    # Estimate the run time
-    # Approx 1.25 hours per job
-    num_jobs = len(jobs)
-
-    # run_time = 1.25 * num_jobs / 24 / THREADS
-    # logger.info('Estimated run time = ' + str(run_time))
-    
-    # Distribute the jobs
-    # pool.map(worker_lut, jobs)
-    # pool.close()
-    
-    # For debugging locally 
-    # Comment calls to pool to use
-    num_done = 0
-    for _job in jobs:
-        worker_lut(_job)
-        num_done = num_done + 1
-        print('Done ' + str(num_done) + ' of ' + str(num_jobs))
-    
-    # Aggregate the output files
-    pattern_in      = f'lut_{date}_companion{int(dau/1000):03d}km_'
-    file_out        = r'wind_(?P<wind>\d{2,3})_iwa_(?P<iwa>\d{3}).nc'
-    list_variable   = getattr(par,'list_variable')
-
-    if "GDC" in getattr(par,'l1_variables'):
-        file_in = f'dop_{pattern_in}'
-        write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
-
-    if "NRCS" in getattr(par,'l1_variables'):
-        file_in = f'nrcs_{pattern_in}'
-        write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
-
-    if "MACS" in getattr(par,'l1_variables'):
-        file_in = f'imacs_{pattern_in}'
-        write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
-
-    if "cutoff" in getattr(par,'l1_variables'):
-        file_in = f'cut_off_{pattern_in}'
-        write_tools.aggregate_luts_iwa(file_in, file_out, res_dir)
-
-
-def worker_lut(*args):
-    """Called by compute_lut() : This is essentially a simplified version of the forward model, 
-    designed to run with an Elfouhaily spectrum and a set wind speed, iwa, etc. Each result of one of these
-    runs is tabulated within the LUT. 
-    -----------
-    Parameters:
-    _wnd_norm: float
-        Wind speed norm in m/s.
-    _iwa: float
-        Inverse wave age
-    nb_points: int
-        Number of points in incidence angle range
-    par: cfg object
-        Configuration file object containing user-defined settings
-    obs_geo: ObsGeoTrio class
-        Class containing geometry of harmony and sentinel-1 orbits
-
-    Returns:
-    None
-    """
-     
-    _wnd_norm, _iwa, nb_points, par, obs_geo = args[0]
-
-    # Read params
-    dau             = getattr(par,'dau')
-    res_dir         = getattr(par,'res_dir')
-    lambda_min      = getattr(par,'lambda_min')
-    lambda_max      = getattr(par,'lambda_max')
-    n_k             = getattr(par,'n_k')
-    l1_variables    = getattr(par,'l1_variables')
-
-    # Ensure the following params are set
-    setattr(par,'spec_type_doppler_backscatter','LUT')
-    setattr(par,'spec_type_imacs_cutoff','LUT')
-    setattr(par,'progress_bar',False)
-
-    # File naming pattern
-    date        = getattr(par,'date')
-    daun        = int(np.round(dau/1000))
-    iwn         = int(np.round(_wnd_norm*10))
-    wan         = int(np.round(_iwa*100))
-    pattern     = 'lut_' + date + f'_companion{daun:03d}km_'
-    out_file    = f"{pattern}wind_{iwn:02d}_iwa_{wan:03d}.nc"
-    out_path    = os.path.join(res_dir,out_file)
-
-    # Compute fetch from iwa
-    X_0     = 22E3 # dimensionless fetch scalar
-    g       = co.g
-    X       = np.arctanh((_iwa / 0.84) ** (-1/0.75)) ** (1 / 0.4) * X_0
-    k_0     = g / _wnd_norm ** 2
-    fetch   = X / k_0
-    ws      = None
-    
-    if ~np.isfinite(fetch):
-        return None
-
-    # model dict should contain wnd_u, wnd_v, wnd_norm, wnd_anomaly
-    model = scene_tools.generate_wind(nb_points, _wnd_norm)
-
-    # Spectrum for short waves
-    mod_transfer, wn = spectrum_tools.spectrum_short_waves(
-        model, 
-        lambda_min, 
-        lambda_max, 
-        n_k, 
-        fetch=fetch
-    )
-
-    # override model transfer functions
-    # I do not think this is really necessary, but it is a precaution
-    mod_transfer['ux'] = np.zeros(mod_transfer['ux'].shape)
-    mod_transfer['uy'] = np.zeros(mod_transfer['ux'].shape)
-    mod_transfer['vx'] = np.zeros(mod_transfer['ux'].shape)
-    mod_transfer['vy'] = np.zeros(mod_transfer['ux'].shape)
-    
-    # Add some dummy coordinates
-    model['az']  = np.arange(1,model['wnd_norm'].shape[0]+1)
-    model['grg'] = np.arange(1,model['wnd_norm'].shape[1]+1)
-    model['lat'], model['lon'] = np.meshgrid(model['grg'], model['az'])
-
-    # Polarimetric bistatics backscatter and Doppler
-    if any(item in l1_variables for item in ("NRCS", "GDC")):
-        print("Polarimetric backscatter and Doppler")
-        l1b_out = bkscatter_doppler.backscatter_doppler(
-            ws,
-            model,
-            obs_geo, 
-            mod_transfer,
-            wn,
-            fetch,
-            par,
-        )
+        # if getattr(par,'save_report'):
+        #     postprocessing.write_report_fwd(par)
         
-        lut = l1b_out
-        
-        lut = lut.assign_coords({'iwa': _iwa})
-        
-        # Save output
-        write_tools.save_lut(lut, out_path, ["NRCS", "GDC"], par)
-    
-    # Compute IMACS and cut-off
-    if any(item in l1_variables for item in ("MACS", "cutoff")):
-        print("SAR co-spectra, cross-spectra, MACS and Cut Off")
-        l1c_out = spectrum_tools.make_SAR_spectra(
-            ws,
-            model,
-            obs_geo,
-            mod_transfer,
-            wn,
-            par,
-            k_r=2*np.pi * co.f_c / co.c,
-            progress_bar=False,
-        )
-        
-        lut = lut.assign_coords(
-            {'iwa': _iwa}
-        )
-        
-        # Save output
-        write_tools.save_lut(lut, out_path, ["MACS", "cutoff"], par)
-
-
-
-def run_inversion(inv_config_path, overrides=None):
-    """Runs the harmony/stereoid inversion based on a user-specified 
-    configuration file for L2 product generation. 
-    Refer to Harmony Oceans and Air-Sea Interations ATBD for details.
-    -----------
-    Parameters:
-    inv_config_path: string
-        Path to inversion configuration file containing user settings 
-        for the inversion. 
-
-    Returns:
-    None
-    """
-    
-    # -- Read params
-    par     = read_inv_config(inv_config_path)
-    par_fwd = read_fwd_config(getattr(par,'fwd_config_file'))
-    
-    # -- Check for parameter overrides (for modifying params in batch scripts)
-    if overrides is not None:
-        for key, value in overrides.items():
-            setattr(par, key, value)
-            setattr(par_fwd, key, value)
-            print(f'Overriding config option {key}: {value}')
-            
-            if key == 'run_name':
-                run_dir = os.path.join(getattr(par,'fwd_model_dir'),value)
-                setattr(par,'run_dir',run_dir)
-                setattr(par_fwd,'run_dir',run_dir)
-    
-                if not os.path.exists(run_dir):
-                    os.makedirs(run_dir)
-    
-    run_dir = getattr(par,'run_dir')
-    
-    # -- Read LUTs
-    lut = read_tools.read_lut_xr(par)
-
-    # -- Read L1 data
-    print('Read L1 data')
-    l1 = read_tools.read_L1_xr(run_dir,par)
-    
-    # Read some attributes from the L1 data
-    longitude        = l1['lon'].values
-    latitude         = l1['lat'].values
-    az               = l1['az'].values
-    grg              = l1['grg'].values
-    incidence        = l1['inc'].loc[:,'S1'].values
-    
-    # -- Read prior(s)
-    # This is used as an initial guess for the wind direction and speed. 
-    # Operationally this would come from a numerical weather model
-    if os.path.isfile(os.path.join(run_dir,'input_scene','input_scene.nc')):
-        input_scene = xr.open_dataset(os.path.join(run_dir,'input_scene','input_scene.nc'))
-        dir0        = np.arctan2(input_scene['wnd_v'].values, input_scene['wnd_u'].values)
-        norm0       = np.sqrt(input_scene['wnd_v'].values**2 + input_scene['wnd_u'].values**2)
     else:
-        model, _    = scene_tools.read_scene(par_fwd)
-        dir0        = model['wnd_dir']
-        norm0       = model['wnd_norm']
-
-    # -- Compute Geometry
-    print('Compute geometry')
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
-
-    # -- Initialize retrieval
-    print('Interpolate lookup tables')
-    _, retm = retrieval_tools.fwd_model_rim(lut, obs_geo, par)
-
-    # -- Retrieve wind
-    print('Retrieve wind')
-    l2_out      = retrieval_tools.retrieve_wind(l1, retm, norm0, dir0, par)
-    wnd_u       = l2_out['wnd_u']
-    wnd_v       = l2_out['wnd_v']
-    wave_dop    = l2_out['wave_dop']
-
-    # -- Retrieve current
-    print('Retrieve currents')
-    tsc_u, tsc_v, tsc_u_no_wnd, tsc_v_no_wnd = retrieval_tools.retrieve_tsc(l1, retm, wave_dop, par)
-
-    # -- Correct stress-equivalent wind for currents
-    wnd_u = wnd_u + tsc_u
-    wnd_v = wnd_v + tsc_v
-
-    # -- Save output
-    # Note some ouput fields are already set by retrieve_wind()
-    print('Saving outputs')
-    l2_out['wnd_u'] = wnd_u
-    l2_out['wnd_v'] = wnd_v
-    l2_out['tsc_u'] = tsc_u
-    l2_out['tsc_v'] = tsc_v
-    l2_out['tsc_u_no_wnd'] = tsc_u_no_wnd
-    l2_out['tsc_v_no_wnd'] = tsc_v_no_wnd
-    l2_out['longitude'] = longitude
-    l2_out['latitude'] = latitude
-    l2_out['az'] = az
-    l2_out['grg'] = grg
-    l2_out['phi_r'] = l1['phi_r']
-    l2_out['scenario'] = getattr(par_fwd,'scenario')
-    l2_out['spec_run'] = getattr(par_fwd,'spec_run')
-    
-    write_tools.save_L2(l2_out, par)
-    postprocessing.write_report_inv(par,par_fwd)
+        raise(FileNotFoundError('No intermediate file found! Check input parameters.'))

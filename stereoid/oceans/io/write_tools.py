@@ -6,6 +6,7 @@ import logging
 import netCDF4
 import numpy as np
 import xarray as xr
+import glob
 import stereoid.utils.tools as tools
 
 DIM_DIRECTION = 'wind_direction'
@@ -146,7 +147,7 @@ def save_lut(data_out, filename, var_out, par):
     description     = "Look up tables for Harmony project build using stereoid tools"
     
     if 'NRCS' in var_out:
-        vars_to_keep = ["nrcs","nrcs_bragg"]
+        vars_to_keep = ["nrcs", "nrcs_bragg", "cov_r", "cov_i"]
         list_to_keep = [v for v in vars_to_keep if v in data_out]
         nrcs_out = data_out[list_to_keep]
         nrcs_out.attrs = dict(
@@ -159,7 +160,8 @@ def save_lut(data_out, filename, var_out, par):
             spec_type_l1c='LUT',
             created_time=created_time,
             description=description)
-        nrcs_out.to_netcdf(f'nrcs_{filename}')
+        nrcs_out = nrcs_out.drop_vars({'longitude','latitude','phi_r'})
+        nrcs_out.to_netcdf(f'{filename}_nrcs.nc')
         
     if 'GDC' in var_out:
         vars_to_keep = ["dop"]
@@ -175,10 +177,10 @@ def save_lut(data_out, filename, var_out, par):
             spec_type_l1c='LUT',
             created_time=created_time,
             description=description)
-        dop_out.to_netcdf(f'gdc_{filename}')
+        dop_out.to_netcdf(f'{filename}_gdc.nc')
         
     if 'MACS' in var_out:
-        vars_to_keep = ["MACS"]
+        vars_to_keep = ['rmacs','imacs']
         list_to_keep = [v for v in vars_to_keep if v in data_out]
         macs_out = data_out[list_to_keep]
         macs_out.attrs = dict(
@@ -191,7 +193,7 @@ def save_lut(data_out, filename, var_out, par):
             spec_type_l1c='LUT',
             created_time=created_time,
             description=description)
-        macs_out.to_netcdf(f'macs_{filename}')
+        macs_out.to_netcdf(f'{filename}_macs.nc')
         
     if 'cutoff' in var_out:
         vars_to_keep = ["cutoff"]
@@ -207,7 +209,7 @@ def save_lut(data_out, filename, var_out, par):
             spec_type_l1c='LUT',
             created_time=created_time,
             description=description)
-        cutoff_out.to_netcdf(f'cutoff_{filename}')
+        cutoff_out.to_netcdf(f'{filename}_cutoff.nc')
 
 
 def search_file(pattern: str, path: str, key: str):
@@ -231,108 +233,65 @@ def search_file(pattern: str, path: str, key: str):
     return listfile, listwind, listkey
 
 
-def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
-    _file = _pat.rstrip('_')
-    ofile = os.path.join(path, f'{_file}.nc')
-    try:
-        os.remove(ofile)
-    except OSError:
-        pass
-    pattern = _pat + pattern
-    listfile, listwind, listiwa = search_file(pattern, path, 'iwa')
-    print(ofile, listfile)
-    _tmpdic = {}
-    dicdim = {}
-    listdim = ['incidence','wind_direction','wind_norm','wave_age']
-    setlistwind = sorted(list(set(listwind)))
-    setlistiwa = sorted(list(set(listiwa)))
+def aggregate_luts(prod_list: list, path: str, datestr: str, dau: int):
+    
+    datasets = []
+    for prod in prod_list:
+        files       = glob.glob(os.path.join(path,f"lut_{datestr}_companion{dau}km_wind_*_iwa_*_{prod}.nc"))
+        pattern     = re.compile(r"lut_(?P<datestr>.+?)_companion(?P<dau>\d+)km_wind_(?P<wnd>\d+)_iwa_(?P<iwa>\d+)_(?P<prod>[\w-]+)\.nc")
 
-    for i, wind in enumerate(setlistwind):
-        for j, iwa in enumerate(setlistiwa):
-            _ind = np.where((listwind == wind) & (listiwa == iwa))
-            filename = listfile[_ind][0]
-            handler = netCDF4.Dataset(os.path.join(path, filename), 'r')
-            if i == 0 and j == 0:
-                metadata = {}
-                listkey = list(handler.variables.keys())
-                for attrname in handler.ncattrs():
-                    metadata[attrname] = getattr(handler, attrname)
-                for ndim in listdim:
-                    _var = np.ma.array(handler[ndim][:])
-                    dicdim[ndim] = _var
-                _shape = ((len(setlistwind), len(dicdim['wind_direction']),
-                           len(dicdim['incidence']), len(setlistiwa)))
-            for key in handler.variables.keys():
-                _var = np.ma.array(handler[key][:])
-                if i == 0 and j == 0:
-                    _tmpdic[key] = {}
-                    if key in listdim:
-                        if _var.shape[0] > 1:
-                            _tmpdic[key]['array'] = _var
-                            _tmpdic[key]['mask'] = np.full(_var.shape, False)
-                        else:
-                            _tmpdic[key]['array'] = []
-                            _tmpdic[key]['mask'] = []
-                    if len(_var.shape) == 2:
-                        _tmpdic[key]['array'] = np.full(_shape, np.nan)
-                        _tmpdic[key]['mask'] = np.full(_shape, False)
-
-                    for attrname in handler[key].ncattrs():
-                        _tmpdic[key][attrname] = getattr(handler[key], attrname)
-                _mask = np.ma.getmaskarray(_var)
-                _var = np.ma.masked_where((_mask | np.isnan(_var)), _var)
-                if any(item in key for item in ('dop','nrcs','macs','cut_off')):
-                    _tmpdic[key]['array'][i, :, :, j] = _var
-                    _tmpdic[key]['mask'][i, :, :, j] = _mask
-                else:
-                    if (key == 'wind_norm' and j == 0) or (key == 'wave_age' and i == 0):
-                        _tmpdic[key]['array'].append(_var)
-                        _tmpdic[key]['mask'].append(_mask)
-            handler.close()
-    # _tmpdic['wind_norm']['array'] = np.array(setlistwind, dtype='float')
-    # _tmpdic['wave_age']['array'] = np.array(setlistiwa, dtype='float')
-    ddict = {}
-    for key in listkey:
-        if key == 'fetch':
-            continue
-        ddict[key] = {}
-        ddict[key]['_FillValue'] = FILL_VALUE
-        if key in listdim:
-            if key in ('incidence', 'wind_direction'):
-                ddict[key]['array'] = _tmpdic[key]["array"]
-            else:
-                ddict[key]['array'] = np.stack(_tmpdic[key]["array"])
-        else:
-            ddict[key]['array'] = _tmpdic[key]["array"]
-            ddict[key]['array'][np.isnan(ddict[key]['array'])] = FILL_VALUE
-        for attrname in _tmpdic[key].keys():
-            if attrname == 'array' or attrname == 'mask':
+        for f in files:
+            match = pattern.search(f)
+            if not match:
                 continue
-            ddict[key][attrname] = _tmpdic[key][attrname]
-    ofid = netCDF4.Dataset(ofile, 'w')
-    for key in listdim:
-        _tmp = ofid.createDimension(key, len(ddict[key]['array']))
-    for key, value in metadata.items():
-        setattr(ofid, key, value)
-    for key in ddict.keys():
-        _var = ddict[key]['array']
-        _shape = _var.shape
-        if key in listdim:
-            odim = (key, )
-        else:
-            odim = ('wind_norm','wind_direction','incidence','wave_age')
-        if '_FillValue' in ddict[key].keys():
-            fv = ddict[key]['_FillValue']
-        else:
-            fv = False
-        _tmp = ofid.createVariable(key, _var.dtype, odim, fill_value=fv)
-        for k, v in ddict[key].items():
-            if k != 'array' and k != '_FillValue':
-                setattr(_tmp, k, v)
-        _tmp[:] = _var
-    if global_attr is not None:
-        set_global_attributes(ofid, list_params_lut, global_attr)
-    ofid.close()
+
+            wnd = float(match.group("wnd"))/10
+            iwa = float(match.group("iwa"))/100
+            ds  = xr.open_dataset(f)
+
+            # expand dims so we can concatenate later
+            ds = ds.expand_dims({
+                "wnd_speed": [wnd],
+                "iwa": [iwa]
+            })
+            
+            if 'grg' in ds:
+                if ds['inc'].ndim > 1:
+                    ds['inc'] = np.round(ds['inc'].sel(sat='S1').squeeze(), 4)
+                else:
+                    ds['inc'] = np.round(ds['inc'].values, 4)
+                ds = ds.swap_dims({'grg':'inc'})
+                ds = ds.drop_vars('grg')
+            else:
+                ds['inc'] = np.round(ds['inc'].values, 4)
+        
+            if 'bist_ang' in ds:
+                ds = ds.drop_vars('bist_ang')
+
+            if 'phi_s_me' in ds:
+                ds = ds.drop_vars('phi_s_me')
+                
+            if 'latitude' in ds:
+                ds = ds.drop_vars('latitude')
+            
+            if 'longitude' in ds:
+                ds = ds.drop_vars('longitude')
+            
+            if 'phi_r' in ds:
+                ds = ds.drop_vars('phi_r')
+                
+            if 'phi_s' in ds:
+                ds = ds.drop_vars('phi_s')
+        
+            datasets.append(ds)
+    
+    combined = xr.combine_by_coords(datasets, combine_attrs="drop_conflicts", join="outer")
+    
+    # Fix cutoff at 4 m/s
+    slope = combined['cutoff'].sel(wnd_speed=6.0)-combined['cutoff'].sel(wnd_speed=5.0)
+    combined['cutoff'].loc[{'wnd_speed': 4.0}] = combined['cutoff'].sel(wnd_speed=5.0) - slope
+        
+    combined.to_netcdf(os.path.join(path,f"lut_{datestr}_companion{dau}km.nc"))
 
 def save_l1b(l1b, par, noise):
     
@@ -684,8 +643,8 @@ def save_L2(data_out: dict, par):
             'wnd_v': (('az','grg'),data_out['wnd_v']),
             'tsc_u': (('az','grg'),data_out['tsc_u']),
             'tsc_v': (('az','grg'),data_out['tsc_v']),
-            'tsc_u_no_wnd': (('az','grg'),data_out['tsc_u_no_wnd']),
-            'tsc_v_no_wnd': (('az','grg'),data_out['tsc_v_no_wnd']),
+            # 'tsc_u_no_wnd': (('az','grg'),data_out['tsc_u_no_wnd']),
+            # 'tsc_v_no_wnd': (('az','grg'),data_out['tsc_v_no_wnd']),
             'j1a': (('az','grg'),data_out['j1a']),
             'j1b': (('az','grg'),data_out['j1b']),
             'j1d0': (('az','grg'),data_out['j1d0']),
@@ -705,8 +664,8 @@ def save_L2(data_out: dict, par):
         )
     )
     
-    if getattr(par,'pol') == 'dual':
-        l2_out['err_flag'] = (('az','grg'), data_out['err_flag'])
+    # if getattr(par,'pol') == 'dual':
+    #     l2_out['err_flag'] = (('az','grg'), data_out['err_flag'])
         
     if getattr(par,'save_residuals'):
         l2_res = xr.Dataset(  
@@ -716,6 +675,7 @@ def save_L2(data_out: dict, par):
                 'nrcs_err': (('az','grg','sat'), data_out['nrcs_err']),
                 'macs_err': (('az','grg','sat'), data_out['macs_err']),
                 'coff_err': (('az','grg','sat'), data_out['coff_err']),
+                'wave_dop': (('az','grg','sat'), data_out['wave_dop'])
             },
             coords={
                 "az": az, 
@@ -729,6 +689,24 @@ def save_L2(data_out: dict, par):
         l2_out['nrcs_err']  = l2_res['nrcs_err']
         l2_out['macs_err']  = l2_res['macs_err']
         l2_out['coff_err']  = l2_res['coff_err']
+        l2_out['wave_dop']  = l2_res['wave_dop']
+
+    if getattr(par,'pol') == 'dual':
+        decomp = xr.Dataset(
+            data_vars={
+                'nrcs_bragg': (('az', 'grg', 'sat'), data_out['nrcs_MM_r']),
+                'nrcs_s': (('az', 'grg', 'sat'), data_out['nrcs_s']),
+                'nrcs_Mm': (('az', 'grg', 'sat'), data_out['nrcs_Mm'])
+            },
+            coords={
+                "az": az, 
+                "grg": grg, 
+                "sat": ['S1','HA','HB']
+            }
+        )
+        l2_out['nrcs_bragg']    = decomp['nrcs_bragg']
+        l2_out['nrcs_s']        = decomp['nrcs_s']
+        l2_out['nrcs_Mm']       = decomp['nrcs_Mm']
 
     # Filename pattern for output generated by this run
     pattern = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'

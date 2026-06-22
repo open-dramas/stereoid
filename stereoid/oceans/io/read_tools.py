@@ -1,37 +1,8 @@
-import netCDF4
-import pickle
-from typing import Optional
 import os
 import numpy as np
 import drama.utils.resample as dr_resample # type: ignore
 import stereoid.utils.tools as tools
 from stereoid.oceans.inversion.retrieval_tools import nan_gaussian_filter
-
-def get_model_data(model_file: str, norm0: float, dir0: float, size: list
-                   ) -> dict:
-    if model_file is not None:
-        _, ext = os.path.splitext(model_file)
-        if ext == '.nc':
-            dic = read_netcdf(model_file)
-        else:
-            _dic = read_pickle(model_file)
-            dic = _dic['model']
-        if "wnd_norm" not in dic.keys():
-            dic["wnd_norm"] = np.sqrt(dic["wnd_u"]**2 + dic["wnd_v"]**2)
-        if "wnd_dir" not in dic.keys():
-            dic["wnd_dir"] = np.arctan2(dic["wnd_v"], dic["wnd_u"])
-    else:
-        dic = {}
-        if norm0 is not None:
-            dic['wnd_norm'] = numpy.full(size, norm0)
-        else:
-            dic['wnd_norm'] = None
-        if dir0 is not None:
-            dic['wnd_dir'] = numpy.full(size, par.dir0)
-        else:
-            dic['wnd_dir'] = None
-    return dic
-
 import xarray as xr
 
 def reconstruct_compressed_icsm(
@@ -52,7 +23,7 @@ def reconstruct_compressed_icsm(
     xr.Dataset
         Dataset with reconstructed symmetric variables.
     """
-    icsm_in = xr.open_dataset(path,engine='h5netcdf')
+    icsm_in = xr.open_dataset(path,engine='h5netcdf',chunks={})
     new_vars = {}
     kx = np.append(-np.flip(icsm_in['kx'].values[1:]), icsm_in['kx'].values)
 
@@ -71,45 +42,53 @@ def reconstruct_compressed_icsm(
 
     return icsm
 
-def read_pickle(ifile: str) -> dict:
-    with open(ifile, 'rb') as f:
-        dic = pickle.load(f)
-    return dic
 
-
-def read_netcdf(ifile: str, list_var: Optional[list] = None) -> dict:
-    dic = {}
-    handler = netCDF4.Dataset(ifile, 'r')
-    handler.set_auto_mask(False) #PC: bugfix to prevent masked arrays (njit compatability)
-    if list_var is not None:
-        _list = list_var
-    else:
-        _list = list(handler.variables.keys())
-    for key in _list:
-        dic[key] = handler[key][:]
-    handler.close()
-    return dic
-
-
-def read_netcdf_old(ifile: str, var: str) -> dict:
-    dic = {}
-    handler = netCDF4.Dataset(ifile, 'r')
-    for key in handler.variables.keys():
-        if var in key:
-            _key = key.split('_')
-            pol = _key[-1]
-            sat = _key[-2]
-            if var not in dic.keys():
-                dic[var] = {}
-            if sat not in dic[var].keys():
-                dic[var][sat] = {}
-            dic[var][sat][pol] = handler[key][:]
+def read_lut(par):
+    lut_directory   = getattr(par,'lut_directory')
+    lut_pattern     = getattr(par,'lut_pattern')
+    lut_path        = os.path.join(lut_directory, lut_pattern)
+    lut             = xr.open_dataset('/Users/pconroy/postdoc/projects/develop_swb/LUT/20260501/lut_20260501_companion350km.nc')
+    # lut             = xr.open_dataset(lut_path)
+    
+    if 'nrcs' in lut:
+        if getattr(par,'pol') == 'dual':
+            lut = lut.drop_vars('cov_i')
         else:
-            dic[key] = handler[key][:]
-    handler.close()
-    return dic
+            lut = lut.drop_vars('cov_r')
+            lut = lut.drop_vars('cov_i')
+            lut = lut.drop_vars('nrcs_bragg')
+    
+    if 'inc' in lut:
+        lut['inc'] = lut['inc']*180/np.pi
+        lut = lut.rename_dims({'inc':'incidence'})
+        lut = lut.rename_vars({'inc':'incidence'})
+        
+    if 'wnd_dir' in lut:
+        lut['wnd_dir'] = lut['wnd_dir']*180/np.pi
+        lut = lut.rename_dims({'wnd_dir':'wind_direction'})
+        lut = lut.rename_vars({'wnd_dir':'wind_direction'})
+        
+    if 'wnd_speed' in lut:
+        lut = lut.rename_dims({'wnd_speed':'wind_norm'})
+        lut = lut.rename_vars({'wnd_speed':'wind_norm'})
+        
+    if 'cutoff' in lut:
+        lut = lut.rename_vars({'cutoff':'cut_off'})
+        
+    if 'rmacs' in lut and 'imacs' in lut:
+        lut['macs_ratio'] = lut['imacs']/lut['rmacs']
+        lut = lut.drop_vars('rmacs')
+        lut = lut.drop_vars('imacs')
+    else:
+        lut['macs_ratio'] = np.imag(lut['macs'])/np.real(lut['macs'])
+    
+    order = ['incidence', 'wind_direction', 'wind_norm', 'iwa', 'sat', 'pol']
+    lut = lut.transpose(*order)
+                    
+    return lut
 
-def read_lut_xr(par):
+def read_lut_old(par):
+    # retained for backwards compatability with old LUTs
     lut_directory   = getattr(par,'lut_directory')
     lut_pattern     = getattr(par,'lut_pattern')
     sat             = ['S1','HA','HB']
@@ -157,6 +136,7 @@ def read_lut_xr(par):
     return lut
 
 
+
 def read_L1_xr(l1_dir: str, par):
     ''' Read L1 data from pickle or dictionnary'''
     
@@ -169,8 +149,11 @@ def read_L1_xr(l1_dir: str, par):
     l1c_dir     = os.path.join(l1_dir,'L1c')
     contents    = os.listdir(l1b_dir)
 
-    # -- NRCS
-    idx         = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
+    # -- NRCS/COV
+    if getattr(par,'pol') == 'dual':
+        idx = int(np.where(np.array([s.find('COV') for s in contents]) == 0)[0])
+    else:
+        idx = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
     nrcs_file   = contents[idx]
     l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,nrcs_file))],compat='override',combine_attrs='override')
     shape_l1b   = [l1.sizes['az'],l1.sizes['grg']]

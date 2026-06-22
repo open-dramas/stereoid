@@ -145,6 +145,9 @@ def backscatter_doppler(
             nrcsd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
             dopd[key]  = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
 
+    if spec_model == 'WW3' and 'lat' in ws.coords:
+        interp = spec_tools.SpectralInterpolator(ws, k=3)
+
     # Change reference for direction of waves from SWAN:
     nwnd_mean = np.mean(model["wnd_norm"])
     tools.print_info_spec(spec_type)
@@ -162,6 +165,12 @@ def backscatter_doppler(
     # goes over each column (x-direction)
     k0 = np.pi * 2 * f0 / co.c
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
+        
+        # Detect which pixels are valid in this column
+        valid_i = np.flatnonzero(np.isfinite(model["wnd_norm"][:, j]))
+
+        if valid_i.size == 0:
+            continue
 
         # we use the griddata interpolator to rotate the spectrum
         # in azimuth this is always more-or-less the same, so we can use the same indices
@@ -204,7 +213,7 @@ def backscatter_doppler(
         obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
         kr_d                = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
 
-        for i in range(0, SHP[0]):  # goes over each row (y-direction)
+        for i in valid_i:  # goes over each valid pixel (y-direction)
 
             # Local wind
             wnd_dir     = model["wnd_dir"][i, j]
@@ -215,7 +224,7 @@ def backscatter_doppler(
                 if 'lat' in ws.dims:
                     E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
                 elif 'lat' in ws.coords:
-                    E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
+                    E = interp(model['lat'][i, j].item(),model['lon'][i, j].item())
                 else:
                     raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
                 
@@ -247,7 +256,7 @@ def backscatter_doppler(
                 omega0      = 15
                 qf          = -0.275
                 fetch_n     = (omega_n/omega0)**(1/qf)
-                fetch[i,j]  = (fetch_n*nwnd_local**2)/9.81
+                fetch[i,j]  = (fetch_n*nwnd_local**2)/9.81  
                 
                 # Estimate significant wave height
                 Ef          = trapezoid(E, ws.dir.values, axis=1)
@@ -510,8 +519,8 @@ def backscatter_doppler(
         me_ang_hb), axis=-1).squeeze()
     
     # Pol decomposition
-    polgeo_a = CompanionPolarizations(getattr(par,'mission_config_file'), 350e3/7.4e3)
-    polgeo_b = CompanionPolarizations(getattr(par,'mission_config_file'), -350e3/7.4e3)
+    polgeo_a = CompanionPolarizations(getattr(par,'mission_config_file'), getattr(par,'dau')/7.4e3)
+    polgeo_b = CompanionPolarizations(getattr(par,'mission_config_file'), -getattr(par,'dau')/7.4e3)
     
     # Rotation angles
     ascending=True
@@ -658,7 +667,7 @@ def backscatter_doppler(
 
 
 # FIXME move this to instrument/something
-def add_noise(l1b_in, model, par, dic_geom: dict):
+def add_noise(l1b_in, par, dic_geom: dict):
     
     if "bist_ang" not in l1b_in.coords or "bist_ang" not in l1b_in:
         l1b_in['bist_ang'] = -l1b_in['phi_s']
@@ -733,7 +742,7 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
         l1_upsampled = xr.merge([nrcs_upsampled,dop_upsampled],compat='override')
 
         # Get the TOPS aquisition geometry
-        latitude = model['latitude']
+        latitude = l1b_in['latitude'].values
         parameters = TOPS.tops_parameters(latitude, getattr(par,'mission_config_file'))
         tops_acqs = TOPS.TOPSAcquisitions(
             parameters,
