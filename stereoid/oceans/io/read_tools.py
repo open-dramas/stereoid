@@ -151,21 +151,21 @@ def read_L1_xr(l1_dir: str, par):
 
     # -- NRCS/COV
     if getattr(par,'pol') == 'dual':
-        idx = int(np.where(np.array([s.find('COV') for s in contents]) == 0)[0])
+        idx     = next(i for i, s in enumerate(contents) if s.startswith('COV'))
     else:
-        idx = int(np.where(np.array([s.find('NRCS') for s in contents]) == 0)[0])
+        idx     = next(i for i, s in enumerate(contents) if s.startswith('NRCS'))
     nrcs_file   = contents[idx]
     l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,nrcs_file))],compat='override',combine_attrs='override')
     shape_l1b   = [l1.sizes['az'],l1.sizes['grg']]
 
     # -- Doppler
-    idx         = int(np.where(np.array([s.find('GDC') for s in contents]) == 0)[0])
+    idx         = next(i for i, s in enumerate(contents) if s.startswith('GDC'))
     dop_file    = contents[idx]
     l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,dop_file))],compat='override',combine_attrs='override')
     
     # -- Cutoff
     contents    = os.listdir(l1c_dir)
-    idx         = int(np.where(np.array([s.find('cut_off') for s in contents]) == 0)[0])
+    idx         = next(i for i, s in enumerate(contents) if s.startswith('cut_off'))
     cutoff_file = contents[idx]
     cutoff_data = xr.open_dataset(os.path.join(l1c_dir,cutoff_file))       
     l1          = l1.assign({"cut_off": (("az","grg","sat","pol"), np.nan*np.ones_like(l1['nrcs'].values) )})
@@ -188,7 +188,7 @@ def read_L1_xr(l1_dir: str, par):
                 print('Warning! No iwa considered. Only for retrieval type 2.')
     
     # -- MACS
-    idx         = int(np.where(np.array([s.find('MACS') for s in contents]) == 0)[0])
+    idx         = next(i for i, s in enumerate(contents) if s.startswith('MACS'))
     imacs_file  = contents[idx]
     macs_data   = xr.open_dataset(os.path.join(l1c_dir,imacs_file))
     l1          = l1.assign({"macs": (("az","grg","sat","pol"),    np.nan*np.ones_like(l1['nrcs'].values) 

@@ -6,7 +6,6 @@ import numpy as np
 import xarray as xr
 from drama.io import cfg as cfg
 from datetime import datetime
-import timeit
 
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.utils.tools as tools
@@ -144,10 +143,6 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     obs_geo.concordia.set_swath(inc_near, _spac)
     obs_geo.discordia.set_swath(inc_near, _spac)
 
-    execution_time = timeit.timeit(lambda: spectrum_tools.spectrum_short_waves(model, lambda_min, lambda_max, getattr(par,'n_k'), fetch=getattr(par,'fetch')), number=1000)
-    print(f"Total time: {execution_time:.6f} seconds")
-    print(f"Average time per call: {execution_time / 10000:.9f} seconds")
-
     # -- Spectrum for short waves
     # The next line computes the transfer functions that will be used later to  model
     # the effect of surface currrent gradients and wind variations on the small waves
@@ -171,7 +166,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         int_file = os.path.join(run_dir,'intermediate',f'intermediate_vars_nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}.nc')
         
         if os.path.isfile(int_file):
-            print('L1b result file found.')
+            print('Intermediate result file found.')
             l1b_sim = xr.open_dataset(int_file)
             setattr(par, 'save_intermediate_vars', False)
         else:
@@ -603,9 +598,16 @@ def read_fwd_config(fwd_config):
 
     # Mission config
     mission_config = cfg.ConfigFile(getattr(par,'mission_config_file'))
+    rx_cpc_name = getattr(par,'rx_cpc_name')
+    rx_ipc_name = getattr(par,'rx_ipc_name')
+    # I am going to the parameter the relevant sections of the mission
+    # configuration file
+    setattr(par,'rx_cpc', getattr(mission_config, rx_cpc_name))
+    setattr(par,'rx_ipc', getattr(mission_config, rx_ipc_name))
+    setattr(par,'tx', getattr(mission_config, 'sentinel'))
     dau = getattr(getattr(mission_config,'formation_primary'),'dau')[0]
     setattr(par,'dau',dau)
-    b_ati = getattr(getattr(mission_config,'hrmny_2021_tripple'),'azimuth_spacing') * 2
+    b_ati = getattr(getattr(mission_config,rx_cpc_name),'azimuth_spacing') * 2
     setattr(par,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
     setattr(par,'f0',f0)

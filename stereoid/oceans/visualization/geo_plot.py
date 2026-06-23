@@ -8,6 +8,7 @@ from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 import numpy as np
 from cartopy.mpl.gridliner import LONGITUDE_FORMATTER, LATITUDE_FORMATTER
 from scipy.signal import convolve2d
+from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
 land_10m = cartopy.feature.NaturalEarthFeature('physical', 'land', '10m', edgecolor='face', facecolor=cartopy.feature.COLORS['land'])
 sea_10m = cartopy.feature.NaturalEarthFeature('physical', 'ocean', '10m', edgecolor='face', facecolor=cartopy.feature.COLORS['water'])
@@ -44,7 +45,7 @@ def rot_vect(vecd, northing_rad=-np.radians(100)):
     return np.einsum("km,nom->nok", rot_m, vecd)
 
 
-def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, figsize=(3.25, 10),
+def geoplot_old(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, figsize=(3.25, 10),
             vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1,
             cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
             txt=None, draw_labels=True, db=False, cblabelcolor=None, cblabeltxt='',
@@ -78,14 +79,6 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, f
     if db == True:
         d = 10*np.log10(d)
 
-    # if len(d.shape) > 3:
-    #     #print("Selecting %s", sat)
-    #     d = xrdata[varname].sel(sat=sat, pol=pol).values[2:-2]
-    # if (varname in ["nrcs", "NRCS"]) and db:
-    #     d = 10*np.log10(d)
-    # d = ma.masked_invalid(d)
-    #print(d.min())
-    #print(d.max())
     if vmin is None:
         vmin = np.nanmin(d)
     if vmax is None:
@@ -94,7 +87,15 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, f
         # guess colormap
         cmap = guess_cmap(vmin, vmax)
     txt = txt2txt(txt)
-    fig = plt.figure(figsize=figsize)
+    
+    fig = plt.figure(figsize=figsize, dpi=100)
+    ax = plt.axes(projection=pproj)
+    fig.subplots_adjust(
+        left=0.12,   # IMPORTANT (fixes left labels)
+        right=0.92,
+        bottom=0.08, # IMPORTANT (fixes bottom labels)
+        top=0.98
+    )
 
     try:
         lat = xrdata.latitude.values[2:-2]
@@ -104,7 +105,6 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, f
         lon = xrdata.lon.values[2:-2]
     
     img_extent = [lon.min(), lon.max(), lat.min(), lat.max()]
-    #print(img_extent)
 
     if lon_range is not None:
         img_extent[0] = lon_range[0]
@@ -113,35 +113,32 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, f
         img_extent[2] = lat_range[0]
         img_extent[3] = lat_range[1]
     ax = plt.axes(projection=pproj)
-    # ax = plt.subplot(1, 1, 1, projection=ccrs.EuroPP())
     ax.set_extent(img_extent, ccrs.PlateCarree())
-    # ax.stock_img()
+
     gl = ax.gridlines(crs=ccrs.PlateCarree(), color='gray', draw_labels=draw_labels)
     if draw_labels:
         gl.top_labels = xlabels_top
         gl.left_labels = ylabels_left
         gl.bottom_labels = xlabels_bottom
         gl.right_labels = ylabels_right
-        #gl.xlocator = mticker.FixedLocator([2.6, 3.1, 3.6, 4.1])
-        #gl.ylocator = mticker.FixedLocator([41.5, 42, 42.5, 43])
         gl.xlines = True
         gl.ylines = True
         gl.xformatter = LONGITUDE_FORMATTER
         gl.yformatter = LATITUDE_FORMATTER
         gl.xlabel_style = {'size': 12}
         gl.ylabel_style = {'size': 12}
-    land_10m = cartopy.feature.NaturalEarthFeature('physical', 'land', '10m',
-                                                   edgecolor='face',
-                                                   facecolor=cartopy.feature.COLORS['land'])
-    sea_10m = cartopy.feature.NaturalEarthFeature('physical', 'ocean', '10m',
-                                                  edgecolor='face',
-                                                  facecolor=cartopy.feature.COLORS['water'])
-    rivers_10m = cartopy.feature.NaturalEarthFeature('physical', 'rivers_lake_centerlines', '50m',
-                                                     edgecolor='blue',
-                                                     facecolor='none')
+        gl.xpadding = 6
+        gl.ypadding = 6
+        gl.x_inline = False
+        gl.y_inline = False
+    land_10m = cartopy.feature.NaturalEarthFeature('physical', 'land', '10m', edgecolor='face',facecolor=cartopy.feature.COLORS['land'])
+    sea_10m = cartopy.feature.NaturalEarthFeature('physical', 'ocean', '10m', edgecolor='face',facecolor=cartopy.feature.COLORS['water'])
+    rivers_10m = cartopy.feature.NaturalEarthFeature('physical', 'rivers_lake_centerlines', '50m',edgecolor='blue',facecolor='none')
+    
     ax.add_feature(sea_10m, zorder=1)
     ax.add_feature(land_10m, zorder=2)  # land is specified to plot above ...
     #ax.add_feature(rius_feature, zorder=10)
+    
     if not basedata is None:
         based = basedata[bvarname]
         if bmin is None:
@@ -156,17 +153,38 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, f
                             vmin=bmin, vmax=bmax, shading='nearest')
         bim.set_cmap(bcmap)
 
+    im = ax.pcolormesh(
+        lon, lat, d,
+        transform=ccrs.PlateCarree(),
+        zorder=4,
+        vmin=vmin, vmax=vmax,
+        alpha=alpha,
+        shading='auto'
+    )
 
-    im = ax.pcolormesh(lon, lat, d,
-                       transform=ccrs.PlateCarree(), zorder=4,
-                       vmin=vmin, vmax=vmax,alpha=alpha, shading='nearest') #, transform=rotated_pole)
     im.set_cmap(cmap)
     #ax.add_feature(rivers_10m, zorder=5)
     #ax.coastlines(resolution='10m', zorder=4)
     if ascending:
-        cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
+        
+
+        cbaxes = inset_axes(
+            ax,
+            width="4.5%",     # smaller = less layout collision
+            height="28%",     # slightly taller = avoids clipping ticks
+            loc='upper right',
+            borderpad=1.2      # CRITICAL: gives breathing room
+        )
+        # cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
     else:
-        cbaxes = inset_axes(ax, width="7%", height="20%", loc='lower right')
+        cbaxes = inset_axes(
+            ax,
+            width="4.5%",     # smaller = less layout collision
+            height="28%",     # slightly taller = avoids clipping ticks
+            loc='lower right',
+            borderpad=1.2      # CRITICAL: gives breathing room
+        )
+        # cbaxes = inset_axes(ax, width="7%", height="20%", loc='lower right')
 
     cb = fig.colorbar(im, cax=cbaxes, ticks=[vmin, vmax], orientation='vertical')
     #cb.set_label(cblabeltxt, rotation=0)
@@ -188,6 +206,202 @@ def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, f
             props = dict(boxstyle='round', facecolor='white', alpha=0.75)
             ax.text(0.05, 0.98, txt, transform=ax.transAxes, fontsize=14,
                     verticalalignment='top', bbox=props, zorder=6)
+
+    return fig
+
+def geoplot(
+    xrdata, varname,
+    basedata=None, bvarname=None,
+    sat=None, pol=None,
+    figsize=(3.25, 10),
+    vmin=None, vmax=None,
+    bmin=None, bmax=None,
+    bcmap=None,
+    alpha=1,
+    cmap=None,
+    pproj=ccrs.Mercator(),
+    txt=None,
+    draw_labels=True,
+    db=False,
+    cblabelcolor=None,
+    cblabeltxt='',
+    lon_range=None,
+    lat_range=None,
+    ascending=True,
+    xlabels_top=False,
+    xlabels_bottom=True,
+    ylabels_left=False,
+    ylabels_right=True
+):
+
+    # -------------------------
+    # Data selection
+    # -------------------------
+    xrdata = xrdata[varname]
+
+    if sat == 'S1' and pol == 'V':
+        pol = 'M'
+    if sat == 'S1' and pol == 'H':
+        pol = 'm'
+
+    if sat is not None:
+        xrdata = xrdata.sel(sat=sat)
+    if pol is not None:
+        xrdata = xrdata.sel(pol=pol)
+
+    d = xrdata.values[2:-2]
+
+    if db:
+        d = 10 * np.log10(d)
+
+    if vmin is None:
+        vmin = np.nanmin(d)
+    if vmax is None:
+        vmax = np.nanmax(d)
+
+    if cmap is None:
+        cmap = guess_cmap(vmin, vmax)
+
+    txt = txt2txt(txt)
+
+    # -------------------------
+    # FIGURE + AXES (CRITICAL FIX)
+    # -------------------------
+    fig = plt.figure(figsize=figsize, dpi=100)
+    fig.patch.set_facecolor("white")
+
+    # Manual axes box avoids BOTH clipping and shrink issues
+    ax = fig.add_axes([0.14, 0.08, 0.78, 0.88], projection=pproj)
+    ax.set_facecolor("white")
+
+    # -------------------------
+    # Data coordinates
+    # -------------------------
+    try:
+        lat = xrdata.latitude.values[2:-2]
+        lon = xrdata.longitude.values[2:-2]
+    except AttributeError:
+        lat = xrdata.lat.values[2:-2]
+        lon = xrdata.lon.values[2:-2]
+
+    img_extent = [lon.min(), lon.max(), lat.min(), lat.max()]
+
+    if lon_range is not None:
+        img_extent[0], img_extent[1] = lon_range
+    if lat_range is not None:
+        img_extent[2], img_extent[3] = lat_range
+
+    ax.set_extent(img_extent, crs=ccrs.PlateCarree())
+
+    # -------------------------
+    # Gridlines (Cartopy-safe)
+    # -------------------------
+    gl = ax.gridlines(
+        crs=ccrs.PlateCarree(),
+        draw_labels=draw_labels,
+        linewidth=0.5,
+        color='gray'
+    )
+
+    gl.top_labels = xlabels_top
+    gl.bottom_labels = xlabels_bottom
+    gl.left_labels = ylabels_left
+    gl.right_labels = ylabels_right
+
+    gl.xlabel_style = {'size': 12}
+    gl.ylabel_style = {'size': 12}
+
+    # NOTE: no padding hacks (Cartopy 0.25 instability)
+
+    # -------------------------
+    # Base map
+    # -------------------------
+    land = cartopy.feature.NaturalEarthFeature(
+        'physical', 'land', '10m',
+        facecolor=cartopy.feature.COLORS['land']
+    )
+
+    ocean = cartopy.feature.NaturalEarthFeature(
+        'physical', 'ocean', '10m',
+        facecolor=cartopy.feature.COLORS['water']
+    )
+
+    ax.add_feature(ocean, zorder=1)
+    ax.add_feature(land, zorder=2)
+
+    # -------------------------
+    # Optional base layer
+    # -------------------------
+    if basedata is not None:
+        based = basedata[bvarname]
+
+        if bmin is None:
+            bmin = np.nanmin(based)
+        if bmax is None:
+            bmax = np.nanmax(based)
+
+        if bcmap is None:
+            bcmap = guess_cmap(bmin, bmax)
+
+        bim = ax.pcolormesh(
+            basedata.longitude.values,
+            basedata.latitude.values,
+            based,
+            transform=ccrs.PlateCarree(),
+            shading='auto',
+            vmin=bmin,
+            vmax=bmax,
+            zorder=3
+        )
+        bim.set_cmap(bcmap)
+
+    # -------------------------
+    # Main data
+    # -------------------------
+    im = ax.pcolormesh(
+        lon, lat, d,
+        transform=ccrs.PlateCarree(),
+        shading='auto',
+        vmin=vmin, vmax=vmax,
+        alpha=alpha,
+        zorder=4
+    )
+    im.set_cmap(cmap)
+
+    # -------------------------
+    # Inset colorbar (UNCHANGED, stable)
+    # -------------------------
+    from mpl_toolkits.axes_grid1.inset_locator import inset_axes
+
+    cbaxes = inset_axes(
+        ax,
+        width="4.5%",
+        height="28%",
+        loc='upper right' if ascending else 'lower right',
+        borderpad=1.2
+    )
+
+    cb = fig.colorbar(im, cax=cbaxes, ticks=[vmin, vmax])
+    cbaxes.yaxis.set_ticks_position('left')
+
+    if cblabelcolor is not None:
+        cb.ax.tick_params(labelcolor=cblabelcolor)
+
+    # -------------------------
+    # Text annotation
+    # -------------------------
+    if txt is not None:
+        props = dict(boxstyle='round', facecolor='white', alpha=0.75)
+
+        ax.text(
+            0.05, 0.05 if ascending else 0.95,
+            txt,
+            transform=ax.transAxes,
+            fontsize=14,
+            verticalalignment='bottom' if ascending else 'top',
+            bbox=props,
+            zorder=6
+        )
 
     return fig
 
@@ -326,12 +540,12 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
     if ascending:
         if txt is not None:
             props = dict(boxstyle='round', facecolor='white', alpha=0.75)
-            ax.text(0.05, 0.02, txt, transform=ax.transAxes, fontsize=14,
+            ax.text(0.05, 0.05, txt, transform=ax.transAxes, fontsize=14,
                     verticalalignment='bottom', bbox=props, zorder=6)
     else:
         if txt is not None:
             props = dict(boxstyle='round', facecolor='white', alpha=0.75)
-            ax.text(0.05, 0.98, txt, transform=ax.transAxes, fontsize=14,
+            ax.text(0.05, 0.95, txt, transform=ax.transAxes, fontsize=14,
                     verticalalignment='top', bbox=props, zorder=6)
 
     return fig
