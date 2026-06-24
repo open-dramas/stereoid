@@ -233,6 +233,7 @@ def retrieval_3(
     iwa             = np.full(n_pix, np.nan, dtype=np.float32)
     j1amat          = np.full(n_pix, np.nan, dtype=np.float32)
     j1bmat          = np.full(n_pix, np.nan, dtype=np.float32)
+    j1cmat          = np.full(n_pix, np.nan, dtype=np.float32)
     j1d0mat         = np.full(n_pix, np.nan, dtype=np.float32)
     u0_err_mat      = np.full(n_pix, np.nan, dtype=np.float32)
     v0_err_mat      = np.full(n_pix, np.nan, dtype=np.float32)
@@ -249,7 +250,6 @@ def retrieval_3(
         cut_off     = cut_off[:, :, :, pol_ind]
         lut         = lut.sel(pol=pol)
         nrcs_f      = nrcs.reshape(n_pix, n_sat)
-        dop_f       = dop.reshape(n_pix, n_sat)
 
     elif pol == "m":
         pol_ind     = 0
@@ -259,7 +259,6 @@ def retrieval_3(
         cut_off     = cut_off[:, :, :, pol_ind]
         lut         = lut.sel(pol=pol)
         nrcs_f      = nrcs.reshape(n_pix, n_sat)
-        dop_f       = dop.reshape(n_pix, n_sat)
     
     elif pol == "dual":
         # Pol decomposition of L1 observables
@@ -276,7 +275,6 @@ def retrieval_3(
         nrcs_err_mat        = np.full((n_pix, 2), np.nan, dtype=np.float32)  
         pol_ind             = 1
         dop                 = dop[:, :, :, pol_ind]
-        dop_f               = dop.reshape(n_pix, 2)
         macs                = macs[:,:,:,pol_ind]
         cut_off             = cut_off[:,:,:,pol_ind]
         
@@ -321,6 +319,7 @@ def retrieval_3(
     lut_np          = lut_tools.lut_xr2np(lut, par, fill_value=1e3)
 
     # Flatten inputs
+    dop_f           = dop.reshape(n_pix, n_sat)
     macs_f          = macs.reshape(n_pix, n_sat)
     cutoff_f        = cut_off.reshape(n_pix, n_sat)
     dir0_f          = dir0.reshape(n_pix)
@@ -424,10 +423,12 @@ def retrieval_3(
         wave_dop[pix]       = dop_lut[v_ind,u_ind]
         j1amat[pix]         = j1a[v_ind, u_ind]
         j1bmat[pix]         = j1b[v_ind, u_ind]
+        j1cmat[pix]         = j1c[v_ind, u_ind]
         j1d0mat[pix]        = j1d0[v_ind, u_ind]
         u0_err_mat[pix]     = np.squeeze(u0_err)[u_ind] 
         v0_err_mat[pix]     = np.squeeze(v0_err)[v_ind] 
         nrcs_err_mat[pix]   = nrcs_err[v_ind, u_ind]
+        dop_err_mat[pix]    = dop_err[v_ind, u_ind]
         macs_err_mat[pix]   = macs_err[v_ind, u_ind]
         coff_err_mat[pix]   = coff_err[coff_ind]
         iwa[pix]            = iwa_grid[coff_ind]
@@ -438,9 +439,11 @@ def retrieval_3(
     wave_dop        = wave_dop.reshape(shp_in[:3])
     j1amat          = j1amat.reshape(shp_in[:2])
     j1bmat          = j1bmat.reshape(shp_in[:2])
+    j1cmat          = j1cmat.reshape(shp_in[:2])
     j1d0mat         = j1d0mat.reshape(shp_in[:2])
     u0_err_mat      = u0_err_mat.reshape(shp_in[:2])
     v0_err_mat      = v0_err_mat.reshape(shp_in[:2])
+    dop_err_mat     = dop_err_mat.reshape(shp_in[:3])
     macs_err_mat    = macs_err_mat.reshape(shp_in[:3])
     coff_err_mat    = coff_err_mat.reshape(shp_in[:3])
     iwa             = iwa.reshape(shp_in[:2])
@@ -463,10 +466,12 @@ def retrieval_3(
         "wave_dop": wave_dop,
         "j1a": j1amat,
         "j1b": j1bmat,
+        "j1c": j1cmat,
         "j1d0": j1d0mat,
         "u0_err": u0_err_mat,
         "v0_err": v0_err_mat,
         "nrcs_err": nrcs_err_mat,
+        "dop_err": dop_err_mat,
         "macs_err": macs_err_mat,
         "coff_err": coff_err_mat,
     }

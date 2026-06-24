@@ -371,15 +371,11 @@ def geoplot(
     # -------------------------
     # Inset colorbar (UNCHANGED, stable)
     # -------------------------
-    from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
-    cbaxes = inset_axes(
-        ax,
-        width="4.5%",
-        height="28%",
-        loc='upper right' if ascending else 'lower right',
-        borderpad=1.2
-    )
+    if ascending:
+        cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
+    else:
+        cbaxes = inset_axes(ax, width="7%", height="20%", loc='lower right')
 
     cb = fig.colorbar(im, cax=cbaxes, ticks=[vmin, vmax])
     cbaxes.yaxis.set_ticks_position('left')

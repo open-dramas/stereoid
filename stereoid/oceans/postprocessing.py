@@ -316,11 +316,15 @@ def write_report_inv(params_inv,params_fwd):
     # === Cost functions ===
     nrcs_cost_fig  = gplt.geoplot(l2Data, "j1a", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["NRCS cost"] ,cblabelcolor='white')
     imacs_cost_fig = gplt.geoplot(l2Data, "j1b", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["MACS cost"] ,cblabelcolor='white')
+    dop_cost_fig = gplt.geoplot(l2Data, "j1c", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["Doppler cost"] ,cblabelcolor='white')
     prior_cost_fig = gplt.geoplot(l2Data, "j1d0", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["Prior cost"] ,cblabelcolor='white')
     
     width = np.round(doc.width*0.32).astype(int)
     nrcs_cost_i     = add_fig_to_pdf(nrcs_cost_fig, max_width=width)
-    imacs_cost_i    = add_fig_to_pdf(imacs_cost_fig, max_width=width)
+    if np.allclose(getattr(params_inv,'weight_dop'),0):
+        imacs_cost_i    = add_fig_to_pdf(imacs_cost_fig, max_width=width)
+    else:
+        imacs_cost_i    = add_fig_to_pdf(dop_cost_fig, max_width=width)
     prior_cost_i    = add_fig_to_pdf(prior_cost_fig, max_width=width)
     
     # Create a single row table for tsc images
@@ -575,6 +579,7 @@ def write_report_inv(params_inv,params_fwd):
         ]))
         elements.append(table)
     
+        elements.append(PageBreak())
         elements.append(Paragraph("NRCS", styles['Heading2']))
         nrcsHA_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HA', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HA (m/s)"])
         nrcsS1_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='S1', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "S1 (m/s)"])
@@ -585,6 +590,27 @@ def write_report_inv(params_inv,params_fwd):
         
         # Create table for images
         data = [[nrcsHA_err_i, nrcsS1_err_i, nrcsHB_err_i]]
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+        
+        elements.append(Paragraph("Doppler", styles['Heading2']))
+        dopHA_err_fig = gplt.geoplot(l2Data, "dop_err", sat='HA', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "HA (Hz)"])
+        dopS1_err_fig = gplt.geoplot(l2Data, "dop_err", sat='S1', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "S1 (Hz)"])
+        dopHB_err_fig = gplt.geoplot(l2Data, "dop_err", sat='HB', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "HB (Hz)"])
+        dopHA_err_i = add_fig_to_pdf(dopHA_err_fig, max_width=width)
+        dopS1_err_i = add_fig_to_pdf(dopS1_err_fig, max_width=width)
+        dopHB_err_i = add_fig_to_pdf(dopHB_err_fig, max_width=width)
+        
+        # Create table for images
+        data = [[dopHA_err_i, dopS1_err_i, dopHB_err_i]]
         table = Table(data, colWidths=[width, width, width])  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
@@ -716,6 +742,7 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("filter_nrcs_length", normal), Paragraph(f'{getattr(params_inv,'filter_nrcs_length')}', normal)],
         # [Paragraph("half_filter_nrcs", normal), Paragraph(f'{getattr(params_inv,'half_filter_nrcs')}', normal)],
         [Paragraph("weight_nrcs", normal), Paragraph(f'{getattr(params_inv,'weight_nrcs')}', normal)],
+        [Paragraph("weight_dop", normal), Paragraph(f'{getattr(params_inv,'weight_dop')}', normal)],
         [Paragraph("weight_imacs", normal), Paragraph(f'{getattr(params_inv,'weight_imacs')}', normal)],
         [Paragraph("no_iwa", normal), Paragraph(f'{getattr(params_inv,'no_iwa')}', normal)],
         [Paragraph("duv", normal), Paragraph(f'{getattr(params_inv,'duv')}', normal)],

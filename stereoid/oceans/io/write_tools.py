@@ -647,6 +647,7 @@ def save_L2(data_out: dict, par):
             # 'tsc_v_no_wnd': (('az','grg'),data_out['tsc_v_no_wnd']),
             'j1a': (('az','grg'),data_out['j1a']),
             'j1b': (('az','grg'),data_out['j1b']),
+            'j1c': (('az','grg'),data_out['j1c']),
             'j1d0': (('az','grg'),data_out['j1d0']),
         },
         coords={
@@ -673,6 +674,7 @@ def save_L2(data_out: dict, par):
                 'u0_err': (('az','grg'), data_out['u0_err']),
                 'v0_err': (('az','grg'), data_out['v0_err']),
                 'nrcs_err': (('az','grg','sat'), data_out['nrcs_err']),
+                'dop_err': (('az','grg','sat'), data_out['dop_err']),
                 'macs_err': (('az','grg','sat'), data_out['macs_err']),
                 'coff_err': (('az','grg','sat'), data_out['coff_err']),
                 'wave_dop': (('az','grg','sat'), data_out['wave_dop'])
@@ -687,6 +689,7 @@ def save_L2(data_out: dict, par):
         l2_out['u0_err']    = l2_res['u0_err']
         l2_out['v0_err']    = l2_res['v0_err']
         l2_out['nrcs_err']  = l2_res['nrcs_err']
+        l2_out['dop_err']   = l2_res['dop_err']
         l2_out['macs_err']  = l2_res['macs_err']
         l2_out['coff_err']  = l2_res['coff_err']
         l2_out['wave_dop']  = l2_res['wave_dop']
