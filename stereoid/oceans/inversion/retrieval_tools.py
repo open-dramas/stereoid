@@ -66,9 +66,9 @@ def retrieve_wind(
     if dir0 is None or norm0 is None:
         dir0    = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
         norm0   = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
-    else:
-        mask    = xr.DataArray((norm0 < 4), dims=('az', 'grg'))
-        nrcs    = nrcs.where(~mask)
+    # else:
+        # mask    = xr.DataArray((norm0 < 4), dims=('az', 'grg'))
+        # nrcs    = nrcs.where(~mask)
     
     nrcs        = nrcs.values    
     wnd_dir0    = dir0.copy()
