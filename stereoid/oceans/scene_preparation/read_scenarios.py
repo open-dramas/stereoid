@@ -150,6 +150,8 @@ def read_scenario_swath(
     l1_resolution   = getattr(par,'l1_resolution')
     ascending       = getattr(par,'ascending')
     time            = datetime.datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
+    
+    print('Reading scene data from', scene_file)
     data_in         = xr.open_dataset(scene_file)
     if time in data_in:
         data_in     = data_in.sel(time=time)

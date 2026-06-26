@@ -55,6 +55,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
                     os.makedirs(run_dir)
     
     # Save some params that are used a lot
+    run_dir     = getattr(par,'run_dir')
     dau         = getattr(par,'dau')
     inc_near    = np.deg2rad(getattr(par,'inc_near'))
     lambda_min  = getattr(par,'lambda_min')
