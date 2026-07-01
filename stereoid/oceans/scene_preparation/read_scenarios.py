@@ -153,7 +153,7 @@ def read_scenario_swath(
     
     print('Reading scene data from', scene_file)
     data_in         = xr.open_dataset(scene_file)
-    if time in data_in:
+    if "time" in data_in.dims:
         data_in     = data_in.sel(time=time)
    
     # Cut out swath of the given orbit, resample, and rotate
