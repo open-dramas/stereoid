@@ -10,6 +10,9 @@ Reference:
 import warnings
 import numpy as np
 import scipy as sp
+from matplotlib import pyplot as plt
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
+from scipy.integrate import trapezoid
 
 rho = 1000.  # Density of water in kg/m^3
 S = 0.072  # Surface tension of water in N/m
@@ -313,10 +316,18 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     ## some required paramaters
     if fetch != 0:
         k_p = spec_peak(u_10, fetch)
-    #if fetch == 0:
     else:
-        I_kp = np.argmax(S)
-        k_p = k.ravel()[I_kp]
+        # I_kp = np.argmax(S)
+        # k_p = k.ravel()[I_kp]
+        # Compute k_p based on non-directional (1D) spectrum
+        # Prevents peak from swell being identified as max
+        Sk_lw = trapezoid(S*k, phi_k, axis=0)
+        idx_kp = np.argmax(Sk_lw)
+        k_p = k[0,idx_kp]
+    
+    # do not allow peak wavelength to drop below 10 m
+    k_p = np.min((k_p, 2*np.pi/10 ))
+    
     k_wb = 2 * np.pi / 0.3
     k_gamma = np.sqrt(co.g / co.gamma * co.rho_w)
     u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)
@@ -345,8 +356,7 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     I = k > 0
     beta = np.zeros(k.shape)
     beta_v = np.zeros(k.shape)
-    beta[I] = C_b[I] * (u_star / C[I]) ** 2 * np.cos(phi_k[I] - phi_w) * np.absolute(
-        np.cos(phi_k[I] - phi_w))
+    beta[I] = C_b[I] * (u_star / C[I]) ** 2 * np.cos(phi_k[I] - phi_w) * np.absolute(np.cos(phi_k[I] - phi_w))
     beta_v[I] = beta[I] - 4 * co.nu * k[I] ** 2 / omega_k[I]
 
     ## some initial values
@@ -426,16 +436,15 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     Q_pc = Q_pc * pf
 
     # parasitic capillaries
-    B_pc = alpha / 2 * (
-            -4 * co.nu * k ** 2 / omega_k + np.sqrt((4 * co.nu * k ** 2 / omega_k) ** 2 + 4 * Q_pc / alpha))
+    B_pc = alpha / 2 * (-4 * co.nu * k ** 2 / omega_k + np.sqrt((4 * co.nu * k ** 2 / omega_k) ** 2 + 4 * Q_pc / alpha))
     # FIXME: we have to check this little issue, sometimes the argument in the square-root becomes negative
-    B_pc[B_pc != B_pc] = 0
+    B_pc[np.isnan(B_pc)] = 0
+    B_pc[B_pc < 0] = 0
     B = (1 - f) * B_neq + f * (B_w + B_pc)
     B[k == 0] = 0
     # FIXME: negative B's occur in the opposite direction as the wind
     B[B < 0] = 0
 
-    # from matplotlib import pyplot as plt
     # plt.plot(k[500,500:],B[500,500:])
     # plt.plot( k[ 500, 500: ], B_w[ 500, 500: ] )
     # plt.xlim([1E1,1E4])
@@ -445,175 +454,6 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     # plt.show()
 
     return B, B_neq, B_w, B_pc
-
-# Kudry et al. (2005) spectrum
-# FIXME: there is an anomaly is S at low wave numbers in the upwind direction
-# FIXME: possibly related to combination of B's in bottom of the code
-# FIXME: there is a 'disconuity' caused by the combination of B's
-def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0, k_cut=None):
-    # kx,ky [rad/m]: two-dimension wave numbers
-    # u_10 [m/s]: wind speed
-    # fetch [m]: fetch length for the non-equilibrium part of the spectrum
-    # phi_w [rad]: wind direction
-    # dks [(rad/m)^2]: two-dimensional grid resolution
-    # S: Cartesian long-wave spectrum (non-equilibrium waves), optional: if set, set fetch=0
-    # if you set fetch=0, we take the non-equilibrium spectrum S from the input
-
-    # let's ignore the log(0) and 1/0 errors (they will be handled properly)
-    import warnings
-    warnings.simplefilter(action="ignore", category=RuntimeWarning)
-
-    # conversion of angles
-    # phi_w = np.deg2rad( phi_w )
-
-    # wave numbers
-    k = np.sqrt(kx ** 2 + ky ** 2)
-    phi_k = np.arctan2(ky, kx)  # wave directions
-    I = k > 0
-    k_inv = np.where(I, 1 / k, 0)
-    C = np.where(I, np.sqrt(g * k_inv + co.gamma * k / co.rho_w), 0)  # phase speed
-    omega_k = np.where(I, np.sqrt(g * k + co.gamma * k ** 3 / co.rho_w), 0)  # angular velocity
-
-    ## some required paramaters
-    if fetch != 0:
-        k_p = spec_peak(u_10, fetch)
-    #if fetch == 0:
-    else:
-        I_kp = np.argmax(S)
-        k_p = np.sqrt(kx.ravel()[I_kp] ** 2 + ky.ravel()[I_kp] ** 2)
-    k_wb = 2 * np.pi / 0.3
-    k_gamma = np.sqrt(co.g / co.gamma * co.rho_w)
-    u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)
-    alpha, n, C_b = tuning_param_wb(u_star, C, k)
-
-    ## non-equilibrium from Elfouhaily et al. (1999)
-    # dphi = phi_k - phi_w
-    # dphi[ dphi < -np.pi ] = dphi[ dphi < -np.pi ] + np.pi * 2
-    # PLD 2022/08/04 fixed wrapping of angles to make sure dphi is always betweem
-    # -pi and pi
-    dphi = np.angle(np.exp(1j * (phi_k - phi_w)))
-    if fetch != 0:
-        # FIXME: we use now an alternative spreading function to avoid discontinuities at the edges
-        #S = np.where(k > 0, elfouhaily_spread(k, dphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
-        S = np.where(k > 0, DandP_spread(k, dphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
-
-    B_neq = k ** 4 * S
-    if k_cut == None:
-        f = phi_func((k / (10 * k_p)) ** 2)
-    else:
-        if 10 * k_p > k_cut:
-            f = phi_func((k / (10 * k_p)) ** 2)
-        else:
-            f = phi_func((k / k_cut) ** 2)
-
-    # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
-    I = k > 0
-    beta = np.zeros(k.shape)
-    beta_v = np.zeros(k.shape)
-    beta[I] = C_b[I] * (u_star / C[I]) ** 2 * np.cos(phi_k[I] - phi_w) * np.absolute(
-        np.cos(phi_k[I] - phi_w))
-    beta_v[I] = beta[I] - 4 * co.nu * k[I] ** 2 / omega_k[I]
-
-    ## some initial values
-    # equation 24, Kudry et al. (2005) reference spectrum
-    I = np.logical_and(beta_v >= 0, k > 0)
-    B_d = np.where(I, alpha * beta_v ** (1 / n), 0)
-    B = (1 - f) * B_neq + f * B_d
-    #print(np.sum(B*dks))
-
-
-    # based on KCM14, eq. A3
-    # this is a bit annoying in a Cartesian system, limit k_m varies with k, so the integral changes
-    # it should be similar to eq. 29 in Kudry2005
-    Q_wb = integral_wb(B, k_wb, C, beta, k_inv, dks, k)
-
-    # estimate of spectrum in the cross direction, eq. 25, Kudry2005
-    I = Q_wb > 0
-    B_cr = np.where(I, alpha * (Q_wb / alpha) ** (1 / (n + 1)), 0)
-    # estimate of spectrum in the up direction, eq. 26, Kudry2005
-    I = k > 0
-    B_up = np.where(I, np.absolute(-Q_wb / beta_v), 0)
-
-    # initial values, Yurovskaya et al. (2013), eq. A9
-    B_w = np.maximum(np.maximum(B_d, np.minimum(B_cr, B_up)), 0)
-
-    # non-equilibrium low-frequencies from Elfouhaily
-    B = (1 - f) * B_neq + f * B_w
-
-    ## wind wave spectrum
-    # this is based on the iteration system of eqs. A1, A10 in Yurovskaya et al. (2013)
-    # should converge within a few steps
-    count = 0
-    while count < 5:
-        count = count + 1
-
-        # update energy source
-        # based on KCM14, eq. A3
-        Q_wb = integral_wb(B, k_wb, C, beta, k_inv, dks, k)
-
-        # update energy balance
-        Q = beta_v * B_w - B_w * (B_w / alpha) ** n + Q_wb
-        dQ = beta_v - (n + 1) * (B_w / alpha) ** n
-
-        # update spectrum
-        Bupd_w = Q / dQ
-        #FIXME: some things are dirty here
-        I_lim = np.absolute(Bupd_w) > 0.001  # some hack not to let it blow up
-        Bupd_w[I_lim] = np.sign(Bupd_w[I_lim]) * B_w[I_lim] / 10  # some hack not to let it blow up
-        B_w = B_w - Bupd_w
-        B_w[B_w < 0] = 0
-
-        # use cut-off for non-equilibrium part
-        B = (1 - f) * B_neq + f * B_w
-
-        # from matplotlib import pyplot as plt
-        # plt.imshow( B , origin = 'lower')
-        # plt.colorbar()
-        # plt.show()
-
-    ## capillary wave spectrum
-    # we need some interpolation here
-    # based on the appendix of KCM14
-    k_b = k_gamma ** 2 * k_inv
-    kx_b = k_b * np.cos(phi_k)
-    ky_b = k_b * np.sin(phi_k)
-
-    # This dirty interpolation can be cleaned up
-    # FIXME: I think the energy goes now both ways, even though there is not much energy is the parasitics
-    Q_pc = np.zeros(k.shape)  # Note that in KMC14 they use Q_pc, but it is I_pc in Kudry2005
-    for i in range(0, len(kx_b[0, :])):
-        for j in range(0, len(ky_b[:, 0])):
-            if k[j, i] != 0 and k_b[j, i] < 3 * k_gamma:  # This '3' is arbitrarily set
-                q1 = np.argmin(np.absolute(kx[0, :] - kx_b[j, i]))
-                q2 = np.argmin(np.absolute(ky[:, 0] - ky_b[j, i]))
-                Q_pc[j, i] = B_w[q2, q1] * beta[q2, q1]
-
-    # filter function
-    k_l = 3 / 2 * k_gamma
-    k_h = k_gamma ** 2 / (co.d * k_gamma)
-    pf = phi_func((k / k_l) ** 2) - phi_func((k / k_h) ** 2)
-    Q_pc = Q_pc * pf
-
-    # parasitic capillaries
-    B_pc = alpha / 2 * (
-            -4 * co.nu * k ** 2 / omega_k + np.sqrt((4 * co.nu * k ** 2 / omega_k) ** 2 + 4 * Q_pc / alpha))
-    # FIXME: we have to check this little issue, sometimes the argument in the square-root becomes negative
-    B_pc[B_pc != B_pc] = 0
-    B = (1 - f) * B_neq + f * (B_w + B_pc)
-    B[k == 0] = 0
-    # FIXME: negative B's occur in the opposite direction as the wind
-    B[B < 0] = 0
-
-    # from matplotlib import pyplot as plt
-    # plt.plot(k[500,500:],B[500,500:])
-    # plt.plot( k[ 500, 500: ], B_w[ 500, 500: ] )
-    # plt.xlim([1E1,1E4])
-    # plt.ylim( [ 1E-4, 1E-2 ] )
-    # plt.xscale('log')
-    # plt.yscale('log')
-    # plt.show()
-
-    return B, B_neq, B_w + B_pc, Q_wb + Q_pc
 
 
 # this is based on Yuroskaya et al. (2013) and KCM14, and should resemble eq. 20 of Kudry2005

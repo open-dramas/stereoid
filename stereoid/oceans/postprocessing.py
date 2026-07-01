@@ -10,7 +10,9 @@ from reportlab.lib import colors
 from reportlab.lib.units import cm
 import io
 
+import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.visualization.geo_plot as gplt
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 
 def write_report_inv(params_inv,params_fwd):
@@ -37,6 +39,7 @@ def write_report_inv(params_inv,params_fwd):
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
+    icsm_file       = f'ICSM_{pattern}.nc'
 
     # Level 2
     l2_file         = f'L2_{pattern}.nc'
@@ -664,6 +667,39 @@ def write_report_inv(params_inv,params_fwd):
             ('BOTTOMPADDING', (0,0), (-1,-1), 0),
         ]))
         elements.append(table)
+        
+    # === Wave and SAR spectra ===
+    # Find two locations to plot: low error and high error
+    p20, p80    = np.nanpercentile(np.abs(l2Data["u10s_err"]), [20, 80])
+    idx20       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p20)), l2Data["u10s_err"].shape)
+    idx80       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p80)), l2Data["u10s_err"].shape)
+
+    grg20       = l2Data["u10s_err"].grg[idx20[0]].item()
+    az20        = l2Data["u10s_err"].az[idx20[1]].item()
+    grg80       = l2Data["u10s_err"].grg[idx80[0]].item()
+    az80        = l2Data["u10s_err"].az[idx80[1]].item()
+    lat20       = l2Data['latitude'].sel(grg=grg20,az=az20).values
+    lon20       = l2Data['longitude'].sel(grg=grg20,az=az20).values
+    lat80       = l2Data['latitude'].sel(grg=grg80,az=az80).values
+    lon80       = l2Data['longitude'].sel(grg=grg80,az=az80).values
+
+    # Read wave spectra
+    ws          = scene_tools.read_wave_spectra(params_fwd, rot_angle)
+    ws20_fig    = wsplt.plot_polar_efth(ws,lat=lat20,lon=lon20)
+    ws80_fig    = wsplt.plot_polar_efth(ws,lat=lat80,lon=lon80)
+    
+    # Read SAR cross-spectra
+    if 'ICSM' in getattr(params_fwd, 'l1_variables'):
+        imacs_path  = os.path.join(run_dir,'L1c',icsm_file) 
+        xspec       = xr.open_dataset(imacs_path,chunks={})
+        
+        
+        dist = (lat - lat20)**2 + (lon - lon20)**2
+        idx = dist.argmin()
+        j_idx, i_idx = np.unravel_index(idx.values, dist.shape)
+        
+        wsplt.plot_sar_spec(xspec,'crspec',i_idx,j_idx,'HA','M',halved=True)
+    
     
     # === Print forward model parameter file values ===
     elements.append(PageBreak())
@@ -790,7 +826,8 @@ def write_report_fwd(params_fwd):
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     
     # Level 1
-    nrcs_file       = f'NRCS_{pattern}.nc'
+    nrcs_file       = f'NRCS_nonoise_{pattern}.nc'
+    # nrcs_file       = f'NRCS_{pattern}.nc'
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
@@ -932,7 +969,8 @@ def write_report_fwd(params_fwd):
     if 'NRCS' in getattr(params_fwd,'l1_variables'):
         elements.append(Paragraph("NRCS", styles['Heading2']))
     
-        nrcs_path   = os.path.join(run_dir,'L1b',nrcs_file)
+        # nrcs_path   = os.path.join(run_dir,'L1b',nrcs_file)
+        nrcs_path   = os.path.join(run_dir,'intermediate',nrcs_file)
         nrcsData    = xr.open_dataset(nrcs_path)
     
         # Backscatter
