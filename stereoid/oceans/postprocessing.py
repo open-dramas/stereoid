@@ -669,37 +669,55 @@ def write_report_inv(params_inv,params_fwd):
         elements.append(table)
         
     # === Wave and SAR spectra ===
+    
+    elements.append(PageBreak())
+    elements.append(Paragraph("Wave spectra", styles['Heading2']))
+    
     # Find two locations to plot: low error and high error
     p20, p80    = np.nanpercentile(np.abs(l2Data["u10s_err"]), [20, 80])
     idx20       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p20)), l2Data["u10s_err"].shape)
     idx80       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p80)), l2Data["u10s_err"].shape)
 
-    grg20       = l2Data["u10s_err"].grg[idx20[0]].item()
-    az20        = l2Data["u10s_err"].az[idx20[1]].item()
-    grg80       = l2Data["u10s_err"].grg[idx80[0]].item()
-    az80        = l2Data["u10s_err"].az[idx80[1]].item()
+    grg20       = l2Data["u10s_err"].grg[idx20[1]].item()
+    az20        = l2Data["u10s_err"].az[idx20[0]].item()
+    grg80       = l2Data["u10s_err"].grg[idx80[1]].item()
+    az80        = l2Data["u10s_err"].az[idx80[0]].item()
     lat20       = l2Data['latitude'].sel(grg=grg20,az=az20).values
     lon20       = l2Data['longitude'].sel(grg=grg20,az=az20).values
     lat80       = l2Data['latitude'].sel(grg=grg80,az=az80).values
     lon80       = l2Data['longitude'].sel(grg=grg80,az=az80).values
 
     # Read wave spectra
-    ws          = scene_tools.read_wave_spectra(params_fwd, rot_angle)
-    ws20_fig    = wsplt.plot_polar_efth(ws,lat=lat20,lon=lon20)
-    ws80_fig    = wsplt.plot_polar_efth(ws,lat=lat80,lon=lon80)
+    ws          = scene_tools.read_wave_spectra(params_fwd, rot_angle=np.mean(rot_angle))
+    ws20_fig    = wsplt.plot_polar_efth(ws,lat=lat20,lon=lon20,style='nautical',db=True, vmin=-40, vmax=-10)
+    ws80_fig    = wsplt.plot_polar_efth(ws,lat=lat80,lon=lon80,style='nautical',db=True, vmin=-40, vmax=-10)
     
-    # Read SAR cross-spectra
-    if 'ICSM' in getattr(params_fwd, 'l1_variables'):
-        imacs_path  = os.path.join(run_dir,'L1c',icsm_file) 
-        xspec       = xr.open_dataset(imacs_path,chunks={})
-        
-        
-        dist = (lat - lat20)**2 + (lon - lon20)**2
-        idx = dist.argmin()
-        j_idx, i_idx = np.unravel_index(idx.values, dist.shape)
-        
-        wsplt.plot_sar_spec(xspec,'crspec',i_idx,j_idx,'HA','M',halved=True)
+    # # Read SAR cross-spectra
+    # if 'ICSM' in getattr(params_fwd, 'l1_variables'):
+    #     imacs_path      = os.path.join(run_dir,'L1c',icsm_file) 
+    #     xspec           = xr.open_dataset(imacs_path,chunks={})
+    #     lat             = xspec['latitude'].values
+    #     lon             = xspec['longitude'].values
+    #     dist            = (lat - lat20)**2 + (lon - lon20)**2
+    #     idx             = dist.argmin()
+    #     j_idx, i_idx    = np.unravel_index(idx, dist.shape)
+    #     wsplt.plot_sar_spec(xspec,'crspec',i_idx,j_idx,'HA','M',halved=True)
     
+    ws20_i = add_fig_to_pdf(ws20_fig, max_width=width*0.8)
+    ws80_i = add_fig_to_pdf(ws80_fig, max_width=width*0.8)
+    
+    # Create table for images
+    data = [[ws20_i, ws80_i]]
+    table = Table(data, colWidths=[width, width])  # same widths as max_width
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
+    elements.append(table)
     
     # === Print forward model parameter file values ===
     elements.append(PageBreak())

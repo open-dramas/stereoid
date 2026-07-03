@@ -116,7 +116,6 @@ def plot_polar_efth(ds, time_index=0, lat=None, lon=None, site=None, plotVec=Non
         plt.colorbar(pcm, ax=ax, label='efth (dB)')
     else:
         plt.colorbar(pcm, ax=ax, label='efth')
-    plt.show()
     
     return fig
     
