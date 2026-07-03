@@ -6,6 +6,7 @@ import numpy as np
 import scipy
 import xarray as xr
 from scipy.ndimage import rotate
+from datetime import datetime
 
 from drama import constants as cnst
 import stereoid.oceans.scene_preparation.read_scenario_California as read_scenario_California
@@ -335,6 +336,75 @@ def construct_swan_filepath(
         filename = os.path.join(swan_dir, input_file_name + "_" + xy + ".nc")
     return filename
 
+def read_wave_spectra(par, model=None, rot_angle=None):
+    """
+    Reads an input directional wave spectra file from either SWAN or WW3, 
+    converts to m^2 Hz^-1 degree^-1 and Nautical convetion.
+    """
+    
+    if getattr(par,'spec_model') == 'SWAN':
+        sizeaz      = getattr(par,'sizeaz')
+        sizer       = getattr(par,'sizer')
+        rot_angle   = getattr(par,'rot_angle')
+        
+        if getattr(par,'read_from_netcdf'):
+            swan_nc_file = construct_swan_filepath(getattr(par,'spec_file'), getattr(par,'swan_dir'), sizeaz, sizer)
+            print(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
+            ws = xr.open_dataset(swan_nc_file)
+            
+            import matplotlib.pyplot as plt
+            plt.imshow(ws.efth.isel(station=1,time=0).values)
+        else:
+            print(f"Read SWAN spectra from {getattr(par,'spec_file')}")
+            ws = read_swan_spectra(getattr(par,'spec_file'), sizeaz, sizer,getattr(par,'swan_as_nc'), rot_angle)
+            ind = np.isnan(ws['efth'][0, :, 0, 0].values)
+            ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
+            # find the index of the first element that is not nan
+            not_nan_index = (~ind).nonzero()[0][0]
+            # nonzero returns a tuple of an array so index twice
+            ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
+
+    elif getattr(par,'spec_model') == 'WW3': 
+        print(f"Reading WWIII long-wave spectra from {getattr(par,'spec_file')}")
+        ws = xr.open_dataset(getattr(par,'spec_file'))
+    
+        # Select time
+        if 'time' in ws.coords and ws.time.size > 1:
+            time = datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
+            ws = ws.sel(time=time).squeeze()
+    
+        # Change order of dimensions to match those of SWAN.
+        if 'lat' in ws.dims and 'lon' in ws.dims:
+            ws = ws.transpose("lat", "lon", "freq", "dir")
+        elif 'lat' in ws.coords and 'lon' in ws.coords:
+            ws = ws.transpose("station", "freq", "dir")
+
+        # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
+        ws["efth"] = ws.efth * np.pi / 180
+
+        # Convert from the oceanographic convention to the nautical to
+        # match our saved SWAN data.
+        ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
+        ws = ws.sortby("dir")
+        
+        # Apply rotation angle to wave spectrum
+        if rot_angle == None:
+            if getattr(par,'model_reader') == 'swath':
+                # Rotation is approximately constant in azimuth, only varies a little in range
+                rot_angle = np.nanmean(model['rot_angle'] * 180/np.pi)
+            else:
+                rot_angle = getattr(par,'rot_angle')
+
+        ws = ws.assign_coords({"dir": (ws.dir - rot_angle) % 360})
+        ws = ws.sortby("dir")
+        
+        # Visulize the spectrum (for debugging)
+        # wsplt.plot_polar_efth(ws,lat=48.8,lon=-5.25,figsize=(8,6), rad_lims=(0,0.6), db=True, vmin=-40, vmax=-20, style='nautical')
+        
+    else:
+        ws = None   
+
+    return ws
 
 def partition_swan_spectra(
     swan_path: str, swan_dir: str, sizeaz: Sequence, sizer: Sequence

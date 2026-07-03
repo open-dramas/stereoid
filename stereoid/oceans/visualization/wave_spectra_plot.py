@@ -116,7 +116,8 @@ def plot_polar_efth(ds, time_index=0, lat=None, lon=None, site=None, plotVec=Non
         plt.colorbar(pcm, ax=ax, label='efth (dB)')
     else:
         plt.colorbar(pcm, ax=ax, label='efth')
-    plt.show()
+    
+    return fig
     
     
     
@@ -220,19 +221,7 @@ def plot_wavenumber_spectra(S, k, phi, u10=None, k_p=None):
         Lambda = k_inv / 2 * (B / alpha) ** (n + 1)
     
     # Wave spectrum
-    plt.figure()
-    plt.plot(k, Sk)
-    plt.axvline(x=k1, color='black', linestyle='--', linewidth=2)
-    plt.axvline(x=k10, color='black', linestyle='--', linewidth=2)
-    if k_p is not None:
-        plt.axvline(x=k_p, color='red', linestyle='--', linewidth=2)
-        plt.axvline(x=10*k_p, color='red', linestyle='--', linewidth=2)
-    plt.xlabel('k')
-    plt.ylabel('S (m^2/wavenumber)')
-    plt.grid()
-    plt.xscale('log')
-    plt.yscale('log')
-    plt.title('Wave spectrum')
+    plot_wave_spectrum(S,k, phi, k_p=k_p)
     
     # Slope spectrum
     plt.figure()
@@ -325,6 +314,53 @@ def plot_wavenumber_spectra(S, k, phi, u10=None, k_p=None):
         plt.xlim((0.1,11))
         plt.ylim((0,1))
         plt.title('Wave-breaking distribution')
+
+def plot_wave_spectrum(S,k, phi, k_p=None):
+
+    # Note 1m and 10m wavenumbers
+    k1  = 2*np.pi
+    k10 = 2*np.pi/10
+    
+    # Polar integral: dA = int r dr dphi
+    Sk = trapezoid(S*k, phi, axis=0)
+
+    plt.figure()
+    plt.plot(k, Sk)
+    plt.axvline(x=k1, color='black', linestyle='--', linewidth=2)
+    plt.axvline(x=k10, color='black', linestyle='--', linewidth=2)
+    if k_p is not None:
+        plt.axvline(x=k_p, color='red', linestyle='--', linewidth=2)
+        plt.axvline(x=10*k_p, color='red', linestyle='--', linewidth=2)
+    plt.xlabel('k')
+    plt.ylabel('S (m^2/wavenumber)')
+    plt.grid()
+    plt.xscale('log')
+    plt.yscale('log')
+    plt.title('Wave spectrum')
+    if k_p is not None:
+        plt.legend(('S(k)','1m','10m','k_p','10k_p'))
+    else:
+        plt.legend(('S(k)','1m','10m'))
+
+def plot_transfer_function(T, k, phi):
+
+    # Note 1m and 10m wavenumbers
+    k1  = 2*np.pi
+    k10 = 2*np.pi/10
+    
+    Tk = np.abs(trapezoid(T*k, phi, axis=0))
+
+    plt.figure()
+    plt.plot(k, Tk)
+    plt.axvline(x=k1, color='black', linestyle='--', linewidth=2)
+    plt.axvline(x=k10, color='black', linestyle='--', linewidth=2)
+    plt.xlabel('k')
+    plt.ylabel('|T(k)|')
+    plt.grid()
+    plt.xscale('log')
+    plt.yscale('log')
+    plt.title('Transfer function')
+    plt.legend(('T(k)','1m','10m'))
         
 def plot_wave_breaking(S, k, phi, u_10):
     
@@ -377,7 +413,6 @@ def plot_wave_breaking(S, k, phi, u_10):
     
     plt.figure()
     plt.semilogx(k[0,:],co.c_q*np.cumsum(np.sum(Lambda,axis=0)*dphi[0,0]*dk[0,:]))
-    plt.axvline(x=4*k_p, color='red', linestyle='--', linewidth=2)
     plt.axvline(x=10*k_p, color='red', linestyle='--', linewidth=2)
     plt.axvline(x=k_wb_r, color='black', linestyle='--', linewidth=2)
     plt.ylabel(r'$c_q * \ int \Lambda dk$')

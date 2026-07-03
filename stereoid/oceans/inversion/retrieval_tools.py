@@ -215,10 +215,12 @@ def retrieval_3(
     # Parameters
     ind             = min(pyramid_ind, 1)
     sigma_nrcs_db   = getattr(par, "sigma_nrcs_db")
+    sigma_dop       = np.atleast_1d(np.asarray(getattr(par, "sigma_dop")))[ind]
     sigma_macs      = np.atleast_1d(np.asarray(getattr(par, "sigma_imacs")))[ind]
     sigma_norm0     = np.atleast_1d(np.asarray(getattr(par, "sigma_norm0")))[ind]
     weight_macs     = getattr(par, "weight_imacs")[ind]
     weight_nrcs     = getattr(par, "weight_nrcs")[ind]
+    weight_dop      = getattr(par, "weight_dop")
     sigma_nrcs_scl  = 10 ** (sigma_nrcs_db / 10) - 1
     
     # Initialize outputs
@@ -231,16 +233,19 @@ def retrieval_3(
     iwa             = np.full(n_pix, np.nan, dtype=np.float32)
     j1amat          = np.full(n_pix, np.nan, dtype=np.float32)
     j1bmat          = np.full(n_pix, np.nan, dtype=np.float32)
+    j1cmat          = np.full(n_pix, np.nan, dtype=np.float32)
     j1d0mat         = np.full(n_pix, np.nan, dtype=np.float32)
     u0_err_mat      = np.full(n_pix, np.nan, dtype=np.float32)
     v0_err_mat      = np.full(n_pix, np.nan, dtype=np.float32)
     nrcs_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
+    dop_err_mat     = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
     macs_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
     coff_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
 
     if pol == "M":
         pol_ind     = 1
         nrcs        = nrcs[:, :, :, pol_ind]
+        dop         = dop[:, :, :, pol_ind]
         macs        = macs[:, :, :, pol_ind]
         cut_off     = cut_off[:, :, :, pol_ind]
         lut         = lut.sel(pol=pol)
@@ -249,6 +254,7 @@ def retrieval_3(
     elif pol == "m":
         pol_ind     = 0
         nrcs        = nrcs[:, :, :, pol_ind]
+        dop         = dop[:, :, :, pol_ind]
         macs        = macs[:, :, :, pol_ind]
         cut_off     = cut_off[:, :, :, pol_ind]
         lut         = lut.sel(pol=pol)
@@ -268,6 +274,7 @@ def retrieval_3(
         nrcs_f              = nrcs.reshape(n_pix, 2)     
         nrcs_err_mat        = np.full((n_pix, 2), np.nan, dtype=np.float32)  
         pol_ind             = 1
+        dop                 = dop[:, :, :, pol_ind]
         macs                = macs[:,:,:,pol_ind]
         cut_off             = cut_off[:,:,:,pol_ind]
         
@@ -312,6 +319,7 @@ def retrieval_3(
     lut_np          = lut_tools.lut_xr2np(lut, par, fill_value=1e3)
 
     # Flatten inputs
+    dop_f           = dop.reshape(n_pix, n_sat)
     macs_f          = macs.reshape(n_pix, n_sat)
     cutoff_f        = cut_off.reshape(n_pix, n_sat)
     dir0_f          = dir0.reshape(n_pix)
@@ -351,6 +359,7 @@ def retrieval_3(
 
         # Observables
         nrcs_tv         = nrcs_f[pix]
+        dop_tv          = dop_f[pix]
         den             = np.real(macs_f[pix])
         macs_tv         = np.divide(np.imag(macs_f[pix]), den, out=np.zeros_like(den), where=np.abs(den)>1e-12)
         cutoff_tv       = cutoff_f[pix]
@@ -359,6 +368,10 @@ def retrieval_3(
         var_nrcs        = (sigma_nrcs_scl * nrcs_tv) ** 2
         var_nrcs        = np.maximum(var_nrcs, 1e-12)
         inv_var_nrcs    = (weight_nrcs**2 / var_nrcs)
+        
+        # Doppler variance
+        var_dop         = sigma_dop ** 2
+        inv_var_dop     = (weight_dop**2 / var_dop)
 
         # Two-step retrieval: create an initial wind and iwa estimate, then iterate again  
         # use the MACS
@@ -368,6 +381,7 @@ def retrieval_3(
             # LUT slices
             cache       = lut_np["cache"][(coff_ind, inc_idx[pix])]
             nrcs_lut    = cache["nrcs"]
+            dop_lut     = cache["dop"]
             macs_lut    = cache["macs"]
             cutoff_lut  = lut_np["cut_off"][:, :, :, inc_idx[pix], :]
             dop_lut     = cache["dop"]
@@ -375,6 +389,9 @@ def retrieval_3(
             # NRCS cost
             nrcs_err    = nrcs_lut - nrcs_tv
             j1a         = np.sum(nrcs_err * nrcs_err * inv_var_nrcs, axis=-1)
+            
+            dop_err     = dop_lut - dop_tv
+            j1c         = np.sum(dop_err * dop_err * inv_var_dop, axis=-1)
 
             # MACS cost
             macs_err    = macs_lut - macs_tv
@@ -387,7 +404,9 @@ def retrieval_3(
 
             # Total cost
             j1 = j1a + j1b + j1d0
-            v_ind, u_ind = np.unravel_index(np.argmin(j1), j1.shape)
+            j1alt = j1a + j1c + j1d0
+            # v_ind, u_ind = np.unravel_index(np.argmin(j1), j1.shape)
+            v_ind, u_ind = np.unravel_index(np.argmin(j1alt), j1alt.shape)
 
             # Update IWA estimate
             coff_err    = (cutoff_lut[v_ind, u_ind] - cutoff_tv)
@@ -404,10 +423,12 @@ def retrieval_3(
         wave_dop[pix]       = dop_lut[v_ind,u_ind]
         j1amat[pix]         = j1a[v_ind, u_ind]
         j1bmat[pix]         = j1b[v_ind, u_ind]
+        j1cmat[pix]         = j1c[v_ind, u_ind]
         j1d0mat[pix]        = j1d0[v_ind, u_ind]
         u0_err_mat[pix]     = np.squeeze(u0_err)[u_ind] 
         v0_err_mat[pix]     = np.squeeze(v0_err)[v_ind] 
         nrcs_err_mat[pix]   = nrcs_err[v_ind, u_ind]
+        dop_err_mat[pix]    = dop_err[v_ind, u_ind]
         macs_err_mat[pix]   = macs_err[v_ind, u_ind]
         coff_err_mat[pix]   = coff_err[coff_ind]
         iwa[pix]            = iwa_grid[coff_ind]
@@ -418,9 +439,11 @@ def retrieval_3(
     wave_dop        = wave_dop.reshape(shp_in[:3])
     j1amat          = j1amat.reshape(shp_in[:2])
     j1bmat          = j1bmat.reshape(shp_in[:2])
+    j1cmat          = j1cmat.reshape(shp_in[:2])
     j1d0mat         = j1d0mat.reshape(shp_in[:2])
     u0_err_mat      = u0_err_mat.reshape(shp_in[:2])
     v0_err_mat      = v0_err_mat.reshape(shp_in[:2])
+    dop_err_mat     = dop_err_mat.reshape(shp_in[:3])
     macs_err_mat    = macs_err_mat.reshape(shp_in[:3])
     coff_err_mat    = coff_err_mat.reshape(shp_in[:3])
     iwa             = iwa.reshape(shp_in[:2])
@@ -443,10 +466,12 @@ def retrieval_3(
         "wave_dop": wave_dop,
         "j1a": j1amat,
         "j1b": j1bmat,
+        "j1c": j1cmat,
         "j1d0": j1d0mat,
         "u0_err": u0_err_mat,
         "v0_err": v0_err_mat,
         "nrcs_err": nrcs_err_mat,
+        "dop_err": dop_err_mat,
         "macs_err": macs_err_mat,
         "coff_err": coff_err_mat,
     }
@@ -606,7 +631,6 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None, s1_weight=0.25):
 
     # Inversion
     if sigma_dop is not None:
-
         cov = np.zeros(d_dop.shape + (3,))
         idx = np.arange(3)
         cov[..., idx, idx] = sigma_dop**2
@@ -618,7 +642,7 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None, s1_weight=0.25):
         AtW         = np.einsum("...ji,...jk->...ik", A, W)
         AtWA        = np.einsum("...ij,...jk->...ik", AtW, A)
         AtWA_inv    = np.linalg.inv(AtWA)
-        B           = np.einsum("...ij,...jk->...ik", AtWA_inv, AtWA)
+        B           = np.einsum("...ij,...jk->...ik", AtWA_inv, AtW)
 
     else:
         B           = np.linalg.pinv(A)

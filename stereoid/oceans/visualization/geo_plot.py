@@ -371,15 +371,11 @@ def geoplot(
     # -------------------------
     # Inset colorbar (UNCHANGED, stable)
     # -------------------------
-    from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
-    cbaxes = inset_axes(
-        ax,
-        width="4.5%",
-        height="28%",
-        loc='upper right' if ascending else 'lower right',
-        borderpad=1.2
-    )
+    if ascending:
+        cbaxes = inset_axes(ax, width="7%", height="20%", loc='upper right')
+    else:
+        cbaxes = inset_axes(ax, width="7%", height="20%", loc='lower right')
 
     cb = fig.colorbar(im, cax=cbaxes, ticks=[vmin, vmax])
     cbaxes.yaxis.set_ticks_position('left')
@@ -780,7 +776,7 @@ def geoquiver_fast(
 
     return fig
 
-def plot_scene(scene,value,vmin=0,vmax=15):
+def plot_scene(scene,value,vmin=0.0,vmax=15.0):
     
     if value == 'u10s':
         if 'wnd_u' in scene:
@@ -790,7 +786,10 @@ def plot_scene(scene,value,vmin=0,vmax=15):
     elif value == 'u10s_wrf':
         plot_data = np.stack([scene.wnd_u_wrf, scene.wnd_v_wrf], axis=-1)
     elif value == 'tsc':
-        plot_data = np.stack([scene.tsc_u, scene.tsc_v], axis=-1)
+        if 'tsc_u' in scene:
+            plot_data = np.stack([scene.tsc_u, scene.tsc_v], axis=-1)
+        elif 'u' in scene:
+            plot_data = np.stack([scene.u, scene.v], axis=-1)
     else:
         print('Error: must be either "u10s" or "tsc"')
         return 1
@@ -808,8 +807,19 @@ def plot_scene(scene,value,vmin=0,vmax=15):
         lon_range   = [scene.longitude.values.min(), scene.longitude.values.max()]
 
     # Plot
+    
+    scale = 300
+    bcmap='cividis'
+    cblabelcolor='black'
+    cmap="gray_r"
+    
+    if value == 'tsc':
+        scale = 20
+        bcmap = 'plasma'
+        cmap="gray"
+        
     fig = geoquiver(scene, plot_data, decim=11, basedata=scene, bvarname=value, sat='S1', figsize=(3,6), vmin=0, vmax=0.01, 
-              cmap="gray_r", bmin=vmin, bmax=vmax, bcmap='cividis', alpha=0.5, scale=300, widths=1, txt=f'{value} (m/s)', 
-              db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
+              cmap=cmap, bmin=vmin, bmax=vmax, bcmap=bcmap, alpha=0.5, scale=scale, widths=1, txt=f'{value} (m/s)', 
+              db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor=cblabelcolor, base_is_same=True)
     
     plt.show()

@@ -10,7 +10,9 @@ from reportlab.lib import colors
 from reportlab.lib.units import cm
 import io
 
+import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.visualization.geo_plot as gplt
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 
 def write_report_inv(params_inv,params_fwd):
@@ -37,6 +39,7 @@ def write_report_inv(params_inv,params_fwd):
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
+    icsm_file       = f'ICSM_{pattern}.nc'
 
     # Level 2
     l2_file         = f'L2_{pattern}.nc'
@@ -316,11 +319,15 @@ def write_report_inv(params_inv,params_fwd):
     # === Cost functions ===
     nrcs_cost_fig  = gplt.geoplot(l2Data, "j1a", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["NRCS cost"] ,cblabelcolor='white')
     imacs_cost_fig = gplt.geoplot(l2Data, "j1b", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["MACS cost"] ,cblabelcolor='white')
+    dop_cost_fig = gplt.geoplot(l2Data, "j1c", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["Doppler cost"] ,cblabelcolor='white')
     prior_cost_fig = gplt.geoplot(l2Data, "j1d0", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["Prior cost"] ,cblabelcolor='white')
     
     width = np.round(doc.width*0.32).astype(int)
     nrcs_cost_i     = add_fig_to_pdf(nrcs_cost_fig, max_width=width)
-    imacs_cost_i    = add_fig_to_pdf(imacs_cost_fig, max_width=width)
+    if np.allclose(getattr(params_inv,'weight_dop'),0):
+        imacs_cost_i    = add_fig_to_pdf(imacs_cost_fig, max_width=width)
+    else:
+        imacs_cost_i    = add_fig_to_pdf(dop_cost_fig, max_width=width)
     prior_cost_i    = add_fig_to_pdf(prior_cost_fig, max_width=width)
     
     # Create a single row table for tsc images
@@ -575,6 +582,7 @@ def write_report_inv(params_inv,params_fwd):
         ]))
         elements.append(table)
     
+        elements.append(PageBreak())
         elements.append(Paragraph("NRCS", styles['Heading2']))
         nrcsHA_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HA', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HA (m/s)"])
         nrcsS1_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='S1', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "S1 (m/s)"])
@@ -585,6 +593,27 @@ def write_report_inv(params_inv,params_fwd):
         
         # Create table for images
         data = [[nrcsHA_err_i, nrcsS1_err_i, nrcsHB_err_i]]
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+        
+        elements.append(Paragraph("Doppler", styles['Heading2']))
+        dopHA_err_fig = gplt.geoplot(l2Data, "dop_err", sat='HA', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "HA (Hz)"])
+        dopS1_err_fig = gplt.geoplot(l2Data, "dop_err", sat='S1', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "S1 (Hz)"])
+        dopHB_err_fig = gplt.geoplot(l2Data, "dop_err", sat='HB', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "HB (Hz)"])
+        dopHA_err_i = add_fig_to_pdf(dopHA_err_fig, max_width=width)
+        dopS1_err_i = add_fig_to_pdf(dopS1_err_fig, max_width=width)
+        dopHB_err_i = add_fig_to_pdf(dopHB_err_fig, max_width=width)
+        
+        # Create table for images
+        data = [[dopHA_err_i, dopS1_err_i, dopHB_err_i]]
         table = Table(data, colWidths=[width, width, width])  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
@@ -638,6 +667,57 @@ def write_report_inv(params_inv,params_fwd):
             ('BOTTOMPADDING', (0,0), (-1,-1), 0),
         ]))
         elements.append(table)
+        
+    # === Wave and SAR spectra ===
+    
+    elements.append(PageBreak())
+    elements.append(Paragraph("Wave spectra", styles['Heading2']))
+    
+    # Find two locations to plot: low error and high error
+    p20, p80    = np.nanpercentile(np.abs(l2Data["u10s_err"]), [20, 80])
+    idx20       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p20)), l2Data["u10s_err"].shape)
+    idx80       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p80)), l2Data["u10s_err"].shape)
+
+    grg20       = l2Data["u10s_err"].grg[idx20[1]].item()
+    az20        = l2Data["u10s_err"].az[idx20[0]].item()
+    grg80       = l2Data["u10s_err"].grg[idx80[1]].item()
+    az80        = l2Data["u10s_err"].az[idx80[0]].item()
+    lat20       = l2Data['latitude'].sel(grg=grg20,az=az20).values
+    lon20       = l2Data['longitude'].sel(grg=grg20,az=az20).values
+    lat80       = l2Data['latitude'].sel(grg=grg80,az=az80).values
+    lon80       = l2Data['longitude'].sel(grg=grg80,az=az80).values
+
+    # Read wave spectra
+    ws          = scene_tools.read_wave_spectra(params_fwd, rot_angle=np.mean(rot_angle))
+    ws20_fig    = wsplt.plot_polar_efth(ws,lat=lat20,lon=lon20,style='nautical',db=True, vmin=-40, vmax=-10)
+    ws80_fig    = wsplt.plot_polar_efth(ws,lat=lat80,lon=lon80,style='nautical',db=True, vmin=-40, vmax=-10)
+    
+    # # Read SAR cross-spectra
+    # if 'ICSM' in getattr(params_fwd, 'l1_variables'):
+    #     imacs_path      = os.path.join(run_dir,'L1c',icsm_file) 
+    #     xspec           = xr.open_dataset(imacs_path,chunks={})
+    #     lat             = xspec['latitude'].values
+    #     lon             = xspec['longitude'].values
+    #     dist            = (lat - lat20)**2 + (lon - lon20)**2
+    #     idx             = dist.argmin()
+    #     j_idx, i_idx    = np.unravel_index(idx, dist.shape)
+    #     wsplt.plot_sar_spec(xspec,'crspec',i_idx,j_idx,'HA','M',halved=True)
+    
+    ws20_i = add_fig_to_pdf(ws20_fig, max_width=width*0.8)
+    ws80_i = add_fig_to_pdf(ws80_fig, max_width=width*0.8)
+    
+    # Create table for images
+    data = [[ws20_i, ws80_i]]
+    table = Table(data, colWidths=[width, width])  # same widths as max_width
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
+    elements.append(table)
     
     # === Print forward model parameter file values ===
     elements.append(PageBreak())
@@ -716,6 +796,7 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("filter_nrcs_length", normal), Paragraph(f'{getattr(params_inv,'filter_nrcs_length')}', normal)],
         # [Paragraph("half_filter_nrcs", normal), Paragraph(f'{getattr(params_inv,'half_filter_nrcs')}', normal)],
         [Paragraph("weight_nrcs", normal), Paragraph(f'{getattr(params_inv,'weight_nrcs')}', normal)],
+        [Paragraph("weight_dop", normal), Paragraph(f'{getattr(params_inv,'weight_dop')}', normal)],
         [Paragraph("weight_imacs", normal), Paragraph(f'{getattr(params_inv,'weight_imacs')}', normal)],
         [Paragraph("no_iwa", normal), Paragraph(f'{getattr(params_inv,'no_iwa')}', normal)],
         [Paragraph("duv", normal), Paragraph(f'{getattr(params_inv,'duv')}', normal)],
@@ -763,7 +844,8 @@ def write_report_fwd(params_fwd):
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     
     # Level 1
-    nrcs_file       = f'NRCS_{pattern}.nc'
+    nrcs_file       = f'NRCS_nonoise_{pattern}.nc'
+    # nrcs_file       = f'NRCS_{pattern}.nc'
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
@@ -905,7 +987,8 @@ def write_report_fwd(params_fwd):
     if 'NRCS' in getattr(params_fwd,'l1_variables'):
         elements.append(Paragraph("NRCS", styles['Heading2']))
     
-        nrcs_path   = os.path.join(run_dir,'L1b',nrcs_file)
+        # nrcs_path   = os.path.join(run_dir,'L1b',nrcs_file)
+        nrcs_path   = os.path.join(run_dir,'intermediate',nrcs_file)
         nrcsData    = xr.open_dataset(nrcs_path)
     
         # Backscatter
