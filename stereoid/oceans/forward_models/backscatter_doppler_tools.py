@@ -134,6 +134,11 @@ def backscatter_doppler(
         "HA": np.zeros(SHP, dtype=complex),
         "HB": np.zeros(SHP, dtype=complex),
     }
+    xdop = {
+        "S1": np.zeros(SHP),
+        "HA": np.zeros(SHP),
+        "HB": np.zeros(SHP),
+    }
     
     for key in nrcsd.keys():
         geom[key] = {"incidence": np.zeros((SHP[0])), "other": np.zeros((SHP[0]))}
@@ -435,6 +440,7 @@ def backscatter_doppler(
         nrcsd["HA"][polbase[1]][:, j]   = cov_bi1[:, 1, 1]
         dopd["HA"][polbase[0]][:, j]    = np.angle(xcov_bi1[:, 0, 0]) * (-100) * kr_c / np.pi * np.sin(inc_me)
         dopd["HA"][polbase[1]][:, j]    = np.angle(xcov_bi1[:, 1, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me)
+        xdop["HA"][:, j]                = np.angle(xcov_bi1[:, 0, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me)
         covd["HA"][:, j]                = cov_bi1[:, 0, 1]
 
         # --- HB ---
@@ -480,6 +486,7 @@ def backscatter_doppler(
         nrcsd["HB"][polbase[1]][:, j]   = cov_bi2[:, 1, 1]
         dopd["HB"][polbase[0]][:, j]    = np.angle(xcov_bi2[:, 0, 0]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
         dopd["HB"][polbase[1]][:, j]    = np.angle(xcov_bi2[:, 1, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
+        xdop["HB"][:, j]                = np.angle(xcov_bi2[:, 0, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
         covd["HB"][:, j]                = cov_bi2[:, 0, 1]
 
     # The integral scattering and Doppler for the monostatic
@@ -546,6 +553,7 @@ def backscatter_doppler(
             'nrcs_wb_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'nrcs_wb_cross_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
+            'xdop': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'wave_dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'dop_bragg_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop_bragg_vv_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
@@ -581,6 +589,14 @@ def backscatter_doppler(
     l1b_out['nrcs'].loc[{'sat':'HB','pol':'M'}] = nrcsd["HB"]["M"]
     l1b_out['nrcs'].loc[{'sat':'HB','pol':'m'}] = nrcsd["HB"]["m"]
     
+    # COV
+    l1b_out['cov_r'].loc[{'sat':'S1'}] = np.real(covd["S1"])
+    l1b_out['cov_i'].loc[{'sat':'S1'}] = np.imag(covd["S1"])
+    l1b_out['cov_r'].loc[{'sat':'HA'}] = np.real(covd["HA"])
+    l1b_out['cov_i'].loc[{'sat':'HA'}] = np.imag(covd["HA"])
+    l1b_out['cov_r'].loc[{'sat':'HB'}] = np.real(covd["HB"])
+    l1b_out['cov_i'].loc[{'sat':'HB'}] = np.imag(covd["HB"])
+    
     # Bistatic NRCS components
     # FIXME: minor pol not implemented?
     l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"] # Check this?
@@ -605,13 +621,18 @@ def backscatter_doppler(
     l1b_out['nrcs_wb_cross_me'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking_cross"]
     l1b_out['nrcs_wb_cross_me'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking_cross"]
     
-    # Bistatic Doppler    
+    # Bistatic Doppler (GDC)   
     l1b_out['dop'].loc[{'sat':'S1','pol':'M'}] = dopd["S1"]["V"]
     l1b_out['dop'].loc[{'sat':'S1','pol':'m'}] = dopd["S1"]["H"]
     l1b_out['dop'].loc[{'sat':'HA','pol':'M'}] = dopd["HA"]["M"]
     l1b_out['dop'].loc[{'sat':'HA','pol':'m'}] = dopd["HA"]["m"]
     l1b_out['dop'].loc[{'sat':'HB','pol':'M'}] = dopd["HB"]["M"]
     l1b_out['dop'].loc[{'sat':'HB','pol':'m'}] = dopd["HB"]["m"]
+    
+    # Cross-pol GDC (xGDC)
+    l1b_out['xdop'].loc[{'sat':'S1'}] = xdop["S1"]
+    l1b_out['xdop'].loc[{'sat':'HA'}] = xdop["S1"]
+    l1b_out['xdop'].loc[{'sat':'HB'}] = xdop["HA"]
     
     # Doppler monostatic equivalents/components
     l1b_out['dop_bragg_me'].loc[{'sat':'S1'}] = dop_mono["Bragg"]
@@ -629,13 +650,7 @@ def backscatter_doppler(
     l1b_out['dop_wb_cross_me'].loc[{'sat':'HA'}] = dop_me1["wave_breaking_cross"]
     l1b_out['dop_wb_cross_me'].loc[{'sat':'HB'}] = dop_me2["wave_breaking_cross"]
     
-    # COV
-    l1b_out['cov_r'].loc[{'sat':'S1'}] = np.real(covd["S1"])
-    l1b_out['cov_i'].loc[{'sat':'S1'}] = np.imag(covd["S1"])
-    l1b_out['cov_r'].loc[{'sat':'HA'}] = np.real(covd["HA"])
-    l1b_out['cov_i'].loc[{'sat':'HA'}] = np.imag(covd["HA"])
-    l1b_out['cov_r'].loc[{'sat':'HB'}] = np.real(covd["HB"])
-    l1b_out['cov_i'].loc[{'sat':'HB'}] = np.imag(covd["HB"])
+    
     
     # Other variables
     l1b_out['q'] = (['az', 'grg'], q)
@@ -840,8 +855,14 @@ def add_noise(l1b_in, par, dic_geom: dict):
     cov_std     = np.sqrt(l1b_out['std_nrcs'].sel(pol='m').values * l1b_out['std_nrcs'].sel(pol='M').values)
     cov_noisy   = cov + np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2) + 1j*np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2)
 
-    l1b_out['cov_r'] = (('az','grg','sat'), np.real(cov_noisy))
-    l1b_out['cov_i'] = (('az','grg','sat'), np.imag(cov_noisy))
+    xdop        = l1b_in['xdop'].values
+    xdop_std    = np.sqrt(l1b_out['std_dop'].sel(pol='m').values * l1b_out['std_dop'].sel(pol='M').values)
+    xdop_noisy  = xdop + np.random.normal(0,1,cov.shape)*xdop_std
+
+    l1b_out['cov_r']    = (('az','grg','sat'), np.real(cov_noisy))
+    l1b_out['cov_i']    = (('az','grg','sat'), np.imag(cov_noisy))
+    l1b_out['xdop']     = (('az','grg','sat'), xdop_noisy)
+    l1b_out['xdop_std'] = (('az','grg','sat'), xdop_std)
     l1b_out = l1b_out.assign({'std_cov': (('az','grg','sat'), cov_std)})
     l1b_out = l1b_out.rename({'azimuth_time':'t_az'})
 
