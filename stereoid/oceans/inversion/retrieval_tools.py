@@ -390,23 +390,22 @@ def retrieval_3(
             nrcs_err    = nrcs_lut - nrcs_tv
             j1a         = np.sum(nrcs_err * nrcs_err * inv_var_nrcs, axis=-1)
             
-            dop_err     = dop_lut - dop_tv
-            j1c         = np.sum(dop_err * dop_err * inv_var_dop, axis=-1)
-
             # MACS cost
             macs_err    = macs_lut - macs_tv
             var_imacs   = sigma_macs**2
             j1b         = np.sum(macs_err * macs_err * weight_macs**2 / var_imacs, axis=-1)
+            
+            # Doppler cost
+            dop_err     = dop_lut - dop_tv
+            j1c         = np.sum(dop_err * dop_err * inv_var_dop, axis=-1)
 
             # Disable MACS first iteration
             if it == 0:
                 j1b[:] = 0.0
 
             # Total cost
-            j1 = j1a + j1b + j1d0
-            j1alt = j1a + j1c + j1d0
-            # v_ind, u_ind = np.unravel_index(np.argmin(j1), j1.shape)
-            v_ind, u_ind = np.unravel_index(np.argmin(j1alt), j1alt.shape)
+            j1 = j1a + j1b + j1c + j1d0
+            v_ind, u_ind = np.unravel_index(np.argmin(j1), j1.shape)
 
             # Update IWA estimate
             coff_err    = (cutoff_lut[v_ind, u_ind] - cutoff_tv)
@@ -746,17 +745,20 @@ def pol_decomposition(nrcs, cov, inc, par, dop=None, rho_a=1.0, rho_b=1.0, f_a=1
         fs_VM_a         = np.cos(phi_p_a)**2 * nrcs_s_a / nrcs_VM_a
         fs_VM_b         = np.cos(phi_p_b)**2 * nrcs_s_b / nrcs_VM_b
         
-        k_s_a           = nrcs_s_a / nrcs_MM_r_a
-        k_s_b           = nrcs_s_b / nrcs_MM_r_b
+        k_r_a           = 1.193*inc + 0.679
+        k_r_b           = 1.193*inc + 0.679
         
-        k_s_a[k_s_a < 0] = 0
-        k_s_b[k_s_b < 0] = 0
+        # k_s_a           = 18.305*inc + -7.485
+        # k_s_b           = 18.305*inc + -7.485
+        
+        k_s_b           = 18.305*inc + -7.485
+        k_s_a           = 17.945*inc + -6.968
         
         d_dop_a         = dop[:,:,1,0] - dop[:,:,1,1]
         d_dop_b         = dop[:,:,2,0] - dop[:,:,2,1]
         
-        wave_dop_a      = (1 + fs_VM_a*(k_s_a-1))/((fs_Vm_a-fs_VM_a)*k_s_a + f_r_a - 1 - f_r_a*fs_Vm_a + fs_VM_a) * d_dop_a
-        wave_dop_b      = (1 + fs_VM_b*(k_s_b-1))/((fs_Vm_b-fs_VM_b)*k_s_b + f_r_b - 1 - f_r_b*fs_Vm_b + fs_VM_b) * d_dop_b
+        wave_dop_a      = (1 + fs_VM_a*(k_s_a-1))/((fs_Vm_a-fs_VM_a)*k_s_a + k_r_a - 1 - k_r_a*fs_Vm_a + fs_VM_a) * d_dop_a
+        wave_dop_b      = (1 + fs_VM_b*(k_s_b-1))/((fs_Vm_b-fs_VM_b)*k_s_b + k_r_b - 1 - k_r_b*fs_Vm_b + fs_VM_b) * d_dop_b
         
         wave_dop        = np.stack([wave_dop_a, wave_dop_b], axis=-1)
     

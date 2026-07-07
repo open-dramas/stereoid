@@ -631,8 +631,8 @@ def backscatter_doppler(
     
     # Cross-pol GDC (xGDC)
     l1b_out['xdop'].loc[{'sat':'S1'}] = xdop["S1"]
-    l1b_out['xdop'].loc[{'sat':'HA'}] = xdop["S1"]
-    l1b_out['xdop'].loc[{'sat':'HB'}] = xdop["HA"]
+    l1b_out['xdop'].loc[{'sat':'HA'}] = xdop["HA"]
+    l1b_out['xdop'].loc[{'sat':'HB'}] = xdop["HB"]
     
     # Doppler monostatic equivalents/components
     l1b_out['dop_bragg_me'].loc[{'sat':'S1'}] = dop_mono["Bragg"]

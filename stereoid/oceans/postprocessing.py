@@ -348,9 +348,9 @@ def write_report_inv(params_inv,params_fwd):
     
     # === Wave Doppler ===
     if 'wave_dop' in l2Data:
-        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, db=False, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
-        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, db=False, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
-        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, db=False, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
+        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
+        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
+        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
         
         width = np.round(doc.width*0.32).astype(int)
         wave_dop_ha_i   = add_fig_to_pdf(wave_dop_ha_fig, max_width=width)
@@ -437,6 +437,28 @@ def write_report_inv(params_inv,params_fwd):
         # Create a two row table for nrcs images
         data = [[braggHA_i, sHA_i, MmHA_i], [braggHB_i, sHB_i, MmHB_i]]
         table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+        
+        elements.append(PageBreak())
+        elements.append(Paragraph("Polarimetric wave-Doppler estimation", styles["Heading2"]))
+        
+        wd_pol_HA   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler (Hz)", "HA"], cblabelcolor='white')
+        wd_pol_HB   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler (Hz)", "HB"], cblabelcolor='white')
+
+        wd_pol_HA_i = add_fig_to_pdf(wd_pol_HA, max_width=width)
+        wd_pol_HB_i = add_fig_to_pdf(wd_pol_HB, max_width=width)
+        
+        # Create table for images
+        data = [[wd_pol_HA_i, wd_pol_HB_i]]
+        table = Table(data, colWidths=[width, width])  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
