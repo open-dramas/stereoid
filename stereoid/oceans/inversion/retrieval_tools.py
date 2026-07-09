@@ -748,11 +748,8 @@ def pol_decomposition(nrcs, cov, inc, par, dop=None, rho_a=1.0, rho_b=1.0, f_a=1
         k_r_a           = 1.193*inc + 0.679
         k_r_b           = 1.193*inc + 0.679
         
-        # k_s_a           = 18.305*inc + -7.485
-        # k_s_b           = 18.305*inc + -7.485
-        
-        k_s_b           = 18.305*inc + -7.485
-        k_s_a           = 17.945*inc + -6.968
+        k_s_a           = 18.073*inc - 7.050
+        k_s_b           = 18.073*inc - 7.050
         
         d_dop_a         = dop[:,:,1,0] - dop[:,:,1,1]
         d_dop_b         = dop[:,:,2,0] - dop[:,:,2,1]
