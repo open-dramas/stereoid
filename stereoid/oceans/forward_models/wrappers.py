@@ -70,14 +70,15 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
     # monostatic backscatter (RIM)
     # Radar Imaging Model (RIM)
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean, k_r=k_r)
-    _, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=obs_geo.inc_m, u_10=U_mean, fetch=fetch, k_r=k_r)
+    s_brcr, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=obs_geo.inc_m, u_10=U_mean, fetch=fetch, k_r=k_r)
 
     s_sp=sigma_los[0]
     s_br=sigma_los[1] if pol.upper() == "V" else sigma_los[2]
     s_wb=sigma_los[3]
 
+    # PC: added cross-pol bragg, which was not being returned for some reason
     s_mono = {'Bragg': s_br, 'specular': sigma_los[0], 'wave_breaking': sigma_los[3],
-              'wave_breaking_cross': s_wbcr}
+              'Bragg_cross': s_brcr, 'wave_breaking_cross': s_wbcr}
 
     
     #s_wbcr = sigma_los[3]
@@ -162,13 +163,14 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=inc_me,
                                                       u_10=U_mean,
                                                       k_r=k_r)
-    _, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=inc_me, u_10=U_mean, fetch=fetch,
+    st_brcr, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=inc_me, u_10=U_mean, fetch=fetch,
                                                   k_r=k_r)
 
     st_sp=sigma_los[0]
     st_br = sigma_los[1]
     st_wb = sigma_los[3]
     st_wbcr = st_wbcr*1.0
+    st_brcr = st_brcr*1.0
 
     # bistatic Doppler RIM (DopRIM)
     # FIXME: this is a bit ugly, DopRIM2023_DP calls implicitly backscatter_Kudry2023
@@ -182,7 +184,8 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     sb1_br = st_br * (1 - qt)
     sb1_wb = st_wb * qt
     sb1_spcr = st_sp * (1 - qt) # @Paco, not sure why you did this. It is not used anyway
-    sb1_brcr = st_br * (1 - qt)
+    # sb1_brcr = st_br * (1 - qt)
+    sb1_brcr = st_brcr * (1 - qt) # PC: I changed this, I noticed the previous cross-pol bragg was just a copy of the copol bragg for some reason
     sb1_wbcr =  st_wbcr * qt
     s_me = {'Bragg': sb1_br, 'specular': sb1_sp, 'wave_breaking': sb1_wb,'Bragg_cross': sb1_brcr, 'specular_cross': sb1_spcr,'wave_breaking_cross': sb1_wbcr}
 

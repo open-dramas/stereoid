@@ -535,8 +535,11 @@ def backscatter_doppler(
     phi_p_b = polgeo_b.inc2PTProt(incidence, ascending=ascending)
     
     # Convert nrcs components back to VM pol
+    # FIXME: These are ME quatities, I dont think this is totally correct
     nrcs_bragg_VM_a = np.cos(phi_p_a[:,1])**2 * nrcs_me1["Bragg"]
     nrcs_bragg_VM_b = np.cos(phi_p_b[:,2])**2 * nrcs_me2["Bragg"]
+    nrcs_bragg_Vm_a = np.sin(phi_p_a[:,1])**2 * nrcs_me1["Bragg_cross"]
+    nrcs_bragg_Vm_b = np.sin(phi_p_b[:,2])**2 * nrcs_me2["Bragg_cross"]
     nrcs_wb_VM_a = np.cos(phi_p_a[:,1])**2 * nrcs_me1["wave_breaking"]
     nrcs_wb_VM_b = np.cos(phi_p_b[:,2])**2 * nrcs_me2["wave_breaking"]
 
@@ -546,7 +549,7 @@ def backscatter_doppler(
         data_vars={
             'nrcs': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
             'nrcs_bragg': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
-            'nrcs_bragg_me': (('az','grg','sat'), np.zeros((SHP[0], SHP[1], 3))),
+            'nrcs_bragg_me': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
             'nrcs_specular_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'nrcs_wb': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'nrcs_wb_cross': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
@@ -602,14 +605,20 @@ def backscatter_doppler(
     l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"] # Check this?
     l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'M'}] = nrcs_bragg_VM_a
     l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'M'}] = nrcs_bragg_VM_b
+    l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]
+    l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'m'}] = nrcs_bragg_Vm_a
+    l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'m'}] = nrcs_bragg_Vm_b
     l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["wave_breaking"] # Check this?
     l1b_out['nrcs_wb'].loc[{'sat':'HA','pol':'M'}] = nrcs_wb_VM_a
     l1b_out['nrcs_wb'].loc[{'sat':'HB','pol':'M'}] = nrcs_wb_VM_b
     
     # NRCS monstatic equivalents & components
-    l1b_out['nrcs_bragg_me'].loc[{'sat':'S1'}] = nrcs_mono["Bragg"]
-    l1b_out['nrcs_bragg_me'].loc[{'sat':'HA'}] = nrcs_me1["Bragg"]
-    l1b_out['nrcs_bragg_me'].loc[{'sat':'HB'}] = nrcs_me2["Bragg"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'HA','pol':'M'}] = nrcs_me1["Bragg"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'HB','pol':'M'}] = nrcs_me2["Bragg"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'HA','pol':'m'}] = nrcs_me1["Bragg_cross"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'HB','pol':'m'}] = nrcs_me2["Bragg_cross"]
     
     l1b_out['nrcs_specular_me'].loc[{'sat':'S1'}] = nrcs_mono["specular"]
     l1b_out['nrcs_specular_me'].loc[{'sat':'HA'}] = nrcs_me1["specular"]
