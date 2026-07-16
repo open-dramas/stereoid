@@ -591,8 +591,6 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None, s1_weight=0.25):
     """
     Estimate total surface current vector from Doppler residuals.
     """
-    
-    use_dual_pol = True
 
     # Constants
     f0          = getattr(par,'f0')
@@ -627,7 +625,7 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None, s1_weight=0.25):
     d_dop = l1['dop'].sel(pol=pol).values - wave_dop
 
     # Inversion
-    if use_dual_pol:
+    if getattr(par,'pol'):
         # Remove the sentinel-1 elements 
         A           = A[...,1:,:]
         d_dop       = d_dop[:,:,1:]
@@ -748,8 +746,10 @@ def pol_decomposition(nrcs, cov, inc, par, dop=None, rho_a=1.0, rho_b=1.0, f_a=1
         k_r_a           = 1.193*inc + 0.679
         k_r_b           = 1.193*inc + 0.679
         
-        k_s_a           = 18.073*inc - 7.050
-        k_s_b           = 18.073*inc - 7.050
+        # k_s_a           = 18.073*inc - 7.050
+        # k_s_b           = 18.073*inc - 7.050
+        k_s_a           = 28*inc - 12.4
+        k_s_b           = 12*inc - 4
         
         d_dop_a         = dop[:,:,1,0] - dop[:,:,1,1]
         d_dop_b         = dop[:,:,2,0] - dop[:,:,2,1]
