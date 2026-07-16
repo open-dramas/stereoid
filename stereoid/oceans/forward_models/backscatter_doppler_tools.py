@@ -605,7 +605,7 @@ def backscatter_doppler(
     l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"] # Check this?
     l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'M'}] = nrcs_bragg_VM_a
     l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'M'}] = nrcs_bragg_VM_b
-    l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]
+    # l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]
     l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'m'}] = nrcs_bragg_Vm_a
     l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'m'}] = nrcs_bragg_Vm_b
     l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["wave_breaking"] # Check this?
@@ -616,7 +616,7 @@ def backscatter_doppler(
     l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"]
     l1b_out['nrcs_bragg_me'].loc[{'sat':'HA','pol':'M'}] = nrcs_me1["Bragg"]
     l1b_out['nrcs_bragg_me'].loc[{'sat':'HB','pol':'M'}] = nrcs_me2["Bragg"]
-    l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]
+    # l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]
     l1b_out['nrcs_bragg_me'].loc[{'sat':'HA','pol':'m'}] = nrcs_me1["Bragg_cross"]
     l1b_out['nrcs_bragg_me'].loc[{'sat':'HB','pol':'m'}] = nrcs_me2["Bragg_cross"]
     
