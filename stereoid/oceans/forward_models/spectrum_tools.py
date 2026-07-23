@@ -20,6 +20,11 @@ from stereoid.oceans.forward_models.wrappers import (
 )
 import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
+import psutil
+import os
+
+process = psutil.Process(os.getpid())
+
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
 ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
@@ -751,6 +756,8 @@ def make_SAR_spectra(
     lon = np.zeros(mshp)
     lat = np.zeros(mshp)
     
+    print(f"Memory usage line 759 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
+    
     spec_out = xr.Dataset(
         data_vars={
             'cospec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
@@ -829,6 +836,8 @@ def make_SAR_spectra(
     if spec_type == "WW3":
         ws = ws.assign_coords({"dir": (270 - ws.dir) % 360})
         ws = ws.sortby("dir")
+    
+    print(f"Memory usage line 840 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
     
     # look in two directions through the scene
     for j in tools.progress(0, model_shp[1], step=spec_samp[1], progress_bar=pg): # this goes through the 'x-direction' (range)
@@ -975,6 +984,8 @@ def make_SAR_spectra(
                 polbase=rxpol,
                 fetch=fetch,
                 short_wave_spec_type='polar')
+            
+            print(f"Memory usage line 988 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
 
             # store co-spectra and cross-spectra
             for sat in cospec_tmp.keys():
@@ -1087,6 +1098,8 @@ def make_SAR_spectra(
     # spec_out["Hs"]        = (('az','grg'), swh)
     spec_out["latitude"]  = (('az','grg'), lat)
     spec_out["longitude"] = (('az','grg'), lon)
+    
+    print(f"Memory usage line 1102 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
     
     return spec_out
 
