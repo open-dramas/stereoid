@@ -25,7 +25,11 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
 
     prod_map = {
         'NRCS': 'nrcs',
+        'NRCS_bragg': 'nrcs_bragg',
+        'NRCS_wb': 'nrcs_wb',
         'GDC': 'dop',
+        'wave_dop': 'wave_dop',
+        'k_s': 'k_s'
     }
 
     print("Finding scene files...", flush=True)
@@ -67,7 +71,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
             'sat',
             'pol'
         ]]
-
+        
         drop_vars = [
             'bist_ang',
             't_az',
