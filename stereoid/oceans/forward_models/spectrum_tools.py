@@ -6,6 +6,7 @@ from scipy.integrate import trapezoid
 from scipy.signal import convolve2d
 import xarray as xr
 from scipy.spatial import cKDTree
+import gc
 
 import stereoid.oceans.waves.wave_spectra as swave_spectra
 import stereoid.oceans.waves.spectral_conversions as spectral_conv
@@ -708,15 +709,15 @@ def make_SAR_spectra(
     phi_r = model['phi_r'][::int(spec_samp[0]),::int(spec_samp[1])]
     
     # This is the squint angle of the monstatic equivalent
-    u = np.sin(obs_geo_trio.concordia.inc_m) + np.cos(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b)
-    me_ang_ha = np.arctan2(np.sin(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b), u)
-    u = np.sin(obs_geo_trio.discordia.inc_m) + np.cos(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b)
-    me_ang_hb = np.arctan2(np.sin(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b), u)
-    me_ang = np.stack((
-        np.zeros_like(me_ang_ha), 
-        me_ang_ha,
-        me_ang_hb), axis=-1).squeeze()
-    me_ang = me_ang[::int(spec_samp[1]),:]
+    u           = np.sin(obs_geo_trio.concordia.inc_m) + np.cos(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b)
+    me_ang_ha   = np.arctan2(np.sin(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b), u)
+    u           = np.sin(obs_geo_trio.discordia.inc_m) + np.cos(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b)
+    me_ang_hb   = np.arctan2(np.sin(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b), u)
+    me_ang      = np.stack((
+                    np.zeros_like(me_ang_ha), 
+                    me_ang_ha,
+                    me_ang_hb), axis=-1).squeeze()
+    me_ang      = me_ang[::int(spec_samp[1]),:]
     
     # For debugging
     # print('az: ',az.shape)
@@ -734,25 +735,7 @@ def make_SAR_spectra(
     wn_grid['ky_vec'] = ky
     pg = progress_bar
 
-    # co-spectra and cross=spectra
     listsat = ("S1", "HA", "HB")
-    co_spec = {}
-    cr_spec = {}
-    macs = {}
-    cutoff = {}
-    swh = {}
-
-    for key in listsat:
-        co_spec[key] = {}
-        cr_spec[key] = {}
-        macs[key] = {}
-        cutoff[key] = {}
-
-    # some dictionaries for the output of spectra and derived parameters
-    # shp = kx.shape
-    SHPshp = (mshp[0], mshp[1], kshp[0], kshp[1])
-    
-    swh = np.zeros(mshp)
     lon = np.zeros(mshp)
     lat = np.zeros(mshp)
     
@@ -760,13 +743,13 @@ def make_SAR_spectra(
     
     spec_out = xr.Dataset(
         data_vars={
-            'cospec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'cospec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'crspec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'crspec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'rmacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
-            'imacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
-            'cutoff': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
+            'cospec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32)),
+            'cospec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32)),
+            'crspec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32)),
+            'crspec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32)),
+            'rmacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2), dtype=np.float32)),
+            'imacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2), dtype=np.float32)),
+            'cutoff': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2), dtype=np.float32)),
             # 'Hs': (('az','grg'),  np.zeros((mshp[0],mshp[1])))
         },
         coords={
@@ -786,50 +769,14 @@ def make_SAR_spectra(
     )
     
     if noise:
-        spec_out['cospec_std']  = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
-        spec_out['crspec_std']  = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
+        spec_out['cospec_std']  = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
+        spec_out['crspec_std']  = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
     
     if getattr(par,'save_noise_free_icsm',False):
-        spec_out['cospec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
-        spec_out['cospec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
-        spec_out['crspec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
-        spec_out['crspec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
-
-    for key in listsat:
-        if key == "S1":
-            # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
-            co_spec[key] = {
-                "H": np.zeros(SHPshp), 
-                "V": np.zeros(SHPshp)}
-            
-            cr_spec[key] = {
-                "H": np.zeros(SHPshp, dtype='complex'),
-                "V": np.zeros(SHPshp, dtype='complex')}
-            
-            macs[key] = {
-                "H": np.zeros(mshp, dtype='complex'),
-                "V": np.zeros(mshp, dtype='complex')}
-            
-            cutoff[key] = {
-                "H": np.zeros(mshp), 
-                "V": np.zeros(mshp)}
-            
-        else:
-            co_spec[key] = {
-                polbase[0]: np.zeros(SHPshp),
-                polbase[1]: np.zeros(SHPshp)}
-        
-            cr_spec[key] = {
-                polbase[0]: np.zeros(SHPshp, dtype='complex'),
-                polbase[1]: np.zeros(SHPshp, dtype='complex')}
-        
-            macs[key] = {
-                polbase[0]: np.zeros(mshp, dtype='complex'),
-                polbase[1]: np.zeros(mshp, dtype='complex')}
-        
-            cutoff[key] = {
-                polbase[0]: np.zeros(mshp),
-                polbase[1]: np.zeros(mshp)}
+        spec_out['cospec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
+        spec_out['cospec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
+        spec_out['crspec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
+        spec_out['crspec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
 
     tools.print_info_spec(spec_type)
     
@@ -867,7 +814,7 @@ def make_SAR_spectra(
 
             # This computes a local wind-wave spectrum for SAR transfer function
             # The wind-wave spectrum S_ku is computed on a logaritmic wave number grid
-            B, S_ku = compute_spec(
+            _, S_ku = compute_spec(
                 ws, 
                 wn, 
                 model, 
@@ -985,7 +932,7 @@ def make_SAR_spectra(
                 fetch=fetch,
                 short_wave_spec_type='polar')
             
-            print(f"Memory usage line 988 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
+            print(f"Memory usage line 935 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
 
             # store co-spectra and cross-spectra
             for sat in cospec_tmp.keys():
@@ -1083,6 +1030,16 @@ def make_SAR_spectra(
                 lon[ii, jj] = model['longitude'][i, j]
             if 'latitude' in model.keys():
                 lat[ii, jj] = model['latitude'][i, j]
+            
+            # Free up memory    
+            del cospec_tmp
+            del crspec_tmp
+            del cospec_tmp_std
+            del crspec_tmp_std
+            del cospec_tmp_nf
+            del crspec_tmp_nf
+            gc.collect()
+            
             # swh[ii, jj] = compute_swh(wn_grid)
 
             # For debugging
@@ -1099,7 +1056,7 @@ def make_SAR_spectra(
     spec_out["latitude"]  = (('az','grg'), lat)
     spec_out["longitude"] = (('az','grg'), lon)
     
-    print(f"Memory usage line 1102 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
+    print(f"Memory usage line 1059 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
     
     return spec_out
 
