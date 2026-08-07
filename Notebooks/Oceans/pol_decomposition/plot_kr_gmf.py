@@ -77,7 +77,7 @@ if len(ds.sat) == 1:
 # Loop over satellites
 # -----------------------------
 
-for ax, sat in zip(axes, ds.sat.values):
+for ax, sat in zip(axes, ['HA','HB']):
 
     print(f"Processing {sat}...")
 
@@ -85,11 +85,7 @@ for ax, sat in zip(axes, ds.sat.values):
     ds_sat = ds.sel(sat=sat)
 
     # HH/VV Doppler ratio
-    ratio = (
-        ds_sat["dop_bragg_hh_me"]
-        /
-        ds_sat["dop_bragg_vv_me"]
-    )
+    ratio = (ds_sat["dop_bragg_hh_me"]/ds_sat["dop_bragg_vv_me"])
 
     # Flatten point dimension
     inc = ds_sat["inc"].data
@@ -108,7 +104,7 @@ for ax, sat in zip(axes, ds.sat.values):
 
 
     # Dask histogram
-    H = da.histogram2d(
+    H, xedges, yedges = da.histogram2d(
         inc,
         ratio,
         bins=(
@@ -121,13 +117,12 @@ for ax, sat in zip(axes, ds.sat.values):
 
 
     # Plot
-    pcm = ax.pcolormesh(
-        inc_edges,
-        ratio_edges,
+    plt.pcolormesh(
+        xedges,
+        yedges,
         H.T,
         shading="auto"
     )
-
     ax.set_title(str(sat))
     ax.set_xlabel("Incidence angle")
 
