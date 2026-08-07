@@ -37,8 +37,8 @@ print(ds.sat.values)
 # Histogram settings
 # -----------------------------
 
-nbins_inc = 120
-nbins_ratio = 120
+nbins_inc = 100
+nbins_ratio = 500
 
 inc_range = (0.65, 0.9)
 ratio_range = (0, 2)
