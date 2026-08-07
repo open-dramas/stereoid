@@ -117,16 +117,12 @@ for ax, sat in zip(axes, ['HA','HB']):
 
 
     # Plot
-    plt.pcolormesh(
+    pcm = ax.pcolormesh(
         xedges,
         yedges,
         H.T,
         shading="auto"
     )
-    ax.set_title(str(sat))
-    ax.set_xlabel("Incidence angle")
-
-    ax.grid(False)
 
 
 axes[0].set_ylabel(
