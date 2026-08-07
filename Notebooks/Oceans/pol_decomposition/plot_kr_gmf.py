@@ -40,8 +40,8 @@ print(ds.sat.values)
 nbins_inc = 120
 nbins_ratio = 120
 
-inc_range = (0.6, 0.9)
-ratio_range = (-10, 10)
+inc_range = (0.65, 0.9)
+ratio_range = (0, 2)
 
 inc_edges = np.linspace(
     inc_range[0],
