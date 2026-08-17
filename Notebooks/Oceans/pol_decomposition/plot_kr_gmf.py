@@ -88,7 +88,6 @@ for ax, sat in zip(axes, ['HA','HB']):
     ratio = (ds_sat["dop_bragg_hh_me"]/ds_sat["dop_bragg_vv_me"])
 
     # Flatten point dimension
-    inc = ds_sat["inc"].data
     ratio = ratio.data
 
 
@@ -99,6 +98,7 @@ for ax, sat in zip(axes, ['HA','HB']):
         da.isfinite(ratio)
     )
 
+    inc = ds["inc"].sel(sat='S1').data
     inc = inc[mask]
     ratio = ratio[mask]
 
