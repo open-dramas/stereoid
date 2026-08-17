@@ -89,7 +89,7 @@ for ax, sat in zip(axes, ['HA','HB']):
 
     # Flatten point dimension
     ratio = ratio.data
-
+    inc = ds["inc"].sel(sat='S1').data
 
     # Remove invalid values
     mask = (
@@ -98,7 +98,6 @@ for ax, sat in zip(axes, ['HA','HB']):
         da.isfinite(ratio)
     )
 
-    inc = ds["inc"].sel(sat='S1').data
     inc = inc[mask]
     ratio = ratio[mask]
 
