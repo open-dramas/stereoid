@@ -23,6 +23,8 @@ import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
 import psutil
 import os
+import ctypes
+libc = ctypes.CDLL("libc.so.6")
 
 process = psutil.Process(os.getpid())
 
@@ -1039,6 +1041,7 @@ def make_SAR_spectra(
             del cospec_tmp_nf
             del crspec_tmp_nf
             gc.collect()
+            libc.malloc_trim(0)
             
             # swh[ii, jj] = compute_swh(wn_grid)
 
