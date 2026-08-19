@@ -4,13 +4,15 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from sklearn.linear_model import LinearRegression
 
 # -----------------------------
 # Files
 # -----------------------------
 
-input_file = "combined_outputs.nc"
-output_file = "kr_vs_inc.png"
+# input_file = "combined_outputs.nc"
+input_file = '/Users/pconroy/postdoc/projects/mediteranean/combined_outputs/combined_outputs.nc'
+output_file = '/Users/pconroy/postdoc/projects/mediteranean/combined_outputs/kr_vs_inc.png'
 
 
 # -----------------------------
@@ -19,8 +21,6 @@ output_file = "kr_vs_inc.png"
 
 print("Opening dataset...")
 ds = xr.open_dataset(input_file,engine="h5netcdf",chunks="auto")
-print(ds.sat.values)
-
 
 # -----------------------------
 # Histogram settings
@@ -77,49 +77,44 @@ for ax, sat in zip(axes, ['HA','HB']):
     # Plot
     pcm = ax.pcolormesh(xedges, yedges, H.T,shading="auto")
     
+    # Linear regression based on histogram output
+    # Histogram bin centres
+    inc_centres = (xedges[:-1] + xedges[1:]) / 2
+    ratio_centres = (yedges[:-1] + yedges[1:]) / 2
+
+    # Number of observations in each incidence bin
+    inc_counts = H.sum(axis=1)
+    valid = inc_counts > 0
+
+    # Count-weighted sum of ratio in each incidence bin
+    ratio_sum = (H * ratio_centres[np.newaxis, :]).sum(axis=1)
+    inc_centres = (xedges[:-1] + xedges[1:]) / 2
+    ratio_centres = (yedges[:-1] + yedges[1:]) / 2
     
-    # -----------------------------------------------------
-    # Fit function to data
-    # x = inc
-    # y = ratio
-    #
-    # Calculate quantities needed for least-squares fit
-    #
-    # m = [N sum(xy) - sum(x)sum(y)]
-    #     --------------------------------
-    #     [N sum(x²) - (sum(x))²]
-    #
-    # b = mean(y) - m mean(x)
-    # -----------------------------------------------------
+    ratio_sum = (H * ratio_centres[np.newaxis, :]).sum(axis=1)
+    mean_ratio = np.full(len(inc_centres), np.nan)
+    mean_ratio[valid] = ratio_sum[valid] / inc_counts[valid]
+    sqr_dev = (ratio_centres[np.newaxis, :] - mean_ratio[:, np.newaxis]) ** 2
+    variance = (H * sqr_dev).sum(axis=1) / inc_counts
+    std_ratio = np.sqrt(variance[valid])
 
-    n = da.sum(da.ones_like(inc))
+    mode_indices = np.argmax(H, axis=1)
+    mode_ratio = ratio_centres[mode_indices]
 
-    sum_x = da.sum(inc)
-    sum_y = da.sum(ratio)
-
-    sum_x2 = da.sum(inc * inc)
-    sum_xy = da.sum(inc * ratio)
-
-    # Compute the small scalar quantities
-    (n, sum_x,sum_y,sum_x2,sum_xy) = da.compute(n,sum_x,sum_y,sum_x2,sum_xy)
-
-    # Linear regression coefficients
-    denominator = (n * sum_x2 - sum_x ** 2)
-    m = (n * sum_xy - sum_x * sum_y) / denominator
-    b = (sum_y - m * sum_x) / n
-
-    print(f"{sat}: "f"k_r = {m:.6f} * inc + {b:.6f}")
+    x_fit = inc_centres[valid]
+    y_fit = mode_ratio[valid]
+    m_kr, b_kr = np.polyfit(np.cos(x_fit), y_fit, 1, w=1/std_ratio)
     
+    print(f'y = {m_kr:2.3f}x + {b_kr:2.3f}')
+
+
     # Plot fitted line
-    x_fit = np.linspace(inc_range[0], inc_range[1], 200)
-    y_fit = (m * x_fit + b)
-
-    ax.plot(x_fit, y_fit, linewidth=2,
-        label=(
-            f"Fit: $k_r={m:.3f}\\,inc{b:+.3f}$\n"
-            f"$R^2={r2:.3f}$"
-        )
-    )
+    x_hat = np.linspace(inc_range[0], inc_range[1], 200)
+    y_hat = m_kr * np.cos(x_hat) + b_kr
+    y_hat_nb = 1.175*x_hat + 0.688
+    ax.plot(x_fit, y_fit, "o", markersize=4, label="Histogram mean")
+    ax.plot(x_hat, y_hat, 'r--', linewidth=2, label="Fit")
+    ax.plot(x_hat, y_hat_nb, 'g--', linewidth=2, label="Fit")
 
 
 

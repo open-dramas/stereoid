@@ -73,6 +73,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file):
             'dop',
             'dop_bragg_hh_me',
             'dop_bragg_vv_me',
+            'wave_dop',
             # 'xdop',
             'q',
             'fetch',
