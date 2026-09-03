@@ -757,38 +757,43 @@ def pol_decomposition(nrcs, cov, inc, par, dop=None, rho_a=1.0, rho_b=1.0, f_a=1
         
         # Doppler ratios
         # REVIEW: Empirical fit. Seems to work for both ascending and descending
-        k_r_a       = 1.0*inc + 0.8
-        k_r_b       = 1.0*inc + 0.8
+        # k_r_a       = 1.0*inc + 0.8
+        # k_r_b       = 1.0*inc + 0.8
+        k_r_a       = 0.852*inc + 0.893
+        k_r_b       = 0.852*inc + 0.893
         
         # Estimate k_s from the observed Doppler
         # This assumes a zero overall current in the image, and/or that wave-Dop >> current-Dop
-        k_s_a_est   = ((1-fs_VM_a)*d_dop_a-dop[:,:,1,1]*(k_r_a-1-k_r_a*fs_Vm_a+fs_VM_a))/(dop[:,:,1,1]*(fs_Vm_a-fs_VM_a)-fs_VM_a*d_dop_a)
-        k_s_b_est   = ((1-fs_VM_b)*d_dop_b-dop[:,:,2,1]*(k_r_b-1-k_r_b*fs_Vm_b+fs_VM_b))/(dop[:,:,2,1]*(fs_Vm_b-fs_VM_b)-fs_VM_b*d_dop_b)
+        # k_s_a_est   = ((1-fs_VM_a)*d_dop_a-dop[:,:,1,1]*(k_r_a-1-k_r_a*fs_Vm_a+fs_VM_a))/(dop[:,:,1,1]*(fs_Vm_a-fs_VM_a)-fs_VM_a*d_dop_a)
+        # k_s_b_est   = ((1-fs_VM_b)*d_dop_b-dop[:,:,2,1]*(k_r_b-1-k_r_b*fs_Vm_b+fs_VM_b))/(dop[:,:,2,1]*(fs_Vm_b-fs_VM_b)-fs_VM_b*d_dop_b)
 
-        # Mask NaN regions (coastlines, etc), filter outliers
-        x_in_a      = inc
-        x_in_b      = inc
-        y_in_a      = np.nanmean(k_s_a_est,axis=0)
-        y_in_b      = np.nanmean(k_s_b_est,axis=0)
-        std_a       = np.nanstd(y_in_a)
-        std_b       = np.nanstd(y_in_b)
-        mask_a      = np.logical_or(np.isnan(y_in_a),np.abs(y_in_a-np.nanmean(y_in_a))>2*std_a)
-        mask_b      = np.logical_or(np.isnan(y_in_b),np.abs(y_in_b-np.nanmean(y_in_b))>2*std_b)
+        # # Mask NaN regions (coastlines, etc), filter outliers
+        # x_in_a      = inc
+        # x_in_b      = inc
+        # y_in_a      = np.nanmean(k_s_a_est,axis=0)
+        # y_in_b      = np.nanmean(k_s_b_est,axis=0)
+        # std_a       = np.nanstd(y_in_a)
+        # std_b       = np.nanstd(y_in_b)
+        # mask_a      = np.logical_or(np.isnan(y_in_a),np.abs(y_in_a-np.nanmean(y_in_a))>2*std_a)
+        # mask_b      = np.logical_or(np.isnan(y_in_b),np.abs(y_in_b-np.nanmean(y_in_b))>2*std_b)
 
-        x_in_a      = x_in_a[~mask_a]
-        y_in_a      = y_in_a[~mask_a]
-        std_az_a    = np.nanstd(k_s_a_est,axis=0)
-        std_az_a    = std_az_a[~mask_a]
-        x_in_b      = x_in_b[~mask_b]
-        y_in_b      = y_in_b[~mask_b]
-        std_az_b    = np.nanstd(k_s_b_est,axis=0)
-        std_az_b    = std_az_b[~mask_b]
+        # x_in_a      = x_in_a[~mask_a]
+        # y_in_a      = y_in_a[~mask_a]
+        # std_az_a    = np.nanstd(k_s_a_est,axis=0)
+        # std_az_a    = std_az_a[~mask_a]
+        # x_in_b      = x_in_b[~mask_b]
+        # y_in_b      = y_in_b[~mask_b]
+        # std_az_b    = np.nanstd(k_s_b_est,axis=0)
+        # std_az_b    = std_az_b[~mask_b]
 
-        # Weighted least-squares regression
-        m_ks_a, b_ks_a  = np.polyfit(x_in_a, y_in_a, deg=1, w=1/std_az_a)
-        m_ks_b, b_ks_b  = np.polyfit(x_in_b, y_in_b, deg=1, w=1/std_az_b)
-        k_s_a           = m_ks_a*inc + b_ks_a
-        k_s_b           = m_ks_b*inc + b_ks_b
+        # # Weighted least-squares regression
+        # m_ks_a, b_ks_a  = np.polyfit(x_in_a, y_in_a, deg=1, w=1/std_az_a)
+        # m_ks_b, b_ks_b  = np.polyfit(x_in_b, y_in_b, deg=1, w=1/std_az_b)
+        # k_s_a           = m_ks_a*inc + b_ks_a
+        # k_s_b           = m_ks_b*inc + b_ks_b
+        
+        k_s_a = 3.48*np.sin(7.22*inc - 4.93) + 5.41
+        k_s_b = 4194.99*np.sin(0.12*inc - 1.64) + 4195.99
         
         # Wave-Dop estimation       
         wave_dop_a      = (1 + fs_VM_a*(k_s_a-1))/((fs_Vm_a-fs_VM_a)*k_s_a + k_r_a - 1 - k_r_a*fs_Vm_a + fs_VM_a) * d_dop_a

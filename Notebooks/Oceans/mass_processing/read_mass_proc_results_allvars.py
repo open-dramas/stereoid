@@ -1,6 +1,7 @@
 import xarray as xr
 import glob
 import os
+from typing import cast
 from dask.diagnostics.progress import ProgressBar
 
 def run_combine():
@@ -63,19 +64,20 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file):
         ]
         ds_scene = xr.open_dataset(scene_file, engine='h5netcdf', chunks="auto")[['wnd_u','wnd_v']]
         ds_scene = ds_scene.drop_vars(drop_vars, errors='ignore')
+        ascending = ds_scene.attrs.get('ascending', None)
         
         vars_to_keep = [
             'nrcs',
             'nrcs_bragg',
             'nrcs_wb',
             'cov_r',
-            'cov_i',
+            # 'cov_i',
             'dop',
             'dop_bragg_hh_me',
             'dop_bragg_vv_me',
             'wave_dop',
             # 'xdop',
-            'q',
+            # 'q',
             'fetch',
             'Hs',
             'inc'
@@ -86,10 +88,13 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file):
         
         ds_combined = xr.merge([ds_scene, ds_sim],join='outer')
         ds_combined = ds_combined.expand_dims(file=[i])
+        ds_combined['ascending'] = xr.DataArray([ascending], dims='file')
 
         all_ds.append(ds_combined)
 
     combined = xr.concat(all_ds, dim='file', join='outer', coords='minimal', compat='override')
+    wnd_u = cast(xr.DataArray, combined['wnd_u'])
+    combined['ascending'] = combined['ascending'].broadcast_like(wnd_u)
     independent_dims = ('fetch','inc','sat','pol')
 
     dims_to_stack = tuple(
