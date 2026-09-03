@@ -370,7 +370,7 @@ def backscatter_doppler(
                 fetch[i,j],
                 'V',
                 degrees=False,
-                k_r=kr_c,
+                k_r=kr_d,
                 u10_local=nwnd_local,
             )
             
@@ -446,7 +446,7 @@ def backscatter_doppler(
         # --- HB ---
         # Polarimetry for HB is equivalent to the first (but with different geometry)
         sigma_r     = nrcs_me2["Bragg"][:, j]
-        sigma_s     = nrcs_me2["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
+        sigma_s     = nrcs_me2["specular"][:, j] + nrcs_me2["wave_breaking"][:, j]
         sigma_cp    = nrcs_me2["wave_breaking_cross"][:, j]
 
         cov_bi2 = polrot.monoeq2bistatic(
