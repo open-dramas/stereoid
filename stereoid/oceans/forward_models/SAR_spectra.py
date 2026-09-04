@@ -140,16 +140,16 @@ def run_spectra_SWB(
     
     # FIXME: this wrapper implicitely assumes 'V' as transmit pol
     if short_wave_spec_type == 'polar':
-        S_ku = copy.deepcopy(short_waves["S"])
-        k_ku = copy.deepcopy(short_waves["k"])
-        phi_ku = copy.deepcopy(short_waves["phi"])
+        S_ku = short_waves["S"]
+        k_ku = short_waves["k"]
+        phi_ku = short_waves["phi"]
     else:
-        S_ku = copy.deepcopy(short_waves["S"])
-        kx_ku = copy.deepcopy(short_waves["k_x"])
-        ky_ku = copy.deepcopy(short_waves["k_y"])
-    S = copy.deepcopy(long_waves["S"])
-    kx = copy.deepcopy(long_waves["k_x"])
-    ky = copy.deepcopy(long_waves["k_y"])
+        S_ku = short_waves["S"]
+        kx_ku = short_waves["k_x"]
+        ky_ku = short_waves["k_y"]
+    S = long_waves["S"]
+    kx = long_waves["k_x"]
+    ky = long_waves["k_y"]
 
 
     # compute monostatic transfer functions and the scattering components (I think we can do this in the bistatic way)
@@ -415,19 +415,19 @@ def func_spectrum(
     fetch: Optional[float] = 100E3, 
     short_wave_spec_type: Optional[str] = 'polar'):
     
-    S = copy.deepcopy(long_waves["S"])
-    kx = copy.deepcopy(long_waves["k_x"])
-    ky = copy.deepcopy(long_waves["k_y"])
+    S = long_waves["S"]
+    kx = long_waves["k_x"]
+    ky = long_waves["k_y"]
     
     if short_wave_spec_type == 'polar':
-        S_ku = copy.deepcopy(short_waves["S"])
-        k_ku = copy.deepcopy(short_waves["k"])
-        phi_ku = copy.deepcopy(short_waves["phi"])
+        S_ku = short_waves["S"]
+        k_ku = short_waves["k"]
+        phi_ku = short_waves["phi"]
     else:
-        S_ku = copy.deepcopy(short_waves["S"])
-        kx_ku = copy.deepcopy(short_waves["k_x"])
-        ky_ku = copy.deepcopy(short_waves["k_y"])
-        dks_ku = copy.deepcopy(short_waves["dks"])
+        S_ku = short_waves["S"]
+        kx_ku = short_waves["k_x"]
+        ky_ku = short_waves["k_y"]
+        dks_ku = short_waves["dks"]
 
     # angles and ranges
     Rr = obs_geo_x.swth_geo.inc2r_r(inc_m)

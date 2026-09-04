@@ -931,7 +931,6 @@ def make_SAR_spectra(
                     spec_out['rmacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(_res[1])
                     spec_out['imacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(_res[1])
                     spec_out['cutoff'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = _res[0]
-                    spec_out['cutoff'] = spec_out['cutoff'].where(spec_out['rmacs'].notnull())
                     
                     # Mask the ICSM
                     if getattr(par,'compress_icsm',False):
@@ -957,6 +956,8 @@ def make_SAR_spectra(
                 lat[ii, jj] = model['latitude'][i, j]
             
             # Free up memory    
+            wn_grid.pop("S", None)
+            wn.pop("S", None)
             del cospec_tmp
             del crspec_tmp
             del cospec_tmp_std
