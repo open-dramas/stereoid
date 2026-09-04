@@ -587,10 +587,10 @@ def backscatter_doppler(
     # Bistatic NRCS    
     l1b_out['nrcs'].loc[{'sat':'S1','pol':'M'}] = nrcsd["S1"]["V"]
     l1b_out['nrcs'].loc[{'sat':'S1','pol':'m'}] = nrcsd["S1"]["H"]
-    l1b_out['nrcs'].loc[{'sat':'HA','pol':'M'}] = nrcsd["HA"]["M"]
-    l1b_out['nrcs'].loc[{'sat':'HA','pol':'m'}] = nrcsd["HA"]["m"]
-    l1b_out['nrcs'].loc[{'sat':'HB','pol':'M'}] = nrcsd["HB"]["M"]
-    l1b_out['nrcs'].loc[{'sat':'HB','pol':'m'}] = nrcsd["HB"]["m"]
+    l1b_out['nrcs'].loc[{'sat':'HA','pol':'M'}] = nrcsd["HA"][polbase[1]]
+    l1b_out['nrcs'].loc[{'sat':'HA','pol':'m'}] = nrcsd["HA"][polbase[0]]
+    l1b_out['nrcs'].loc[{'sat':'HB','pol':'M'}] = nrcsd["HB"][polbase[1]]
+    l1b_out['nrcs'].loc[{'sat':'HB','pol':'m'}] = nrcsd["HB"][polbase[0]]
     
     # COV
     l1b_out['cov_r'].loc[{'sat':'S1'}] = np.real(covd["S1"])
@@ -633,10 +633,10 @@ def backscatter_doppler(
     # Bistatic Doppler (GDC)   
     l1b_out['dop'].loc[{'sat':'S1','pol':'M'}] = dopd["S1"]["V"]
     l1b_out['dop'].loc[{'sat':'S1','pol':'m'}] = dopd["S1"]["H"]
-    l1b_out['dop'].loc[{'sat':'HA','pol':'M'}] = dopd["HA"]["M"]
-    l1b_out['dop'].loc[{'sat':'HA','pol':'m'}] = dopd["HA"]["m"]
-    l1b_out['dop'].loc[{'sat':'HB','pol':'M'}] = dopd["HB"]["M"]
-    l1b_out['dop'].loc[{'sat':'HB','pol':'m'}] = dopd["HB"]["m"]
+    l1b_out['dop'].loc[{'sat':'HA','pol':'M'}] = dopd["HA"][polbase[1]]
+    l1b_out['dop'].loc[{'sat':'HA','pol':'m'}] = dopd["HA"][polbase[0]]
+    l1b_out['dop'].loc[{'sat':'HB','pol':'M'}] = dopd["HB"][polbase[1]]
+    l1b_out['dop'].loc[{'sat':'HB','pol':'m'}] = dopd["HB"][polbase[0]]
     
     # Cross-pol GDC (xGDC)
     l1b_out['xdop'].loc[{'sat':'S1'}] = xdop["S1"]
@@ -724,7 +724,7 @@ def add_noise(l1b_in, par, dic_geom: dict):
         # REVIEW I'm only passing one of the two ObsGeos. Should we
         # consider both geometries for the noise?
         radarm = RadarModel(
-            obs_geo.concordia,
+            obs_geo,
             fstr_s1,
             fstr_dual,
             fstr_ati,
