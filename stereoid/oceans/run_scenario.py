@@ -553,8 +553,8 @@ def run_inversion(inv_config_path, overrides=None):
     l2_out      = retrieval_tools.retrieve_wind(l1, lut, norm0, dir0, par)
     wnd_u       = l2_out['wnd_u']
     wnd_v       = l2_out['wnd_v']
-    # wave_dop    = l2_out['wave_dop']
-    wave_dop    = l2_out['wave_dop_dp']
+    wave_dop    = l2_out['wave_dop']
+    # wave_dop    = l2_out['wave_dop_dp']
 
     # -- Retrieve current
     print('Retrieve currents')
