@@ -620,7 +620,7 @@ def make_SAR_spectra(
     mshp    = (az_ds.shape[0], grg_ds.shape[0])
     
     incidence = np.stack((
-        obs_geo_trio.concordia.inc_m[0][::int(spec_samp[1])],
+        obs_geo_trio.sentinel1.inc_m[0][::int(spec_samp[1])],
         obs_geo_trio.concordia.inc_b[0][::int(spec_samp[1])],
         obs_geo_trio.discordia.inc_b[0][::int(spec_samp[1])]), axis=-1)
     

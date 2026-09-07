@@ -678,20 +678,20 @@ def pol_decomposition(nrcs, cov, inc, par, dop=None, rho_a=1.0, rho_b=1.0, f_a=1
     phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
     
     # Input NRCS and cross-correlation products
-    # nrcs_Vm_a       = nrcs[...,1,0]
-    # nrcs_VM_a       = nrcs[...,1,1]
-    # nrcs_Vm_b       = nrcs[...,2,0]
-    # nrcs_VM_b       = nrcs[...,2,1]
-    # X_a             = np.abs(cov[...,1])
-    # X_b             = np.abs(cov[...,2])
+    nrcs_Vm_a       = nrcs[...,1,0]
+    nrcs_VM_a       = nrcs[...,1,1]
+    nrcs_Vm_b       = nrcs[...,2,0]
+    nrcs_VM_b       = nrcs[...,2,1]
+    X_a             = np.abs(cov[...,1])
+    X_b             = np.abs(cov[...,2])
     
     # Do some filtering to suppress the noise
-    nrcs_Vm_a       = nan_gaussian_filter(nrcs[...,1,0], sigma=3)
-    nrcs_VM_a       = nan_gaussian_filter(nrcs[...,1,1], sigma=3)
-    nrcs_Vm_b       = nan_gaussian_filter(nrcs[...,2,0], sigma=3)
-    nrcs_VM_b       = nan_gaussian_filter(nrcs[...,2,1], sigma=3)
-    X_a             = nan_gaussian_filter(np.abs(cov[...,1]), sigma=3)
-    X_b             = nan_gaussian_filter(np.abs(cov[...,2]), sigma=3)
+    # nrcs_Vm_a       = nan_gaussian_filter(nrcs[...,1,0], sigma=3)
+    # nrcs_VM_a       = nan_gaussian_filter(nrcs[...,1,1], sigma=3)
+    # nrcs_Vm_b       = nan_gaussian_filter(nrcs[...,2,0], sigma=3)
+    # nrcs_VM_b       = nan_gaussian_filter(nrcs[...,2,1], sigma=3)
+    # X_a             = nan_gaussian_filter(np.abs(cov[...,1]), sigma=3)
+    # X_b             = nan_gaussian_filter(np.abs(cov[...,2]), sigma=3)
     
     # Decomposition into scalar and regular components
     # k is sometimes called 'f'. Using 'k' to be consistent with wave-dop estimation 
@@ -743,24 +743,34 @@ def pol_decomposition(nrcs, cov, inc, par, dop=None, rho_a=1.0, rho_b=1.0, f_a=1
     # If statement to avoid doing this when estimating NRCS LUT quantities
     if dop is not None:
         
+        # Filter NRCS inputs for the wave-Doppler estimation
+        nrcs_VM_a_dop   = nan_gaussian_filter(nrcs_VM_a, sigma=3)
+        nrcs_VM_b_dop   = nan_gaussian_filter(nrcs_VM_b, sigma=3)
+        nrcs_Mm_a_dop   = nan_gaussian_filter(nrcs_Mm_a, sigma=3)
+        nrcs_Mm_b_dop   = nan_gaussian_filter(nrcs_Mm_b, sigma=3)
+        nrcs_Vm_a_dop   = nan_gaussian_filter(nrcs_Vm_a, sigma=3)
+        nrcs_Vm_b_dop   = nan_gaussian_filter(nrcs_Vm_b, sigma=3)
+        nrcs_s_a_dop    = nan_gaussian_filter(nrcs_s_a,  sigma=3)
+        nrcs_s_b_dop    = nan_gaussian_filter(nrcs_s_b,  sigma=3)
+        
         # Doppler difference between receive polarizations
         # We do not need to filter the ATI Dopplers because they have very good quality
         d_dop_a     = dop[:,:,1,0] - dop[:,:,1,1]
         d_dop_b     = dop[:,:,2,0] - dop[:,:,2,1]
         
         # Backscatter ratios
-        fs_Vm_a     = (np.sin(phi_p_a)**2 * nrcs_s_a + np.cos(phi_p_a)**2 * nrcs_Mm_a) / nrcs_Vm_a
-        fs_Vm_b     = (np.sin(phi_p_b)**2 * nrcs_s_b + np.cos(phi_p_b)**2 * nrcs_Mm_b) / nrcs_Vm_b
+        fs_Vm_a     = (np.sin(phi_p_a)**2 * nrcs_s_a_dop + np.cos(phi_p_a)**2 * nrcs_Mm_a_dop) / nrcs_Vm_a_dop
+        fs_Vm_b     = (np.sin(phi_p_b)**2 * nrcs_s_b_dop + np.cos(phi_p_b)**2 * nrcs_Mm_b_dop) / nrcs_Vm_b_dop
         
-        fs_VM_a     = np.cos(phi_p_a)**2 * nrcs_s_a / nrcs_VM_a
-        fs_VM_b     = np.cos(phi_p_b)**2 * nrcs_s_b / nrcs_VM_b
+        fs_VM_a     = np.cos(phi_p_a)**2 * nrcs_s_a_dop / nrcs_VM_a_dop
+        fs_VM_b     = np.cos(phi_p_b)**2 * nrcs_s_b_dop / nrcs_VM_b_dop
         
         # Doppler ratios
         # REVIEW: Empirical fit. Seems to work for both ascending and descending
-        # k_r_a       = 1.0*inc + 0.8
-        # k_r_b       = 1.0*inc + 0.8
-        k_r_a       = 0.852*inc + 0.893
-        k_r_b       = 0.852*inc + 0.893
+        k_r_a       = 1.231*inc + 0.654
+        k_r_b       = 1.398*inc + 0.559
+        # k_r_a       = 0.852*inc + 0.893
+        # k_r_b       = 0.852*inc + 0.893
         
         # Estimate k_s from the observed Doppler
         # This assumes a zero overall current in the image, and/or that wave-Dop >> current-Dop
@@ -792,8 +802,8 @@ def pol_decomposition(nrcs, cov, inc, par, dop=None, rho_a=1.0, rho_b=1.0, f_a=1
         # k_s_a           = m_ks_a*inc + b_ks_a
         # k_s_b           = m_ks_b*inc + b_ks_b
         
-        k_s_a = 3.48*np.sin(7.22*inc - 4.93) + 5.41
-        k_s_b = 4194.99*np.sin(0.12*inc - 1.64) + 4195.99
+        k_s_a = -36.219*np.cos(inc) + 33.887
+        k_s_b = -39.320*np.cos(inc) + 37.218
         
         # Wave-Dop estimation       
         wave_dop_a      = (1 + fs_VM_a*(k_s_a-1))/((fs_Vm_a-fs_VM_a)*k_s_a + k_r_a - 1 - k_r_a*fs_Vm_a + fs_VM_a) * d_dop_a

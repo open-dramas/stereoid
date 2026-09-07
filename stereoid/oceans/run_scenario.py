@@ -315,7 +315,7 @@ def compute_lut(lut_cfg_path):
     #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
-    write_tools.aggregate_luts(['nrcs','gdc','macs','cut_off'], res_dir, date, dau)
+    write_tools.aggregate_luts(['nrcs','gdc','macs','cutoff'], res_dir, date, dau)
 
 
 def worker_lut(*args):
@@ -554,7 +554,9 @@ def run_inversion(inv_config_path, overrides=None):
     wnd_u       = l2_out['wnd_u']
     wnd_v       = l2_out['wnd_v']
     wave_dop    = l2_out['wave_dop']
-    # wave_dop    = l2_out['wave_dop_dp']
+    
+    if getattr(par,'pol') == 'dual':
+        wave_dop = l2_out['wave_dop_dp']
 
     # -- Retrieve current
     print('Retrieve currents')

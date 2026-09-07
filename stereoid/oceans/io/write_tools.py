@@ -288,8 +288,9 @@ def aggregate_luts(prod_list: list, path: str, datestr: str, dau: int):
     combined = xr.combine_by_coords(datasets, combine_attrs="drop_conflicts", join="outer")
     
     # Fix cutoff at 4 m/s
-    slope = combined['cutoff'].sel(wnd_speed=6.0)-combined['cutoff'].sel(wnd_speed=5.0)
-    combined['cutoff'].loc[{'wnd_speed': 4.0}] = combined['cutoff'].sel(wnd_speed=5.0) - slope
+    if 'cutoff' in combined:
+        slope = combined['cutoff'].sel(wnd_speed=6.0)-combined['cutoff'].sel(wnd_speed=5.0)
+        combined['cutoff'].loc[{'wnd_speed': 4.0}] = combined['cutoff'].sel(wnd_speed=5.0) - slope
         
     combined.to_netcdf(os.path.join(path,f"lut_{datestr}_companion{dau}km.nc"))
 
