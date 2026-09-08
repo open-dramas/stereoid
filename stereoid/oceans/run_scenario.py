@@ -143,6 +143,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     # set_swath modifies the properties of obs_geo
     obs_geo.concordia.set_swath(inc_near, _spac)
     obs_geo.discordia.set_swath(inc_near, _spac)
+    obs_geo.sentinel1.set_swath(inc_near, _spac)
 
     # -- Spectrum for short waves
     # The next line computes the transfer functions that will be used later to  model
@@ -260,6 +261,7 @@ def compute_lut(lut_cfg_path):
     _spac = np.linspace(0, range_length,num=nb_points).reshape((1, nb_points))
     obs_geo.concordia.set_swath(inc_near, _spac)
     obs_geo.discordia.set_swath(inc_near, _spac)
+    obs_geo.sentinel1.set_swath(inc_near, _spac)
 
     # Set up parameter sweep
     lut_iwa_range   = getattr(par,'lut_iwa_range')
