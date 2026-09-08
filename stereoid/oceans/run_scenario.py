@@ -130,9 +130,6 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         ws = ws.assign_coords({"dir": (ws.dir - rot_angle) % 360})
         ws = ws.sortby("dir")
         
-        # Visulize the spectrum (for debugging)
-        # wsplt.plot_polar_efth(ws,lat=48.8,lon=-5.25,figsize=(8,6), rad_lims=(0,0.6), db=True, vmin=-40, vmax=-20, style='nautical')
-        
     else:
         ws = None   
 
