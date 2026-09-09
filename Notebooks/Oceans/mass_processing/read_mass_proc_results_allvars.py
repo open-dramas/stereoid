@@ -75,11 +75,12 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file):
             'dop',
             'dop_bragg_hh_me',
             'dop_bragg_vv_me',
+            'dop_wb_me',
             'wave_dop',
             # 'xdop',
             # 'q',
             'fetch',
-            'Hs',
+            # 'Hs',
             'inc'
         ]
         ds_sim = xr.open_dataset(sim_file, engine='h5netcdf', chunks="auto")[vars_to_keep]
