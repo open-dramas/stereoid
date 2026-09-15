@@ -50,6 +50,39 @@ def _trapezoid_weights(coordinates: np.ndarray) -> np.ndarray:
 def conv2(x, y, mode='same'):
     return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
 
+
+def _cap_merge_wavenumber(k_l, ws, margin: float = 0.9):
+    """Cap the long/short-wave merge wavenumber to the model's resolved range.
+
+    Beyond the highest wavenumber resolved by the WW3/SWAN frequency grid, the
+    long-wave spectrum collapses to zero (see SWAN2Polar), so merging there
+    would blend against spurious zero energy instead of real long-wave energy.
+    """
+    if ws is None or not hasattr(ws, "freq"):
+        return k_l
+    k_resolved_max = (2 * np.pi * np.max(ws.freq.values)) ** 2 / G
+    return np.minimum(k_l, margin * k_resolved_max)
+
+
+def _match_merge_amplitude(B_lw, B_sw, k, phi, k_l, ratio_bounds=(0.2, 5.0)):
+    """Rescale B_sw so its azimuth-integrated amplitude matches B_lw at k_l.
+
+    Without this, an amplitude mismatch between the long-wave (WW3/SWAN) and
+    short-wave (Kudryavtsev) spectra at the merge wavenumber produces a step
+    in the blended spectrum, which gets amplified by the wave-breaking
+    integral's (B/alpha)**(n+1) term. The ratio is computed on the
+    direction-integrated spectra (rather than per-direction) and clipped, so
+    a near-zero B_sw in a given direction cannot cause a blow-up.
+    """
+    Bk_lw = trapezoid(B_lw, phi, axis=0)
+    Bk_sw = trapezoid(B_sw, phi, axis=0)
+    lw_at_kl = np.interp(k_l, k, Bk_lw)
+    sw_at_kl = np.interp(k_l, k, Bk_sw)
+    if sw_at_kl <= 0:
+        return B_sw
+    ratio = np.clip(lw_at_kl / sw_at_kl, *ratio_bounds)
+    return B_sw * ratio
+
 def run_partition_swan(par, partition: bool):
     if partition:
         logger.debug('Partitioning the SWAN dataset.')
@@ -375,9 +408,9 @@ def compute_spec(
             k_p = np.max([k_p_0,k_p_elf])
             k_p=np.min((k_p, 2*np.pi/10 ))
             k_l = 10*k_p
-            B = swave_spectra.merge_spectra_polar(
-                B_lw, B_sw, wn["k"], wn["phi"], k_l
-            )
+            k_l = _cap_merge_wavenumber(k_l, ws)
+            # B_sw = _match_merge_amplitude(B_lw, B_sw, wn["k"], wn["phi"], k_l)
+            B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
 
         elif spec_type == 'Elf_noneq':
             # FIXME we don't need these two variables if we are not going to use dB
@@ -455,10 +488,13 @@ def compute_spec(
             
             k_p=np.min((k_p, 2*np.pi/10 )) # do not allow peak wavelength to drop below 10 m
             
-            if 2*np.pi/k_p < 50:
-                k_l = 10 * k_p
-            else:
-                k_l = 5 * k_p
+            k_l = 10 * k_p
+            # if 2*np.pi/k_p < 50:
+            #     k_l = 10 * k_p
+            # else:
+            #     k_l = 5 * k_p
+            k_l = _cap_merge_wavenumber(k_l, ws)
+            # B_sw = _match_merge_amplitude(B_lw, B_sw, wn["k"], wn["phi"], k_l)
                 
             B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
             

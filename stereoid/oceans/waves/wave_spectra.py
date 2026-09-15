@@ -677,11 +677,13 @@ def integral_wb_polar(B, k_wb, C, beta, k_inv, k, dk, dphi):
     return Q_wb
 
 # based on A10 in Kydry et al. (2014)
-def phi_func(x):
+def phi_func_old(x):
     f = x ** 4 / (1 + x ** 4)
     return f
 
-def phi_func_quad(x):
+# PC: changed 'phi_func_quad' to default 'phi_func' 
+# Quartic rolloff is too sharp 
+def phi_func(x):
     f = x ** 2 / (1 + x ** 2)
     return f
 
