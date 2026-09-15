@@ -302,7 +302,10 @@ def backscatter_doppler(
                 nrcs_mono[key][i, j] = ij_smono[key]
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
-
+            
+            print('q    =',qij)
+            print('wind =',nwnd_local)
+            
             # for debugging
             # B, S = spec_tools.compute_spec(ws,wn,model,SHP,spec_type,mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
 
