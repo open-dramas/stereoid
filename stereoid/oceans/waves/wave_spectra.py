@@ -17,6 +17,7 @@ X_0 = 22e3  # Dimensionless fetch
 
 from scipy.constants import g
 from stereoid.oceans.forward_models.RIM_constants import constants as co
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
 # Sea water rel.dielectric constant
 epsilon_sw = complex(73, 18)

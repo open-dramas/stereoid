@@ -11,18 +11,19 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
 # ***** This is the one that is actually used *****
-def backscatter_Kudry2023_polar(S, k, phi, k_r, phi_w=0, theta=np.deg2rad(35), u_10=10):
+def backscatter_Kudry2023_polar(S, k, phi, k_r, phi_w=0, theta=np.deg2rad(35), u_10=10, S_q: Optional[np.ndarray] = None):
     """
 
     Parameters
     ----------
-    S: wave spectrum
+    S: wave spectrum used for the main backscatter terms
     k: wave number
     phi: direction with respect to cross-track
     k_r: wave number corrected for the bistatic geometry
     phi_w: wind direction
     theta: incident angle
     u_10: wind speed
+    S_q: optional alternate Elfouhaily wave spectrum used only for the wave-breaking q term
 
     Returns
     -------
@@ -50,8 +51,13 @@ def backscatter_Kudry2023_polar(S, k, phi, k_r, phi_w=0, theta=np.deg2rad(35), u
 
     # spectral conversions
     # we have to be careful, single sided B might be required
-    B = k ** 4 * S  # saturation spectrum
+    B = k ** 4 * S  # saturation spectrum used for the main NRCS terms
     B[0, 0] = 0
+    if S_q is None:
+        B_q = B
+    else:
+        B_q = k ** 4 * S_q
+        B_q[0, 0] = 0
 
     # determine k_p
     I_kp = np.argmax(np.sum(S, axis=0))
@@ -136,14 +142,15 @@ def backscatter_Kudry2023_polar(S, k, phi, k_r, phi_w=0, theta=np.deg2rad(35), u
     # k_p = spec_peak( u_10, F )  # spectral peak
     alpha, n, C_b = tuning_param_wb(u_star, C, k)  # Yurovskaya et al. (2013)
     Lambda = k_inv / 2 * (B / alpha) ** (n + 1)
+    Lambda_q = k_inv / 2 * (B_q / alpha) ** (n + 1)
 
     # fraction of wave breakers
     # FIXME: check this, maybe the lowest k should be related to k_p (Lambda is only valid in the equilibrium range)
     I_lims = np.logical_and(k > 0, k < k_wb_r)
     # I_lims = np.logical_and(k > k_l, k < k_wb_r)
     # I_lims = np.logical_and(k > 4*k_p, k < k_wb_r)
-    Lambda_int = np.sum(Lambda[I_lims] * dphi[I_lims] * dk[I_lims])
-    A_wb = np.sum(Lambda[I_lims] * dphi[I_lims] * dk[I_lims] * np.cos(-phi[I_lims])) / Lambda_int
+    Lambda_int = np.sum(Lambda_q[I_lims] * dphi[I_lims] * dk[I_lims])
+    A_wb = np.sum(Lambda_q[I_lims] * dphi[I_lims] * dk[I_lims] * np.cos(-phi[I_lims])) / Lambda_int
     q = co.c_q * Lambda_int  # eq. 27 in Kudry et al. (2005) and eq. 56 in Kudry et al. (2003)
 
     # wave breaking backscatter

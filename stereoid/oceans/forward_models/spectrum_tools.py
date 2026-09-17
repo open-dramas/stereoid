@@ -64,24 +64,42 @@ def _cap_merge_wavenumber(k_l, ws, margin: float = 0.9):
     return np.minimum(k_l, margin * k_resolved_max)
 
 
-def _match_merge_amplitude(B_lw, B_sw, k, phi, k_l, ratio_bounds=(0.2, 5.0)):
-    """Rescale B_sw so its azimuth-integrated amplitude matches B_lw at k_l.
+def _match_merge_amplitude(B_ref, B_target, k, phi, k_l, ratio_bounds=(0.2, 5.0)):
+    """Rescale B_target so its azimuth-integrated amplitude matches B_ref at k_l.
 
     Without this, an amplitude mismatch between the long-wave (WW3/SWAN) and
     short-wave (Kudryavtsev) spectra at the merge wavenumber produces a step
     in the blended spectrum, which gets amplified by the wave-breaking
     integral's (B/alpha)**(n+1) term. The ratio is computed on the
     direction-integrated spectra (rather than per-direction) and clipped, so
-    a near-zero B_sw in a given direction cannot cause a blow-up.
+    a near-zero B_target in a given direction cannot cause a blow-up.
     """
-    Bk_lw = trapezoid(B_lw, phi, axis=0)
-    Bk_sw = trapezoid(B_sw, phi, axis=0)
-    lw_at_kl = np.interp(k_l, k, Bk_lw)
-    sw_at_kl = np.interp(k_l, k, Bk_sw)
-    if sw_at_kl <= 0:
-        return B_sw
-    ratio = np.clip(lw_at_kl / sw_at_kl, *ratio_bounds)
-    return B_sw * ratio
+    Bk_ref = trapezoid(B_ref, phi, axis=0)
+    Bk_target = trapezoid(B_target, phi, axis=0)
+    ref_at_kl = np.interp(k_l, k, Bk_ref)
+    target_at_kl = np.interp(k_l, k, Bk_target)
+    if target_at_kl <= 0:
+        return B_target
+    ratio = np.clip(ref_at_kl / target_at_kl, *ratio_bounds)
+    return B_target * ratio
+
+
+def _elfouhaily_long_wave_curvature(k, phi, u_10, phi_w, fetch):
+    """Parametric Elfouhaily long-wave curvature spectrum.
+
+    Used as a stable substitute for the WW3 long-wave spectrum, solely for
+    computing the wave-breaking fraction q, which is far more sensitive to
+    local discontinuities/noise in the long-wave spectrum than the rest of
+    the SAR spectrum computation.
+    """
+    kgrid, phigrid = np.meshgrid(k, phi)
+    deltaphi = np.angle(np.exp(1j * (phigrid - phi_w)))
+    S_elf = np.where(
+        kgrid > 0,
+        swave_spectra.DandP_spread(kgrid, deltaphi, u_10, fetch) * swave_spectra.elfouhaily(kgrid, u_10, fetch) / kgrid,
+        0,
+    )
+    return kgrid ** 4 * S_elf
 
 def run_partition_swan(par, partition: bool):
     if partition:
@@ -296,8 +314,8 @@ def compute_spec(
         Separating wave number for merging the long and short wave spectra.
     Returns:
     -------
-    [float, float]
-        B, S
+    [float, float, Optional[float]]
+        B, S, S_q (S_q is only set for the WW3 branch, otherwise None)
     """
     
     # Local wind
@@ -312,6 +330,7 @@ def compute_spec(
     # TO DO check
     
     Kudry_polar = swave_spectra.Kudry_spec_polar
+    B_q = None  # alternate merged spectrum, used only for the wave-breaking fraction q
     if spec_type == "SWAN_noneq" or spec_type == "Elf_noneq" or spec_type == "WW3":
         if ws is None:
             S_lw = 0  # this is going to screw us
@@ -408,9 +427,24 @@ def compute_spec(
             k_p = np.max([k_p_0,k_p_elf])
             k_p=np.min((k_p, 2*np.pi/10 ))
             k_l = 10*k_p
-            k_l = _cap_merge_wavenumber(k_l, ws)
-            # B_sw = _match_merge_amplitude(B_lw, B_sw, wn["k"], wn["phi"], k_l)
+            margin=0.9
+            if spec_type == 'WW3':
+                margin=0.8
+            k_l = _cap_merge_wavenumber(k_l, ws,margin=margin)
+            # B_sw is trusted more than B_lw near k_l, so rescale B_lw to match it
+            # B_lw = _match_merge_amplitude(B_sw, B_lw, wn["k"], wn["phi"], k_l)
+            
+            if nwnd_local > 10:
+                print('hi')
+            
             B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
+
+            # for q only: swap the WW3 long-wave spectrum for a parametric
+            # Elfouhaily one, since q is far more sensitive to noise/artifacts
+            # in the long-wave spectrum than the rest of the pipeline
+            if spec_model == "WW3":
+                B_lw_elf = _elfouhaily_long_wave_curvature(wn["k"], wn["phi"], nwnd_local, rwnd_dir, fetch)
+                B_q = swave_spectra.merge_spectra_polar(B_lw_elf, B_sw, wn["k"], wn["phi"], k_l)
 
         elif spec_type == 'Elf_noneq':
             # FIXME we don't need these two variables if we are not going to use dB
@@ -494,7 +528,8 @@ def compute_spec(
             # else:
             #     k_l = 5 * k_p
             k_l = _cap_merge_wavenumber(k_l, ws)
-            # B_sw = _match_merge_amplitude(B_lw, B_sw, wn["k"], wn["phi"], k_l)
+            # B_sw is trusted more than B_lw near k_l, so rescale B_lw to match it
+            # B_lw = _match_merge_amplitude(B_sw, B_lw, wn["k"], wn["phi"], k_l)
                 
             B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
             
@@ -512,15 +547,19 @@ def compute_spec(
             B = Bm * 1.0
 
         S = np.where(B > 0, wn["k"] ** -4 * B, 0)
-        
+
+    # S_q is only set (non-None) for the WW3 branch; callers should fall back
+    # to S when S_q is None (i.e. q is computed the regular way)
+    S_q = np.where(B_q > 0, wn["k"] ** -4 * B_q, 0) if B_q is not None else None
+
     # wsplt.plot_polar_spec(B_lw, wn['k'], wn['phi'], rad_lims=(0,2), vmin=0, vmax=0.0035, k_l=k_p, style=None, title='long-wave curvature spectrum (wavenumber, trig)')
     # wsplt.plot_polar_spec(B_sw, wn['k'], wn['phi'], rad_lims=(0,1250), vmin=0, vmax=0.01, style=None, title='short-wave curvature spectrum (wavenumber, trig)')
     # wsplt.plot_polar_spec(B, wn['k'], wn['phi'], rad_lims=(0,1250), vmin=0, vmax=0.01, style=None, title='merged curvature spectrum (wavenumber, trig)')
     # wsplt.plot_polar_spec(np.log10(S), wn['k'], wn['phi'], title='merged wave spectrum (wavenumber, trig)')
     # wsplt.plot_wavenumber_spectra(S, wn['k'], wn['phi'],k_p=k_p)
-    # wsplt.plot_wave_breaking(S, k[0,:], phi[:,0], nwnd_local)
+    # wsplt.plot_wave_breaking(S,  wn['k'], wn['phi'], nwnd_local)
     
-    return B, S
+    return B, S, S_q
 
 
 def make_SAR_spectra(
@@ -775,7 +814,7 @@ def make_SAR_spectra(
 
             # This computes a local wind-wave spectrum for SAR transfer function
             # The wind-wave spectrum S_ku is computed on a logaritmic wave number grid
-            _, S_ku = compute_spec(
+            _, S_ku, S_ku_q = compute_spec(
                 ws, 
                 wn, 
                 model, 

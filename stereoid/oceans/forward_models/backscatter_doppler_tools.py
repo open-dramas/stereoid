@@ -260,7 +260,7 @@ def backscatter_doppler(
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
             # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
-            B, S = spec_tools.compute_spec(
+            B, S, S_q = spec_tools.compute_spec(
                 ws,
                 wn,
                 model,
@@ -296,6 +296,7 @@ def backscatter_doppler(
                 degrees=False,
                 u10_local=nwnd_local,
                 pol=txpol,
+                S_q=S_q,
             )
             
             for key in nrcs_mono.keys():
@@ -303,8 +304,12 @@ def backscatter_doppler(
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
             
-            print('q    =',qij)
-            print('wind =',nwnd_local)
+            # i=116, j=3
+            if i==116 and j==3:
+            # if qij > 0.03:
+                print('q    =',qij)
+                print('wind =',nwnd_local)
+                wsplt.plot_wave_breaking(S, wn['k'], wn['phi'], nwnd_local)
             
             # for debugging
             # B, S = spec_tools.compute_spec(ws,wn,model,SHP,spec_type,mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
@@ -338,6 +343,7 @@ def backscatter_doppler(
                 degrees=False,
                 k_r=kr_c,
                 u10_local=nwnd_local,
+                S_q=S_q,
             )
 
             for key in nrcs_me1.keys():
@@ -363,6 +369,7 @@ def backscatter_doppler(
                 degrees=False,
                 k_r=kr_d,
                 u10_local=nwnd_local,
+                S_q=S_q,
             )
             
 

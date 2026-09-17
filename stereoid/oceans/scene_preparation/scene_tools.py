@@ -82,7 +82,7 @@ def read_scene(par):
     model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
     
     # Mask values with wind speed less than 2
-    wnd_mask = model["wnd_norm"] < 2
+    wnd_mask = model["wnd_norm"] < 4
     model["wnd_u"][wnd_mask] = np.nan
     model["wnd_v"][wnd_mask] = np.nan
     model["wnd_norm"][wnd_mask] = np.nan
