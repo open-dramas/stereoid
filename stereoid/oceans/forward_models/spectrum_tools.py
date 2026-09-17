@@ -434,8 +434,8 @@ def compute_spec(
             # B_sw is trusted more than B_lw near k_l, so rescale B_lw to match it
             # B_lw = _match_merge_amplitude(B_sw, B_lw, wn["k"], wn["phi"], k_l)
             
-            if nwnd_local > 10:
-                print('hi')
+            # if nwnd_local > 10:
+            #     print('hi')
             
             B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
 
