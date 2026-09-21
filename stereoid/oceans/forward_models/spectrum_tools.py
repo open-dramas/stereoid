@@ -427,10 +427,10 @@ def compute_spec(
             k_p = np.max([k_p_0,k_p_elf])
             k_p=np.min((k_p, 2*np.pi/10 ))
             k_l = 10*k_p
-            margin=0.9
+            
             if spec_type == 'WW3':
-                margin=0.8
-            k_l = _cap_merge_wavenumber(k_l, ws,margin=margin)
+                margin=0.9
+                k_l = _cap_merge_wavenumber(k_l, ws,margin=margin)
             # B_sw is trusted more than B_lw near k_l, so rescale B_lw to match it
             # B_lw = _match_merge_amplitude(B_sw, B_lw, wn["k"], wn["phi"], k_l)
             
@@ -527,6 +527,7 @@ def compute_spec(
             #     k_l = 10 * k_p
             # else:
             #     k_l = 5 * k_p
+            
             k_l = _cap_merge_wavenumber(k_l, ws)
             # B_sw is trusted more than B_lw near k_l, so rescale B_lw to match it
             # B_lw = _match_merge_amplitude(B_sw, B_lw, wn["k"], wn["phi"], k_l)
