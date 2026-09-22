@@ -142,13 +142,13 @@ def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> d
 
     # directions
     nphi = 72
-    phi = np.linspace(-np.pi, np.pi, nphi, endpoint=False)
+    phi = np.linspace(-np.pi, np.pi, nphi)
 
     # angular velocity
     omega = np.where(k > 0, np.sqrt(G * k), 0)
 
     # resolution
-    dk = _trapezoid_weights(k)
+    dk = np.gradient(k)
     dphi = 2 * np.pi / nphi * np.ones(len(phi))
 
     return {"k": k,
