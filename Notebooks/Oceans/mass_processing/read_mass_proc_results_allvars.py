@@ -1,32 +1,28 @@
 import xarray as xr
 import glob
 import os
+from typing import cast
 from dask.diagnostics.progress import ProgressBar
-import argparse
 
-def run_combine(product):
+def run_combine():
     
     # Root dir path
     path_str        = "/project/harmony/Share/med"
+    # path_str        = "/Users/pconroy/postdoc/projects/develop_swb"
 
     # Scene file pattern
     scene_pattern   = os.path.join(path_str,"RESULTS/*/input_scene/*.nc")
 
     # Simulation file pattern
-    nrcs_pattern    = os.path.join(path_str,f"RESULTS/*/L1b/{product}_*.nc")
+    l1_pattern      = os.path.join(path_str,f"RESULTS/*/intermediate/intermediate_vars_nonoise_*.nc")
 
     # Output file
-    output_file     = os.path.join(path_str, f'combined_outputs_{product}.nc')
+    output_file     = os.path.join(path_str,f'combined_outputs.nc')
     
-    combine_flat_xarray(scene_pattern, nrcs_pattern, output_file, product)
+    combine_flat_xarray(scene_pattern, l1_pattern, output_file)
 
 
-def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
-
-    prod_map = {
-        'NRCS': 'nrcs',
-        'GDC': 'dop',
-    }
+def combine_flat_xarray(scene_pattern, sim_pattern, output_file):
 
     print("Finding scene files...", flush=True)
     scene_files = sorted(glob.glob(scene_pattern))
@@ -57,17 +53,6 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
 
         print(f"Processing {i}/{len(common_runs)}", flush=True)
 
-        # EXPLICIT chunking
-        ds_scene = xr.open_dataset(scene_file, engine='h5netcdf', chunks="auto")[['wnd_u','wnd_v']]
-
-        ds_sim = xr.open_dataset(sim_file, engine='h5netcdf', chunks="auto")[[
-            prod_map[product],
-            'fetch',
-            'inc',
-            'sat',
-            'pol'
-        ]]
-
         drop_vars = [
             'bist_ang',
             't_az',
@@ -77,20 +62,40 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
             'phi_s',
             'phi_s_me'
         ]
-
+        ds_scene = xr.open_dataset(scene_file, engine='h5netcdf', chunks="auto")[['wnd_u','wnd_v']]
         ds_scene = ds_scene.drop_vars(drop_vars, errors='ignore')
-        ds_sim   = ds_sim.drop_vars(drop_vars, errors='ignore')
-
-        ds_combined = xr.merge(
-            [ds_scene, ds_sim],
-            join='outer'
-        )
-
+        ascending = ds_scene.attrs.get('ascending', None)
+        
+        vars_to_keep = [
+            'nrcs',
+            'nrcs_bragg',
+            'nrcs_wb',
+            'cov_r',
+            # 'cov_i',
+            'dop',
+            'dop_bragg_hh_me',
+            'dop_bragg_vv_me',
+            'dop_wb_me',
+            'wave_dop',
+            # 'xdop',
+            # 'q',
+            'fetch',
+            # 'Hs',
+            'inc'
+        ]
+        ds_sim = xr.open_dataset(sim_file, engine='h5netcdf', chunks="auto")[vars_to_keep]
+        vars_present = [v for v in vars_to_keep if v in ds_sim]
+        ds_sim = ds_sim[vars_present]
+        
+        ds_combined = xr.merge([ds_scene, ds_sim],join='outer')
         ds_combined = ds_combined.expand_dims(file=[i])
+        ds_combined['ascending'] = xr.DataArray([ascending], dims='file')
 
         all_ds.append(ds_combined)
 
-    combined = xr.concat(all_ds, dim='file', join='outer', coords='different')
+    combined = xr.concat(all_ds, dim='file', join='outer', coords='minimal', compat='override')
+    wnd_u = cast(xr.DataArray, combined['wnd_u'])
+    combined['ascending'] = combined['ascending'].broadcast_like(wnd_u)
     independent_dims = ('fetch','inc','sat','pol')
 
     dims_to_stack = tuple(
@@ -99,7 +104,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
     )
 
     combined = combined.stack(point=dims_to_stack)
-    combined = combined.dropna(dim='point', subset=['wnd_u', 'wnd_v', prod_map[product]])
+    combined = combined.dropna(dim='point', subset=['wnd_u', 'wnd_v'])
 
     # CRITICAL
     combined = combined.chunk({'point': 1_000_000})
@@ -112,12 +117,6 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file, product):
 
     print(f"Saved flat combined dataset to {output_file}")
 
-    return combined
-
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-
-    parser.add_argument("product")
-    args = parser.parse_args()
     
-    run_combine(args.product)
+    run_combine()

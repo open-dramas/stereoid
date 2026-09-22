@@ -5,6 +5,7 @@ import os
 import numpy as np
 import xarray as xr
 from drama.io import cfg as cfg
+from datetime import datetime
 
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.utils.tools as tools
@@ -50,9 +51,6 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
                 run_dir = os.path.join(getattr(par,'main_path'),'RESULTS',value)
                 setattr(par,'run_dir',run_dir)
     
-                if not os.path.exists(run_dir):
-                    os.makedirs(run_dir)
-    
     # Save some params that are used a lot
     run_dir     = getattr(par,'run_dir')
     dau         = getattr(par,'dau')
@@ -61,6 +59,9 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     lambda_max  = getattr(par,'lambda_max')
     f0          = getattr(par,'f0')
     k0          = 2 * np.pi * f0 / co.c
+
+    if not os.path.exists(run_dir):
+        os.makedirs(run_dir)
 
     # -- Observation geometry
     print("Build observation and geometry")
@@ -74,9 +75,64 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     model, _ = scene_tools.read_scene(par)
     model_shape = model["wnd_norm"].shape
     
-    # Wave spectra
-    ws = scene_tools.read_wave_spectra(par, model=model)
+    if getattr(par,'spec_model') == 'SWAN':
+        sizeaz      = getattr(par,'sizeaz')
+        sizer       = getattr(par,'sizer')
+        rot_angle   = getattr(par,'rot_angle')
+        
+        if getattr(par,'read_from_netcdf'):
+            swan_nc_file = scene_tools.construct_swan_filepath(getattr(par,'spec_file'), getattr(par,'swan_dir'), sizeaz, sizer)
+            print(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
+            ws = xr.open_dataset(swan_nc_file)
+            
+            import matplotlib.pyplot as plt
+            plt.imshow(ws.efth.isel(station=1,time=0).values)
+        else:
+            print(f"Read SWAN spectra from {getattr(par,'spec_file')}")
+            ws = scene_tools.read_swan_spectra(getattr(par,'spec_file'), sizeaz, sizer,getattr(par,'swan_as_nc'), rot_angle)
+            ind = np.isnan(ws['efth'][0, :, 0, 0].values)
+            ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
+            # find the index of the first element that is not nan
+            not_nan_index = (~ind).nonzero()[0][0]
+            # nonzero returns a tuple of an array so index twice
+            ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
+
+    elif getattr(par,'spec_model') == 'WW3': 
+        print(f"Reading WWIII long-wave spectra from {getattr(par,'spec_file')}")
+        ws = xr.open_dataset(getattr(par,'spec_file'))
     
+        # Select time
+        if 'time' in ws.coords and ws.time.size > 1:
+            time = datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
+            ws = ws.sel(time=time).squeeze()
+    
+        # Change order of dimensions to match those of SWAN.
+        if 'lat' in ws.dims and 'lon' in ws.dims:
+            ws = ws.transpose("lat", "lon", "freq", "dir")
+        elif 'lat' in ws.coords and 'lon' in ws.coords:
+            ws = ws.transpose("station", "freq", "dir")
+
+        # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
+        ws["efth"] = ws.efth * np.pi / 180
+
+        # Convert from the oceanographic convention to the nautical to
+        # match our saved SWAN data.
+        ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
+        ws = ws.sortby("dir")
+        
+        # Apply rotation angle to wave spectrum
+        if getattr(par,'model_reader') == 'swath':
+            # Rotation is approximately constant in azimuth, only varies a little in range
+            rot_angle = np.nanmean(model['rot_angle'] * 180/np.pi)
+        else:
+            rot_angle = getattr(par,'rot_angle')
+
+        ws = ws.assign_coords({"dir": (ws.dir - rot_angle) % 360})
+        ws = ws.sortby("dir")
+        
+    else:
+        ws = None   
+
     # adjust observation geometry to match the width of model's swath
     shp1 = model_shape[1]
     _spac = np.arange(shp1).reshape((1, shp1)) * model["dx"]
@@ -84,6 +140,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     # set_swath modifies the properties of obs_geo
     obs_geo.concordia.set_swath(inc_near, _spac)
     obs_geo.discordia.set_swath(inc_near, _spac)
+    obs_geo.sentinel1.set_swath(inc_near, _spac)
 
     # -- Spectrum for short waves
     # The next line computes the transfer functions that will be used later to  model
@@ -201,6 +258,7 @@ def compute_lut(lut_cfg_path):
     _spac = np.linspace(0, range_length,num=nb_points).reshape((1, nb_points))
     obs_geo.concordia.set_swath(inc_near, _spac)
     obs_geo.discordia.set_swath(inc_near, _spac)
+    obs_geo.sentinel1.set_swath(inc_near, _spac)
 
     # Set up parameter sweep
     lut_iwa_range   = getattr(par,'lut_iwa_range')
@@ -256,7 +314,7 @@ def compute_lut(lut_cfg_path):
     #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
-    write_tools.aggregate_luts(['nrcs','gdc','macs','cut_off'], res_dir, date, dau)
+    write_tools.aggregate_luts(['nrcs','gdc','macs','cutoff'], res_dir, date, dau)
 
 
 def worker_lut(*args):
@@ -456,6 +514,7 @@ def run_inversion(inv_config_path, overrides=None):
     # Operationally this would come from a numerical weather model
     # Also used for performance assessment in postprocessing
     if os.path.isfile(os.path.join(run_dir,'input_scene','input_scene.nc')):
+        print('Reading input scene from', os.path.join(run_dir,'input_scene','input_scene.nc'))
         input_scene = xr.open_dataset(os.path.join(run_dir,'input_scene','input_scene.nc'))
         
     else:
@@ -494,6 +553,9 @@ def run_inversion(inv_config_path, overrides=None):
     wnd_u       = l2_out['wnd_u']
     wnd_v       = l2_out['wnd_v']
     wave_dop    = l2_out['wave_dop']
+    
+    if getattr(par,'pol') == 'dual':
+        wave_dop = l2_out['wave_dop_dp']
 
     # -- Retrieve current
     print('Retrieve currents')
@@ -580,9 +642,6 @@ def read_fwd_config(fwd_config):
     # Filename pattern for output generated by this run
     spec_samp = [int(getattr(par,'spec_samp')[0]),int(getattr(par,'spec_samp')[1])]
     setattr(par,'spec_samp',spec_samp)
-    
-    if not os.path.exists(run_dir):
-        os.makedirs(run_dir)
 
     return par
 

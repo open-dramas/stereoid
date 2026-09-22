@@ -264,7 +264,7 @@ def retrieval_3(
         # Pol decomposition of L1 observables
         print('Applying pol decomposition')
         
-        nrcs_MM_r, nrcs_s, nrcs_Mm = pol_decomposition(nrcs, cov, np.radians(inc), par, f_a=1.0, f_b=1.0)
+        nrcs_MM_r, nrcs_s, nrcs_Mm, wave_dop_dp = pol_decomposition(nrcs, cov, np.radians(inc), par, dop, f_a=1.0, f_b=1.0)
         
         # Remove areas where the estimate fails (cannot be negative)
         nrcs_MM_r           = np.where(nrcs_MM_r > 0, nrcs_MM_r, np.nan)
@@ -285,7 +285,7 @@ def retrieval_3(
         nrcs_lut_t          = nrcs_lut.transpose(*['w_v','w_u','iwa','incidence','sat','pol'])
         cov_lut_t           = cov_lut.transpose(*['w_v','w_u','iwa','incidence','sat'])
         
-        nrcs_MM_r_lut, _, _ = pol_decomposition(nrcs_lut_t, cov_lut_t, inc_lut, par, f_a=1.0, f_b=1.0)
+        nrcs_MM_r_lut, _, _, _ = pol_decomposition(nrcs_lut_t, cov_lut_t, inc_lut, par, f_a=1.0, f_b=1.0)
         
         # Remove areas where the estimate fails
         nrcs_MM_r_lut       = np.where(nrcs_MM_r_lut > 0, nrcs_MM_r_lut, np.nan)
@@ -390,23 +390,22 @@ def retrieval_3(
             nrcs_err    = nrcs_lut - nrcs_tv
             j1a         = np.sum(nrcs_err * nrcs_err * inv_var_nrcs, axis=-1)
             
-            dop_err     = dop_lut - dop_tv
-            j1c         = np.sum(dop_err * dop_err * inv_var_dop, axis=-1)
-
             # MACS cost
             macs_err    = macs_lut - macs_tv
             var_imacs   = sigma_macs**2
             j1b         = np.sum(macs_err * macs_err * weight_macs**2 / var_imacs, axis=-1)
+            
+            # Doppler cost
+            dop_err     = dop_lut - dop_tv
+            j1c         = np.sum(dop_err * dop_err * inv_var_dop, axis=-1)
 
             # Disable MACS first iteration
             if it == 0:
                 j1b[:] = 0.0
 
             # Total cost
-            j1 = j1a + j1b + j1d0
-            j1alt = j1a + j1c + j1d0
-            # v_ind, u_ind = np.unravel_index(np.argmin(j1), j1.shape)
-            v_ind, u_ind = np.unravel_index(np.argmin(j1alt), j1alt.shape)
+            j1 = j1a + j1b + j1c + j1d0
+            v_ind, u_ind = np.unravel_index(np.argmin(j1), j1.shape)
 
             # Update IWA estimate
             coff_err    = (cutoff_lut[v_ind, u_ind] - cutoff_tv)
@@ -452,11 +451,6 @@ def retrieval_3(
         nrcs_err_mat    = nrcs_err_mat.reshape(shp_in[:2]+(2,))
         nrcs_err_mat    = np.stack([np.zeros(shp_in[0:2]), nrcs_err_mat[:,:,0], nrcs_err_mat[:,:,1]], axis=-1)
         
-        # Estimate the wave-breaking Doppler term
-        # c_wb_u          = wnd_u/iwa
-        # c_wb_v          = wnd_v/iwa
-        # f_wb            = nrcs_s * c_wb
-        
     else:
         nrcs_err_mat    = nrcs_err_mat.reshape(shp_in[:3])
 
@@ -480,7 +474,8 @@ def retrieval_3(
         l2_out |= {
             "nrcs_MM_r": np.stack([np.zeros(shp_in[0:2]), nrcs_MM_r[:,:,0], nrcs_MM_r[:,:,1]], axis=-1), 
             "nrcs_s": np.stack([np.zeros(shp_in[0:2]), nrcs_s[:,:,0], nrcs_s[:,:,1]], axis=-1), 
-            "nrcs_Mm": np.stack([np.zeros(shp_in[0:2]), nrcs_Mm[:,:,0], nrcs_Mm[:,:,1]], axis=-1)
+            "nrcs_Mm": np.stack([np.zeros(shp_in[0:2]), nrcs_Mm[:,:,0], nrcs_Mm[:,:,1]], axis=-1),
+            "wave_dop_dp": np.stack([np.zeros(shp_in[0:2]), wave_dop_dp[:,:,0], wave_dop_dp[:,:,1]], axis=-1),
         }
 
     return l2_out
@@ -630,7 +625,13 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None, s1_weight=0.25):
     d_dop = l1['dop'].sel(pol=pol).values - wave_dop
 
     # Inversion
-    if sigma_dop is not None:
+    if getattr(par,'pol'):
+        # Remove the sentinel-1 elements 
+        A           = A[...,1:,:]
+        d_dop       = d_dop[:,:,1:]
+        B           = np.linalg.pinv(A)
+        
+    elif sigma_dop is not None:
         cov = np.zeros(d_dop.shape + (3,))
         idx = np.arange(3)
         cov[..., idx, idx] = sigma_dop**2
@@ -665,7 +666,7 @@ def nan_gaussian_filter(data, sigma, axes=(0,1)):
 
     return result
 
-def pol_decomposition(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.0):
+def pol_decomposition(nrcs, cov, inc, par, dop=None, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.0):
     mission_cfg     = getattr(par,'mission_config_file')
     dau             = getattr(par,'dau')
     polgeo_a        = CompanionPolarizations(mission_cfg, dau/7.4e3)
@@ -684,7 +685,17 @@ def pol_decomposition(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.
     X_a             = np.abs(cov[...,1])
     X_b             = np.abs(cov[...,2])
     
+    # Do some filtering to suppress the noise
+    # nrcs_Vm_a       = nan_gaussian_filter(nrcs[...,1,0], sigma=3)
+    # nrcs_VM_a       = nan_gaussian_filter(nrcs[...,1,1], sigma=3)
+    # nrcs_Vm_b       = nan_gaussian_filter(nrcs[...,2,0], sigma=3)
+    # nrcs_VM_b       = nan_gaussian_filter(nrcs[...,2,1], sigma=3)
+    # X_a             = nan_gaussian_filter(np.abs(cov[...,1]), sigma=3)
+    # X_b             = nan_gaussian_filter(np.abs(cov[...,2]), sigma=3)
+    
     # Decomposition into scalar and regular components
+    # k is sometimes called 'f'. Using 'k' to be consistent with wave-dop estimation 
+    # and avoid confusion with 'frequency'
     f_r_a           = (polgeo_a.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2) * f_a
     A_a             = np.zeros(inc.shape+(3,3))
     A_a[...,0,0]    = np.sin(phi_p_a)**2 * f_r_a
@@ -725,4 +736,79 @@ def pol_decomposition(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.
     nrcs_s          = np.stack([nrcs_s_a, nrcs_s_b], axis=-1)
     nrcs_Mm         = np.stack([nrcs_Mm_a, nrcs_Mm_b], axis=-1)
     
-    return nrcs_MM_r, nrcs_s, nrcs_Mm
+    # Wave-Doppler
+    wave_dop        = np.zeros_like(nrcs_MM_r)
+    
+    # Estimate the wave-Doppler
+    # If statement to avoid doing this when estimating NRCS LUT quantities
+    if dop is not None:
+        
+        # Filter NRCS inputs for the wave-Doppler estimation
+        nrcs_VM_a_dop   = nan_gaussian_filter(nrcs_VM_a, sigma=3)
+        nrcs_VM_b_dop   = nan_gaussian_filter(nrcs_VM_b, sigma=3)
+        nrcs_Mm_a_dop   = nan_gaussian_filter(nrcs_Mm_a, sigma=3)
+        nrcs_Mm_b_dop   = nan_gaussian_filter(nrcs_Mm_b, sigma=3)
+        nrcs_Vm_a_dop   = nan_gaussian_filter(nrcs_Vm_a, sigma=3)
+        nrcs_Vm_b_dop   = nan_gaussian_filter(nrcs_Vm_b, sigma=3)
+        nrcs_s_a_dop    = nan_gaussian_filter(nrcs_s_a,  sigma=3)
+        nrcs_s_b_dop    = nan_gaussian_filter(nrcs_s_b,  sigma=3)
+        
+        # Doppler difference between receive polarizations
+        # We do not need to filter the ATI Dopplers because they have very good quality
+        d_dop_a     = dop[:,:,1,0] - dop[:,:,1,1]
+        d_dop_b     = dop[:,:,2,0] - dop[:,:,2,1]
+        
+        # Backscatter ratios
+        fs_Vm_a     = (np.sin(phi_p_a)**2 * nrcs_s_a_dop + np.cos(phi_p_a)**2 * nrcs_Mm_a_dop) / nrcs_Vm_a_dop
+        fs_Vm_b     = (np.sin(phi_p_b)**2 * nrcs_s_b_dop + np.cos(phi_p_b)**2 * nrcs_Mm_b_dop) / nrcs_Vm_b_dop
+        
+        fs_VM_a     = np.cos(phi_p_a)**2 * nrcs_s_a_dop / nrcs_VM_a_dop
+        fs_VM_b     = np.cos(phi_p_b)**2 * nrcs_s_b_dop / nrcs_VM_b_dop
+        
+        # Doppler ratios
+        # REVIEW: Empirical fit. Seems to work for both ascending and descending
+        k_r_a       = 1.231*inc + 0.654
+        k_r_b       = 1.398*inc + 0.559
+        # k_r_a       = 0.852*inc + 0.893
+        # k_r_b       = 0.852*inc + 0.893
+        
+        # Estimate k_s from the observed Doppler
+        # This assumes a zero overall current in the image, and/or that wave-Dop >> current-Dop
+        # k_s_a_est   = ((1-fs_VM_a)*d_dop_a-dop[:,:,1,1]*(k_r_a-1-k_r_a*fs_Vm_a+fs_VM_a))/(dop[:,:,1,1]*(fs_Vm_a-fs_VM_a)-fs_VM_a*d_dop_a)
+        # k_s_b_est   = ((1-fs_VM_b)*d_dop_b-dop[:,:,2,1]*(k_r_b-1-k_r_b*fs_Vm_b+fs_VM_b))/(dop[:,:,2,1]*(fs_Vm_b-fs_VM_b)-fs_VM_b*d_dop_b)
+
+        # # Mask NaN regions (coastlines, etc), filter outliers
+        # x_in_a      = inc
+        # x_in_b      = inc
+        # y_in_a      = np.nanmean(k_s_a_est,axis=0)
+        # y_in_b      = np.nanmean(k_s_b_est,axis=0)
+        # std_a       = np.nanstd(y_in_a)
+        # std_b       = np.nanstd(y_in_b)
+        # mask_a      = np.logical_or(np.isnan(y_in_a),np.abs(y_in_a-np.nanmean(y_in_a))>2*std_a)
+        # mask_b      = np.logical_or(np.isnan(y_in_b),np.abs(y_in_b-np.nanmean(y_in_b))>2*std_b)
+
+        # x_in_a      = x_in_a[~mask_a]
+        # y_in_a      = y_in_a[~mask_a]
+        # std_az_a    = np.nanstd(k_s_a_est,axis=0)
+        # std_az_a    = std_az_a[~mask_a]
+        # x_in_b      = x_in_b[~mask_b]
+        # y_in_b      = y_in_b[~mask_b]
+        # std_az_b    = np.nanstd(k_s_b_est,axis=0)
+        # std_az_b    = std_az_b[~mask_b]
+
+        # # Weighted least-squares regression
+        # m_ks_a, b_ks_a  = np.polyfit(x_in_a, y_in_a, deg=1, w=1/std_az_a)
+        # m_ks_b, b_ks_b  = np.polyfit(x_in_b, y_in_b, deg=1, w=1/std_az_b)
+        # k_s_a           = m_ks_a*inc + b_ks_a
+        # k_s_b           = m_ks_b*inc + b_ks_b
+        
+        k_s_a = -36.219*np.cos(inc) + 33.887
+        k_s_b = -39.320*np.cos(inc) + 37.218
+        
+        # Wave-Dop estimation       
+        wave_dop_a      = (1 + fs_VM_a*(k_s_a-1))/((fs_Vm_a-fs_VM_a)*k_s_a + k_r_a - 1 - k_r_a*fs_Vm_a + fs_VM_a) * d_dop_a
+        wave_dop_b      = (1 + fs_VM_b*(k_s_b-1))/((fs_Vm_b-fs_VM_b)*k_s_b + k_r_b - 1 - k_r_b*fs_Vm_b + fs_VM_b) * d_dop_b
+        wave_dop        = np.stack([wave_dop_a, wave_dop_b], axis=-1)
+    
+    return nrcs_MM_r, nrcs_s, nrcs_Mm, wave_dop
+

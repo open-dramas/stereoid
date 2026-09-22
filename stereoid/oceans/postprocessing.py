@@ -351,9 +351,9 @@ def write_report_inv(params_inv,params_fwd):
     
     # === Wave Doppler ===
     if 'wave_dop' in l2Data:
-        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, db=False, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
-        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, db=False, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
-        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, db=False, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
+        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
+        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
+        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
         
         width = np.round(doc.width*0.32).astype(int)
         wave_dop_ha_i   = add_fig_to_pdf(wave_dop_ha_fig, max_width=width)
@@ -449,6 +449,28 @@ def write_report_inv(params_inv,params_fwd):
             ('BOTTOMPADDING', (0,0), (-1,-1), 0),
         ]))
         elements.append(table)
+        
+        elements.append(PageBreak())
+        elements.append(Paragraph("Polarimetric wave-Doppler estimation", styles["Heading2"]))
+        
+        wd_pol_HA   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler (Hz)", "HA"], cblabelcolor='white')
+        wd_pol_HB   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler (Hz)", "HB"], cblabelcolor='white')
+
+        wd_pol_HA_i = add_fig_to_pdf(wd_pol_HA, max_width=width)
+        wd_pol_HB_i = add_fig_to_pdf(wd_pol_HB, max_width=width)
+        
+        # Create table for images
+        data = [[wd_pol_HA_i, wd_pol_HB_i]]
+        table = Table(data, colWidths=[width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
 
     # Doppler
     elements.append(PageBreak())
@@ -493,22 +515,16 @@ def write_report_inv(params_inv,params_fwd):
     imacsData = xr.open_dataset(imacs_path)
     if 'macs' in imacsData.data_vars:
         imacsData = imacsData.assign({'imacs': (('az','grg','sat','pol'), imacsData.imacs.values['i'])})
-    imacsHAm = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HA', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HA (m)"])
-    imacsS1m = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='S1', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "S1 (H)"])
-    imacsHBm = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HB', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HB (m)"])
     imacsHAM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HA', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HA (M)"])
     imacsS1M = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='S1', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "S1 (V)"])
     imacsHBM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HB', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HB (M)"])
 
-    imacsHAm_i = add_fig_to_pdf(imacsHAm, max_width=width)
-    imacsS1m_i = add_fig_to_pdf(imacsS1m, max_width=width)
-    imacsHBm_i = add_fig_to_pdf(imacsHBm, max_width=width)
     imacsHAM_i = add_fig_to_pdf(imacsHAM, max_width=width)
     imacsS1M_i = add_fig_to_pdf(imacsS1M, max_width=width)
     imacsHBM_i = add_fig_to_pdf(imacsHBM, max_width=width)
     
-    # Create a two row table for dop images
-    data = [[imacsHAm_i, imacsS1m_i, imacsHBm_i],[imacsHAM_i, imacsS1M_i, imacsHBM_i]]
+    # Create a one row table for dop images
+    data = [[imacsHAM_i, imacsS1M_i, imacsHBM_i]]
     table = Table(data, colWidths=[width, width, width])  # same widths as max_width
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
@@ -521,7 +537,6 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(table)
 
     #Cut-off
-    elements.append(PageBreak())
     elements.append(Paragraph("Azimuth cut-off", styles['Heading2']))
     
     cutoff_path = os.path.join(run_dir,'L1c',cutoff_file)
@@ -530,22 +545,16 @@ def write_report_inv(params_inv,params_fwd):
     if 'cutoff' in cutoffData:
             cutoffData = cutoffData.rename_vars({'cutoff':'cut_off'})
     
-    cutoffHAm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (m)"])
-    cutoffS1m = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (H)"])
-    cutoffHBm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (m)"])
     cutoffHAM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (M)"])
     cutoffS1M = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (V)"])
     cutoffHBM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (M)"])
 
-    cutoffHAm_i = add_fig_to_pdf(cutoffHAm, max_width=width)
-    cutoffS1m_i = add_fig_to_pdf(cutoffS1m, max_width=width)
-    cutoffHBm_i = add_fig_to_pdf(cutoffHBm, max_width=width)
     cutoffHAM_i = add_fig_to_pdf(cutoffHAM, max_width=width)
     cutoffS1M_i = add_fig_to_pdf(cutoffS1M, max_width=width)
     cutoffHBM_i = add_fig_to_pdf(cutoffHBM, max_width=width)
     
-    # Create a two row table for dop images
-    data = [[cutoffHAm_i, cutoffS1m_i, cutoffHBm_i],[cutoffHAM_i, cutoffS1M_i, cutoffHBM_i]]
+    # Create a one row table for dop images
+    data = [[cutoffHAM_i, cutoffS1M_i, cutoffHBM_i]]
     table = Table(data, colWidths=[width, width, width])  # same widths as max_width
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top

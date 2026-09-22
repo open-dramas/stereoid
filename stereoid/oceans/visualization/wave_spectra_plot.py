@@ -437,6 +437,7 @@ def plot_merged_spec(B,B_lw,B_sw,k,phi,f=None):
     l4=ax1.axvline(x=k_p, color='black', linestyle='--', linewidth=2, label='k_p')
     l5=ax1.axvline(x=10*k_p, color='black', linestyle='--', linewidth=2, label='k_l')
     ax1.set_ylabel('S*k^4')
+    ax1.set_ylim((0,0.01))
     ax1.legend()
     
     if f is not None:

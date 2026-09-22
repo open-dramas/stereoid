@@ -45,6 +45,31 @@ def SWAN2Cartesian( E, f_s, phi_s, kx, ky, dks ):
 
     return S
 
+
+# fits a power-law tail on the last resolved bins of each direction and uses it
+# to extend the spectrum beyond the model's resolved wavenumber range, instead
+# of leaving the hard zero left by griddata's NaN fill outside its convex hull
+def _extrapolate_tail( S, k, k_resolved_max, tail_decay=-5.0, k_max_factor=3.0, n_fit=5 ):
+    S = S.copy()
+    k_cutoff = k_max_factor * k_resolved_max
+    for i in range(S.shape[0]):
+        row_k = k[i, :]
+        row_S = S[i, :]
+        valid = np.logical_and(row_S > 0, row_k <= k_resolved_max)
+        idx_valid = np.where(valid)[0]
+        if idx_valid.size < 2:
+            continue
+        idx_fit = idx_valid[-n_fit:]
+        slope, _ = np.polyfit(np.log(row_k[idx_fit]), np.log(row_S[idx_fit]), 1)
+        slope = min(slope, tail_decay)  # never let a noisy fit grow the tail outward
+        k_last = row_k[idx_valid[-1]]
+        S_last = row_S[idx_valid[-1]]
+        beyond = np.logical_and(row_k > k_last, row_k <= k_cutoff)
+        row_S[beyond] = S_last * (row_k[beyond] / k_last) ** slope
+        S[i, :] = row_S
+    return S
+
+
 # scales and interpolated a polar SWAN-type spectrum (f,phi) to another polar (k,phi) spectrum
 # assumes deep-water conditions
 def SWAN2Polar( E, f_s, phi_s, k, phi ):
@@ -94,6 +119,12 @@ def SWAN2Polar( E, f_s, phi_s, k, phi ):
     I = np.logical_and( E_int == E_int, k != 0 )
     sc = 1 / (2 * k) * np.sqrt( g / k ) * 180 / np.pi / (2 * np.pi)
     S = np.where( I, E_int * sc, 0 )
+
+    # smoothly extend the tail beyond the model's resolved wavenumber range
+    # instead of the hard zero left by griddata's NaN fill, to avoid a
+    # discontinuity in the curvature spectrum at the long/short-wave merge
+    k_resolved_max = np.max(k_s)
+    S = _extrapolate_tail(S, k, k_resolved_max)
 
     return S
 

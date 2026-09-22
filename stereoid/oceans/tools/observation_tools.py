@@ -97,16 +97,14 @@ def compute_rotation_polar(alpha_rot: float, ws: dict):
     S=ws['S']
     phi=ws['phi']
     phi_int=phi-alpha_rot
-    S_int = np.zeros(S.shape)
 
     # interpolation in polar coordinates is tricky due to wrapping, we will do this copying the spectrum a few times
-    # it is a bit excessive, so we can speed it up
     phi=np.append(np.append(phi-2*np.pi,phi),phi+2*np.pi)
     S=np.vstack((S,S,S))
 
-    # interpolate line-by-line
-    for i in range(0,S.shape[1]):
-        f = interpolate.interp1d(phi,S[:,i])
-        S_int[:,i]=f(phi_int)
+    # interpolate all k-columns at once (avoids a Python loop + interp1d object per column,
+    # this is called per-pixel so it dominated runtime)
+    f = interpolate.interp1d(phi, S, axis=0)
+    S_int = f(phi_int)
 
     return S_int
