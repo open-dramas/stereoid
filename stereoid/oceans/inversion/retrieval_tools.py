@@ -3,6 +3,7 @@ from scipy.constants import g
 from scipy.ndimage import gaussian_filter
 from scipy.signal import medfilt
 import xarray as xr
+import matplotlib.pyplot as plt
 
 import drama.utils as drtls # type: ignore
 from drama import constants as cnst # type: ignore
@@ -712,16 +713,15 @@ def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f
     A_b[...,2,1]    = np.sin(phi_p_b) * np.cos(phi_p_b)
     
     # Solve
-    B_a             = np.stack([nrcs_Vm_a, nrcs_VM_a, X_a], axis=-1)[..., None]
-    x_hat           = np.linalg.solve(A_a, B_a)
-    x_hat           = x_hat[...,0]
+    B_a             = np.stack([nrcs_Vm_a, nrcs_VM_a, X_a], axis=-1)
+    x_hat           = _nnls_3x3(A_a, B_a)
     nrcs_MM_r_a     = x_hat[...,0]
     nrcs_s_a        = x_hat[...,1]
     nrcs_Mm_a       = x_hat[...,2]
 
-    B_b             = np.stack([nrcs_Vm_b, nrcs_VM_b, X_b], axis=-1)[..., None]
+    B_b             = np.stack([nrcs_Vm_b, nrcs_VM_b, X_b], axis=-1)
+    x_hat           = _nnls_3x3(A_b, B_b)
     x_hat           = np.linalg.solve(A_b, B_b)
-    x_hat           = x_hat[...,0]
     nrcs_MM_r_b     = x_hat[...,0]
     nrcs_s_b        = x_hat[...,1]
     nrcs_Mm_b       = x_hat[...,2]
@@ -730,6 +730,12 @@ def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f
     nrcs_MM_r       = np.stack([nrcs_MM_r_a, nrcs_MM_r_b], axis=-1)
     nrcs_s          = np.stack([nrcs_s_a, nrcs_s_b], axis=-1)
     nrcs_Mm         = np.stack([nrcs_Mm_a, nrcs_Mm_b], axis=-1)
+    
+    # Remove invalid results
+    valid           = ((nrcs_MM_r >= 0) & (nrcs_s >= 0) & (nrcs_Mm >= 0))
+    nrcs_MM_r       = np.where(valid, nrcs_MM_r, np.nan)
+    nrcs_s          = np.where(valid, nrcs_s, np.nan)
+    nrcs_Mm         = np.where(valid, nrcs_Mm, np.nan)
     
     return nrcs_MM_r, nrcs_s, nrcs_Mm
 
@@ -781,12 +787,18 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     # Pointwise LUT lookup: inc/fetch are broadcast onto a shared 'point' dim so
     # xarray does not build an outer-product grid between the two coordinates
     inc_b, fetch_b  = np.broadcast_arrays(inc, fetch)
-    inc_pt          = xr.DataArray(inc_b.ravel(), dims='point')
-    fetch_pt        = xr.DataArray(fetch_b.ravel(), dims='point')
 
     # Doppler ratios
     dop_lut         = xr.open_dataset(getattr(par,'dop_lut_file'))
-    k_r_a           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='nearest').sel(sat='HA').values.reshape(inc_b.shape)
+
+    # interp() returns NaN for query points outside the LUT coordinate range;
+    # clip to the LUT bounds so out-of-range/invalid fetch estimates don't propagate NaNs
+    inc_clip        = np.clip(inc_b, dop_lut['incidence'].values.min(), dop_lut['incidence'].values.max())
+    fetch_clip      = np.clip(np.nan_to_num(fetch_b, nan=0.0, posinf=dop_lut['fetch'].values.max(), neginf=0.0),
+                               dop_lut['fetch'].values.min(), dop_lut['fetch'].values.max())
+    inc_pt          = xr.DataArray(inc_clip.ravel(), dims='point')
+    fetch_pt        = xr.DataArray(fetch_clip.ravel(), dims='point')
+    k_r_a           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HA').values.reshape(inc_b.shape)
     k_r_b           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HB').values.reshape(inc_b.shape)
     k_s_a           = dop_lut['k_s_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HA').values.reshape(inc_b.shape)
     k_s_b           = dop_lut['k_s_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HB').values.reshape(inc_b.shape)
@@ -798,3 +810,43 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
 
     return wave_dop
 
+def _nnls_3x3(matrix, values):
+    """Solve independent 3-by-3 least-squares systems with x >= 1e-4.
+    This thing prevents the NRCS decomposition from coming up with negative solutions
+    """
+    minimum = 1e-4
+    matrix = np.asarray(matrix)
+    values = np.asarray(values)
+    original_shape = np.broadcast_shapes(matrix.shape[:-2], values.shape[:-1])
+    matrix = np.broadcast_to(matrix, original_shape + (3, 3)).reshape(-1, 3, 3)
+    values = np.broadcast_to(values, original_shape + (3,)).reshape(-1, 3)
+    minimum_solution = np.full_like(values, minimum, dtype=np.result_type(matrix, values, float))
+    shifted_values = values - np.einsum('nij,nj->ni', matrix, minimum_solution)
+    solution = np.zeros_like(values, dtype=np.result_type(matrix, values, float))
+    best_residual = np.full(values.shape[0], np.inf, dtype=solution.dtype)
+
+    for active in ((), (0,), (1,), (2,), (0, 1), (0, 2), (1, 2), (0, 1, 2)):
+        candidate = np.zeros_like(solution)
+        if active:
+            columns = np.array(active)
+            active_matrix = matrix[:, :, columns]
+            gram = np.einsum('nki,nkj->nij', active_matrix, active_matrix)
+            rhs = np.einsum('nki,nk->ni', active_matrix, shifted_values)
+            if len(active) == 1:
+                active_solution = rhs / gram[:, 0, 0, None]
+            else:
+                active_solution = np.linalg.solve(gram, rhs[..., None])[..., 0]
+            feasible = np.all(active_solution >= 0, axis=1)
+            candidate[:, columns] = np.maximum(active_solution, 0.0)
+        else:
+            feasible = np.ones(values.shape[0], dtype=bool)
+
+        candidate += minimum_solution
+        residual = np.sum((np.einsum('nij,nj->ni', matrix, candidate) - values) ** 2, axis=1)
+        update = feasible & (residual < best_residual)
+        solution[update] = candidate[update]
+        best_residual[update] = residual[update]
+
+    invalid = ~np.isfinite(best_residual)
+    solution[invalid] = np.nan
+    return solution.reshape(original_shape + (3,))

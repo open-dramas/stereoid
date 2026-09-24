@@ -34,6 +34,10 @@ def write_report_inv(params_inv,params_fwd):
     output_pdf      = os.path.join(run_dir,f'swb_report_inv_{tnowshort}.pdf')
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     
+    # Intermediate
+    int_file        = f'intermediate_vars_nonoise_{pattern}.nc'
+    int_path        = os.path.join(run_dir,'intermediate',int_file)
+    
     # Level 1
     nrcs_file       = f'NRCS_{pattern}.nc'
     dop_file        = f'GDC_{pattern}.nc'
@@ -374,7 +378,7 @@ def write_report_inv(params_inv,params_fwd):
         ]))
         
         # Title
-        elements.append(Paragraph("Wave-Doppler", styles["Heading2"]))
+        elements.append(Paragraph("Wave-Doppler (single-pol estimate)", styles["Heading2"]))
         elements.append(Spacer(1, 5))
         elements.append(table)
 
@@ -414,6 +418,10 @@ def write_report_inv(params_inv,params_fwd):
     
     # Pol decomposition
     if getattr(params_inv,'pol') == 'dual':
+        
+        int_data = xr.open_dataset(int_path)
+        l2Data['wave_dop_err'] = l2Data['wave_dop_dp'] - int_data['wave_dop'].sel(pol='M')
+        
         elements.append(PageBreak())
         elements.append(Paragraph("NRCS Decomposition", styles["Heading2"]))
         
@@ -453,14 +461,22 @@ def write_report_inv(params_inv,params_fwd):
         elements.append(PageBreak())
         elements.append(Paragraph("Polarimetric wave-Doppler estimation", styles["Heading2"]))
         
-        wd_pol_HA   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler (Hz)", "HA"], cblabelcolor='white')
-        wd_pol_HB   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler (Hz)", "HB"], cblabelcolor='white')
+        wd_pol_HA_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HA', pol='M', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HB', pol='M', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HB"], cblabelcolor='black')
+        wd_pol_HA   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HB"], cblabelcolor='black')
+        wd_pol_HA_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HA', vmin=-10, vmax=10, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HB', vmin=-10, vmax=10, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HB"], cblabelcolor='black')
 
         wd_pol_HA_i = add_fig_to_pdf(wd_pol_HA, max_width=width)
         wd_pol_HB_i = add_fig_to_pdf(wd_pol_HB, max_width=width)
+        wd_pol_HA_true_i = add_fig_to_pdf(wd_pol_HA_true, max_width=width)
+        wd_pol_HB_true_i = add_fig_to_pdf(wd_pol_HB_true, max_width=width)
+        wd_pol_HA_err_i = add_fig_to_pdf(wd_pol_HA_err, max_width=width)
+        wd_pol_HB_err_i = add_fig_to_pdf(wd_pol_HB_err, max_width=width)
         
         # Create table for images
-        data = [[wd_pol_HA_i, wd_pol_HB_i]]
+        data = [[wd_pol_HA_true_i, wd_pol_HA_i, wd_pol_HA_err_i],[ wd_pol_HB_true_i, wd_pol_HB_i,  wd_pol_HB_err_i]]
         table = Table(data, colWidths=[width, width])  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
@@ -697,9 +713,9 @@ def write_report_inv(params_inv,params_fwd):
     lon80       = l2Data['longitude'].sel(grg=grg80,az=az80).values
 
     # Read wave spectra
-    ws          = scene_tools.read_wave_spectra(params_fwd, rot_angle=np.mean(rot_angle))
-    ws20_fig    = wsplt.plot_polar_efth(ws,lat=lat20,lon=lon20,style='nautical',db=True, vmin=-40, vmax=-10)
-    ws80_fig    = wsplt.plot_polar_efth(ws,lat=lat80,lon=lon80,style='nautical',db=True, vmin=-40, vmax=-10)
+    # ws          = scene_tools.read_wave_spectra(params_fwd, rot_angle=np.mean(rot_angle))
+    # ws20_fig    = wsplt.plot_polar_efth(ws,lat=lat20,lon=lon20,style='nautical',db=True, vmin=-40, vmax=-10)
+    # ws80_fig    = wsplt.plot_polar_efth(ws,lat=lat80,lon=lon80,style='nautical',db=True, vmin=-40, vmax=-10)
     
     # # Read SAR cross-spectra
     # if 'ICSM' in getattr(params_fwd, 'l1_variables'):
@@ -712,21 +728,21 @@ def write_report_inv(params_inv,params_fwd):
     #     j_idx, i_idx    = np.unravel_index(idx, dist.shape)
     #     wsplt.plot_sar_spec(xspec,'crspec',i_idx,j_idx,'HA','M',halved=True)
     
-    ws20_i = add_fig_to_pdf(ws20_fig, max_width=width*0.8)
-    ws80_i = add_fig_to_pdf(ws80_fig, max_width=width*0.8)
+    # ws20_i = add_fig_to_pdf(ws20_fig, max_width=width*0.8)
+    # ws80_i = add_fig_to_pdf(ws80_fig, max_width=width*0.8)
     
     # Create table for images
-    data = [[ws20_i, ws80_i]]
-    table = Table(data, colWidths=[width, width])  # same widths as max_width
-    table.setStyle(TableStyle([
-        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
-        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
-        ('LEFTPADDING', (0,0), (-1,-1), 0),
-        ('RIGHTPADDING', (0,0), (-1,-1), 0),
-        ('TOPPADDING', (0,0), (-1,-1), 0),
-        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
-    ]))
-    elements.append(table)
+    # data = [[ws20_i, ws80_i]]
+    # table = Table(data, colWidths=[width, width])  # same widths as max_width
+    # table.setStyle(TableStyle([
+    #     ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+    #     ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+    #     ('LEFTPADDING', (0,0), (-1,-1), 0),
+    #     ('RIGHTPADDING', (0,0), (-1,-1), 0),
+    #     ('TOPPADDING', (0,0), (-1,-1), 0),
+    #     ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    # ]))
+    # elements.append(table)
     
     # === Print forward model parameter file values ===
     elements.append(PageBreak())
