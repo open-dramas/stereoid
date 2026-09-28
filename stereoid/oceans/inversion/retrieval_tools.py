@@ -39,9 +39,6 @@ def retrieve_wind(
     lat         = l1['lat'].mean().values
     az          = l1['az'].values
     grg         = l1['grg'].values
-    macs        = l1['macs'].values
-    cut_off     = l1['cut_off'].values
-    dop         = l1['dop'].values
     
     # Filter regions where the forward model has failed
     # Wave breaking fraction cannot physically be > 1, very unlikely to be > 0.5
@@ -53,6 +50,11 @@ def retrieve_wind(
     pol_ratio   = l1['nrcs'].sel(pol='m')/l1['nrcs'].sel(pol='M')
     mask        = (pol_ratio > 0.1).any(dim=('sat')) # -10 dB
     l1          = l1.where(~mask)
+
+    # Extracted after masking so failed/filtered pixels are NaN here too, not just in nrcs
+    macs        = l1['macs'].values
+    cut_off     = l1['cut_off'].values
+    dop         = l1['dop'].values
     nrcs        = l1['nrcs']
     
     if pol == 'dual':
@@ -275,6 +277,8 @@ def retrieval_3(
         nrcs                = nrcs_MM_r
         nrcs_f              = nrcs.reshape(n_pix, 2)     
         nrcs_err_mat        = np.full((n_pix, 2), np.nan, dtype=np.float32)  
+        # S1 (sat index 0) is not part of nrcs_f for dual-pol; gate validity on it separately below
+        s1_valid            = ~np.isnan(nrcs_in[:, :, 0, 1]).reshape(n_pix)
         pol_ind             = 1
         dop                 = dop_in[:, :, :, pol_ind]
         macs                = macs[:,:,:,pol_ind]
@@ -316,6 +320,9 @@ def retrieval_3(
         raise ValueError(
             "Invalid polarization chosen!"
         )
+
+    if pol != "dual":
+        s1_valid = None
         
     # Convert LUTs to numpy and cache by incidence angle to improve speed
     lut_np          = lut_tools.lut_xr2np(lut, par, fill_value=1e3)
@@ -334,11 +341,25 @@ def retrieval_3(
     u0_all          = norm0_f * cos_dir0
     v0_all          = norm0_f * sin_dir0
     valid           = ~np.any(np.isnan(nrcs_f), axis=-1)
+    if s1_valid is not None:
+        valid       = valid & s1_valid
     valid_idx       = np.where(valid)[0]
 
     # Incidence angle lookup indices
     inc_lut         = lut_np["incidence"]
     inc_idx         = np.abs(inc_lut[:, None] - inc_f[None, :]).argmin(axis=0)
+
+    # Vectorized observables/variances (avoids recomputation per pixel in the loop below)
+    den_f           = np.real(macs_f)
+    macs_tv_f       = np.divide(np.imag(macs_f), den_f, out=np.zeros_like(den_f), where=np.abs(den_f) > 1e-12)
+    var_nrcs_f      = np.maximum((sigma_nrcs_scl * nrcs_f) ** 2, 1e-12)
+    inv_var_nrcs_f  = weight_nrcs**2 / var_nrcs_f
+    var_dop         = sigma_dop ** 2
+    inv_var_dop     = weight_dop**2 / var_dop
+    var_imacs       = sigma_macs**2
+
+    # Full incidence-slice cutoff LUT, cached per incidence index (indep. of coff_ind/iwa)
+    cutoff_lut_by_inc = lut_np["cut_off"]
 
     # Wind grids
     wnd_u_grid      = lut_np["wnd_u_grid"]
@@ -362,18 +383,14 @@ def retrieval_3(
         # Observables
         nrcs_tv         = nrcs_f[pix]
         dop_tv          = dop_f[pix]
-        den             = np.real(macs_f[pix])
-        macs_tv         = np.divide(np.imag(macs_f[pix]), den, out=np.zeros_like(den), where=np.abs(den)>1e-12)
+        macs_tv         = macs_tv_f[pix]
         cutoff_tv       = cutoff_f[pix]
 
         # NRCS variance
-        var_nrcs        = (sigma_nrcs_scl * nrcs_tv) ** 2
-        var_nrcs        = np.maximum(var_nrcs, 1e-12)
-        inv_var_nrcs    = (weight_nrcs**2 / var_nrcs)
-        
-        # Doppler variance
-        var_dop         = sigma_dop ** 2
-        inv_var_dop     = (weight_dop**2 / var_dop)
+        inv_var_nrcs    = inv_var_nrcs_f[pix]
+
+        # cutoff LUT for this pixel's incidence bin, fixed across both "it" iterations below
+        cutoff_lut      = cutoff_lut_by_inc[:, :, :, inc_idx[pix], :]
 
         # Two-step retrieval: create an initial wind and iwa estimate, then iterate again  
         # use the MACS
@@ -385,8 +402,6 @@ def retrieval_3(
             nrcs_lut    = cache["nrcs"]
             dop_lut     = cache["dop"]
             macs_lut    = cache["macs"]
-            cutoff_lut  = lut_np["cut_off"][:, :, :, inc_idx[pix], :]
-            dop_lut     = cache["dop"]
 
             # NRCS cost
             nrcs_err    = nrcs_lut - nrcs_tv
@@ -394,7 +409,6 @@ def retrieval_3(
             
             # MACS cost
             macs_err    = macs_lut - macs_tv
-            var_imacs   = sigma_macs**2
             j1b         = np.sum(macs_err * macs_err * weight_macs**2 / var_imacs, axis=-1)
             
             # Doppler cost
@@ -591,7 +605,7 @@ def filter_nrcs(
 
 
 
-def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None, s1_weight=0.25):
+def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None):
     """
     Estimate total surface current vector from Doppler residuals.
     """
@@ -629,7 +643,7 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None, s1_weight=0.25):
     d_dop = l1['dop'].sel(pol=pol).values - wave_dop
 
     # Inversion
-    if getattr(par,'pol'):
+    if getattr(par,'pol') == 'dual':
         # Remove the sentinel-1 elements 
         A           = A[...,1:,:]
         d_dop       = d_dop[:,:,1:]
@@ -721,7 +735,6 @@ def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f
 
     B_b             = np.stack([nrcs_Vm_b, nrcs_VM_b, X_b], axis=-1)
     x_hat           = _nnls_3x3(A_b, B_b)
-    x_hat           = np.linalg.solve(A_b, B_b)
     nrcs_MM_r_b     = x_hat[...,0]
     nrcs_s_b        = x_hat[...,1]
     nrcs_Mm_b       = x_hat[...,2]

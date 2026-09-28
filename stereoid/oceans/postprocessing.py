@@ -3,6 +3,7 @@ import xarray as xr
 import matplotlib.pyplot as plt
 from datetime import datetime
 import os
+from html import escape
 from reportlab.lib.pagesizes import A4 
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Image, Table, TableStyle, PageBreak
 from reportlab.lib.styles import getSampleStyleSheet
@@ -14,6 +15,47 @@ import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.visualization.geo_plot as gplt
 import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
+from drama.io import cfg
+
+
+def _mission_config_table(mission_config_file, doc, styles):
+    mission_config = cfg.ConfigFile(mission_config_file)
+    normal = styles["BodyText"]
+    rows = [[
+        Paragraph("Section", normal),
+        Paragraph("Parameter", normal),
+        Paragraph("Value", normal),
+    ]]
+
+    for section_name in mission_config.sections:
+        if not isinstance(section_name, str):
+            continue
+        section = getattr(mission_config, section_name)
+        for parameter_name in section.elements:
+            value = getattr(section, parameter_name)
+            if isinstance(value, np.ndarray):
+                value = np.array2string(value, separator=", ")
+            rows.append([
+                Paragraph(escape(section_name), normal),
+                Paragraph(escape(parameter_name), normal),
+                Paragraph(escape(str(value)).replace("\n", "<br/>"), normal),
+            ])
+
+    table = Table(
+        rows,
+        colWidths=[0.22 * doc.width, 0.28 * doc.width, 0.50 * doc.width],
+        repeatRows=1,
+    )
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    return table
 
 def write_report_inv(params_inv,params_fwd):
     
@@ -33,7 +75,7 @@ def write_report_inv(params_inv,params_fwd):
     run_dir         = getattr(params_inv,'run_dir')
     output_pdf      = os.path.join(run_dir,f'swb_report_inv_{tnowshort}.pdf')
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
-    
+
     # Intermediate
     int_file        = f'intermediate_vars_nonoise_{pattern}.nc'
     int_path        = os.path.join(run_dir,'intermediate',int_file)
@@ -185,9 +227,14 @@ def write_report_inv(params_inv,params_fwd):
     plt.ylabel('Estimated wind speed (m/s)')
     plt.xlim([0,18])
     plt.ylim([0,18])
-    wnd_scat_i   = add_fig_to_pdf(wnd_scat, max_width=3*width)
+    wind_ticks = np.arange(0, 19, 2)
+    plt.xticks(wind_ticks)
+    plt.yticks(wind_ticks)
+    plt.gca().set_aspect('equal', adjustable='box')
+    scatter_width = 2.8 * width
+    wnd_scat_i   = add_fig_to_pdf(wnd_scat, max_width=scatter_width, left=0.15)
     data = [[wnd_scat_i]]
-    table = Table(data, colWidths=3*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
+    table = Table(data, colWidths=scatter_width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
         ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -282,10 +329,15 @@ def write_report_inv(params_inv,params_fwd):
     plt.ylabel('Estimated TSC (m/s)')
     plt.xlim([0,1.5])
     plt.ylim([0,1.5])
+    tsc_ticks = np.arange(0, 1.51, 0.25)
+    plt.xticks(tsc_ticks)
+    plt.yticks(tsc_ticks)
+    plt.gca().set_aspect('equal', adjustable='box')
    
-    tsc_scat_i = add_fig_to_pdf(tsc_scat, max_width=3*width, max_height=3*width)
+    scatter_width = 2.8 * width
+    tsc_scat_i = add_fig_to_pdf(tsc_scat, max_width=scatter_width, max_height=3*width, left=0.15)
     data = [[tsc_scat_i]]
-    table = Table(data, colWidths=3*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
+    table = Table(data, colWidths=scatter_width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
         ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -418,10 +470,8 @@ def write_report_inv(params_inv,params_fwd):
     
     # Pol decomposition
     if getattr(params_inv,'pol') == 'dual':
-        
         int_data = xr.open_dataset(int_path)
         l2Data['wave_dop_err'] = l2Data['wave_dop_dp'] - int_data['wave_dop'].sel(pol='M')
-        
         elements.append(PageBreak())
         elements.append(Paragraph("NRCS Decomposition", styles["Heading2"]))
         
@@ -463,8 +513,8 @@ def write_report_inv(params_inv,params_fwd):
         
         wd_pol_HA_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HA', pol='M', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HA"], cblabelcolor='black')
         wd_pol_HB_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HB', pol='M', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HB"], cblabelcolor='black')
-        wd_pol_HA   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HA"], cblabelcolor='black')
-        wd_pol_HB   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HB"], cblabelcolor='black')
+        wd_pol_HA = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HB"], cblabelcolor='black')
         wd_pol_HA_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HA', vmin=-10, vmax=10, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HA"], cblabelcolor='black')
         wd_pol_HB_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HB', vmin=-10, vmax=10, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HB"], cblabelcolor='black')
 
@@ -476,8 +526,11 @@ def write_report_inv(params_inv,params_fwd):
         wd_pol_HB_err_i = add_fig_to_pdf(wd_pol_HB_err, max_width=width)
         
         # Create table for images
-        data = [[wd_pol_HA_true_i, wd_pol_HA_i, wd_pol_HA_err_i],[ wd_pol_HB_true_i, wd_pol_HB_i,  wd_pol_HB_err_i]]
-        table = Table(data, colWidths=[width, width])  # same widths as max_width
+        data = [
+            [wd_pol_HA_true_i, wd_pol_HA_i, wd_pol_HA_err_i],
+            [wd_pol_HB_true_i, wd_pol_HB_i, wd_pol_HB_err_i],
+        ]
+        table = Table(data, colWidths=[width, width, width])
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -840,6 +893,12 @@ def write_report_inv(params_inv,params_fwd):
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
     ]))
     elements.append(table)
+
+    elements.append(PageBreak())
+    elements.append(Paragraph("Mission configuration parameters", styles["Heading2"]))
+    elements.append(_mission_config_table(
+        getattr(params_inv, 'mission_config_file'), doc, styles
+    ))
 
     # === Build PDF ===
     doc.build(elements)
@@ -1300,13 +1359,19 @@ def write_report_fwd(params_fwd):
     ]))
     elements.append(table)
 
+    elements.append(PageBreak())
+    elements.append(Paragraph("Mission configuration parameters", styles["Heading2"]))
+    elements.append(_mission_config_table(
+        getattr(params_fwd, 'mission_config_file'), doc, styles
+    ))
+
 
     # === Build PDF ===
     doc.build(elements)
     print(f"PDF report created: {output_pdf}")
 
 
-def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150):
+def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150, left=0.01):
     """
     Convert a Matplotlib figure to a ReportLab Image that fits inside
     max_width x max_height points, preserving the figure's aspect ratio.
@@ -1314,11 +1379,15 @@ def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150):
     # Save figure to in-memory buffer
     buf = io.BytesIO()
     fig.subplots_adjust(
-        left=0.01,   # space for y-axis ticks
+        left=left,
         right=0.8,  # space for colorbar / labels
         bottom=0.1, # space for x-axis ticks
         top=0.95     # space for title / top labels
     )
+    if fig.axes and hasattr(fig.axes[0], 'gridlines'):
+        map_axis = fig.axes[0]
+        _, y0, _, axis_height = map_axis.get_position().bounds
+        map_axis.set_position([0.08, y0, 0.78, axis_height])
     fig.savefig(buf, format='png', dpi=dpi, pad_inches=0.05)
     plt.close(fig)
     buf.seek(0)
