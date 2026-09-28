@@ -3,6 +3,7 @@ from scipy.constants import g
 from scipy.ndimage import gaussian_filter
 from scipy.signal import medfilt
 import xarray as xr
+import matplotlib.pyplot as plt
 
 import drama.utils as drtls # type: ignore
 from drama import constants as cnst # type: ignore
@@ -67,9 +68,9 @@ def retrieve_wind(
     if dir0 is None or norm0 is None:
         dir0    = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
         norm0   = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
-    else:
-        mask    = xr.DataArray((norm0 < 4), dims=('az', 'grg'))
-        nrcs    = nrcs.where(~mask)
+    # else:
+        # mask    = xr.DataArray((norm0 < 4), dims=('az', 'grg'))
+        # nrcs    = nrcs.where(~mask)
     
     nrcs        = nrcs.values    
     wnd_dir0    = dir0.copy()
@@ -274,6 +275,8 @@ def retrieval_3(
         nrcs                = nrcs_MM_r
         nrcs_f              = nrcs.reshape(n_pix, 2)     
         nrcs_err_mat        = np.full((n_pix, 2), np.nan, dtype=np.float32)  
+        # S1 (sat index 0) is not part of nrcs_f for dual-pol; gate validity on it separately below
+        s1_valid            = ~np.isnan(nrcs_in[:, :, 0, 1]).reshape(n_pix)
         pol_ind             = 1
         dop                 = dop_in[:, :, :, pol_ind]
         macs                = macs[:,:,:,pol_ind]
@@ -315,6 +318,9 @@ def retrieval_3(
         raise ValueError(
             "Invalid polarization chosen!"
         )
+    
+    if pol != "dual":
+        s1_valid = None
         
     # Convert LUTs to numpy and cache by incidence angle to improve speed
     lut_np          = lut_tools.lut_xr2np(lut, par, fill_value=1e3)
@@ -333,11 +339,25 @@ def retrieval_3(
     u0_all          = norm0_f * cos_dir0
     v0_all          = norm0_f * sin_dir0
     valid           = ~np.any(np.isnan(nrcs_f), axis=-1)
+    if s1_valid is not None:
+        valid       = valid & s1_valid
     valid_idx       = np.where(valid)[0]
 
     # Incidence angle lookup indices
     inc_lut         = lut_np["incidence"]
     inc_idx         = np.abs(inc_lut[:, None] - inc_f[None, :]).argmin(axis=0)
+
+    # Vectorized observables/variances (avoids recomputation per pixel in the loop below)
+    den_f           = np.real(macs_f)
+    macs_tv_f       = np.divide(np.imag(macs_f), den_f, out=np.zeros_like(den_f), where=np.abs(den_f) > 1e-12)
+    var_nrcs_f      = np.maximum((sigma_nrcs_scl * nrcs_f) ** 2, 1e-12)
+    inv_var_nrcs_f  = weight_nrcs**2 / var_nrcs_f
+    var_dop         = sigma_dop ** 2
+    inv_var_dop     = weight_dop**2 / var_dop
+    var_imacs       = sigma_macs**2
+
+    # Full incidence-slice cutoff LUT, cached per incidence index (indep. of coff_ind/iwa)
+    cutoff_lut_by_inc = lut_np["cut_off"]
 
     # Wind grids
     wnd_u_grid      = lut_np["wnd_u_grid"]
@@ -361,18 +381,14 @@ def retrieval_3(
         # Observables
         nrcs_tv         = nrcs_f[pix]
         dop_tv          = dop_f[pix]
-        den             = np.real(macs_f[pix])
-        macs_tv         = np.divide(np.imag(macs_f[pix]), den, out=np.zeros_like(den), where=np.abs(den)>1e-12)
+        macs_tv         = macs_tv_f[pix]
         cutoff_tv       = cutoff_f[pix]
 
         # NRCS variance
-        var_nrcs        = (sigma_nrcs_scl * nrcs_tv) ** 2
-        var_nrcs        = np.maximum(var_nrcs, 1e-12)
-        inv_var_nrcs    = (weight_nrcs**2 / var_nrcs)
-        
-        # Doppler variance
-        var_dop         = sigma_dop ** 2
-        inv_var_dop     = (weight_dop**2 / var_dop)
+        inv_var_nrcs    = inv_var_nrcs_f[pix]
+
+        # cutoff LUT for this pixel's incidence bin, fixed across both "it" iterations below
+        cutoff_lut      = cutoff_lut_by_inc[:, :, :, inc_idx[pix], :]
 
         # Two-step retrieval: create an initial wind and iwa estimate, then iterate again  
         # use the MACS
@@ -384,8 +400,6 @@ def retrieval_3(
             nrcs_lut    = cache["nrcs"]
             dop_lut     = cache["dop"]
             macs_lut    = cache["macs"]
-            cutoff_lut  = lut_np["cut_off"][:, :, :, inc_idx[pix], :]
-            dop_lut     = cache["dop"]
 
             # NRCS cost
             nrcs_err    = nrcs_lut - nrcs_tv
@@ -393,7 +407,6 @@ def retrieval_3(
             
             # MACS cost
             macs_err    = macs_lut - macs_tv
-            var_imacs   = sigma_macs**2
             j1b         = np.sum(macs_err * macs_err * weight_macs**2 / var_imacs, axis=-1)
             
             # Doppler cost
@@ -712,16 +725,14 @@ def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f
     A_b[...,2,1]    = np.sin(phi_p_b) * np.cos(phi_p_b)
     
     # Solve
-    B_a             = np.stack([nrcs_Vm_a, nrcs_VM_a, X_a], axis=-1)[..., None]
-    x_hat           = np.linalg.solve(A_a, B_a)
-    x_hat           = x_hat[...,0]
+    B_a             = np.stack([nrcs_Vm_a, nrcs_VM_a, X_a], axis=-1)
+    x_hat           = _nnls_3x3(A_a, B_a)
     nrcs_MM_r_a     = x_hat[...,0]
     nrcs_s_a        = x_hat[...,1]
     nrcs_Mm_a       = x_hat[...,2]
 
-    B_b             = np.stack([nrcs_Vm_b, nrcs_VM_b, X_b], axis=-1)[..., None]
-    x_hat           = np.linalg.solve(A_b, B_b)
-    x_hat           = x_hat[...,0]
+    B_b             = np.stack([nrcs_Vm_b, nrcs_VM_b, X_b], axis=-1)
+    x_hat           = _nnls_3x3(A_b, B_b)
     nrcs_MM_r_b     = x_hat[...,0]
     nrcs_s_b        = x_hat[...,1]
     nrcs_Mm_b       = x_hat[...,2]
@@ -730,6 +741,12 @@ def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f
     nrcs_MM_r       = np.stack([nrcs_MM_r_a, nrcs_MM_r_b], axis=-1)
     nrcs_s          = np.stack([nrcs_s_a, nrcs_s_b], axis=-1)
     nrcs_Mm         = np.stack([nrcs_Mm_a, nrcs_Mm_b], axis=-1)
+    
+    # Remove invalid results
+    valid           = ((nrcs_MM_r >= 0) & (nrcs_s >= 0) & (nrcs_Mm >= 0))
+    nrcs_MM_r       = np.where(valid, nrcs_MM_r, np.nan)
+    nrcs_s          = np.where(valid, nrcs_s, np.nan)
+    nrcs_Mm         = np.where(valid, nrcs_Mm, np.nan)
     
     return nrcs_MM_r, nrcs_s, nrcs_Mm
 
@@ -781,12 +798,18 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     # Pointwise LUT lookup: inc/fetch are broadcast onto a shared 'point' dim so
     # xarray does not build an outer-product grid between the two coordinates
     inc_b, fetch_b  = np.broadcast_arrays(inc, fetch)
-    inc_pt          = xr.DataArray(inc_b.ravel(), dims='point')
-    fetch_pt        = xr.DataArray(fetch_b.ravel(), dims='point')
 
     # Doppler ratios
     dop_lut         = xr.open_dataset(getattr(par,'dop_lut_file'))
-    k_r_a           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='nearest').sel(sat='HA').values.reshape(inc_b.shape)
+
+    # interp() returns NaN for query points outside the LUT coordinate range;
+    # clip to the LUT bounds so out-of-range/invalid fetch estimates don't propagate NaNs
+    inc_clip        = np.clip(inc_b, dop_lut['incidence'].values.min(), dop_lut['incidence'].values.max())
+    fetch_clip      = np.clip(np.nan_to_num(fetch_b, nan=0.0, posinf=dop_lut['fetch'].values.max(), neginf=0.0),
+                               dop_lut['fetch'].values.min(), dop_lut['fetch'].values.max())
+    inc_pt          = xr.DataArray(inc_clip.ravel(), dims='point')
+    fetch_pt        = xr.DataArray(fetch_clip.ravel(), dims='point')
+    k_r_a           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HA').values.reshape(inc_b.shape)
     k_r_b           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HB').values.reshape(inc_b.shape)
     k_s_a           = dop_lut['k_s_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HA').values.reshape(inc_b.shape)
     k_s_b           = dop_lut['k_s_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HB').values.reshape(inc_b.shape)
@@ -798,3 +821,43 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
 
     return wave_dop
 
+def _nnls_3x3(matrix, values):
+    """Solve independent 3-by-3 least-squares systems with x >= 1e-4.
+    This thing prevents the NRCS decomposition from coming up with negative solutions
+    """
+    minimum = 1e-4
+    matrix = np.asarray(matrix)
+    values = np.asarray(values)
+    original_shape = np.broadcast_shapes(matrix.shape[:-2], values.shape[:-1])
+    matrix = np.broadcast_to(matrix, original_shape + (3, 3)).reshape(-1, 3, 3)
+    values = np.broadcast_to(values, original_shape + (3,)).reshape(-1, 3)
+    minimum_solution = np.full_like(values, minimum, dtype=np.result_type(matrix, values, float))
+    shifted_values = values - np.einsum('nij,nj->ni', matrix, minimum_solution)
+    solution = np.zeros_like(values, dtype=np.result_type(matrix, values, float))
+    best_residual = np.full(values.shape[0], np.inf, dtype=solution.dtype)
+
+    for active in ((), (0,), (1,), (2,), (0, 1), (0, 2), (1, 2), (0, 1, 2)):
+        candidate = np.zeros_like(solution)
+        if active:
+            columns = np.array(active)
+            active_matrix = matrix[:, :, columns]
+            gram = np.einsum('nki,nkj->nij', active_matrix, active_matrix)
+            rhs = np.einsum('nki,nk->ni', active_matrix, shifted_values)
+            if len(active) == 1:
+                active_solution = rhs / gram[:, 0, 0, None]
+            else:
+                active_solution = np.linalg.solve(gram, rhs[..., None])[..., 0]
+            feasible = np.all(active_solution >= 0, axis=1)
+            candidate[:, columns] = np.maximum(active_solution, 0.0)
+        else:
+            feasible = np.ones(values.shape[0], dtype=bool)
+
+        candidate += minimum_solution
+        residual = np.sum((np.einsum('nij,nj->ni', matrix, candidate) - values) ** 2, axis=1)
+        update = feasible & (residual < best_residual)
+        solution[update] = candidate[update]
+        best_residual[update] = residual[update]
+
+    invalid = ~np.isfinite(best_residual)
+    solution[invalid] = np.nan
+    return solution.reshape(original_shape + (3,))

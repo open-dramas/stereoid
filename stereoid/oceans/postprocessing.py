@@ -178,9 +178,14 @@ def write_report_inv(params_inv,params_fwd):
     plt.ylabel('Estimated wind speed (m/s)')
     plt.xlim([0,18])
     plt.ylim([0,18])
-    wnd_scat_i   = add_fig_to_pdf(wnd_scat, max_width=3*width)
+    wind_ticks = np.arange(0, 19, 2)
+    plt.xticks(wind_ticks)
+    plt.yticks(wind_ticks)
+    plt.gca().set_aspect('equal', adjustable='box')
+    scatter_width = 2.8 * width
+    wnd_scat_i   = add_fig_to_pdf(wnd_scat, max_width=scatter_width, left=0.15)
     data = [[wnd_scat_i]]
-    table = Table(data, colWidths=3*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
+    table = Table(data, colWidths=scatter_width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
         ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -275,10 +280,15 @@ def write_report_inv(params_inv,params_fwd):
     plt.ylabel('Estimated TSC (m/s)')
     plt.xlim([0,1.5])
     plt.ylim([0,1.5])
+    tsc_ticks = np.arange(0, 1.51, 0.25)
+    plt.xticks(tsc_ticks)
+    plt.yticks(tsc_ticks)
+    plt.gca().set_aspect('equal', adjustable='box')
    
-    tsc_scat_i = add_fig_to_pdf(tsc_scat, max_width=3*width, max_height=3*width)
+    scatter_width = 2.8 * width
+    tsc_scat_i = add_fig_to_pdf(tsc_scat, max_width=scatter_width, max_height=3*width, left=0.15)
     data = [[tsc_scat_i]]
-    table = Table(data, colWidths=3*width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
+    table = Table(data, colWidths=scatter_width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
         ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -1234,7 +1244,7 @@ def write_report_fwd(params_fwd):
     print(f"PDF report created: {output_pdf}")
 
 
-def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150):
+def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150, left=0.01):
     """
     Convert a Matplotlib figure to a ReportLab Image that fits inside
     max_width x max_height points, preserving the figure's aspect ratio.
@@ -1242,11 +1252,15 @@ def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150):
     # Save figure to in-memory buffer
     buf = io.BytesIO()
     fig.subplots_adjust(
-        left=0.01,   # space for y-axis ticks
+        left=left,
         right=0.8,  # space for colorbar / labels
         bottom=0.1, # space for x-axis ticks
         top=0.95     # space for title / top labels
     )
+    if fig.axes and hasattr(fig.axes[0], 'gridlines'):
+        map_axis = fig.axes[0]
+        _, y0, _, axis_height = map_axis.get_position().bounds
+        map_axis.set_position([0.08, y0, 0.78, axis_height])
     fig.savefig(buf, format='png', dpi=dpi, pad_inches=0.05)
     plt.close(fig)
     buf.seek(0)
