@@ -3,6 +3,7 @@ import xarray as xr
 import matplotlib.pyplot as plt
 from datetime import datetime
 import os
+from html import escape
 from reportlab.lib.pagesizes import A4 
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Image, Table, TableStyle, PageBreak
 from reportlab.lib.styles import getSampleStyleSheet
@@ -12,6 +13,47 @@ import io
 
 import stereoid.oceans.visualization.geo_plot as gplt
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
+from drama.io import cfg
+
+
+def _mission_config_table(mission_config_file, doc, styles):
+    mission_config = cfg.ConfigFile(mission_config_file)
+    normal = styles["BodyText"]
+    rows = [[
+        Paragraph("Section", normal),
+        Paragraph("Parameter", normal),
+        Paragraph("Value", normal),
+    ]]
+
+    for section_name in mission_config.sections:
+        if not isinstance(section_name, str):
+            continue
+        section = getattr(mission_config, section_name)
+        for parameter_name in section.elements:
+            value = getattr(section, parameter_name)
+            if isinstance(value, np.ndarray):
+                value = np.array2string(value, separator=", ")
+            rows.append([
+                Paragraph(escape(section_name), normal),
+                Paragraph(escape(parameter_name), normal),
+                Paragraph(escape(str(value)).replace("\n", "<br/>"), normal),
+            ])
+
+    table = Table(
+        rows,
+        colWidths=[0.22 * doc.width, 0.28 * doc.width, 0.50 * doc.width],
+        repeatRows=1,
+    )
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    return table
 
 def write_report_inv(params_inv,params_fwd):
     
@@ -31,6 +73,10 @@ def write_report_inv(params_inv,params_fwd):
     run_dir         = getattr(params_inv,'run_dir')
     output_pdf      = os.path.join(run_dir,f'swb_report_inv_{tnowshort}.pdf')
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
+
+    # Intermediate forward-model data used for polarimetric comparisons
+    int_file        = f'intermediate_vars_nonoise_{pattern}.nc'
+    int_path        = os.path.join(run_dir,'intermediate',int_file)
     
     # Level 1
     nrcs_file       = f'NRCS_{pattern}.nc'
@@ -421,6 +467,9 @@ def write_report_inv(params_inv,params_fwd):
     
     # Pol decomposition
     if getattr(params_inv,'pol') == 'dual':
+        int_data = xr.open_dataset(int_path)
+        l2Data['wave_dop_err'] = l2Data['wave_dop_dp'] - int_data['wave_dop'].sel(pol='M')
+
         elements.append(PageBreak())
         elements.append(Paragraph("NRCS Decomposition", styles["Heading2"]))
         
@@ -460,15 +509,26 @@ def write_report_inv(params_inv,params_fwd):
         elements.append(PageBreak())
         elements.append(Paragraph("Polarimetric wave-Doppler estimation", styles["Heading2"]))
         
-        wd_pol_HA   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler (Hz)", "HA"], cblabelcolor='white')
-        wd_pol_HB   = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler (Hz)", "HB"], cblabelcolor='white')
+        wd_pol_HA_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HA', pol='M', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HB', pol='M', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HB"], cblabelcolor='black')
+        wd_pol_HA = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HB"], cblabelcolor='black')
+        wd_pol_HA_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HA', vmin=-10, vmax=10, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HB', vmin=-10, vmax=10, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HB"], cblabelcolor='black')
 
         wd_pol_HA_i = add_fig_to_pdf(wd_pol_HA, max_width=width)
         wd_pol_HB_i = add_fig_to_pdf(wd_pol_HB, max_width=width)
+        wd_pol_HA_true_i = add_fig_to_pdf(wd_pol_HA_true, max_width=width)
+        wd_pol_HB_true_i = add_fig_to_pdf(wd_pol_HB_true, max_width=width)
+        wd_pol_HA_err_i = add_fig_to_pdf(wd_pol_HA_err, max_width=width)
+        wd_pol_HB_err_i = add_fig_to_pdf(wd_pol_HB_err, max_width=width)
         
         # Create table for images
-        data = [[wd_pol_HA_i, wd_pol_HB_i]]
-        table = Table(data, colWidths=[width, width])  # same widths as max_width
+        data = [
+            [wd_pol_HA_true_i, wd_pol_HA_i, wd_pol_HA_err_i],
+            [wd_pol_HB_true_i, wd_pol_HB_i, wd_pol_HB_err_i],
+        ]
+        table = Table(data, colWidths=[width, width, width])
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -780,6 +840,12 @@ def write_report_inv(params_inv,params_fwd):
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
     ]))
     elements.append(table)
+
+    elements.append(PageBreak())
+    elements.append(Paragraph("Mission configuration parameters", styles["Heading2"]))
+    elements.append(_mission_config_table(
+        getattr(params_inv, 'mission_config_file'), doc, styles
+    ))
 
     # === Build PDF ===
     doc.build(elements)
@@ -1237,6 +1303,12 @@ def write_report_fwd(params_fwd):
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
     ]))
     elements.append(table)
+
+    elements.append(PageBreak())
+    elements.append(Paragraph("Mission configuration parameters", styles["Heading2"]))
+    elements.append(_mission_config_table(
+        getattr(params_fwd, 'mission_config_file'), doc, styles
+    ))
 
 
     # === Build PDF ===

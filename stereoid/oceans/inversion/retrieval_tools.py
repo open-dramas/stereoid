@@ -39,9 +39,6 @@ def retrieve_wind(
     lat         = l1['lat'].mean().values
     az          = l1['az'].values
     grg         = l1['grg'].values
-    macs        = l1['macs'].values
-    cut_off     = l1['cut_off'].values
-    dop         = l1['dop'].values
     
     # Filter regions where the forward model has failed
     # Wave breaking fraction cannot physically be > 1, very unlikely to be > 0.5
@@ -53,6 +50,11 @@ def retrieve_wind(
     pol_ratio   = l1['nrcs'].sel(pol='m')/l1['nrcs'].sel(pol='M')
     mask        = (pol_ratio > 0.1).any(dim=('sat')) # -10 dB
     l1          = l1.where(~mask)
+
+    # Extracted after masking so failed/filtered pixels are NaN here too, not just in nrcs
+    macs        = l1['macs'].values
+    cut_off     = l1['cut_off'].values
+    dop         = l1['dop'].values
     nrcs        = l1['nrcs']
     
     if pol == 'dual':
@@ -603,7 +605,7 @@ def filter_nrcs(
 
 
 
-def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None, s1_weight=0.25):
+def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None):
     """
     Estimate total surface current vector from Doppler residuals.
     """
@@ -641,7 +643,7 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None, s1_weight=0.25):
     d_dop = l1['dop'].sel(pol=pol).values - wave_dop
 
     # Inversion
-    if getattr(par,'pol'):
+    if getattr(par,'pol') == 'dual':
         # Remove the sentinel-1 elements 
         A           = A[...,1:,:]
         d_dop       = d_dop[:,:,1:]
