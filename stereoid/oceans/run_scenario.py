@@ -463,17 +463,25 @@ def worker_lut(*args):
 
 
 def run_inversion(inv_config_path, overrides=None):
-    """Runs the harmony/stereoid inversion based on a user-specified 
-    configuration file for L2 product generation. 
-    Refer to Harmony Oceans and Air-Sea Interations ATBD for details.
-    -----------
-    Parameters:
-    inv_config_path: string
-        Path to inversion configuration file containing user settings 
-        for the inversion. 
+    """Run the configured L1-to-L2 wind and current retrieval.
 
-    Returns:
+    Parameters
+    ----------
+    inv_config_path : str or os.PathLike
+        Path to the inversion configuration file.
+    overrides : dict, optional
+        Configuration attributes to replace in both inversion and linked
+        forward-model settings, commonly used by batch workflows.
+
+    Returns
+    -------
     None
+        L2 NetCDF data and a PDF report are written to the configured run
+        directory.
+
+    The function reads L1 products and a GMF LUT, obtains a wind prior from the
+    coupled input scene, retrieves wind and surface currents, and
+    saves L2 outputs and a report.
     """
     
     # -- Read params
@@ -666,6 +674,22 @@ def read_fwd_config(fwd_config):
     return par
 
 def read_inv_config(inv_config):
+    """Load inversion settings and derive their run and mission parameters.
+
+    Parameters
+    ----------
+    inv_config : str or os.PathLike
+        Path to the inversion configuration file.
+
+    Returns
+    -------
+    drama.io.cfg.ConfigFile
+        Inversion configuration populated with formation separation, radar
+        frequency, azimuth direction, and run directory.
+
+    The function reads the linked forward configuration to obtain mission
+    context, then resolves the inversion output directory.
+    """
     par = cfg.ConfigFile(inv_config)
 
     # -- Fwd model params

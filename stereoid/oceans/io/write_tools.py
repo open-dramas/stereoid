@@ -650,6 +650,23 @@ def save_l1c(l1c, par):
 
 
 def save_L2(data_out: dict, par):
+    """Write retrieved wind/current fields and optional residuals as L2 NetCDF.
+
+    Parameters
+    ----------
+    data_out : dict
+        L2 retrieval arrays, geolocation, run metadata, and any residual or
+        polarization-decomposition fields.
+    par : drama.io.cfg.ConfigFile
+        Inversion configuration containing output directory and save options.
+
+    Returns
+    -------
+    None
+
+    The function assembles the retrieval dictionary into an xarray dataset and
+    writes the run's L2 product under its ``L2`` directory.
+    """
     
     # -- Set the output path
     run_dir = getattr(par,'run_dir')

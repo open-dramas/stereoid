@@ -7,6 +7,25 @@ from scipy.interpolate import RegularGridInterpolator
 from scipy.interpolate import interp1d
 
 def prepare_lut(lut_in, par):
+    """Interpolate a polar wind GMF onto a Cartesian wind-vector grid.
+
+    Parameters
+    ----------
+    lut_in : xarray.Dataset
+        GMF with wind direction, wind speed, incidence, inverse wave age,
+        satellite, and polarization coordinates.
+    par : drama.io.cfg.ConfigFile
+        Inversion configuration supplying Cartesian wind and axis step sizes.
+
+    Returns
+    -------
+    xarray.Dataset
+        Interpolated GMF indexed by Cartesian wind components, incidence,
+        inverse wave age, satellite, and polarization.
+
+    Each lookup variable is transformed from polar wind coordinates, then the
+    transformed data are assembled into one dataset for retrieval.
+    """
 
     wind_dir    = lut_in['wind_direction'].values
     wind_speed  = lut_in['wind_norm'].values
@@ -109,35 +128,39 @@ def lut_pol2cart(
     method="linear",
     fill_value=np.nan,
 ):
-    """
-    Convert polar LUT to Cartesian, and interpolate along incidence and IWA.
+    """Transform a polar wind LUT to Cartesian coordinates and resample its axes.
 
     Parameters
     ----------
-    lut_in : ndarray
-        Shape (..., n_wdir, n_wspd)
-
-    wind_dir : ndarray
-        Wind direction grid [deg]
-
-    wind_speed : ndarray
-        Wind speed grid [m/s]
-        
-    inci
-
-    uv_step : float
-        Cartesian grid spacing
-
-    method : str
-        Interpolation method
+    lut_in : numpy.ndarray
+        Lookup values whose trailing dimensions are wind direction and speed.
+    wind_dir : numpy.ndarray
+        Wind-direction grid in degrees.
+    wind_speed : numpy.ndarray
+        Wind-speed grid in metres per second.
+    incidence : numpy.ndarray
+        Incidence-angle grid in degrees.
+    iwa : numpy.ndarray
+        Inverse-wave-age grid.
+    uv_step : float, default=0.25
+        Cartesian wind-component grid spacing in metres per second.
+    inc_step : float, default=0.5
+        Output incidence-angle spacing in degrees when refining the grid.
+    iwa_step : float, default=0.5
+        Output inverse-wave-age spacing when refining the grid.
+    method : str, default='linear'
+        Interpolation method used for the polar-to-Cartesian transform.
+    fill_value : float, default=numpy.nan
+        Value assigned outside the source grid.
 
     Returns
     -------
-    out : ndarray
-        Shape (..., n_v, n_u)
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        Resampled lookup values, Cartesian wind-u and wind-v coordinates, and
+        the resulting incidence and inverse-wave-age grids.
 
-    u : ndarray
-    v : ndarray
+    The function wraps the periodic direction axis, interpolates each table
+    onto Cartesian wind coordinates, and optionally refines incidence and IWA.
     """
 
     # Make Cartesian grid
@@ -221,26 +244,24 @@ def lut_pol2cart(
     return lut_out, u, v, inc_new, iwa_new
 
 def lut_xr2np(lut, par, fill_value=1e3):
-    """
-    Convert xarray LUT dataset into fast NumPy lookup tables.
-    This removes all xarray operations from the retrieval loop.
-    A polarization should already be selected.
+    """Convert a prepared xarray GMF into cached NumPy lookup arrays.
 
     Parameters
     ----------
-    lut : xr.Dataset
-        LUT dataset.
-
-    pol : str
-        'M', 'm', or 'dual'
-
-    fill_value : float
-        NaN replacement.
+    lut : xarray.Dataset
+        Cartesian lookup table with the polarization selected when required.
+    par : drama.io.cfg.ConfigFile
+        Inversion configuration, including polarization mode.
+    fill_value : float, default=1000
+        Replacement value for NaNs in lookup arrays.
 
     Returns
     -------
     dict
-        Dictionary containing NumPy LUT arrays and metadata.
+        Dictionary of NumPy observable arrays, wind grids, axis coordinates,
+        and cached slices for each inverse-wave-age/incidence pair.
+
+    The function removes xarray indexing from the per-pixel retrieval loop.
     """
 
     # ------------------------------------------------------------

@@ -94,7 +94,19 @@ def compute_lut():
 
 def run_harmony_inv():
     """
-    Run the scientific workbench for Harmony.
+    Parse the inversion command line and run the Harmony workbench.
+
+    Parameters
+    ----------
+    None
+
+    Returns
+    -------
+    None
+        The function exits the process after the inversion completes.
+
+    The command reads the inversion configuration path and delegates the
+    retrieval workflow to ``run_scenario.run_inversion``.
     """
     main_logger = logging.getLogger()
     main_logger.handlers = []

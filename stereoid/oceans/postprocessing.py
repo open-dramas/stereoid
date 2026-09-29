@@ -19,6 +19,25 @@ from drama.io import cfg
 
 
 def _mission_config_table(mission_config_file, doc, styles):
+    """Build a report table from all scalar and array mission settings.
+
+    Parameters
+    ----------
+    mission_config_file : str or os.PathLike
+        Path to the mission configuration file.
+    doc : reportlab.platypus.SimpleDocTemplate
+        Report document providing available table width.
+    styles : reportlab.lib.styles.StyleSheet1
+        ReportLab styles used to format table cells.
+
+    Returns
+    -------
+    reportlab.platypus.Table
+        Formatted table of configuration sections, parameter names, and values.
+
+    The helper reads the mission configuration and formats each section as a
+    row in the report table.
+    """
     mission_config = cfg.ConfigFile(mission_config_file)
     normal = styles["BodyText"]
     rows = [[
@@ -58,6 +77,23 @@ def _mission_config_table(mission_config_file, doc, styles):
     return table
 
 def write_report_inv(params_inv,params_fwd):
+    """Create a PDF summary report for a completed inversion run.
+
+    Parameters
+    ----------
+    params_inv : drama.io.cfg.ConfigFile
+        Inversion configuration with run paths and mission settings.
+    params_fwd : drama.io.cfg.ConfigFile
+        Linked forward configuration describing the input scene and scenario.
+
+    Returns
+    -------
+    None
+        The PDF report is written to the inversion run directory.
+
+    The function gathers available scene, L1, and L2 products with run
+    configuration details into a processing report.
+    """
     
     print('Generating processing report...')
     

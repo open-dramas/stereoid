@@ -20,8 +20,35 @@ def retrieve_wind(
     dir0,
     par
 ):
-    
-    ''' Wind stress retrieval '''
+    """Retrieve wind vectors and wave Doppler from L1 observations and a GMF.
+
+    Parameters
+    ----------
+    l1 : xarray.Dataset
+        L1b observations and resampled L1c MACS/cutoff fields.
+    lut : xarray.Dataset
+        Prepared Cartesian GMF lookup table.
+    norm0 : numpy.ndarray or None
+        Initial wind-speed prior in metres per second.
+    dir0 : numpy.ndarray or None
+        Initial wind-direction prior in radians.
+    par : drama.io.cfg.ConfigFile
+        Retrieval settings including polarization, pyramid factors, weights,
+        uncertainties, and validity thresholds.
+
+    Returns
+    -------
+    dict
+        Retrieved ``wnd_u``, ``wnd_v``, and ``wave_dop`` arrays, together with
+        residuals and retrieval cost fields from the final pyramid level.
+
+    The function estimates wind speed and wave_Doppler based on L1 Harmony SAR observables. 
+    The retrieval can be run in a single-pol or dual-pol mode. 
+    Wind components are aligned with the SAR reference frame.
+    Additionally, it filters invalid observations, performs the configured
+    coarse-to-fine retrieval, updates the wind prior between levels, and masks
+    solutions with excessive residual costs.
+    """
     # Read parameters
     rfac        = np.atleast_1d(np.asarray(getattr(par,'pyramid_factor')).astype(int))
     pol         = getattr(par,'pol')
@@ -189,24 +216,38 @@ def retrieval_3(
     lat,
     par,
 ):
-    """
-    Optimized brute-force wind retrieval.
+    """Find per-pixel wind and inverse wave age by minimizing GMF residuals.
 
-    Major improvements:
-    - no xarray in pixel loop
-    - cached LUT access
-    - precomputed incidence indices
-    - reduced allocations
-    - reduced trig calls
-    - reduced NaN handling overhead
+    Parameters
+    ----------
+    lut : xarray.Dataset
+        Prepared Cartesian GMF, with a polarization selection applied for
+        single-polarization retrieval.
+    nrcs_in, macs, cut_off, cov, dop_in : numpy.ndarray
+        L1 NRCS, complex MACS, cutoff, optional covariance, and Doppler data.
+    inc : numpy.ndarray
+        Incidence angle by range sample, in degrees.
+    dir0, norm0 : numpy.ndarray
+        Wind-direction (radians) and wind-speed prior arrays.
+    tscv : numpy.ndarray or None
+        Optional current-velocity prior; currently passed as ``None`` here.
+    pyramid_ind : int
+        Current pyramid level, used to select weights and uncertainties.
+    pol : {'M', 'm', 'dual'}
+        Polarization retrieval mode.
+    lat : numpy.ndarray or float
+        Mean scene latitude, used by the retrieval model.
+    par : drama.io.cfg.ConfigFile
+        Retrieval thresholds, uncertainties, weights, and related settings.
 
-    Expected LUT shapes
-    -------------------
-    LUT arrays:
-        (w_v, w_u, iwa, incidence, sat, pol)
+    Returns
+    -------
+    dict
+        Wind components, wave Doppler, retrieval costs, prior errors, and
+        observable residual arrays; dual-pol mode includes decomposition data.
 
-    L1 arrays:
-        (az, grg, sat)
+    The function searches the LUT wind grid for minimum weighted NRCS, Doppler,
+    MACS, cutoff, and prior costs at each valid pixel.
     """
 
     # Parameters
@@ -500,8 +541,24 @@ def mask_invalid_retrieval(
     j1d0, 
     threshold_j,
 ):
-    """Mask invalid values when values retrieved are outside the range of the
-    LUTs"""
+    """Set retrievals with excessive observation or prior costs to NaN.
+
+    Parameters
+    ----------
+    w_u, w_v, wave_dop : numpy.ndarray
+        Retrieved wind components and modeled wave Doppler to mask in place.
+    j1a, j1b, j1d0 : numpy.ndarray
+        NRCS, MACS, and prior cost arrays.
+    threshold_j : float
+        Maximum allowed cost for retaining a retrieval.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        The masked wind components and wave-Doppler array.
+
+    A pixel is invalidated if any of the supplied costs exceeds the threshold.
+    """
         
     w_u[np.where(j1a > threshold_j)] = np.nan
     w_v[np.where(j1a > threshold_j)] = np.nan
@@ -552,8 +609,27 @@ def filter_nrcs(
     cov,
     dop = None,
 ):
-    
-    # Works for both single and dual-pol
+    """Low-pass filter and decimate L1 observables and wind priors.
+
+    Parameters
+    ----------
+    nrcs, wnd_dir, wnd_norm, imacs, cut_off, incm : numpy.ndarray
+        NRCS, prior direction/speed, MACS, cutoff, and incidence arrays.
+    rfac : int
+        Spatial decimation factor for the current pyramid level.
+    cov, dop : numpy.ndarray or None
+        Optional covariance and Doppler arrays to filter alongside the other
+        observables.
+
+    Returns
+    -------
+    tuple
+        Decimated NRCS, wind direction, wind speed, MACS, incidence, cutoff,
+        covariance, and Doppler arrays, in that order.
+
+    The function applies NaN-aware Gaussian filtering and converts the prior
+    wind vector to filtered speed and direction before decimation.
+    """
 
     tmp = nan_gaussian_filter(nrcs, sigma=(rfac / 2), axes=(0,1))
     lr_nrcs = tmp[::rfac, ::rfac, ...]
@@ -599,8 +675,29 @@ def filter_nrcs(
 
 
 def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None):
-    """
-    Estimate total surface current vector from Doppler residuals.
+    """Estimate surface currents from Doppler residuals.
+
+    Parameters
+    ----------
+    l1 : xarray.Dataset
+        L1 Doppler observations with satellite and polarization coordinates.
+    wave_dop : numpy.ndarray
+        Retrieved wave-only Doppler prediction.
+    obs_geo : ObsGeoTrio
+        Sentinel-1 and companion observation geometries.
+    par : drama.io.cfg.ConfigFile
+        Configuration providing radar frequency, polarization, and Doppler
+        uncertainty.
+    cov_geo : numpy.ndarray, optional
+        Optional geometry-error covariance added to the measurement covariance.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray]
+        Current components in metres per second in the SAR coordinate system.
+
+    The function subtracts wave Doppler from observations and solves the
+    geometry-weighted linear system for the two current components.
     """
 
     # Constants
@@ -665,6 +762,25 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None):
     return tsc[:,:,0], tsc[:,:,1]
 
 def nan_gaussian_filter(data, sigma, axes=(0,1)):
+    """Apply Gaussian smoothing without treating missing values as zeros.
+
+    Parameters
+    ----------
+    data : numpy.ndarray
+        Input array that may contain NaNs.
+    sigma : float or sequence[float]
+        Gaussian standard deviation supplied to SciPy's filter.
+    axes : tuple[int, ...], default=(0, 1)
+        Axes along which to apply the filter.
+
+    Returns
+    -------
+    numpy.ndarray
+        Smoothed array with NaNs retained where no finite samples contribute.
+
+    The function filters zero-filled data and a finite-value mask separately,
+    then divides the filtered values by their local valid-sample weights.
+    """
     mask = np.isfinite(data).astype(float)
     data_filled = np.nan_to_num(data, nan=0.0)
 

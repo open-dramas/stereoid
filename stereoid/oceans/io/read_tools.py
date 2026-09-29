@@ -44,6 +44,25 @@ def reconstruct_compressed_icsm(
 
 
 def read_lut(par):
+    """Load the geophysical model function lookup table.
+
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Inversion settings specifying the LUT directory, filename, and
+        polarization mode.
+
+    Returns
+    -------
+    xarray.Dataset
+        Lookup table with normalized incidence, wind-direction, wind-speed,
+        inverse-wave-age, satellite, and polarization dimensions.
+
+    The function removes unused polarization fields and renames coordinates
+    and variables to the conventions used by the retrieval. Currently, the
+    implementation opens a hard-coded LUT path rather than the configured
+    path attributes.
+    """
     lut_directory   = getattr(par,'lut_directory')
     lut_pattern     = getattr(par,'lut_pattern')
     lut_path        = os.path.join(lut_directory, lut_pattern)
@@ -138,7 +157,25 @@ def read_lut_old(par):
 
 
 def read_L1_xr(l1_dir: str, par):
-    ''' Read L1 data from pickle or dictionnary'''
+    """Load L1b observations and resample L1c fields onto their grid.
+
+    Parameters
+    ----------
+    l1_dir : str
+        Run directory containing the ``L1b`` and ``L1c`` product folders.
+    par : drama.io.cfg.ConfigFile
+        Inversion settings for polarization selection and optional L1c
+        filtering.
+
+    Returns
+    -------
+    xarray.Dataset
+        Merged NRCS/covariance, Doppler, MACS, cutoff, and coordinate data on
+        the L1b azimuth/range grid.
+
+    The function selects products by filename prefix, applies configured
+    filtering, resamples L1c fields to the L1b resolution, and sorts the result.
+    """
     
     filt_cutoff = getattr(par,'filt_cutoff')
     filt_macs   = getattr(par,'filt_macs')

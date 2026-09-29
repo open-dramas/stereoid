@@ -132,3 +132,43 @@ An existing noise-free intermediate dataset may be reused instead of rerunning
 the L1b calculation. ``save_intermediate_vars`` controls writing that full
 intermediate dataset; it is disabled in the template. LUT generation and
 inversion are separate workflows and are not part of this forward-model run.
+
+Inversion flow
+--------------
+
+The inversion can be launched with ``harmulator_inv /path/to/params_inv.cfg``
+or with the active inversion call in ``RUN_SWB_MAIN.py``. Both pass the
+inversion configuration path to
+``stereoid.oceans.run_scenario.run_inversion``, so the processing flow is the
+same; the script template currently uses a project-specific example path that
+must be replaced. The configuration template is ``PAR/inv_params_template.cfg``.
+
+The processing sequence is:
+
+1. ``read_inv_config`` loads the inversion settings and derives the run
+	directory and mission parameters. ``run_inversion`` also loads the linked
+	forward-model configuration for scene metadata and prior wind inputs.
+2. ``read_L1_xr`` loads NRCS, Doppler, MACS, and cutoff products from the run's
+	``L1b`` and ``L1c`` directories. It resamples the L1c fields onto the L1b
+	grid; the template leaves optional L1c filtering disabled.
+3. ``read_lut`` loads the geophysical model function (GMF), and
+	``prepare_lut`` converts its polar wind grid to Cartesian wind components
+	and interpolates incidence and inverse-wave-age axes.
+4. The (optional) initial wind prior comes from ``input_scene/input_scene.nc`` when
+	available. Otherwise, the scene is reread using the linked forward config.
+	The input-scene grid is interpolated to match L1 when their dimensions
+	differ.
+5. ``build_geometry`` constructs Sentinel-1 and companion geometries.
+	``retrieve_wind`` runs the configured pyramidal retrieval (``[10, 1]`` by
+	default), using the prior and L1 observables to estimate wind, wave Doppler,
+	and residual/cost fields. ``retrieve_tsc`` then solves for the two current
+	components from the residual Doppler.
+6. ``save_L2`` writes the retrieved wind, current, and residual fields to the
+	run's ``L2`` directory. The template enables residual saving.
+7. ``write_report_inv`` creates the inversion PDF report in the run directory.
+
+The checked-in inversion template is not currently sufficient for a portable
+run without adjustment: ``read_lut`` currently opens a hard-coded LUT file
+instead of the configured ``lut_directory`` and ``lut_pattern``. The retrieval
+also accesses ``sigma_dop`` and ``weight_dop``, which are not defined in the
+template and must be supplied by the run configuration.
