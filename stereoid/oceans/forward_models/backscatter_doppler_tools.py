@@ -241,19 +241,35 @@ def backscatter_doppler(
             # Estimate the fetch and SWH
             # PC: I use this fetch to drive the spectral computation now, instead of the constant fetch assumed in the parameter file
             if spec_model != 'LUT':
-                flat_index  = E.argmax()
-                m, n        = np.unravel_index(flat_index, E.shape)
-                idxs        = {dim: ws[dim][idx].item() for dim, idx in zip(('freq','dir'), (m, n))}
-                omega_max   = 2*np.pi*idxs['freq']
+                # Frequency-only wind-sea cutoff (ignores direction): bins at or above the
+                # fully-developed peak frequency for the local wind are wind sea, lower
+                # frequencies are swell. Avoids matching ws.dir's rotation convention.
+                alpha       = 1.2  # standard wind-sea wave-age cutoff
+                f_cutoff    = 9.81 / (2 * np.pi * alpha * nwnd_local)
+                windsea_mask = ws.freq.values >= f_cutoff
+                E_windsea    = E * windsea_mask[:, None]
+
+                Ef_windsea  = trapezoid(E_windsea, ws.dir.values, axis=1)
+                m0_windsea  = trapezoid(Ef_windsea, ws.freq.values)
+                if m0_windsea > 0:
+                    # Energy-weighted mean frequency: smoother than a single argmax bin
+                    m1_windsea = trapezoid(Ef_windsea * ws.freq.values, ws.freq.values)
+                    omega_max  = 2 * np.pi * (m1_windsea / m0_windsea)
+                else:
+                    # No wind-sea energy resolved (pure swell/near-calm): fall back to the raw peak
+                    flat_index = E.argmax()
+                    m, n       = np.unravel_index(flat_index, E.shape)
+                    omega_max  = 2 * np.pi * ws.freq.values[m]
+
                 k_p         = omega_max**2 / 9.81
                 lambda_p    = 2*np.pi/k_p
                 omega_n     = omega_max * nwnd_local / 9.81
                 omega0      = 15
                 qf          = -0.275
                 fetch_n     = (omega_n/omega0)**(1/qf)
-                fetch[i,j]  = (fetch_n*nwnd_local**2)/9.81  
+                fetch[i,j]  = np.clip((fetch_n*nwnd_local**2)/9.81, 1e3, 2e6)
                 
-                # Estimate significant wave height
+                # Estimate significant wave height (uses the full spectrum, not just wind sea)
                 Ef          = trapezoid(E, ws.dir.values, axis=1)
                 m0          = trapezoid(Ef, ws.freq.values)
                 Hs[i,j]     = 4 * np.sqrt(m0) 

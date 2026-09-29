@@ -325,26 +325,20 @@ def compute_spec(
     nwnd_local = model["wnd_norm"][i, j]
     rwnd_dir = model["wnd_dir"][i, j]
     
-    # long-wave spectrum
-    # I think this should work, but be careful
-    # TO DO check
-    
     Kudry_polar = swave_spectra.Kudry_spec_polar
     B_q = None  # alternate merged spectrum, used only for the wave-breaking fraction q
     if spec_type == "SWAN_noneq" or spec_type == "Elf_noneq" or spec_type == "WW3":
         if ws is None:
             S_lw = 0  # this is going to screw us
             print("SWAN wave spectrum not found!")
+        
         elif spec_model == "WW3":
-            # ws_dir = 90 - (ws.dir - 180)
-            # ws_dir = (270 - ws.dir) % 360
             ws = ws.assign_coords({"dir": (270 - ws.dir) % 360})
             ws = ws.sortby("dir")
             ws_dir = ws.dir
             if 'lat' in ws.dims:
                 E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
             elif 'lat' in ws.coords:
-                # E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
                 interp = SpectralInterpolator(ws, k=3)
                 E = interp(model['lat'][i, j].item(),model['lon'][i, j].item())
             else:
@@ -354,7 +348,7 @@ def compute_spec(
             
             if np.any(np.isnan(E)):
                 S_lw = np.nan * np.ones((len(wn["phi"]),len(wn["k"])))
-                # B_lw = np.nan * np.ones((len(wn["phi"]),len(wn["k"])))
+                
             else:
                 S_lw = spectral_conv.SWAN2Polar(
                     E, ws.freq.values, ws_dir.values, wn["k"], wn["phi"]
@@ -431,11 +425,6 @@ def compute_spec(
             if spec_type == 'WW3':
                 margin=0.9
                 k_l = _cap_merge_wavenumber(k_l, ws,margin=margin)
-            # B_sw is trusted more than B_lw near k_l, so rescale B_lw to match it
-            # B_lw = _match_merge_amplitude(B_sw, B_lw, wn["k"], wn["phi"], k_l)
-            
-            # if nwnd_local > 10:
-            #     print('hi')
             
             B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
 
