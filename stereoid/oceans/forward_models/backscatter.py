@@ -10,22 +10,35 @@ import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
 # ***** This is the one that is actually used *****
 def backscatter_Kudry2023_polar(S, k, phi, k_r, phi_w=0, theta=np.deg2rad(35), u_10=10, S_q: Optional[np.ndarray] = None):
-    """
+    """Compute Kudryavtsev-2023 monostatic-equivalent NRCS in polar coordinates.
 
     Parameters
     ----------
-    S: wave spectrum used for the main backscatter terms
-    k: wave number
-    phi: direction with respect to cross-track
-    k_r: wave number corrected for the bistatic geometry
-    phi_w: wind direction
-    theta: incident angle
-    u_10: wind speed
-    S_q: optional alternate Elfouhaily wave spectrum used only for the wave-breaking q term
+    S : numpy.ndarray
+        Elevation spectrum used for the backscatter terms.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave directions relative to cross-track, in radians.
+    k_r : float
+        Radar wavenumber corrected for the bistatic geometry.
+    phi_w : float, default=0
+        Wind direction in radians.
+    theta : float, default=35 degrees in radians
+        Incidence angle in radians.
+    u_10 : float, default=10
+        Wind speed in metres per second.
+    S_q : numpy.ndarray, optional
+        Alternate spectrum used only to calculate the wave-breaking fraction.
 
     Returns
     -------
+    tuple[numpy.ndarray, numpy.ndarray, float]
+        Specular/Bragg/breaking NRCS components, their incidence-angle
+        derivatives, and the wave-breaking fraction.
 
+    The function evaluates the model's specular, Bragg, and breaking-wave
+    contributions and estimates the fraction of the surface covered by breakers.
     """
 
     # gradients and grids
@@ -458,15 +471,33 @@ def backscatter_Kudry2005(S, kx, ky, dks,
 
 # this is based on Kudryavtsev et al. (2019)
 def backscatter_crosspol_polar(S, k, phi, k_r, theta=35, u_10=20, fetch=500E3):
-    # S: long-wave two-dimensional spectrum
-    # kx,ky: wave numbers
-    # dks: two-dimensional wave number resolution of the spectrum
-    # theta: incidence angle [deg]
-    # pol: transmit polarization
-    # u_10: wind speed
-    # k_r: radar wave length [m]
-    # alpha: bistatic angle [deg]
-    # fetch: fetch [m]
+    """Compute cross-polarized Bragg and breaking-wave NRCS components.
+
+    Parameters
+    ----------
+    S : numpy.ndarray
+        Elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave direction samples in radians.
+    k_r : float
+        Radar wavenumber in radians per metre.
+    theta : float, default=35
+        Incidence angle in degrees, as expected by this model.
+    u_10 : float, default=20
+        Wind speed in metres per second.
+    fetch : float, default=500000
+        Fetch length in metres.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray]
+        Cross-polarized Bragg and breaking-wave NRCS components.
+
+    The function applies the Kudryavtsev et al. cross-polarization model to
+    the supplied wave spectrum.
+    """
 
     # gradients and grids
     #dk = np.gradient(k)

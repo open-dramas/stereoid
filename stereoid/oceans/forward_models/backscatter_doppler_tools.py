@@ -67,36 +67,34 @@ def backscatter_doppler(
     fetch,
     par,
 ):
-    """Polarimetric bistatic backscatter and Doppler
-    Parameters:
-    -----------
-    ws: wavespectra
-        Wave spectra object from SWAN or None
-    Model data: dict
-        Model dict that contains tsc_u, tsc_v, wnd_u, wnd_v, wnd_norm, wnd_dir
-                                 sst, anomalies,
-    obs_geo: ObsGeo
-        Geometry of Sentinel1, Companions
-    mod_transfer: dict
-        Modulation transfer function
-    wn: dict
-        Wave number
-    txpol = 'V': str
-        polarization of Sentinel1
-    rxpol = 'mM': str
-        polarization of companions
-    swell = True: bool
-        Compute swell
-    spec_type = "SWAN": str
-        Spectrum type, SWAN or LUT
-    progress_bar = True: bool
-        Activate / deactivate progress bar
-    fetch = None: float
-        Fetch length in m (for LUT generation)
-    k_l = None: float
-        Separating wave number for merging the long and short wave spectra.
-    f0 = 5.45e9: float
-        Radar centre frequency
+    """Simulate polarimetric bistatic backscatter, covariance, and Doppler.
+
+    Parameters
+    ----------
+    ws : xarray.Dataset or None
+        Long-wave spectrum dataset.
+    model : dict
+        Prepared wind, current, location, and gradient scene fields.
+    obs_geo_trio : ObsGeoTrio
+        Sentinel-1 and companion observation geometries.
+    mod_transfer : dict
+        Short-wave modulation transfer functions.
+    wn : dict
+        Wavenumber grid used to evaluate each local spectrum.
+    fetch : float or None
+        Fetch override for LUT runs; regular runs estimate fetch from the
+        input wave spectrum.
+    par : drama.io.cfg.ConfigFile
+        Forward-model settings, including polarizations and spectral choices.
+
+    Returns
+    -------
+    xarray.Dataset
+        Noise-free L1b variables and coordinates, including NRCS, covariance,
+        Doppler, wave-breaking fraction, and estimated fetch and wave height.
+
+    The function evaluates a local wave spectrum at each valid scene pixel,
+    applies monostatic and bistatic scattering models, and assembles L1b data.
     """
     # TODO: The wrappers should go to the forward_models directory, as they are part of the RIM
     
@@ -706,6 +704,25 @@ def backscatter_doppler(
 
 # FIXME move this to instrument/something
 def add_noise(l1b_in, par, dic_geom: dict):
+    """Add the configured instrument and acquisition errors to L1b data.
+
+    Parameters
+    ----------
+    l1b_in : xarray.Dataset
+        Noise-free L1b backscatter and Doppler variables.
+    par : drama.io.cfg.ConfigFile
+        Configuration defining resolution, acquisition mode, and error inputs.
+    dic_geom : dict
+        Geometry and radar-performance objects, cached here for reuse.
+
+    Returns
+    -------
+    xarray.Dataset
+        L1b dataset with simulated noise and error variables.
+
+    The function selects the configured acquisition-error model and applies
+    its errors to the NRCS and Doppler observations.
+    """
     
     if "bist_ang" not in l1b_in.coords or "bist_ang" not in l1b_in:
         l1b_in['bist_ang'] = -l1b_in['phi_s']

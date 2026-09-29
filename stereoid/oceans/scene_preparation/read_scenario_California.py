@@ -13,10 +13,25 @@ warnings.simplefilter(action="ignore", category=RuntimeWarning)
 
 
 def read_scenario_California(matfile: str, smp_out = 1e3, rot_angle = 0):
-    """
-    Read tsc and wind from mat file (in Claudia Pasquero's format)
-    :param matfile:
-    :return: dic
+    """Read wind, surface-current, and ancillary fields from a California MAT file.
+
+    Parameters
+    ----------
+    matfile : str
+        Path to the input MATLAB scene file.
+    smp_out : float, default=1000
+        Output grid spacing in metres; ``None`` retains the native spacing.
+    rot_angle : float, default=0
+        Counter-clockwise scene rotation angle in degrees.
+
+    Returns
+    -------
+    tuple[dict, float]
+        A dictionary of wind, current, SST, longitude, and latitude arrays,
+        plus the output grid spacing in metres.
+
+    The reader converts wind stress to wind speed, resamples the source fields,
+    and rotates the scene and vector components when requested.
     """
     scn = spio.loadmat(matfile)
     # crop data to get same dimension for both u and v

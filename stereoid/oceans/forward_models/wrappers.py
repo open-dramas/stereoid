@@ -16,7 +16,23 @@ LIST_BI_DOP = ['Bragg_hh','Bragg_vv', 'specular', 'wave_breaking', 'Bragg_cross'
 
 
 def make_grids_mono(shape:np.ndarray, list_key: Optional[list]=LIST_MONO):
-    ''' Initialize matrix for mono sensor '''
+    """Allocate monostatic backscatter and Doppler component grids.
+
+    Parameters
+    ----------
+    shape : sequence[int]
+        Scene dimensions for each output grid.
+    list_key : list[str], optional
+        Component names to allocate; defaults to ``LIST_MONO``.
+
+    Returns
+    -------
+    tuple[dict, dict, numpy.ndarray]
+        Backscatter grids, Doppler grids, and a wave-breaking-fraction grid.
+
+    The function creates zero-filled arrays for the requested monostatic
+    scattering components.
+    """
     s_grd = {}
     d_grd = {}
     # monostatic (completely unnecessary, but okay)
@@ -28,7 +44,25 @@ def make_grids_mono(shape:np.ndarray, list_key: Optional[list]=LIST_MONO):
 
 
 def make_grids_bistatic(shape: np.ndarray, nrcs_list_key: Optional[list]=LIST_BI, dop_list_key: Optional[list]=LIST_BI_DOP):
-    # bistatic (completely unnecessary, but okay)
+    """Allocate bistatic backscatter and Doppler component grids.
+
+    Parameters
+    ----------
+    shape : sequence[int]
+        Scene dimensions for each output grid.
+    nrcs_list_key : list[str], optional
+        Backscatter component names to allocate.
+    dop_list_key : list[str], optional
+        Doppler component names to allocate.
+
+    Returns
+    -------
+    tuple[dict, dict, numpy.ndarray]
+        Backscatter grids, Doppler grids, and a wave-breaking-fraction grid.
+
+    The function creates zero-filled arrays for the requested bistatic
+    scattering components.
+    """
     s_grd = {}
     d_grd = {}
     for key in nrcs_list_key:
@@ -41,26 +75,43 @@ def make_grids_bistatic(shape: np.ndarray, nrcs_list_key: Optional[list]=LIST_BI
 
 # Monostatic wrapper for polar spectra
 def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, fetch, k_r, degrees=True, u10_local=0, pol="V", S_q=None):
-    """
+    """Evaluate monostatic backscatter and Doppler for a polar wave spectrum.
 
     Parameters
     ----------
-    S
-    k
-    phi
-    phi_w
-    obs_geo
-    U_mean
-    fetch
-    degrees
-    u10_local
-    model:
-        Kudry2005: Kudry et al. (2005) for RIM and Hansen et al. (2012) for DopRIM
-        Kudry2023: Kudry et al. (2005) with (2023) adjustments for RIM and Hansen et al. (2012) with a few Kudry et al. (2023) adjustments for DopRIM
+    S : numpy.ndarray
+        Elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave direction samples in radians.
+    phi_w : float
+        Wind direction in radians.
+    obs_geo : ObsGeoAngles
+        Monostatic observation angles.
+    U_mean : float
+        Wind speed used by the scattering model.
+    fetch : float
+        Fetch length in metres.
+    k_r : float
+        Radar wavenumber in radians per metre.
+    degrees : bool, default=True
+        Whether input angles are expressed in degrees.
+    u10_local : float, default=0
+        Optional local wind speed used by the Doppler model.
+    pol : str, default='V'
+        Transmit polarization, ``V`` or ``H``.
+    S_q : numpy.ndarray, optional
+        Alternate spectrum for the wave-breaking fraction calculation.
 
     Returns
     -------
+    tuple[dict, dict, float]
+        Backscatter components, Doppler components, and wave-breaking
+        fraction.
 
+    The wrapper combines the selected polarimetric backscatter and DopRIM
+    models into component dictionaries for one monostatic observation.
     """
 
     # monostatic backscatter (RIM)
@@ -116,33 +167,45 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, fetch, k_r
 
 # Monostatic equivalent wrapper for polar spectra
 def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_geo_angles, U_mean, fetch, pol, degrees=True, k_r=0, u10_local=0, S_q=None):
-    """
+    """Evaluate monostatic-equivalent backscatter and Doppler for a polar spectrum.
 
     Parameters
     ----------
-    S
-    k
-    phi
-    phi_w
-    obs_geo_me_angles
-    obs_geo_angles
-    U_mean
-    fetch
-    pol
-    degrees
-    k_r
-    u10_local
-    model:
-        Kudry2005: Kudry et al. (2005) for RIM and Hansen et al. (2012) for DopRIM
-        Kudry2023: Kudry et al. (2005) with (2023) adjustments for RIM and Hansen et al. (2012) with a few Kudry et al. (2023) adjustments for DopRIM
+    S : numpy.ndarray
+        Rotated elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave direction samples in radians.
+    phi_w : float
+        Wind direction in radians.
+    obs_geo_me_angles : ObsGeoAngles
+        Monostatic-equivalent observation angles.
+    obs_geo_angles : ObsGeoAngles
+        Original bistatic observation angles used to derive polarization terms.
+    U_mean : float
+        Wind speed used by the scattering model.
+    fetch : float
+        Fetch length in metres.
+    pol : str
+        Transmit polarization, ``V`` or ``H``.
+    degrees : bool, default=True
+        Whether input angles are expressed in degrees.
+    k_r : float, default=0
+        Effective radar wavenumber in radians per metre.
+    u10_local : float, default=0
+        Optional local wind speed used by the Doppler model.
+    S_q : numpy.ndarray, optional
+        Alternate spectrum for the wave-breaking fraction calculation.
 
     Returns
     -------
+    tuple[dict, dict]
+        Bistatic-equivalent backscatter and Doppler component dictionaries.
 
+    The wrapper computes the monostatic-equivalent NRCS and Doppler terms before
+    the caller applies the bistatic polarization transformation.
     """
-    """ This function calculates the contributions to the NRCS and Doppler for the
-        monostatic-equivalent system, i.e. without considering the bistatic polarizations,
-        which are handled separately. """
 
     # for now turn swell and currents off
     v_c = 0

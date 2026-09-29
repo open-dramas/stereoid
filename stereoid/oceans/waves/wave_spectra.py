@@ -277,22 +277,34 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 # FIXME: possibly related to combination of B's in bottom of the code
 # FIXME: there is a 'disconuity' caused by the combination of B's
 def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
-    """
+    """Compute the polar Kudryavtsev short-wave saturation spectrum.
 
     Parameters
     ----------
-    kx
-    phi_k
-    u_10
-    fetch
-    phi_w
-    S
-    k_cut: wavenumber limit between long and short waves, if None it is set to 10*k_p
-    note, in other functions this is k_l, but it is here already used
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi_k : numpy.ndarray
+        Wave direction samples in radians.
+    u_10 : float
+        Wind speed in metres per second.
+    fetch : float
+        Fetch length in metres; zero uses the peak inferred from ``S``.
+    phi_w : float
+        Wind direction in radians.
+    S : numpy.ndarray or float, default=0
+        Existing spectrum used to infer the peak when ``fetch`` is zero.
+    k_cut : float, optional
+        Wavenumber separating long- and short-wave contributions; by default
+        the cutoff is based on ten times the wind-sea peak wavenumber.
 
     Returns
     -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        Total saturation spectrum, non-equilibrium spectrum, wind-wave
+        saturation component, and parasitic-capillary component.
 
+    The function combines non-equilibrium, breaking-wave, and capillary-wave
+    contributions on a polar wavenumber grid.
     """
 
     # let's ignore the log(0) and 1/0 errors (they will be handled properly)

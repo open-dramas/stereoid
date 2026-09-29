@@ -15,22 +15,35 @@ from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023_pol
 # note, to be consistent with Hansen2012, c_B and c_np in eq. 30 are used here as c_br_bar and c_wb_bar
 # the latter makes it a bit confusing, but they are treated consistently later on
 def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r, u_10_local=0):
-    """
+    """Compute dual-polarization DopRIM components for a polar wave spectrum.
 
     Parameters
     ----------
-    S
-    k
-    phi
-    theta
-    u_10
-    phi_w
-    k_r
-    u_10_local
+    S : numpy.ndarray
+        Elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave direction samples in radians.
+    theta : float
+        Radar incidence angle in radians.
+    u_10 : float
+        Wind speed in metres per second.
+    phi_w : float
+        Wind direction in radians.
+    k_r : float
+        Radar wavenumber in radians per metre.
+    u_10_local : float, default=0
+        Optional local wind speed used by the Doppler calculation.
 
     Returns
     -------
+    tuple[float, float, float, float, float, float, float]
+        Specular, breaking, and Bragg mean velocities, followed by specular,
+        breaking, vertical-Bragg, and horizontal-Bragg Doppler components.
 
+    The function combines wave-breaking and Bragg Doppler contributions for
+    vertical and horizontal polarization using the 2023 dual-pol DopRIM model.
     """
 
     # call backscatter

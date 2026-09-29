@@ -22,20 +22,24 @@ import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
 
 def run_stereoid_fwd(fwd_config_path, overrides=None):
-    """Runs the harmony/stereoid forward model to simulate all 
-    observations in the level-1 product tree in netcdf format:
-    -----------
-    Parameters:
-    fwd_config_path: string
-        Path to forward configuration file containing settings for 
-        the forward model run.
-    
-    overrides: dict
-        Optional parameter overrides used for mass processing workflows
-        (see mass_processing.py)
+    """Run the configured forward model and write the requested L1 products.
 
-    Returns:
+    Parameters
+    ----------
+    fwd_config_path : str or os.PathLike
+        Path to the forward-model configuration file.
+    overrides : dict, optional
+        Configuration attributes to replace after loading the file, commonly
+        used by batch-processing workflows.
+
+    Returns
+    -------
     None
+        Results are written to the configured run directory.
+
+    The routine prepares geometry, scene and wave spectra, computes requested
+    backscatter/Doppler and SAR-spectrum products, and optionally adds noise
+    and writes a processing report.
     """
     
     # -- Read parameter config file
@@ -587,6 +591,22 @@ def run_inversion(inv_config_path, overrides=None):
     postprocessing.write_report_inv(par,par_fwd)
     
 def read_fwd_config(fwd_config):
+    """Load and complete a forward-model configuration.
+
+    Parameters
+    ----------
+    fwd_config : str or os.PathLike
+        Path to the forward-model configuration file.
+
+    Returns
+    -------
+    drama.io.cfg.ConfigFile
+        Configuration populated with mission-derived parameters, run paths,
+        and normalized product-sampling values.
+
+    The function resolves the selected mission sections and derives values
+    needed by geometry construction and output generation.
+    """
     par = cfg.ConfigFile(fwd_config)
     
     # Clean inputs

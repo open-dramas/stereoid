@@ -15,12 +15,25 @@ ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 
 
 def build_geometry(par_geometry: str, incident: float, dau: float):
-    """
-    Compute geometry and performance.
-    Input:
-    par_geometry: Option file 
-    incident: incident angle (rad)
-    dau = along-track separation (m)
+    """Build observation geometries for the two companions and Sentinel-1.
+
+    Parameters
+    ----------
+    par_geometry : str
+        Path to the mission geometry configuration file.
+    incident : float
+        Near-range incidence angle in radians.
+    dau : float
+        Along-track separation between the transmitter and companion in metres.
+
+    Returns
+    -------
+    ObsGeoTrio
+        Named tuple containing the Concordia, Discordia, and Sentinel-1
+        ``ObsGeo`` instances.
+
+    The companion instances use opposite delays to represent the leading and
+    trailing formation geometries.
     """
 
     # Geometry and Performance
@@ -51,6 +64,22 @@ def build_geometry(par_geometry: str, incident: float, dau: float):
 
 
 def build_performance_file(par):
+    """Load radar-performance file references for the forward-model sensors.
+
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Forward-model configuration with mission, receiver, and mode settings.
+
+    Returns
+    -------
+    tuple
+        Performance data for the dual-pol companion, ATI companion, and
+        Sentinel-1, in that order.
+
+    The function resolves the performance files used later when simulating
+    instrument noise.
+    """
     fstr_dual = sar_perf.sarperf_files(
         par.main_path, par.rx_cpc_name, mode=par.mode, parpath=par.mission_config_file
     )

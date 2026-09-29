@@ -621,13 +621,27 @@ def tops_parameters(
     burst_duration: float = BURST_DURATION,
     burst_overlap: float = BURST_OVERLAP,
 ) -> TOPSParameters:
-    """
-    Create the TOPS parameters for the track defiend by the parameter file.
+    """Build TOPS burst geometry and timing parameters for a latitude track.
 
     Parameters
     ----------
-    par_file_path : Path
-        The path to the harmony system parameter file.
+    latitude : numpy.typing.ArrayLike
+        Latitude samples along the processed track, in degrees.
+    par_file_path : str or pathlib.Path
+        Path to the mission configuration file.
+    burst_duration : float, default=BURST_DURATION
+        Duration of each burst in seconds.
+    burst_overlap : float, default=BURST_OVERLAP
+        Temporal overlap between adjacent bursts in seconds.
+
+    Returns
+    -------
+    TOPSParameters
+        Burst lengths, overlap, incidence angles, slant ranges, and timing
+        values required by the TOPS acquisition model.
+
+    The function derives ground speed and slant-range geometry from the orbit
+    configuration and the supplied track latitudes.
     """
     par_data    = cfg.ConfigFile(par_file_path)
     swath       = d_swath_geo.SingleSwath(par_file=par_file_path, orb_type="sunsync")

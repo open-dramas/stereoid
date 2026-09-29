@@ -119,19 +119,24 @@ def run_partition_swan(par, partition: bool):
         logger.info('Finished reading SWAN spectra')
 
 def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> dict:
-    """Wavelengths and wave number on grids
-    Parameters:
-    -----------
-    lambda_min: float
-        Min wavelength value
-    lambda_max: float
-        Max wavelength value
-    n_k: int
-        Number of wavelength in the grid
+    """Create a logarithmic polar wavenumber grid from wavelength limits.
+
+    Parameters
+    ----------
+    lambda_min : float
+        Minimum wavelength in metres.
+    lambda_max : float
+        Maximum wavelength in metres.
+    n_k : int
+        Number of radial wavenumber samples.
+
     Returns
     -------
     dict
-       Dictionaryy with k_x, k_y, k, omega, phi, dks
+        Grid arrays with keys ``k``, ``omega``, ``phi``, ``dk``, and ``dphi``.
+
+    The grid spans the requested wavelength range and uses 72 evenly spaced
+    directions over a full circle.
     """
     k_min = 2 * np.pi / lambda_max  # minimum wave number
     k_max = 2 * np.pi / lambda_min  # should at least pass the Bragg wave
@@ -287,35 +292,44 @@ def compute_spec(
     short_wave_spec_type: Optional[str] = 'polar',
     k_l: Optional[float] = None
 ):
-    """
-    Compute spectrum
-    Parameters:
+    """Combine the local long- and short-wave contributions into a spectrum.
+
+    Parameters
     ----------
-    ws: wavespectrum
-        Wavespectrum from model or None 
-    wn: dict
-        Wave number grid for the SAR computation
-    model: dict
-        Input OGCM model (wnd_norm, wnd_dir, wnd_anomaly, dudx, dvdx, dudy,
-                          dvdy)
-    SHP: list
-        model shape
-    spec_type: str
-       spec_type (SWAN_noneq or Elf_noneq or LUT)
-    mod_transfer: dict
-        Transfer function (ux, vx, uy, vy)
-    ind: list
-        indice i, j in the model 
-    fetch = 100e3: float
-        fetch distance in m
-    swell = False: bool
-        Set if Swell should be computed
-    k_l = None: float
-        Separating wave number for merging the long and short wave spectra.
-    Returns:
+    ws : xarray.Dataset or None
+        Long-wave spectrum dataset, or ``None`` for spectrum models that do
+        not use external wave spectra.
+    wn : dict
+        Wavenumber grid and associated coordinates.
+    model : dict
+        Scene fields, including local wind and current gradients.
+    SHP : sequence[int]
+        Two-dimensional scene shape.
+    spec_type : str
+        Spectral model selection, such as ``SWAN_noneq`` or ``LUT``.
+    spec_model : str
+        Source of the long-wave spectrum (for example, SWAN or WW3).
+    mod_transfer : dict
+        Short-wave modulation transfer functions.
+    ind : tuple[int, int]
+        Azimuth and range index of the local scene pixel.
+    fetch : float, optional
+        Local fetch length in metres.
+    swell : bool, optional
+        Whether to include a separately modelled swell contribution.
+    short_wave_spec_type : str, optional
+        Short-wave spectral coordinate representation.
+    k_l : float, optional
+        Wavenumber separating long- and short-wave spectra.
+
+    Returns
     -------
-    [float, float, Optional[float]]
-        B, S, S_q (S_q is only set for the WW3 branch, otherwise None)
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray or None]
+        Saturation spectrum, elevation spectrum, and optional alternate
+        spectrum used to estimate the wave-breaking fraction.
+
+    The function converts the selected long-wave input, builds the short-wave
+    component, and merges them according to the chosen spectral model.
     """
     
     # Local wind
@@ -563,47 +577,38 @@ def make_SAR_spectra(
     fetch = None, 
     progress_bar = True,
 ):
-    """
-    Compute co-spectrum and cross spectrum, imacs and cut-off
-    Parameters:
+    """Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.
+
+    Parameters
     ----------
-    ws: wavespectrum
-        Wavespectrum from model or None 
-    model: dict
-        Input OGCM model (wnd_norm, wnd_dir, wnd_anomaly, dudx, dvdx, dudy,
-                          dvdy)
-    obs_geo_trio: ObsGeoTrio
-        Geometry angles
-    mod_transfer: dict
-        Transfer function (ux, vx, uy, vy)
-    wn: dict
-        Wave number grid for the SAR computation
-    spec_samp: list
-        Sub sampling for spectrum computation (int, int)
-    lambda_max: float
-        Max wavelength for SAR spectrum computation
-    n: int
-        Number of wavelength for the SAr spectrum
-    pol = 'V': str
-        Polarization labeling for Sentinel
-    rxpol = "mM": str
-        Polarization for companion
-    spec_type = "SWAN_noneq": str
-       spec_type (SWAN_noneq or LUT)
-    fetch = 100e3: float
-        fetch distance in m
-    noise = True: bool
-        Computation of noise
-    k_l = None: float
-        Separating wave number for merging the long and short wave spectra.
-    swell = False: bool
-        Set if Swell should be computed
-    progress_bar = True: bool
-        Activate or deactivate progress bar
-    Returns:
+    ws : xarray.Dataset or None
+        Long-wave spectrum dataset, or ``None`` for parameterized models.
+    model : dict
+        Prepared scene fields, including winds, currents, and gradients.
+    obs_geo_trio : ObsGeoTrio
+        Sentinel-1 and companion observation geometries.
+    mod_transfer : dict
+        Short-wave modulation transfer functions.
+    wn : dict
+        Wavenumber grid for the SAR spectrum calculation.
+    par : drama.io.cfg.ConfigFile
+        Configuration containing sampling, polarization, spectral, and noise
+        settings.
+    k_r : float
+        Radar wavenumber in radians per metre.
+    fetch : float, optional
+        Fetch length override; defaults to the value in ``par``.
+    progress_bar : bool, default=True
+        Whether to show progress during the scene calculation.
+
+    Returns
     -------
-    [dict, dict, dict, dict, array]
-        Cospectra, Cross-spectra, imacs, cut-off, incidence
+    xarray.Dataset
+        Dataset containing the requested complex co-/cross-spectra, MACS,
+        cutoff, and associated coordinates.
+
+    The function samples the scene, evaluates local wave spectra and radar
+    transfer functions, and assembles the L1c outputs.
     """
     
     spec_samp   = getattr(par,'spec_samp')
@@ -1112,21 +1117,30 @@ def spectrum_short_waves(
     fetch: float = 100e3,
     short_wave_spec_type: str = 'polar',
 ):
-    """Get reference spectrum from SWAN or other implemented model
-    Parameters:
-    -----------
-    model: dict
-        model dictionary ('wnd_v', 'wnd_u', 'wnd_norm', 'wnd_dir')
-    lambda_min: float
-        minimal wavelength value
-    lambda_max: float
-        maximal wavelength value
-    n_k: int
-        Number of wavelength for the spectrum
-    fetch: float
-        Length of fetch in m
+    """Build the mean-wind short-wave spectrum and its modulation functions.
 
+    Parameters
+    ----------
+    model : dict
+        Scene fields containing horizontal wind components and wind speed.
+    lambda_min : float
+        Minimum wavelength in metres for the spectral grid.
+    lambda_max : float
+        Maximum wavelength in metres for the spectral grid.
+    n_k : int
+        Number of wavenumber samples on one side of the polar grid.
+    fetch : float, default=100000
+        Fetch length in metres used by the short-wave model.
+    short_wave_spec_type : str, default='polar'
+        Representation used for the short-wave spectrum.
 
+    Returns
+    -------
+    tuple[dict, dict]
+        Short-wave modulation transfer functions and the wavenumber grid.
+
+    The function evaluates a reference short-wave spectrum at mean scene wind
+    and derives current-modulation transfer functions for later pixel runs.
     """
     # neq_spec = 'SWAN'
 

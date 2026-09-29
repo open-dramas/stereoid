@@ -906,6 +906,21 @@ def write_report_inv(params_inv,params_fwd):
     
     
 def write_report_fwd(params_fwd):
+    """Create a PDF summary report for a completed forward-model run.
+
+    Parameters
+    ----------
+    params_fwd : drama.io.cfg.ConfigFile
+        Forward-model configuration containing run metadata and output paths.
+
+    Returns
+    -------
+    None
+        The PDF report is written to the configured run directory.
+
+    The function reads available input and L1 product files and assembles them
+    with configuration details into a processing report.
+    """
     
     # Note: this is unneccessary if you are also running the inversion, as it will have all the same information
     

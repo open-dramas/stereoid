@@ -602,6 +602,27 @@ class RadarModel(object):
     def add_errors(self, nrcs, dop, f0, noise=True):
         """
         Add instrument errors to input data.
+
+        Parameters
+        ----------
+        nrcs : xarray.DataArray
+            Noise-free NRCS data with azimuth, range, satellite, and optional
+            polarization dimensions.
+        dop : xarray.DataArray
+            Noise-free Doppler data on matching observation coordinates.
+        f0 : float
+            Radar carrier frequency in hertz.
+        noise : bool, default=True
+            Whether to draw and apply random measurement errors.
+
+        Returns
+        -------
+        tuple[xarray.Dataset, xarray.Dataset]
+            NRCS and Doppler datasets containing simulated values and their
+            uncertainty fields.
+
+        The method derives the configured instrument uncertainties and adds
+        random errors to each satellite's observations when enabled.
         """
         
         if self.obs_geo.degrees:

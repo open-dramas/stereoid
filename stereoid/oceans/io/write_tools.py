@@ -295,6 +295,25 @@ def aggregate_luts(prod_list: list, path: str, datestr: str, dau: int):
     combined.to_netcdf(os.path.join(path,f"lut_{datestr}_companion{dau}km.nc"))
 
 def save_l1b(l1b, par, noise):
+    """Write selected L1b variables to the configured run directory.
+
+    Parameters
+    ----------
+    l1b : xarray.Dataset
+        Dataset containing simulated L1b variables and coordinates.
+    par : drama.io.cfg.ConfigFile
+        Configuration specifying variables, metadata, and output paths.
+    noise : int or bool
+        ``0`` writes noise-free products/intermediate data; ``1`` writes
+        products with simulated noise.
+
+    Returns
+    -------
+    None
+
+    The function selects requested L1b products, applies output metadata and
+    encoding, and writes NetCDF files.
+    """
     
     # -- Attributes
     l1_variables    = getattr(par,'l1_variables')
@@ -442,6 +461,23 @@ def save_l1b(l1b, par, noise):
         
 
 def save_l1c(l1c, par):
+    """Write selected L1c SAR-spectrum products to the run directory.
+
+    Parameters
+    ----------
+    l1c : xarray.Dataset
+        Dataset containing simulated co-spectra, cross-spectra, MACS, and
+        cutoff fields.
+    par : drama.io.cfg.ConfigFile
+        Configuration specifying requested products, metadata, and output paths.
+
+    Returns
+    -------
+    None
+
+    The function selects requested L1c products, adds run metadata, and writes
+    their NetCDF files.
+    """
     
     # -- Attributes
     l1_variables    = getattr(par,'l1_variables')

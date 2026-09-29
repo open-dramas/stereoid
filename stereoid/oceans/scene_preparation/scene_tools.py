@@ -26,21 +26,21 @@ logger = logging.getLogger(__name__)
 
 
 def read_scene(par):
-    """Read input scene data and rotate to SAR-aligned frame. 
-    
-    Parameters:
-    ----------
-    par: cfg object
-        configuration object containing input settings
+    """Read, align, and derive fields for the configured input scene.
 
-    Returns:
-    --------
-    dict
-        model dictionnary (wnd_u, wnd_v, tsc_u, tsc_v, wnd_norm, wnd_dir
-                           ic_u, ic_v, dx, dy, dudy, dudx, dvdy, dvdx,
-                           dicudy, dicudx, dicvdy, dicvdx,...)
-    dict
-        model mean dictionnary with sst and wnd_norm mean
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Forward-model configuration describing the input reader, scene,
+        crop, rotation, resolution, and output settings.
+
+    Returns
+    -------
+    tuple[dict, dict]
+        The prepared model fields and a dictionary of their scene means.
+
+    The function computes norms of wind and current fields, computes gradients and
+    anomalies, and optionally writes the input scene to the run directory.
     """
 
     size_az         = getattr(par,'sizeaz')
@@ -257,21 +257,27 @@ def read_scene_xr(
 
 
 def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
-    """Cut scene from Ocean dynamics model to IWS range
-    Parameters:
-    -----------
-    dic_model: dict
-        Model data dictionnary
-    dx: float
-        Resolution in x direction
-    sizeaz: list(min, max)
-        Cut domain in azimuthal direction
-    sizer: list(min, max)
-        Cut domain in range direction
+    """Crop model fields to the configured azimuth and range extent.
 
-    Returns:
-        dict
-        Input dictionnary on the new domain size
+    Parameters
+    ----------
+    dic_model : dict
+        Scene fields whose first two dimensions are azimuth and range.
+    dx : float
+        Source grid spacing in metres.
+    sizeaz : sequence[float] or None
+        Lower and upper crop bounds in azimuth metres.
+    sizer : sequence[float] or None
+        Lower and upper crop bounds in range metres.
+
+    Returns
+    -------
+    dict
+        Scene fields sliced to the requested extent; fields with unsupported
+        dimensionality are omitted.
+
+    This helper converts the physical crop bounds to grid indices and applies
+    the resulting slices to each supported scene field.
     """
     # Cut size to IWS range
     dy = dx * 1.0
@@ -519,22 +525,29 @@ def resample_ww3_spectra(ws,rot_angle,sizeaz,sizer):
 def read_swan_spectra(
     swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True, rot_angle: float = 0
 ):  # -> wavespectra.specdataset.SpecDataset:
-    """Read the SWAN data and crop we read it in a one-dimensional way, because
-    alpha=-obsgeo.bist_ang[0][j] wavespectra does weird things.
-    Parameters:
+    """Read a SWAN spectrum and select the model area used by the scene.
+
+    Parameters
     ----------
-    swan_path: str
-        swan data path
-    size_az: list(min, max)
-        Azimutal size of the scene (lat_min, lat_max)
-    sizer: list(min, max)
-        Range size of the scene (lon_min, lon_max)
-    rot_angle: float
-        Angle to rotate the scene (degrees) (Default value = 0)
+    swan_path : str
+        Path to the SWAN spectrum file.
+    sizeaz : list[float]
+        Lower and upper azimuth bounds used to crop the scene.
+    sizer : list[float]
+        Lower and upper range bounds used to crop the scene.
+    netcdf : bool, default=True
+        Read the input as NetCDF; when false, read SWAN ASCII via wavespectra.
+    rot_angle : float, default=0
+        Scene rotation angle in degrees.
 
     Returns
     -------
-    ws wavespectra object
+    xarray.Dataset
+        Cropped spectrum dataset, with its spatial sampling rotated when
+        ``rot_angle`` is nonzero.
+
+    The function loads the SWAN data, crops it to the requested scene, and
+    maps rotated spectra onto the SAR-aligned grid when needed.
     """
     if netcdf:
         logger.debug(f"Reading SWAN model from netcdf at {swan_path}.")
@@ -607,23 +620,22 @@ def read_swan_spectra(
 
 
 def project_deep_currents(tsc_u: np.ndarray, tsc_v: np.ndarray):
-    """
-    currents at a bit of depth (a ratio of 1/100 depth vs horizontal scales
-    is assumed)
+    """Estimate interior currents by smoothing the surface-current fields.
 
-    Parameters:
-    -----------
-    tsc_u: array
-        Eastward current
-    tsc_v: array
-        Northward current
+    Parameters
+    ----------
+    tsc_u : numpy.ndarray
+        Eastward surface-current component.
+    tsc_v : numpy.ndarray
+        Northward surface-current component.
 
-    Returns:
-    -----------
-    array
-        eastward internal current
-    array
-        northward internal current
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray]
+        Smoothed eastward and northward interior-current components.
+
+    The estimate uses a 3-by-3 mean filter as a simple approximation of
+    current attenuation with depth.
     """
     ic_u = np.zeros(tsc_u.shape)
     ic_v = np.zeros(tsc_v.shape)

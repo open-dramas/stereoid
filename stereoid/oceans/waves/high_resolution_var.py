@@ -8,22 +8,35 @@ import numpy as np
 
 # This in an implementation of Rascle et al. (2014), eq. 3
 def Rascle2014_currents( S, k, phi, u_10, fetch, m_star = 1.0, mtf_type='reduced' ):
-    '''
+    """Compute short-wave modulation transfer functions for current gradients.
 
     Parameters
     ----------
-    S
-    k
-    phi
-    u_10
-    fetch
-    m_star
-    mtf_type: 'full' includes m_k and m_phi terms (don't use at the moment, issue with derivative wrapping)
-              'reduced' only m_k terms, consistent with Cartesian version below
+    S : numpy.ndarray
+        Reference elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Direction samples in radians.
+    u_10 : float
+        Reference wind speed in metres per second.
+    fetch : float
+        Fetch length in metres.
+    m_star : float, default=1.0
+        Scaling parameter for the wave-action relaxation time.
+    mtf_type : {'full', 'reduced'}, default='reduced'
+        Include both radial and directional derivatives, or only radial
+        derivatives. The reduced form avoids the directional-wrap derivative.
+
     Returns
     -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        Transfer functions for eastward-current x/y modulation and
+        northward-current x/y modulation, in that order.
 
-    '''
+    The function applies the Rascle et al. current-modulation formulation to
+    the reference wave-action spectrum.
+    """
 
     # k and phi matrices
     dk = np.gradient(k)
