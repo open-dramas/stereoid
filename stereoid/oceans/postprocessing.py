@@ -34,7 +34,7 @@ def _selected_mission_sections(mission_config, params_fwd):
             section_names.append(name)
 
     # Sections that apply regardless of the chosen antenna/mode
-    for common_section in ("orbit", "sar", "sync_errors", "misc"):
+    for common_section in ("orbit", "sar", "sync_errors"):
         add(common_section)
 
     # Transmitter (Sentinel-1) and selected formation baseline
@@ -94,6 +94,8 @@ def _mission_config_table(mission_config_file, params_fwd, doc, styles):
     for section_name in _selected_mission_sections(mission_config, params_fwd):
         section = getattr(mission_config, section_name)
         for parameter_name in section.elements:
+            if parameter_name in {"we_tx_phase_1", "we_tx_phase_2", "we_tx_phase_3"}:
+                continue
             value = getattr(section, parameter_name)
             if isinstance(value, np.ndarray):
                 value = np.array2string(value, separator=", ")
@@ -105,7 +107,7 @@ def _mission_config_table(mission_config_file, params_fwd, doc, styles):
 
     table = Table(
         rows,
-        colWidths=[0.22 * doc.width, 0.28 * doc.width, 0.50 * doc.width],
+        colWidths=[0.32 * doc.width, 0.28 * doc.width, 0.40 * doc.width],
         repeatRows=1,
     )
     table.setStyle(TableStyle([
@@ -1021,6 +1023,10 @@ def write_report_fwd(params_fwd):
     output_pdf      = os.path.join(run_dir,f'swb_report_fwd_{tnowshort}.pdf')
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     
+    # Intermediate
+    int_file        = f'intermediate_vars_nonoise_{pattern}.nc'
+    int_path        = os.path.join(run_dir,'intermediate',int_file)
+    
     # Level 1
     nrcs_file       = f'NRCS_nonoise_{pattern}.nc'
     # nrcs_file       = f'NRCS_{pattern}.nc'
@@ -1125,7 +1131,7 @@ def write_report_fwd(params_fwd):
     # Create a single row table for tsc images
     data = [[wnd_model_i, tsc_model_i]]
     
-    table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+    table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
         ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -1157,6 +1163,40 @@ def write_report_fwd(params_fwd):
     ]))
     elements.append(table)
     
+    
+    
+    # === L1 Data ===
+    elements.append(PageBreak())
+    elements.append(Paragraph("Forward model", styles['Heading1']))
+    
+    int_data = xr.open_dataset(int_path) 
+    
+    # Fetch
+    fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=2e6, figsize=figsize, db=False, txt=["Fetch (m)"],cblabelcolor='white')
+    
+    # Wave-breaking
+    q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.15, figsize=figsize, db=False, txt=["Wave breaking fraction"],cblabelcolor='white')
+    
+    # Significant wave height
+    hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=10, figsize=figsize, db=False, txt=["Significant wave height (m)"], cblabelcolor='white')
+    
+    width   = np.round(doc.width*0.32).astype(int)
+    fetch_i = add_fig_to_pdf(fetch, max_width=width)
+    q_i     = add_fig_to_pdf(q, max_width=width)
+    hs_i    = add_fig_to_pdf(hs, max_width=width)
+    
+    # Create a table for images
+    data = [[fetch_i, q_i, hs_i]]
+    table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
+    elements.append(table)
 
     # === L1 Data ===
     elements.append(PageBreak())
@@ -1187,7 +1227,7 @@ def write_report_fwd(params_fwd):
 
         # Create a two row table for nrcs images
         data = [[nrcsHAm_i, nrcsS1m_i, nrcsHBm_i],[nrcsHAM_i, nrcsS1M_i, nrcsHBM_i]]
-        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -1222,7 +1262,7 @@ def write_report_fwd(params_fwd):
 
         # Create a two row table for dop images
         data = [[dopHAm_i, dopS1m_i, dopHBm_i],[dopHAM_i, dopS1M_i, dopHBM_i]]
-        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -1259,7 +1299,7 @@ def write_report_fwd(params_fwd):
     
         # Create a two row table for dop images
         data = [[imacsHAm_i, imacsS1m_i, imacsHBm_i],[imacsHAM_i, imacsS1M_i, imacsHBM_i]]
-        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -1297,7 +1337,7 @@ def write_report_fwd(params_fwd):
     
         # Create a two row table for cutoff images
         data = [[cutoffHAm_i, cutoffS1m_i, cutoffHBm_i],[cutoffHAM_i, cutoffS1M_i, cutoffHBM_i]]
-        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -1344,7 +1384,7 @@ def write_report_fwd(params_fwd):
     
         # Create a two row table for spec images
         data = [[xspecHAm_i, xspecS1m_i, xspecHBm_i],[xspecHAM_i, xspecS1M_i, xspecHBM_i]]
-        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells

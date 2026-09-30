@@ -28,16 +28,6 @@ An inversion run expects a run directory with compatible L1b and L1c products, a
 
 The retrieval helpers and their argument/return contracts are indexed in the [Function Reference](function-reference.md).
 
-## Current limitations
-
-The checked-in inversion template and implementation need attention before they can be used as a portable run configuration:
-
-- `read_lut` currently opens a hard-coded LUT path rather than using `lut_directory` and `lut_pattern`. The configured LUT path therefore does not control which file is read.
-- The retrieval accesses `sigma_dop` and `weight_dop`, but these parameters are absent from the checked-in inversion template. They must be supplied for the code path to have those attributes.
-- `prepare_lut` reads `duv` (defaulting to `0.25`) for the Cartesian wind grid spacing, while the template defines `duvec`. Confirm the intended option name before relying on the template's `duvec` value.
-
-These are implementation/configuration caveats, not merely documentation steps. A successful `harmulator_inv --help` only verifies CLI startup; a full inversion requires compatible product files and a corrected/complete configuration and LUT path.
-
 ## Outputs
 
 The L2 NetCDF product is written under the run directory's `L2/` folder. With `save_residuals=True`, it includes retrieval residual/cost fields in addition to wind and current estimates. The inversion report is named `swb_report_inv_*.pdf` in the run directory.

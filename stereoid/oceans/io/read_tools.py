@@ -66,8 +66,7 @@ def read_lut(par):
     lut_directory   = getattr(par,'lut_directory')
     lut_pattern     = getattr(par,'lut_pattern')
     lut_path        = os.path.join(lut_directory, lut_pattern)
-    lut             = xr.open_dataset('/Users/pconroy/postdoc/projects/develop_swb/LUT/20260501/lut_20260501_companion350km.nc')
-    # lut             = xr.open_dataset(lut_path)
+    lut             = xr.open_dataset(lut_path)
     
     if 'nrcs' in lut:
         if getattr(par,'pol') == 'dual':

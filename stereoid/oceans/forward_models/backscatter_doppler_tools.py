@@ -323,15 +323,10 @@ def backscatter_doppler(
                 nrcs_mono[key][i, j] = ij_smono[key]
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
-            
-            # i=116, j=3
-            if i==116 and j==3:
-            # if qij > 0.03:
-                print('q    =',qij)
-                print('wind =',nwnd_local)
-                wsplt.plot_wave_breaking(S, wn['k'], wn['phi'], nwnd_local)
-            
+
             # for debugging
+            # wsplt.plot_wave_breaking(S, wn['k'], wn['phi'], nwnd_local)
+            
             # B, S = spec_tools.compute_spec(ws,wn,model,SHP,spec_type,mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
 
             # wsplt.plot_polar_spec(np.log10(S), wn['k'], wn['phi'], k_l=10*k_p, title='merged wave spectrum (wavenumber, trig)', vmin=-5, vmax=0, rad_lims=(0,10))
