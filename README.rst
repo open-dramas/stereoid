@@ -71,6 +71,9 @@ and start running the Jupyter Notebooks.
 Running stereoid
 ================
 
+Browse the repository help guide at `docs/index.md <docs/index.md>`_. It links
+to setup, forward-model, inversion, configuration, and function-reference pages.
+
 The stereoid software is controlled via configuration (.cfg) files. Sample cfg files are provided in the "PAR" directory of the stereoid. 
 Modify the settings of the "fwd_params" for the forward model, and "inv_params" for the inversion. 
 NOTE: it is strongly recommended to save these files in your project directory, i.e. in a location that is not version-controlled. 
