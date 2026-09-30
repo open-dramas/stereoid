@@ -18,13 +18,61 @@ import stereoid.oceans.scene_preparation.scene_tools as scene_tools
 from drama.io import cfg
 
 
-def _mission_config_table(mission_config_file, doc, styles):
-    """Build a report table from all scalar and array mission settings.
+def _selected_mission_sections(mission_config, params_fwd):
+    """List the mission-config sections actually used by a forward-model run.
+
+    The mission configuration file defines many alternative antenna,
+    formation, and mode sections (e.g. several receiver antenna variants and
+    both WM/IWS mode timings); only a handful of these are relevant to any
+    given run, as chosen by ``params_fwd``. This selects just those sections
+    instead of dumping the whole file.
+    """
+    section_names = []
+
+    def add(name):
+        if name and name not in section_names and hasattr(mission_config, name):
+            section_names.append(name)
+
+    # Sections that apply regardless of the chosen antenna/mode
+    for common_section in ("orbit", "sar", "sync_errors", "misc"):
+        add(common_section)
+
+    # Transmitter (Sentinel-1) and selected formation baseline
+    add("sentinel")
+    add("formation_primary")
+
+    # Selected companion receiver antennas
+    rx_cpc_name = getattr(params_fwd, "rx_cpc_name", None)
+    rx_ipc_name = getattr(params_fwd, "rx_ipc_name", None)
+    add(rx_cpc_name)
+    add(rx_ipc_name)
+
+    # Antenna element sub-sections referenced by the selected antennas
+    for antenna_name in (rx_cpc_name, rx_ipc_name):
+        if antenna_name and hasattr(mission_config, antenna_name):
+            element_pattern = getattr(
+                getattr(mission_config, antenna_name), "element_pattern", None
+            )
+            if element_pattern is not None:
+                for sub_section_name in np.atleast_1d(element_pattern):
+                    add(str(sub_section_name))
+
+    # Selected acquisition mode (e.g. WM, IWS)
+    add(getattr(params_fwd, "mode", None))
+
+    return section_names
+
+
+def _mission_config_table(mission_config_file, params_fwd, doc, styles):
+    """Build a report table from the mission settings selected by ``params_fwd``.
 
     Parameters
     ----------
     mission_config_file : str or os.PathLike
         Path to the mission configuration file.
+    params_fwd : drama.io.cfg.ConfigFile
+        Forward-model configuration used to pick the relevant antenna,
+        formation, and mode sections out of the mission configuration.
     doc : reportlab.platypus.SimpleDocTemplate
         Report document providing available table width.
     styles : reportlab.lib.styles.StyleSheet1
@@ -34,9 +82,6 @@ def _mission_config_table(mission_config_file, doc, styles):
     -------
     reportlab.platypus.Table
         Formatted table of configuration sections, parameter names, and values.
-
-    The helper reads the mission configuration and formats each section as a
-    row in the report table.
     """
     mission_config = cfg.ConfigFile(mission_config_file)
     normal = styles["BodyText"]
@@ -46,9 +91,7 @@ def _mission_config_table(mission_config_file, doc, styles):
         Paragraph("Value", normal),
     ]]
 
-    for section_name in mission_config.sections:
-        if not isinstance(section_name, str):
-            continue
+    for section_name in _selected_mission_sections(mission_config, params_fwd):
         section = getattr(mission_config, section_name)
         for parameter_name in section.elements:
             value = getattr(section, parameter_name)
@@ -933,7 +976,7 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(PageBreak())
     elements.append(Paragraph("Mission configuration parameters", styles["Heading2"]))
     elements.append(_mission_config_table(
-        getattr(params_inv, 'mission_config_file'), doc, styles
+        getattr(params_fwd, 'mission_config_file'), params_fwd, doc, styles
     ))
 
     # === Build PDF ===
@@ -1413,7 +1456,7 @@ def write_report_fwd(params_fwd):
     elements.append(PageBreak())
     elements.append(Paragraph("Mission configuration parameters", styles["Heading2"]))
     elements.append(_mission_config_table(
-        getattr(params_fwd, 'mission_config_file'), doc, styles
+        getattr(params_fwd, 'mission_config_file'), params_fwd, doc, styles
     ))
 
 

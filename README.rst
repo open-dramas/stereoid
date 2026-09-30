@@ -28,12 +28,10 @@ pip install -e .``
 
 stereoid is now ready to run! For users who wish to use virtual environemnts, see the instructions below. 
 
-Setup using virtual environemnts
+Setup using virtual environments
 --------------------------------
 
-To be able to run the Jupyter Notebooks and use the modules defined in the
-library you will need to install a few dependencies. Setting up a virtual
-environment and running "``pip install .``" should automatically fetch and install
+Setting up a virtualnenvironment and running "``pip install .``" should automatically fetch and install
 the necessary packages. Detailed instructions on how to do so follow:
 
 You will need a recent version of Python installed on your system. We suggest

@@ -241,31 +241,37 @@ def backscatter_doppler(
             if spec_model != 'LUT':
                 # Frequency-only wind-sea cutoff (ignores direction): bins at or above the
                 # fully-developed peak frequency for the local wind are wind sea, lower
-                # frequencies are swell. Avoids matching ws.dir's rotation convention.
-                alpha       = 1.2  # standard wind-sea wave-age cutoff
-                f_cutoff    = 9.81 / (2 * np.pi * alpha * nwnd_local)
-                windsea_mask = ws.freq.values >= f_cutoff
+                # frequencies are swell.
+                alpha    = 1.2
+                f_cutoff = 9.81 / (2 * np.pi * alpha * nwnd_local)
+
+                freq         = ws.freq.values
+                windsea_mask = freq >= f_cutoff
                 E_windsea    = E * windsea_mask[:, None]
+                Ef_windsea   = trapezoid(E_windsea, ws.dir.values, axis=1)
 
-                Ef_windsea  = trapezoid(E_windsea, ws.dir.values, axis=1)
-                m0_windsea  = trapezoid(Ef_windsea, ws.freq.values)
-                if m0_windsea > 0:
-                    # Energy-weighted mean frequency: smoother than a single argmax bin
-                    m1_windsea = trapezoid(Ef_windsea * ws.freq.values, ws.freq.values)
-                    omega_max  = 2 * np.pi * (m1_windsea / m0_windsea)
+                # Peak of Ef_windsea with parabolic refinement
+                if not windsea_mask.any() or Ef_windsea.max() <= 0:
+                    fetch[i, j] = 2e6                 # no wind-sea partition, all swell
                 else:
-                    # No wind-sea energy resolved (pure swell/near-calm): fall back to the raw peak
-                    flat_index = E.argmax()
-                    m, n       = np.unravel_index(flat_index, E.shape)
-                    omega_max  = 2 * np.pi * ws.freq.values[m]
+                    ipk   = np.argmax(Ef_windsea)
+                    first = np.argmax(windsea_mask)   # first unmasked bin
 
-                k_p         = omega_max**2 / 9.81
-                lambda_p    = 2*np.pi/k_p
-                omega_n     = omega_max * nwnd_local / 9.81
-                omega0      = 15
-                qf          = -0.275
-                fetch_n     = (omega_n/omega0)**(1/qf)
-                fetch[i,j]  = np.clip((fetch_n*nwnd_local**2)/9.81, 1e3, 2e6)
+                    if ipk == first or ipk == len(freq) - 1:
+                        fp = freq[ipk]                # peak at edge: no refinement (unreliable point)
+                    else:
+                        y0, y1, y2 = Ef_windsea[ipk-1:ipk+2]
+                        denom = y0 - 2*y1 + y2
+                        d = 0.5 * (y0 - y2) / denom if denom != 0 else 0.0
+                        step = (freq[ipk+1] - freq[ipk]) if d > 0 else (freq[ipk] - freq[ipk-1])
+                        fp = freq[ipk] + d * step
+
+                    omega_p  = 2 * np.pi * fp
+                    omega_n  = omega_p * nwnd_local / 9.81
+                    omega0   = 15
+                    qf       = -0.275
+                    fetch_n  = (omega_n / omega0) ** (1 / qf)
+                    fetch[i, j] = np.clip((fetch_n * nwnd_local**2) / 9.81, 1e3, 2e6)
                 
                 # Estimate significant wave height (uses the full spectrum, not just wind sea)
                 Ef          = trapezoid(E, ws.dir.values, axis=1)
