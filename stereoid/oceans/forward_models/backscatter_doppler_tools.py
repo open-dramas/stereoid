@@ -151,7 +151,7 @@ def backscatter_doppler(
     
     # Peak wavenumber. Will be determined by compute_spec based on input wave spectrum
     # In LUT mode, k_p is determined by the input fetch
-    k_p = None
+    k_p = np.zeros(SHP)
     
     if spec_model != 'LUT':
         fetch   = np.zeros(SHP)
@@ -232,7 +232,7 @@ def backscatter_doppler(
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
             # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
-            B, S, S_q, k_p = spec_tools.compute_spec(
+            B, S, S_q, k_p[i,j] = spec_tools.compute_spec(
                 ws,
                 wn,
                 model,
@@ -246,7 +246,7 @@ def backscatter_doppler(
 
             # Estimate the fetch and SWH to check if the magnitudes make sense
             if spec_type != 'LUT':
-                fetch[i, j] = wave_spectra.fetch_from_kp(k_p,nwnd_local)
+                fetch[i, j] = wave_spectra.fetch_from_kp(k_p[i,j],nwnd_local)
                 Ef          = trapezoid(E, ws.dir.values, axis=1)
                 m0          = trapezoid(Ef, ws.freq.values)
                 Hs[i,j]     = 4 * np.sqrt(m0) 
@@ -269,7 +269,7 @@ def backscatter_doppler(
                 wnd_dir,
                 obs_geo_c_angles_j,
                 nwnd_local,
-                k_p,
+                k_p[i,j],
                 k_r=k0,
                 degrees=False,
                 u10_local=nwnd_local,
@@ -311,7 +311,7 @@ def backscatter_doppler(
                 obs_geo_me_angles_c,
                 obs_geo_c_angles_j,
                 nwnd_local,
-                k_p,
+                k_p[i,j],
                 'V',
                 degrees=False,
                 k_r=kr_c,
@@ -337,7 +337,7 @@ def backscatter_doppler(
                 obs_geo_me_angles_d,
                 obs_geo_d_angles_j,
                 nwnd_local,
-                k_p,
+                k_p[i,j],
                 'V',
                 degrees=False,
                 k_r=kr_d,
@@ -539,6 +539,7 @@ def backscatter_doppler(
             'cov_i': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'q': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
             'fetch': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
+            'k_p': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
             'Hs': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
         },
         coords={
@@ -636,6 +637,7 @@ def backscatter_doppler(
     l1b_out['q'] = (['az', 'grg'], q)
     l1b_out['fetch'] = (['az', 'grg'], fetch)
     l1b_out['Hs'] = (['az', 'grg'], Hs)
+    l1b_out['k_p'] = (['az', 'grg'], k_p)
 
     # The Doppler velocity from the currents are added here
     # We assume it doesn't carry any polarimetric signature
