@@ -62,7 +62,6 @@ def backscatter_doppler(
     ws,
     model,
     obs_geo_trio,
-    mod_transfer,
     wn,
     fetch,
     par,
@@ -240,7 +239,6 @@ def backscatter_doppler(
                 SHP,
                 spec_type,
                 spec_model,
-                mod_transfer, 
                 (i, j), 
                 fetch=fetch[i,j], 
                 k_l=k_l

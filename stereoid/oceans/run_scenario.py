@@ -18,6 +18,7 @@ import stereoid.oceans.io.read_tools as read_tools
 import stereoid.oceans.io.write_tools as write_tools
 import stereoid.oceans.postprocessing as postprocessing
 import stereoid.oceans.forward_models.lut_tools as lut_tools
+import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
 
@@ -61,6 +62,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     inc_near    = np.deg2rad(getattr(par,'inc_near'))
     lambda_min  = getattr(par,'lambda_min')
     lambda_max  = getattr(par,'lambda_max')
+    n_k         = getattr(par,'n_k')
     f0          = getattr(par,'f0')
     k0          = 2 * np.pi * f0 / co.c
 
@@ -145,19 +147,10 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     obs_geo.concordia.set_swath(inc_near, _spac)
     obs_geo.discordia.set_swath(inc_near, _spac)
     obs_geo.sentinel1.set_swath(inc_near, _spac)
-
-    # -- Spectrum for short waves
-    # The next line computes the transfer functions that will be used later to  model
-    # the effect of surface currrent gradients and wind variations on the small waves
-    # with some assumptions (transfer functions computed on mean wind)
-    mod_transfer, wn = spectrum_tools.spectrum_short_waves(
-        model, 
-        lambda_min, 
-        lambda_max, 
-        getattr(par,'n_k'), 
-        fetch=getattr(par,'fetch')
-    )
-
+    
+    # Inititalize wavenumber grids
+    wn = spec_tools.wave_number_grids_polar(lambda_min, lambda_max, n_k)
+    
     # -- Bistatic backscatter, covariances and Doppler
     if any(item in getattr(par,'l1_variables') for item in ("COV", "NRCS", "GDC")): 
         
@@ -178,7 +171,6 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
                 ws,
                 model,
                 obs_geo, 
-                mod_transfer,
                 wn,
                 None, # Pre-assigned fetch is for LUT generation
                 par,
@@ -209,7 +201,6 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
             ws,
             model,
             obs_geo,
-            mod_transfer,
             wn,
             par,
             k_r=k0,

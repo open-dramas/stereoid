@@ -61,7 +61,7 @@ def Rascle2014_currents( S, k, phi, u_10, k_p, m_star = 1.0, mtf_type='reduced')
 
     # derivative of the wave action spectrum
     # this limit doesn't really matter, we override this anyway
-    k_lim = kp*1.0
+    k_lim = k_p*1.0
     dN_k = np.gradient( N, axis = 1 )
     dN_phi = np.gradient( N, axis = 0 )
     m_k=k/N*dN_k/dk

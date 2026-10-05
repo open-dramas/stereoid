@@ -135,8 +135,7 @@ def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> d
     dk = np.gradient(k)
     dphi = 2 * np.pi / nphi * np.ones(len(phi))
 
-    return {"k": k,
-            "omega": omega, "phi": phi, "dk": dk, "dphi": dphi}
+    return {"k": k, "omega": omega, "phi": phi, "dk": dk, "dphi": dphi}
 
 
 def wave_number_grids(lambda_min, lambda_max, n_k) -> dict:
@@ -264,7 +263,6 @@ def compute_spec(
     SHP: list, 
     spec_type: str, 
     spec_model: str,
-    mod_transfer: dict, 
     ind: tuple, 
     fetch=0.0,
     k_l=None
@@ -374,20 +372,17 @@ def compute_spec(
             k_cut=k_l
         )
 
-        # FIXME: we simply override the transfer functions for now
-        # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
         Sm = np.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
-        if np.mean(mod_transfer["ux"]) != 0: # not sure why we needed this
-            Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
-                Sm, 
-                wn["k"], 
-                wn["phi"], 
-                nwnd_local, 
-                k_p, 
-                m_star=0.9
-            )
-            Tw = 0
-            mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
+        Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
+            Sm, 
+            wn["k"], 
+            wn["phi"], 
+            nwnd_local, 
+            k_p, 
+            m_star=0.9
+        )
+        Tw = 0
+        mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
 
         # the effects of currents on the short waves are captured using
         # transfer functions
@@ -459,8 +454,6 @@ def compute_spec(
             k_cut=k_l
         )
 
-        # FIXME: we simply override the transfer functions for now
-        # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
         Sm = np.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
         Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
             Sm, 
@@ -541,7 +534,6 @@ def make_SAR_spectra(
     ws,
     model,
     obs_geo_trio,
-    mod_transfer,
     wn,
     par,
     k_r,
@@ -587,18 +579,27 @@ def make_SAR_spectra(
     n           = getattr(par,'SAR_spectra_looks')
     pol         = getattr(par,'txpol')
     rxpol       = getattr(par,'rxpolbase')
-    swell       = getattr(par,'swell')
     spec_type   = getattr(par,'spec_type_imacs_cutoff')
     spec_model  = getattr(par,'spec_model')
     k_l         = getattr(par,'k_l')
     noise       = getattr(par,'SAR_spectra_noise')
 
+    
     # Fetch is set in LUT generation
     if fetch is None:
         fetch   = getattr(par,'fetch')
     
-    # FIXME: add to param file
-    short_wave_spec_type = 'polar'
+    # -- Spectrum for short waves
+    # The next line computes the transfer functions that will be used later to  model
+    # the effect of surface currrent gradients and wind variations on the small waves
+    # with some assumptions (transfer functions computed on mean wind)
+    _, wn = spectrum_short_waves(
+        model, 
+        getattr(par,'lambda_min'), 
+        getattr(par,'lambda_max'), 
+        getattr(par,'n_k'), 
+        fetch=getattr(par,'fetch')
+    )
 
     model_shp = model["wnd_norm"].shape
     
@@ -786,8 +787,7 @@ def make_SAR_spectra(
                 model, 
                 model_shp, 
                 spec_type, 
-                spec_model,
-                mod_transfer, 
+                spec_model, 
                 (i, j), 
                 fetch=fetch, 
                 k_l=k_l)
@@ -1034,7 +1034,6 @@ def spectrum_short_waves_local(
     lambda_max: float,
     n_k: int,
     fetch = 100e3,
-    short_wave_spec_type: Optional[str] = 'polar',
 ):
     """Get reference spectrum from SWAN or other implemented model
     Parameters:
@@ -1109,7 +1108,6 @@ def spectrum_short_waves(
     The function evaluates a reference short-wave spectrum at mean scene wind
     and derives current-modulation transfer functions for later pixel runs.
     """
-    # neq_spec = 'SWAN'
 
     # mean wind direction
     # scene size cannot be too big
