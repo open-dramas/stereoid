@@ -1,10 +1,9 @@
 import logging
 from collections import namedtuple
-from typing import Tuple, Optional
+from typing import Tuple
 
 import numpy as np
 from scipy.integrate import trapezoid
-from scipy import signal
 import xarray as xr
 from scipy.ndimage import zoom
 from scipy.ndimage import gaussian_filter
@@ -15,6 +14,7 @@ from drama.io import cfg as cfg
 from drama.performance.sar import SARModeFromCfg, AASRdata
 from drama.geo.bistatic_pol import CompanionPolarizations
 
+import stereoid.oceans.waves.wave_spectra as wave_spectra
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.forward_models.wrappers as wrappers
@@ -101,11 +101,8 @@ def backscatter_doppler(
     f0                      = getattr(par,'f0')
     txpol                   = getattr(par,'txpol')
     rxpol                   = getattr(par,'rxpolbase')
-    swell                   = False
     spec_type               = getattr(par,'spec_type_doppler_backscatter')
     spec_model              = getattr(par,'spec_model')
-    short_wave_spec_type    = 'polar'
-    # fetch                   = getattr(par,'fetch')
     k_l                     = getattr(par,'k_l')
     add_current_Doppler     = getattr(par,'add_current_Doppler')
     progress_bar            = getattr(par,'progress_bar')
@@ -147,17 +144,15 @@ def backscatter_doppler(
         else:
             nrcsd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
             dopd[key]  = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
+        
 
-    if spec_model == 'WW3' and 'lat' in ws.coords:
-        interp = spec_tools.SpectralInterpolator(ws, k=3)
-
-    # Change reference for direction of waves from SWAN:
-    nwnd_mean = np.mean(model["wnd_norm"])
     tools.print_info_spec(spec_type)
     (obs_geo_concordia, obs_geo_discordia) = (obs_geo_trio.concordia,obs_geo_trio.discordia)
+    Hs = np.zeros(SHP)
     
-    inc_out = np.zeros((SHP[1]))
-    Hs      = np.zeros(SHP)
+    # Peak wavenumber. Will be determined by compute_spec based on input wave spectrum
+    # In LUT mode, k_p is determined by the input fetch
+    k_p = None
     
     if spec_model != 'LUT':
         fetch   = np.zeros(SHP)
@@ -217,6 +212,7 @@ def backscatter_doppler(
                 if 'lat' in ws.dims:
                     E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
                 elif 'lat' in ws.coords:
+                    interp = spec_tools.SpectralInterpolator(ws, k=3)
                     E = interp(model['lat'][i, j].item(),model['lon'][i, j].item())
                 else:
                     raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
@@ -235,52 +231,9 @@ def backscatter_doppler(
             if 'wave_breaking' in model.keys():
                 q_model = model['wave_breaking'][i,j]
 
-            # Check if the magnitudes make sense
-            # Estimate the fetch and SWH
-            # PC: I use this fetch to drive the spectral computation now, instead of the constant fetch assumed in the parameter file
-            if spec_model != 'LUT':
-                # Frequency-only wind-sea cutoff (ignores direction): bins at or above the
-                # fully-developed peak frequency for the local wind are wind sea, lower
-                # frequencies are swell.
-                alpha    = 1.2
-                f_cutoff = 9.81 / (2 * np.pi * alpha * nwnd_local)
-
-                freq         = ws.freq.values
-                windsea_mask = freq >= f_cutoff
-                E_windsea    = E * windsea_mask[:, None]
-                Ef_windsea   = trapezoid(E_windsea, ws.dir.values, axis=1)
-
-                # Peak of Ef_windsea with parabolic refinement
-                if not windsea_mask.any() or Ef_windsea.max() <= 0:
-                    fetch[i, j] = 2e6                 # no wind-sea partition, all swell
-                else:
-                    ipk   = np.argmax(Ef_windsea)
-                    first = np.argmax(windsea_mask)   # first unmasked bin
-
-                    if ipk == first or ipk == len(freq) - 1:
-                        fp = freq[ipk]                # peak at edge: no refinement (unreliable point)
-                    else:
-                        y0, y1, y2 = Ef_windsea[ipk-1:ipk+2]
-                        denom = y0 - 2*y1 + y2
-                        d = 0.5 * (y0 - y2) / denom if denom != 0 else 0.0
-                        step = (freq[ipk+1] - freq[ipk]) if d > 0 else (freq[ipk] - freq[ipk-1])
-                        fp = freq[ipk] + d * step
-
-                    omega_p  = 2 * np.pi * fp
-                    omega_n  = omega_p * nwnd_local / 9.81
-                    omega0   = 15
-                    qf       = -0.275
-                    fetch_n  = (omega_n / omega0) ** (1 / qf)
-                    fetch[i, j] = np.clip((fetch_n * nwnd_local**2) / 9.81, 1e3, 2e6)
-                
-                # Estimate significant wave height (uses the full spectrum, not just wind sea)
-                Ef          = trapezoid(E, ws.dir.values, axis=1)
-                m0          = trapezoid(Ef, ws.freq.values)
-                Hs[i,j]     = 4 * np.sqrt(m0) 
-
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
             # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
-            B, S, S_q = spec_tools.compute_spec(
+            B, S, S_q, k_p = spec_tools.compute_spec(
                 ws,
                 wn,
                 model,
@@ -290,8 +243,15 @@ def backscatter_doppler(
                 mod_transfer, 
                 (i, j), 
                 fetch=fetch[i,j], 
-                k_l=k_l,
-                short_wave_spec_type=short_wave_spec_type)
+                k_l=k_l
+            )
+
+            # Estimate the fetch and SWH to check if the magnitudes make sense
+            if spec_type != 'LUT':
+                fetch[i, j] = wave_spectra.fetch_from_kp(k_p,nwnd_local)
+                Ef          = trapezoid(E, ws.dir.values, axis=1)
+                m0          = trapezoid(Ef, ws.freq.values)
+                Hs[i,j]     = 4 * np.sqrt(m0) 
 
             # Plot the wave, curvature, etc specta in wavenumber domain (for debugging)
             # wsplt.plot_wavenumber_spectra(S, wn['k'], wn['phi'])
@@ -311,7 +271,7 @@ def backscatter_doppler(
                 wnd_dir,
                 obs_geo_c_angles_j,
                 nwnd_local,
-                fetch[i,j],
+                k_p,
                 k_r=k0,
                 degrees=False,
                 u10_local=nwnd_local,
@@ -353,7 +313,7 @@ def backscatter_doppler(
                 obs_geo_me_angles_c,
                 obs_geo_c_angles_j,
                 nwnd_local,
-                fetch[i,j],
+                k_p,
                 'V',
                 degrees=False,
                 k_r=kr_c,
@@ -379,7 +339,7 @@ def backscatter_doppler(
                 obs_geo_me_angles_d,
                 obs_geo_d_angles_j,
                 nwnd_local,
-                fetch[i,j],
+                k_p,
                 'V',
                 degrees=False,
                 k_r=kr_d,

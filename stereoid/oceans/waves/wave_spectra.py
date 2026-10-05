@@ -207,7 +207,15 @@ def elfouhaily_spread(k, theta, U_10, fetch, dtheta=0):
 
     return G
 
-
+def fetch_from_kp(k_p,u_10):
+    omega_p     = np.sqrt(k_p*9.81)
+    omega_n     = omega_p * u_10 / 9.81
+    omega0      = 15
+    qf          = -0.275
+    fetch       = (omega_n / omega0) ** (1 / qf)
+    
+    return fetch
+    
 # Elfhouhaily et al. (1997)
 def spec_peak(u_10, fetch):
     X_0 = 22e3  # Dimensionless fetch
@@ -276,7 +284,7 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 # FIXME: there is an anomaly is S at low wave numbers in the upwind direction
 # FIXME: possibly related to combination of B's in bottom of the code
 # FIXME: there is a 'disconuity' caused by the combination of B's
-def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
+def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0.0, k_cut=None):
     """Compute the polar Kudryavtsev short-wave saturation spectrum.
 
     Parameters

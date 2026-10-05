@@ -470,7 +470,7 @@ def backscatter_Kudry2005(S, kx, ky, dks,
 
 
 # this is based on Kudryavtsev et al. (2019)
-def backscatter_crosspol_polar(S, k, phi, k_r, theta=35, u_10=20, fetch=500E3):
+def backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=35, u_10=20):
     """Compute cross-polarized Bragg and breaking-wave NRCS components.
 
     Parameters
@@ -518,7 +518,11 @@ def backscatter_crosspol_polar(S, k, phi, k_r, theta=35, u_10=20, fetch=500E3):
     # FIXME: I use the scattering coefficients from Kudry et al. (2019) here, this gives different results as 2003 or Plant
     Gvv = scattering_coeff_Kudry2019(theta, 'V')
     Ghh = scattering_coeff_Kudry2019(theta, 'H')
-    k_p = spec_peak(u_10, fetch)
+    
+    # PC: I take k_p directly from compute_spec
+    # spec_peak(u_10, fetch) is done there for LUT mode
+    # k_p = spec_peak(u_10, fetch)
+    
     Omega = u_10 * np.sqrt(k_p / co.g)
     s_n = np.sqrt(0.5 * co.c_sn * np.log(Omega ** -2 * k_d * u_10 ** 2 / co.g))  # take half of A4
     # FIXME: check this, in Kudry et al. (2005) double sided in (2019) not?

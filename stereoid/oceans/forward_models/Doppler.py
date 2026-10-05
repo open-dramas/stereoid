@@ -14,7 +14,7 @@ from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023_pol
 # it is a simplified version of the DopRIM and excludes specular scattering from regular surfaces
 # note, to be consistent with Hansen2012, c_B and c_np in eq. 30 are used here as c_br_bar and c_wb_bar
 # the latter makes it a bit confusing, but they are treated consistently later on
-def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r, u_10_local=0):
+def DopRIM2023_DP_polar(S, k, phi, theta, u_10, k_r, dsigmadth):
     """Compute dual-polarization DopRIM components for a polar wave spectrum.
 
     Parameters
@@ -29,12 +29,10 @@ def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r, u_10_local=0):
         Radar incidence angle in radians.
     u_10 : float
         Wind speed in metres per second.
-    phi_w : float
-        Wind direction in radians.
     k_r : float
         Radar wavenumber in radians per metre.
-    u_10_local : float, default=0
-        Optional local wind speed used by the Doppler calculation.
+    dsigmadth : array
+        Array of MTF scalar values computed by backscatter_Kudry2023.
 
     Returns
     -------
@@ -46,8 +44,8 @@ def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r, u_10_local=0):
     vertical and horizontal polarization using the 2023 dual-pol DopRIM model.
     """
 
-    # call backscatter
-    sigma_los, dsigmadth, q = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=theta, u_10=u_10, k_r=k_r)
+    # PC: call to backscatter unneccedssary, pass dsigmadth directly
+    # sigma_los, dsigmadth, q = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=theta, u_10=u_10, k_r=k_r)
 
     # gradients and grids
     dk = np.gradient(k)
