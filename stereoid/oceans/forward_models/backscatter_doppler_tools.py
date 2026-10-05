@@ -577,28 +577,28 @@ def backscatter_doppler(
     l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"]*(1-q) # Check this?
     l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'M'}] = nrcs_bragg_VM_a
     l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'M'}] = nrcs_bragg_VM_b
-    # l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]
+    l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]*(1-q)
     l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'m'}] = nrcs_bragg_Vm_a
     l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'m'}] = nrcs_bragg_Vm_b
     l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["wave_breaking"]*q # Check this?
     l1b_out['nrcs_wb'].loc[{'sat':'HA','pol':'M'}] = nrcs_wb_VM_a
     l1b_out['nrcs_wb'].loc[{'sat':'HB','pol':'M'}] = nrcs_wb_VM_b
     
-    # NRCS monstatic equivalents & components
-    l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"]
+    # NRCS monstatic equivalents & components (S1 term is redundant)
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"]*(1-q)
     l1b_out['nrcs_bragg_me'].loc[{'sat':'HA','pol':'M'}] = nrcs_me1["Bragg"]
     l1b_out['nrcs_bragg_me'].loc[{'sat':'HB','pol':'M'}] = nrcs_me2["Bragg"]
-    # l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]*(1-q)
     l1b_out['nrcs_bragg_me'].loc[{'sat':'HA','pol':'m'}] = nrcs_me1["Bragg_cross"]
     l1b_out['nrcs_bragg_me'].loc[{'sat':'HB','pol':'m'}] = nrcs_me2["Bragg_cross"]
     
-    l1b_out['nrcs_specular_me'].loc[{'sat':'S1'}] = nrcs_mono["specular"]
+    l1b_out['nrcs_specular_me'].loc[{'sat':'S1'}] = nrcs_mono["specular"]*(1-q)
     l1b_out['nrcs_specular_me'].loc[{'sat':'HA'}] = nrcs_me1["specular"]
     l1b_out['nrcs_specular_me'].loc[{'sat':'HB'}] = nrcs_me2["specular"]
-    l1b_out['nrcs_wb_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking"]
+    l1b_out['nrcs_wb_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking"]*q
     l1b_out['nrcs_wb_me'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking"]
     l1b_out['nrcs_wb_me'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking"]
-    l1b_out['nrcs_wb_cross_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking_cross"]
+    l1b_out['nrcs_wb_cross_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking_cross"]*q
     l1b_out['nrcs_wb_cross_me'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking_cross"]
     l1b_out['nrcs_wb_cross_me'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking_cross"]
     
