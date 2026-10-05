@@ -212,7 +212,8 @@ def fetch_from_kp(k_p,u_10):
     omega_n     = omega_p * u_10 / 9.81
     omega0      = 15
     qf          = -0.275
-    fetch       = (omega_n / omega0) ** (1 / qf)
+    fetch_n     = (omega_n / omega0) ** (1 / qf)
+    fetch       = (fetch_n * u_10**2)/9.81
     
     return fetch
     
