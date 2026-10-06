@@ -599,9 +599,9 @@ def backscatter_doppler(
     l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["wave_breaking_cross"]*q
     l1b_out['nrcs_wb'].loc[{'sat':'HA','pol':'m'}] = nrcs_wb_Vm_a
     l1b_out['nrcs_wb'].loc[{'sat':'HB','pol':'m'}] = nrcs_wb_Vm_b
-    l1b_out['nrcs_wbc'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["wave_breaking_cross"]*q
-    l1b_out['nrcs_wbc'].loc[{'sat':'HA','pol':'m'}] = nrcs_wbc_Vm_a
-    l1b_out['nrcs_wbc'].loc[{'sat':'HB','pol':'m'}] = nrcs_wbc_Vm_b
+    l1b_out['nrcs_wb_cross'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["wave_breaking_cross"]*q
+    l1b_out['nrcs_wb_cross'].loc[{'sat':'HA','pol':'m'}] = nrcs_wbc_Vm_a
+    l1b_out['nrcs_wb_cross'].loc[{'sat':'HB','pol':'m'}] = nrcs_wbc_Vm_b
     
     # NRCS monstatic equivalents & components (S1 term is redundant)
     l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"]*(1-q)
