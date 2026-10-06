@@ -359,8 +359,8 @@ def compute_spec(
         Omega_c = 0.84
         k_0     = 9.81 / model['wnd_norm'][i,j] ** 2
         k_p_elf = k_0 * Omega_c ** 2
-        k_p     = np.max([k_p_0,k_p_elf])
-        k_p     = np.min((k_p, 2*np.pi/10 ))
+        # k_p     = np.max([k_p_0,k_p_elf])
+        k_p     = np.min((k_p_0, 2*np.pi/10 ))
         
         Bm, B_neq, B_w, B_pc = swave_spectra.Kudry_spec_polar(
             wn["k"], 
