@@ -673,7 +673,7 @@ def write_report_inv(params_inv,params_fwd):
     imacsS1M_i = add_fig_to_pdf(imacsS1M, max_width=width)
     imacsHBM_i = add_fig_to_pdf(imacsHBM, max_width=width)
     
-    # Create a one row table for dop images
+    # Create a one row table for imacs images
     data = [[imacsHAM_i, imacsS1M_i, imacsHBM_i]]
     table = Table(data, colWidths=[width, width, width])  # same widths as max_width
     table.setStyle(TableStyle([
@@ -703,7 +703,7 @@ def write_report_inv(params_inv,params_fwd):
     cutoffS1M_i = add_fig_to_pdf(cutoffS1M, max_width=width)
     cutoffHBM_i = add_fig_to_pdf(cutoffHBM, max_width=width)
     
-    # Create a one row table for dop images
+    # Create a one row table for cutoff images
     data = [[cutoffHAM_i, cutoffS1M_i, cutoffHBM_i]]
     table = Table(data, colWidths=[width, width, width])  # same widths as max_width
     table.setStyle(TableStyle([
@@ -829,22 +829,22 @@ def write_report_inv(params_inv,params_fwd):
         
     # === Wave and SAR spectra ===
     
-    elements.append(PageBreak())
-    elements.append(Paragraph("Wave spectra", styles['Heading2']))
+    # elements.append(PageBreak())
+    # elements.append(Paragraph("Wave spectra", styles['Heading2']))
     
-    # Find two locations to plot: low error and high error
-    p20, p80    = np.nanpercentile(np.abs(l2Data["u10s_err"]), [20, 80])
-    idx20       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p20)), l2Data["u10s_err"].shape)
-    idx80       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p80)), l2Data["u10s_err"].shape)
+    # # Find two locations to plot: low error and high error
+    # p20, p80    = np.nanpercentile(np.abs(l2Data["u10s_err"]), [20, 80])
+    # idx20       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p20)), l2Data["u10s_err"].shape)
+    # idx80       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p80)), l2Data["u10s_err"].shape)
 
-    grg20       = l2Data["u10s_err"].grg[idx20[1]].item()
-    az20        = l2Data["u10s_err"].az[idx20[0]].item()
-    grg80       = l2Data["u10s_err"].grg[idx80[1]].item()
-    az80        = l2Data["u10s_err"].az[idx80[0]].item()
-    lat20       = l2Data['latitude'].sel(grg=grg20,az=az20).values
-    lon20       = l2Data['longitude'].sel(grg=grg20,az=az20).values
-    lat80       = l2Data['latitude'].sel(grg=grg80,az=az80).values
-    lon80       = l2Data['longitude'].sel(grg=grg80,az=az80).values
+    # grg20       = l2Data["u10s_err"].grg[idx20[1]].item()
+    # az20        = l2Data["u10s_err"].az[idx20[0]].item()
+    # grg80       = l2Data["u10s_err"].grg[idx80[1]].item()
+    # az80        = l2Data["u10s_err"].az[idx80[0]].item()
+    # lat20       = l2Data['latitude'].sel(grg=grg20,az=az20).values
+    # lon20       = l2Data['longitude'].sel(grg=grg20,az=az20).values
+    # lat80       = l2Data['latitude'].sel(grg=grg80,az=az80).values
+    # lon80       = l2Data['longitude'].sel(grg=grg80,az=az80).values
 
     # Read wave spectra
     # ws          = scene_tools.read_wave_spectra(params_fwd, rot_angle=np.mean(rot_angle))
@@ -1171,22 +1171,26 @@ def write_report_fwd(params_fwd):
     
     int_data = xr.open_dataset(int_path) 
     
+    # k_p
+    kp      = gplt.geoplot(int_data, "k_p", cmap='viridis', vmin=0, vmax=1, figsize=figsize, db=False, txt=["Fetch (m)"],cblabelcolor='white')
+    
     # Fetch
-    fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=2e6, figsize=figsize, db=False, txt=["Fetch (m)"],cblabelcolor='white')
+    fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=500e3, figsize=figsize, db=False, txt=["Fetch (m)"],cblabelcolor='white')
     
     # Wave-breaking
-    q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.15, figsize=figsize, db=False, txt=["Wave breaking fraction"],cblabelcolor='white')
+    q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.15, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
     
     # Significant wave height
-    hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=10, figsize=figsize, db=False, txt=["Significant wave height (m)"], cblabelcolor='white')
+    hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=5, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='white')
     
     width   = np.round(doc.width*0.32).astype(int)
+    kp_i    = add_fig_to_pdf(kp, max_width=width)
     fetch_i = add_fig_to_pdf(fetch, max_width=width)
     q_i     = add_fig_to_pdf(q, max_width=width)
     hs_i    = add_fig_to_pdf(hs, max_width=width)
     
     # Create a table for images
-    data = [[fetch_i, q_i, hs_i]]
+    data = [[fetch_i, kp_i],[q_i, hs_i]]
     table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
