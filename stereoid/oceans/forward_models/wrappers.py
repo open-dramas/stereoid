@@ -10,7 +10,7 @@ from stereoid.polarimetry.bistatic_pol import elfouhaily as Elf_pol
 from scipy.spatial import Delaunay
 from matplotlib import pyplot as plt
 
-LIST_MONO   = ['Bragg', 'specular', 'wave_breaking', 'wave_breaking_cross']
+LIST_MONO   = ['Bragg', 'specular', 'wave_breaking', 'wave_breaking_cross', 'Bragg_cross']
 LIST_BI     = ['Bragg', 'specular', 'wave_breaking', 'Bragg_cross','specular_cross', 'wave_breaking_cross']
 LIST_BI_DOP = ['Bragg_hh','Bragg_vv', 'specular', 'wave_breaking', 'Bragg_cross', 'specular_cross', 'wave_breaking_cross']
 
@@ -155,11 +155,13 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, 
     d_br        = rat[ 1 ] * (c_br_bar + c_br_pol)
     d_wb        = rat[ 2 ] * (c_wb_bar + c_wb)
     d_wbcr      = (c_wb_bar + c_wb)
+    d_brcr      = 0.0
     d_mono      = {
         'Bragg': d_br, 
         'specular': d_sp, 
         'wave_breaking': d_wb,
-        'wave_breaking_cross': d_wbcr
+        'wave_breaking_cross': d_wbcr,
+        'Bragg_cross': d_brcr
     }
     
     return s_mono, d_mono, qt
@@ -284,8 +286,8 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     db1_br_vv   = (c_br_bar + c_br_vv)
     db1_br_hh   = (c_br_bar + c_br_hh)
     db1_wb      = (c_wb_bar + c_wb)
-    db1_spcr    = 0
-    db1_brcr    = 0
+    db1_spcr    = 0.0
+    db1_brcr    = 0.0
     db1_wbcr    = (c_wb_bar + c_wb)
     d_bi        = {
         'Bragg_hh': db1_br_hh, 

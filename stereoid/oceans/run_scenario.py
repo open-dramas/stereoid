@@ -205,6 +205,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
             par,
             k_r=k0,
             progress_bar=True,
+            fetch=0.0
         )
         
         # Save L1c data
@@ -371,20 +372,7 @@ def worker_lut(*args):
     model = scene_tools.generate_wind(nb_points, _wnd_norm)
 
     # Spectrum for short waves
-    mod_transfer, wn = spectrum_tools.spectrum_short_waves(
-        model, 
-        lambda_min, 
-        lambda_max, 
-        n_k, 
-        fetch=fetch
-    )
-
-    # override model transfer functions
-    # I do not think this is really necessary, but it is a precaution
-    mod_transfer['ux'] = np.zeros(mod_transfer['ux'].shape)
-    mod_transfer['uy'] = np.zeros(mod_transfer['ux'].shape)
-    mod_transfer['vx'] = np.zeros(mod_transfer['ux'].shape)
-    mod_transfer['vy'] = np.zeros(mod_transfer['ux'].shape)
+    wn = spec_tools.wave_number_grids_polar(lambda_min, lambda_max, n_k)
     
     # Add some dummy coordinates
     model['az']     = np.arange(1,model['wnd_norm'].shape[0]+1)
@@ -399,7 +387,6 @@ def worker_lut(*args):
             ws,
             model,
             obs_geo, 
-            mod_transfer,
             wn,
             fetch,
             par,
@@ -428,7 +415,6 @@ def worker_lut(*args):
             ws,
             model,
             obs_geo,
-            mod_transfer,
             wn,
             par,
             k_r=2*np.pi * co.f_c / co.c,

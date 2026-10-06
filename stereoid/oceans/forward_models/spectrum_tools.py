@@ -359,8 +359,8 @@ def compute_spec(
         Omega_c = 0.84
         k_0     = 9.81 / model['wnd_norm'][i,j] ** 2
         k_p_elf = k_0 * Omega_c ** 2
-        # k_p     = np.max([k_p_0,k_p_elf])
-        k_p     = np.min((k_p_0, 2*np.pi/10 ))
+        # k_p     = np.max([k_p_0, 2*np.pi/300]) # Do not allow peak wavelength > 300 m
+        k_p     = np.min((k_p_0, 2*np.pi/10 )) # Do not allow peak wavelength < 10 m
         
         Bm, B_neq, B_w, B_pc = swave_spectra.Kudry_spec_polar(
             wn["k"], 
@@ -413,8 +413,9 @@ def compute_spec(
         # Elfouhaily one, since q is far more sensitive to noise/artifacts
         # in the long-wave spectrum than the rest of the pipeline
         if spec_model == "WW3":
-            B_lw_elf = _elfouhaily_long_wave_curvature(wn["k"], wn["phi"], nwnd_local, rwnd_dir, fetch)
-            B_q = swave_spectra.merge_spectra_polar(B_lw_elf, B_sw, wn["k"], wn["phi"], k_l)
+            fetch       = swave_spectra.fetch_from_kp(k_p,nwnd_local)
+            B_lw_elf    = _elfouhaily_long_wave_curvature(wn["k"], wn["phi"], nwnd_local, rwnd_dir, fetch)
+            B_q         = swave_spectra.merge_spectra_polar(B_lw_elf, B_sw, wn["k"], wn["phi"], k_l)
 
     elif spec_type == 'Elf_noneq':
         # FIXME we don't need these two variables if we are not going to use dB
@@ -583,25 +584,8 @@ def make_SAR_spectra(
     spec_model  = getattr(par,'spec_model')
     k_l         = getattr(par,'k_l')
     noise       = getattr(par,'SAR_spectra_noise')
-
+    model_shp   = model["wnd_norm"].shape
     
-    # Fetch is set in LUT generation
-    if fetch is None:
-        fetch   = getattr(par,'fetch')
-    
-    # -- Spectrum for short waves
-    # The next line computes the transfer functions that will be used later to  model
-    # the effect of surface currrent gradients and wind variations on the small waves
-    # with some assumptions (transfer functions computed on mean wind)
-    _, wn = spectrum_short_waves(
-        model, 
-        getattr(par,'lambda_min'), 
-        getattr(par,'lambda_max'), 
-        getattr(par,'n_k'), 
-        fetch=getattr(par,'fetch')
-    )
-
-    model_shp = model["wnd_norm"].shape
     
     # we will take low-pass filtered input grids to compute the spectra
     # FIXME: we assume that for real scenes spec_samp is never 1, but for the LUT it is. You do not want any filtering applied for the LUT.
@@ -706,8 +690,6 @@ def make_SAR_spectra(
     lon = np.zeros(mshp)
     lat = np.zeros(mshp)
     
-    # print(f"Memory usage line 759 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
-    
     spec_out = xr.Dataset(
         data_vars={
             'cospec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32)),
@@ -778,10 +760,13 @@ def make_SAR_spectra(
         for i in range(0, model_shp[0], spec_samp[0]):  # this goes through the 'y-direction' (azimuth)
 
             #print('Az spectrum ' + str(i+1) + ' of ' + str(model_shp[0]))
+            
+            rwnd_dir = model["wnd_dir"][i, j]
+            nwnd_local = model["wnd_norm"][i, j]
 
             # This computes a local wind-wave spectrum for SAR transfer function
-            # The wind-wave spectrum S_ku is computed on a logaritmic wave number grid
-            _, S_ku, _, _ = compute_spec(
+            # The wind-wave spectrum S_ku is computed on a logarithmic wave number grid
+            _, S_ku, _, k_p = compute_spec(
                 ws, 
                 wn, 
                 model, 
@@ -792,10 +777,6 @@ def make_SAR_spectra(
                 fetch=fetch, 
                 k_l=k_l)
             
-            
-            rwnd_dir = model["wnd_dir"][i, j]
-            nwnd_local = model["wnd_norm"][i, j]
-
             # This computes the 'resolved' wave spectrum on a Cartesian grid
             # To this wave spectrum the SAR spectral transfer functions will be applied
             if (spec_type == "SWAN_noneq" or spec_type == "Elf_noneq") and spec_model != "WW3":
@@ -888,13 +869,13 @@ def make_SAR_spectra(
                 nwnd_local,
                 rwnd_dir, 
                 n,
-                k_r=k_r,
+                k_r,
+                k_p,
                 cross=True,
                 noise=noise,
                 nord=4,
                 pol=pol,
                 polbase=rxpol,
-                fetch=fetch,
                 short_wave_spec_type='polar')
             
             # print(f"Memory usage line 935 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")

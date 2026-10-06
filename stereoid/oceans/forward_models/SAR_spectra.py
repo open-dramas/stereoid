@@ -51,13 +51,13 @@ def run_spectra_SWB(
     u10: float, 
     phi_w: float, 
     num_looks: int,
-    k_r: float, 
+    k_r: float,
+    k_p: float, 
     cross: Optional[bool] = True,
     noise: Optional[bool] = True,
     pol: str = "V",
     polbase = ['m', 'M'],
     nord: Optional[int] = 5,
-    fetch: Optional[float] = 100E3,
     short_wave_spec_type: Optional[str] = 'polar'):
     """
 
@@ -78,6 +78,10 @@ def run_spectra_SWB(
         this is a non-local mean wind direction
     num_looks: int
         number of looks
+    k_r: float
+        radar wavenumber (rad/m)
+    k_p: float
+        spectral peak wavenumber (rad/m)
     cross = True: bool
         compute cross-spectra or not (1, 0)
     noise = True: bool
@@ -154,64 +158,35 @@ def run_spectra_SWB(
 
     # compute monostatic transfer functions and the scattering components (I think we can do this in the bistatic way)
     # the scattering components are required to weight the RAR transfer functions
-    if short_wave_spec_type == 'polar':
-        # scattering coefficients (and Doppler, not required)
-        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(
-            S_ku, 
-            k_ku, 
-            phi_ku,
-            phi_w,
-            obsgeo_angles, 
-            u10,
-            fetch,
-            pol=pol,
-            k_r=k_r,
-            degrees=False)
+    # scattering coefficients (and Doppler, not required)
+    # S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, degrees=True, u10_local=0, pol="V", S_q=None
+    
+    s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(
+        S_ku, 
+        k_ku, 
+        phi_ku,
+        phi_w,
+        obsgeo_angles, 
+        u10,
+        k_p,
+        pol=pol,
+        k_r=k_r,
+        degrees=False)
 
-        # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(
-            kx, 
-            ky, 
-            theta_t=inc_m, 
-            theta_r=inc_m,
-            alpha=0., 
-            k_r=k_r,
-            mtf='RIM2023',
-            S_ku=S_ku,
-            k_ku=k_ku,
-            phi_ku=phi_ku,
-            phi_w=phi_w, 
-            u10=u10)
-    else:
-        # scattering coefficients (and Doppler, not required)
-        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(  
-            S_ku, 
-            kx_ku, 
-            ky_ku,
-            dks_ku, 
-            phi_w,
-            obsgeo_angles, 
-            u10,
-            fetch=fetch,
-            k_r=k_r,
-            pol=pol,
-            degrees=False)
-
-        # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(
-            kx, 
-            ky, 
-            theta_t=inc_m, 
-            theta_r=inc_m,
-            alpha=0., 
-            k_r=k_r,
-            mtf='RIM2023',
-            S_ku=S_ku,
-            kx_ku=kx_ku,
-            ky_ku=ky_ku, 
-            dks_ku=dks_ku,
-            phi_w=phi_w, 
-            u10=u10)
+    # compute RAR transfer functions
+    T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(
+        kx, 
+        ky, 
+        theta_t=inc_m, 
+        theta_r=inc_m,
+        alpha=0., 
+        k_r=k_r,
+        mtf='RIM2023',
+        S_ku=S_ku,
+        k_ku=k_ku,
+        phi_ku=phi_ku,
+        phi_w=phi_w, 
+        u10=u10)
 
 
 
@@ -320,12 +295,12 @@ def run_spectra_SWB(
         phi_w,
         num_looks, 
         Rt,
-        k_r=k_r,
+        k_r,
+        k_p,
         cross=cross, 
         noise=noise, 
         nord=nord,
-        magic_num=100, 
-        fetch=fetch,
+        magic_num=100,
         pol=pol, 
         rxpol=polbase)
     
@@ -360,12 +335,12 @@ def run_spectra_SWB(
         phi_w,
         num_looks, 
         Rt,
-        k_r=k_r,
+        k_r,
+        k_p,
         cross=cross, 
         noise=noise, 
         nord=nord,
-        magic_num=100, 
-        fetch=fetch,
+        magic_num=100,
         pol=pol, 
         rxpol=polbase)
     
@@ -406,13 +381,13 @@ def func_spectrum(
     n: int,
     Rt: float,
     k_r,
+    k_p,
     cross: Optional[bool] = True, 
     noise: Optional[bool] = True,
     nord: Optional[int] = 4, 
     magic_num: Optional[float] = 100,
     pol: Optional[str] = 'V', 
     rxpol: Optional[list] = ['m', 'M'],
-    fetch: Optional[float] = 100E3, 
     short_wave_spec_type: Optional[str] = 'polar'):
     
     S = long_waves["S"]
@@ -449,62 +424,32 @@ def func_spectrum(
     obsgeo_me = ObsGeoAngles(inc_me_x, None, alpha_rot_x)
     k_rx = k_r * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
 
-    if short_wave_spec_type == 'polar':
-        s_me, d_bi = wrappers.backscatter_Doppler_monoeq_polar(
-            S_ku_rot, 
-            k_ku, 
-            phi_ku, 
-            phi_w, 
-            obsgeo_me, 
-            obsgeo_angles,
-            nwnd_local, 
-            fetch, 
-            pol, 
-            k_r=k_rx, 
-            degrees=False)
-        
-        _res = transfer_func_RAR_bist_polar(
-            kx, 
-            ky, 
-            inc_m, 
-            inc_b_x, 
-            bist_ang_x,
-            k_r=k_rx,
-            mtf='RIM2023', 
-            S_ku=S_ku_rot, 
-            k_ku=k_ku,
-            phi_ku=phi_ku, 
-            phi_w=phi_w, 
-            u10=nwnd_local)
-    else:
-        s_me, d_bi = wrappers.backscatter_Doppler_monoeq(
-            S_ku_rot, 
-            kx_ku, 
-            ky_ku, 
-            dks_ku, 
-            phi_w, 
-            obsgeo_me, 
-            obsgeo_angles,
-            nwnd_local, 
-            fetch, 
-            pol, 
-            k_r=k_rx, 
-            degrees=False)
-        
-        _res = transfer_func_RAR_bist(
-            kx, 
-            ky, 
-            inc_m, 
-            inc_b_x, 
-            bist_ang_x,
-            k_r=k_rx,
-            mtf='RIM2023', 
-            S_ku=S_ku_rot, 
-            kx_ku=kx_ku,
-            ky_ku=ky_ku, 
-            dks_ku=dks_ku, 
-            phi_w=phi_w, 
-            u10=nwnd_local)
+    s_me, d_bi = wrappers.backscatter_Doppler_monoeq_polar(
+        S_ku_rot, 
+        k_ku, 
+        phi_ku, 
+        phi_w, 
+        obsgeo_me, 
+        obsgeo_angles,
+        nwnd_local, 
+        k_p, 
+        pol, 
+        k_r=k_rx, 
+        degrees=False)
+    
+    _res = transfer_func_RAR_bist_polar(
+        kx, 
+        ky, 
+        inc_m, 
+        inc_b_x, 
+        bist_ang_x,
+        k_r=k_rx,
+        mtf='RIM2023', 
+        S_ku=S_ku_rot, 
+        k_ku=k_ku,
+        phi_ku=phi_ku, 
+        phi_w=phi_w, 
+        u10=nwnd_local)
 
     # compute RAR transfer functions
     msg = f'angles inc {np.degrees(inc_m):.3f}, inc_b {np.degrees(inc_b_x):.3f}, bist_ang {np.degrees(bist_ang_x):.3f}'
