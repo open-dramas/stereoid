@@ -232,6 +232,8 @@ def backscatter_doppler(
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
             # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
+            # if i==17 and j==3:
+            #     print('hi')
             B, S, S_q, k_p[i,j] = spec_tools.compute_spec(
                 ws,
                 wn,
@@ -283,8 +285,13 @@ def backscatter_doppler(
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
 
+            test_nrcs = 10*np.log10((nrcs_mono["Bragg"][i,j] + nrcs_mono["specular"][i,j]) * (1 - qij) + nrcs_mono["wave_breaking"][i,j] * qij)
+            # if qij > 0.1 or test_nrcs > -10:
+            #     print('hi')
+
             # for debugging
             # wsplt.plot_wave_breaking(S, wn['k'], wn['phi'], nwnd_local)
+            # wsplt.plot_wavenumber_spectra(S, wn['k'], wn['phi'], u10=nwnd_local, k_p=k_p[i,j])
             # B, S = spec_tools.compute_spec(ws,wn,model,SHP,spec_type,mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
             # wsplt.plot_polar_spec(np.log10(S), wn['k'], wn['phi'], k_l=10*k_p, title='merged wave spectrum (wavenumber, trig)', vmin=-5, vmax=0, rad_lims=(0,10))
             # wsplt.plot_polar_efth(ws,lat=model['lat'][i, j],lon=model['lon'][i, j],figsize=(8,6), rad_lims=(0,0.9),style='nautical')
@@ -737,7 +744,9 @@ def add_noise(l1b_in, par, dic_geom: dict):
         )
         
         
-        nrcs, dop = radarm.add_errors(nrcs, dop, f0=f0)
+        nrcs, dop = radarm.add_errors(
+            nrcs, dop, f0=f0, go_to_pow=True
+        )
         nrcs['nrcs'].loc[{'sat': 'S1'}] /= (
             radarm.s1_gain_err_fact_tx * radarm.s1_gain_err_fact_rx
         )

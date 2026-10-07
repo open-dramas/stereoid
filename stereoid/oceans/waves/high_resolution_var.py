@@ -56,9 +56,18 @@ def Rascle2014_currents( S, k, phi, u_10, k_p, m_star = 1.0, mtf_type='reduced')
     u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
     #C_b=0.03 # FIXME: should be consistent with the wave spectra
     alpha, n, C_b = wave_spectra.tuning_param_wb( u_star, C, k )
+    
     beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
-    tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
-
+    # tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
+    #PC: C_b and beta_0 have a zero crossing near k_p causing tau to explode 
+    # tau = np.minimum(tau,1/(0.01*omega)) 
+    
+    # Floor the (dimensionless) relaxation rate so tau stays finite and positive
+    # where C_b crosses zero (not from the paper; see Kudry2005 eq. 39-40)
+    rate_min = 1e-5
+    rate = np.maximum(2 * beta_0 / m_star, rate_min)
+    tau = np.where(k > 0, 1 / rate, 0)
+    
     # derivative of the wave action spectrum
     # this limit doesn't really matter, we override this anyway
     k_lim = k_p*1.0

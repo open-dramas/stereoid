@@ -413,11 +413,13 @@ def compute_spec(
         B_sw[B_sw < 0] = 0
 
         # Merge long and short wave spectra
-        # k_l is the locus of the spectral merge 
-        k_l = 10*k_p
-        if spec_type == 'WW3':
-            margin = 0.9
-            k_l = _cap_merge_wavenumber(k_l, ws, margin=margin)
+        # k_l is the locus of the spectral merge
+        if k_l is None: 
+            k_l = 10*k_p
+            if spec_type == 'WW3':
+                margin = 0.9
+                k_l = _cap_merge_wavenumber(k_l, ws, margin=margin)
+        
         B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
 
         # for WW3 q only: swap the WW3 long-wave spectrum for a parametric
@@ -502,8 +504,9 @@ def compute_spec(
         B_sw = np.where(wn["k"] > 0, N / wn["omega"] * wn["k"] * wn["k"] ** 4, 0)  # + dB
         B_sw[B_sw < 0] = 0
 
-        k_l = 10 * k_p
-        k_l = _cap_merge_wavenumber(k_l, ws)
+        if k_l is None:
+            k_l = 10 * k_p
+            k_l = _cap_merge_wavenumber(k_l, ws)
 
         B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
 
@@ -1129,7 +1132,7 @@ def spectrum_short_waves(
         wave_number["k"], 
         wave_number["phi"], 
         U_mean, 
-        fetch, 
+        k_p, 
         m_star=0.9
     )
     Tw=0

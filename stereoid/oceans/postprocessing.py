@@ -1495,7 +1495,6 @@ def write_report_fwd(params_fwd):
             [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
             [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
             [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
-            [Paragraph("mission_config", normal), Paragraph(getattr(params_fwd,'mission_config'), normal)],
             [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
             [Paragraph("rx_cpc_name", normal), Paragraph(getattr(params_fwd,'rx_cpc_name'), normal)],
             [Paragraph("inc_near", normal), Paragraph(f'{getattr(params_fwd,'inc_near')}', normal)],

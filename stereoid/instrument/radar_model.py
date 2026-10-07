@@ -599,7 +599,7 @@ class RadarModel(object):
             rx_name=self.txname,
         )
 
-    def add_errors(self, nrcs, dop, f0, noise=True):
+    def add_errors(self, nrcs, dop, f0, noise=True, go_to_pow=False):
         """
         Add instrument errors to input data.
 
@@ -614,6 +614,8 @@ class RadarModel(object):
             Radar carrier frequency in hertz.
         noise : bool, default=True
             Whether to draw and apply random measurement errors.
+        go_to_pow : bool, default=False
+            Simulate NRCS measurement noise in received-power space.
 
         Returns
         -------
@@ -674,7 +676,9 @@ class RadarModel(object):
                     dop_out['std_dop'].loc[{'sat':sat}] = sigma_dop
                     dop_out['dop'].loc[{'sat':sat}] = dop.sel(sat=sat) + sigma_dop * np.random.randn(*nshp)
             
-            nrcs_noisy, sigma_nrcs = self.sigma_nrcs(nrcs)
+            nrcs_noisy, sigma_nrcs = self.sigma_nrcs(
+                nrcs, go_to_pow=go_to_pow
+            )
             nrcs_out['nrcs'] = (('az','grg','sat','pol'), nrcs_noisy.values)
             nrcs_out['std_nrcs'] = (('az','grg','sat','pol'), sigma_nrcs.values)
         
@@ -684,7 +688,7 @@ class RadarModel(object):
         return nrcs_out, dop_out
 
 
-    def sigma_nrcs(self, nrcs_v):
+    def sigma_nrcs(self, nrcs_v, go_to_pow=False):
         """
         Compute SNR driven NRCS uncertainty.
 
@@ -726,11 +730,52 @@ class RadarModel(object):
         # sigma_nrcs = overall uncertainty in the NRCS measurement
         # Does not include uncertainty in NESZ determination
         sigma_nrcs  = (nrcs_v + neszs)/np.sqrt(n_looks)
-        nrcs_noisy  = nrcs_v + neszs + sigma_nrcs * np.random.normal(0,1,nrcs_v.shape)
+        if go_to_pow:
+            noise_hrmny = self.inc2dual_noise(self.obs_geo.inc_m)[cind]
+            noise_S1 = self.inc2s1_noise(self.obs_geo.inc_m)[cind]
+            sigma02pow_hrmny = self.inc2dual_sigma02pow(
+                self.obs_geo.inc_m
+            )[cind]
+            sigma02pow_S1 = self.inc2s1_sigma02pow(self.obs_geo.inc_m)[cind]
 
-        # "Denoising": in real life you would need to estimate the noise levels
-        nrcs_noisy  = nrcs_noisy - neszs
-        
+            if nrcs_v.ndim == 4:
+                noises = np.stack(
+                    (noise_S1, noise_hrmny, noise_hrmny), axis=-1
+                )[..., np.newaxis]
+                sigma02pows = np.stack(
+                    (sigma02pow_S1, sigma02pow_hrmny, sigma02pow_hrmny),
+                    axis=-1,
+                )[..., np.newaxis]
+            elif (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim <= 3):
+                noises = np.stack((noise_S1, noise_hrmny), axis=-1)
+                sigma02pows = np.stack(
+                    (sigma02pow_S1, sigma02pow_hrmny), axis=-1
+                )
+            else:
+                noises = np.stack(
+                    (noise_S1, noise_hrmny, noise_hrmny), axis=-1
+                )
+                sigma02pows = np.stack(
+                    (sigma02pow_S1, sigma02pow_hrmny, sigma02pow_hrmny),
+                    axis=-1,
+                )
+
+            power = nrcs_v.values * sigma02pows + noises
+            sigma_power = power / np.sqrt(n_looks)
+            noisy_power = power + sigma_power * np.random.normal(
+                0, 1, nrcs_v.shape
+            )
+            nrcs_noisy = nrcs_v.copy(
+                data=(noisy_power - noises) / sigma02pows
+            )
+        else:
+            nrcs_noisy = nrcs_v + neszs + sigma_nrcs * np.random.normal(
+                0, 1, nrcs_v.shape
+            )
+
+            # "Denoising": in real life you would need to estimate the noise levels
+            nrcs_noisy = nrcs_noisy - neszs
+
         return nrcs_noisy, sigma_nrcs
 
     def sigma_nrcs_single(

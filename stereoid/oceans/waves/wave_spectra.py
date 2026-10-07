@@ -370,10 +370,11 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0.0, k_cut=None):
     if k_cut == None:
         f = phi_func((k / (10 * k_p)) ** 2)
     else:
-        if 10 * k_p > k_cut:
-            f = phi_func((k / (10 * k_p)) ** 2)
-        else:
-            f = phi_func((k / k_cut) ** 2)
+        # if 10 * k_p > k_cut:
+        #     f = phi_func((k / (10 * k_p)) ** 2)
+        # else:
+        # PC: If i pick k_l I want it to be consistent
+        f = phi_func((k / k_cut) ** 2)
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0
     beta = np.zeros(k.shape)
@@ -546,7 +547,7 @@ def phi_func_old(x):
 # PC: changed 'phi_func_quad' to default 'phi_func' 
 # Quartic rolloff is too sharp 
 def phi_func(x):
-    f = x ** 2 / (1 + x ** 2)
+    f = x ** 4 / (1 + x ** 4)
     return f
 
 # based on Kudry et al. (2003) eqs. 19-28
