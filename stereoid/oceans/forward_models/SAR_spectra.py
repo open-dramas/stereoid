@@ -345,8 +345,8 @@ def run_spectra_SWB(
         rxpol=polbase)
     
     # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
-    sigma_Cm = np.real(sigma_Cm)
-    sigma_CM = np.real(sigma_CM)
+    sigma_Dm = np.real(sigma_Dm)
+    sigma_DM = np.real(sigma_DM)
     
     SAR_cospectra["HB"][polbase[0]] = Dm
     SAR_cospectra["HB"][polbase[1]] = DM

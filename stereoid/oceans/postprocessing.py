@@ -515,6 +515,44 @@ def write_report_inv(params_inv,params_fwd):
         elements.append(Spacer(1, 5))
         elements.append(table)
 
+        # === Fwd Model ===
+        elements.append(PageBreak())
+        elements.append(Paragraph("Forward model", styles['Heading1']))
+        
+        int_data = xr.open_dataset(int_path)
+        int_data['fetch'] = int_data['fetch']/1e3 
+        
+        # k_p
+        kp      = gplt.geoplot(int_data, "k_p", cmap='viridis', vmin=0, vmax=0.3, figsize=figsize, db=False, txt=["kp (rad/m)"],cblabelcolor='white')
+        
+        # Fetch
+        fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=1e3, figsize=figsize, db=False, txt=["Fetch (km)"],cblabelcolor='white')
+        
+        # Wave-breaking
+        q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.15, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
+        
+        # Significant wave height
+        hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=4, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='white')
+        
+        width   = np.round(doc.width*0.32).astype(int)
+        kp_i    = add_fig_to_pdf(kp, max_width=width)
+        fetch_i = add_fig_to_pdf(fetch, max_width=width)
+        q_i     = add_fig_to_pdf(q, max_width=width)
+        hs_i    = add_fig_to_pdf(hs, max_width=width)
+        
+        # Create a table for images
+        data = [[fetch_i, kp_i],[q_i, hs_i]]
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+
     # === L1 Data ===
     elements.append(PageBreak())
     elements.append(Paragraph("L1 data", styles['Heading1']))
@@ -893,7 +931,6 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
         [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
         [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
-        [Paragraph("mission_config", normal), Paragraph(getattr(params_fwd,'mission_config'), normal)],
         [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
         [Paragraph("rx_cpc_name", normal), Paragraph(getattr(params_fwd,'rx_cpc_name'), normal)],
         [Paragraph("inc_near", normal), Paragraph(f'{getattr(params_fwd,'inc_near')}', normal)],
@@ -1165,23 +1202,24 @@ def write_report_fwd(params_fwd):
     
     
     
-    # === L1 Data ===
+    # === Fwd Model ===
     elements.append(PageBreak())
     elements.append(Paragraph("Forward model", styles['Heading1']))
     
-    int_data = xr.open_dataset(int_path) 
+    int_data = xr.open_dataset(int_path)
+    int_data['fetch'] = int_data['fetch']/1e3 
     
     # k_p
-    kp      = gplt.geoplot(int_data, "k_p", cmap='viridis', vmin=0, vmax=1, figsize=figsize, db=False, txt=["Fetch (m)"],cblabelcolor='white')
+    kp      = gplt.geoplot(int_data, "k_p", cmap='viridis', vmin=0, vmax=0.3, figsize=figsize, db=False, txt=["kp (rad/m)"],cblabelcolor='white')
     
     # Fetch
-    fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=500e3, figsize=figsize, db=False, txt=["Fetch (m)"],cblabelcolor='white')
+    fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=1e3, figsize=figsize, db=False, txt=["Fetch (km)"],cblabelcolor='white')
     
     # Wave-breaking
     q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.15, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
     
     # Significant wave height
-    hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=5, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='white')
+    hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=4, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='white')
     
     width   = np.round(doc.width*0.32).astype(int)
     kp_i    = add_fig_to_pdf(kp, max_width=width)
@@ -1417,7 +1455,6 @@ def write_report_fwd(params_fwd):
             [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
             [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
             [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
-            [Paragraph("mission_config", normal), Paragraph(getattr(params_fwd,'mission_config'), normal)],
             [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
             [Paragraph("rx_cpc_name", normal), Paragraph(getattr(params_fwd,'rx_cpc_name'), normal)],
             [Paragraph("inc_near", normal), Paragraph(f'{getattr(params_fwd,'inc_near')}', normal)],

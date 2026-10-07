@@ -677,9 +677,10 @@ def read_inv_config(inv_config):
 
     # -- Mission config
     mission_config = cfg.ConfigFile(getattr(par,'mission_config_file'))
+    rx_cpc_name = getattr(params_fwd,'rx_cpc_name')
     dau = getattr(getattr(mission_config,'formation_primary'),'dau')[0]
     setattr(par,'dau',dau)
-    b_ati = getattr(getattr(mission_config,'hrmny_2021_tripple'),'azimuth_spacing') * 2
+    b_ati = getattr(getattr(mission_config,rx_cpc_name),'azimuth_spacing') * 2
     setattr(par,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
     setattr(par,'f0',f0)

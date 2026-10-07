@@ -285,9 +285,7 @@ def backscatter_doppler(
 
             # for debugging
             # wsplt.plot_wave_breaking(S, wn['k'], wn['phi'], nwnd_local)
-            
             # B, S = spec_tools.compute_spec(ws,wn,model,SHP,spec_type,mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
-
             # wsplt.plot_polar_spec(np.log10(S), wn['k'], wn['phi'], k_l=10*k_p, title='merged wave spectrum (wavenumber, trig)', vmin=-5, vmax=0, rad_lims=(0,10))
             # wsplt.plot_polar_efth(ws,lat=model['lat'][i, j],lon=model['lon'][i, j],figsize=(8,6), rad_lims=(0,0.9),style='nautical')
             # site=j + i * SHP[1]+1; wsplt.plot_polar_efth(ws,site=site,figsize=(8,6),style='nautical')
@@ -359,8 +357,7 @@ def backscatter_doppler(
         # - specular type scattering (specular and wave breaking)
         # - cross-pol
         # Here I have a fixed geometry, i.e. all point are at the same range
-        # LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross',
-        #          'specular_cross', 'wave_breaking_cross']
+        # LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross','specular_cross', 'wave_breaking_cross']
         
         # --- HA ---
         sigma_r     = nrcs_me1["Bragg"][:, j]
@@ -464,7 +461,7 @@ def backscatter_doppler(
 
         # end for j
 
-    # The integral scattering and Doppler for the monostatic
+    # Sentinel-1 NRCS and Doppler
     if txpol == "V" or txpol == "v":
         nrcsd["S1"]["H"]    = nrcs_mono["wave_breaking_cross"]*q
         nrcsd["S1"]["V"]    = (nrcs_mono["Bragg"] + nrcs_mono["specular"]) * (1 - q) + nrcs_mono["wave_breaking"] * q
@@ -514,7 +511,7 @@ def backscatter_doppler(
     f_r_b       = ((polgeo_b.inc2Elfouhailiynorm(incidence[:,0], txpol='m', ascending=ascending)**2) / 
                    (polgeo_b.inc2Elfouhailiynorm(incidence[:,0], txpol='M', ascending=ascending)**2) )
     
-    # Convert nrcs components back to VM pol
+    # Convert nrcs components back to major-minor pol basis
     # Note: these quantities are not actually used, they are for only for consistency checks
     # The wave_breaking_cross and Bragg_cross terms contribute to nrcs_Mm (Bragg_cross neglected)
     nrcs_bragg_VM_a = np.cos(phi_p_a)**2 * nrcs_me1["Bragg"]

@@ -352,14 +352,25 @@ def compute_spec(
         # here we create a local short-wave spectrum which is not altered by currents
         # it requies local wind speed and direction the non-equilibrium part for the energy balance comes from long waves
         
-        # Estimate k_p, check against elfouhaily spectrum to avoid including swell        
-        Sk_lw   = trapezoid(S_lw, wn['phi'], axis=0)
-        I_kp    = np.argmax(Sk_lw)
-        k_p_0   = wn['k'][I_kp]
         Omega_c = 0.84
         k_0     = 9.81 / model['wnd_norm'][i,j] ** 2
         k_p_elf = k_0 * Omega_c ** 2
-        # k_p     = np.max([k_p_0, 2*np.pi/300]) # Do not allow peak wavelength > 300 m
+
+        # Wind-sea partition by wave age: a component is local (wind sea) if its
+        # phase speed is below 1.3 * the local wind speed, regardless of direction,
+        # so seas generated under a recently shifted wind are kept. Only fast,
+        # non-local swell is excluded.
+        # Based on Hansson & Phillips 2001 with directional requirement relaxed.
+        k_temp, phi_temp = np.meshgrid(wn["k"], wn["phi"])
+        with np.errstate(divide="ignore", invalid="ignore"):
+            c_phase = np.sqrt(9.81 / k_temp)
+        wind_sea = c_phase < 1.3 * nwnd_local
+        S_ws     = np.where(wind_sea & np.isfinite(S_lw), S_lw, 0.0)
+        if np.any(S_ws > 0):
+            k_p_0 = k_temp.ravel()[np.argmax(S_ws)]
+        else:
+            # no wind sea found (e.g. very low wind): fall back to the full spectrum
+            k_p_0 = k_temp.ravel()[np.nanargmax(S_lw)] if np.any(np.isfinite(S_lw)) else k_p_elf
         k_p     = np.min((k_p_0, 2*np.pi/10 )) # Do not allow peak wavelength < 10 m
         
         Bm, B_neq, B_w, B_pc = swave_spectra.Kudry_spec_polar(
@@ -854,7 +865,6 @@ def make_SAR_spectra(
 
             ii = int(i / spec_samp[0])
             jj = int(j / spec_samp[1])
-            incidence[jj] = inc_tx
 
             # Resolved wave spectrum
             wn_grid["S"] = S
