@@ -283,8 +283,8 @@ def backscatter_doppler(
             q[i, j] = qij
 
             # test_nrcs = 10*np.log10(nrcs_mono["Bragg"][i,j]*(1 - qij) + nrcs_mono["wave_breaking"][i,j]*qij)
-            if qij > 0.1: #or test_nrcs > -10:
-                print('hi')
+            # if qij > 0.1: #or test_nrcs > -10:
+            #     print('hi')
 
             # for debugging
             # wsplt.plot_wave_breaking(S, wn['k'], wn['phi'], nwnd_local)
