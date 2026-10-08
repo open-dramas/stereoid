@@ -231,11 +231,6 @@ def backscatter_doppler(
                 q_model = model['wave_breaking'][i,j]
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
-            # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
-
-            if i==75 and j==3:
-                print('hi')
-            
             B, S, S_q, k_p[i,j] = spec_tools.compute_spec(
                 ws,
                 wn,

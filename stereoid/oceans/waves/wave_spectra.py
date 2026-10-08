@@ -285,7 +285,7 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 # FIXME: there is an anomaly is S at low wave numbers in the upwind direction
 # FIXME: possibly related to combination of B's in bottom of the code
 # FIXME: there is a 'disconuity' caused by the combination of B's
-def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0.0, k_cut=None):
+def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0.0, k_cut=None, k_p=None):
     """Compute the polar Kudryavtsev short-wave saturation spectrum.
 
     Parameters
@@ -337,15 +337,17 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0.0, k_cut=None):
 
     ## some required paramaters
     if fetch != 0:
+        # For LUT mode: generate the spec with a given fetch
         k_p = spec_peak(u_10, fetch)
-    else:
-        # I_kp = np.argmax(S)
-        # k_p = k.ravel()[I_kp]
+        
+    elif k_p is None:
+        I_kp = np.argmax(S)
+        k_p = k.ravel()[I_kp]
         # Compute k_p based on non-directional (1D) spectrum
         # Prevents peak from swell being identified as max
-        Sk_lw = trapezoid(S*k, phi_k, axis=0)
-        idx_kp = np.argmax(Sk_lw)
-        k_p = k[0,idx_kp]
+        # Sk_lw = trapezoid(S*k, phi_k, axis=0)
+        # idx_kp = np.argmax(Sk_lw)
+        # k_p = k[0,idx_kp]
     
     # do not allow peak wavelength to drop below 10 m
     k_p = np.min((k_p, 2*np.pi/10 ))
@@ -544,8 +546,6 @@ def phi_func_old(x):
     f = x ** 4 / (1 + x ** 4)
     return f
 
-# PC: changed 'phi_func_quad' to default 'phi_func' 
-# Quartic rolloff is too sharp 
 def phi_func(x):
     f = x ** 4 / (1 + x ** 4)
     return f

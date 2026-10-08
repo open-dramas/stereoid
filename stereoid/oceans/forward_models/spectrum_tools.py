@@ -391,7 +391,8 @@ def compute_spec(
             0, # Make sure fetch is not used
             rwnd_dir, 
             S=S_lw, # type:ignore
-            k_cut=k_l
+            k_cut=k_l,
+            k_p=k_p
         )
 
         Sm = np.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
