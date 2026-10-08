@@ -59,13 +59,13 @@ def Rascle2014_currents( S, k, phi, u_10, k_p, m_star = 1.0, mtf_type='reduced')
     
     beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
     # tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
-    #PC: C_b and beta_0 have a zero crossing near k_p causing tau to explode 
-    # tau = np.minimum(tau,1/(0.01*omega)) 
     
+    # PC: C_b and beta_0 have a zero crossing near k_p causing tau to explode 
     # Floor the (dimensionless) relaxation rate so tau stays finite and positive
     # where C_b crosses zero (not from the paper; see Kudry2005 eq. 39-40)
-    rate_min = 1e-5
-    rate = np.maximum(2 * beta_0 / m_star, rate_min)
+    # This happens in the regime where this model isnt valid anymore anyways
+    rate_min = 1e-4
+    rate = np.maximum(np.maximum(2 * beta_0 / m_star, beta_0), rate_min)
     tau = np.where(k > 0, 1 / rate, 0)
     
     # derivative of the wave action spectrum

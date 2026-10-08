@@ -159,7 +159,7 @@ def backscatter_doppler(
         fetch   = np.ones(SHP) * fetch
     
     # loop over all pixels
-    # goes over each column (x-direction)
+    # goes over each column (constant range)
     k0 = np.pi * 2 * f0 / co.c
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
         
@@ -232,8 +232,10 @@ def backscatter_doppler(
 
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
             # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
-            # if i==17 and j==3:
-            #     print('hi')
+
+            if i==75 and j==3:
+                print('hi')
+            
             B, S, S_q, k_p[i,j] = spec_tools.compute_spec(
                 ws,
                 wn,
@@ -285,9 +287,9 @@ def backscatter_doppler(
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
 
-            test_nrcs = 10*np.log10((nrcs_mono["Bragg"][i,j] + nrcs_mono["specular"][i,j]) * (1 - qij) + nrcs_mono["wave_breaking"][i,j] * qij)
-            # if qij > 0.1 or test_nrcs > -10:
-            #     print('hi')
+            # test_nrcs = 10*np.log10(nrcs_mono["Bragg"][i,j]*(1 - qij) + nrcs_mono["wave_breaking"][i,j]*qij)
+            if qij > 0.1: #or test_nrcs > -10:
+                print('hi')
 
             # for debugging
             # wsplt.plot_wave_breaking(S, wn['k'], wn['phi'], nwnd_local)

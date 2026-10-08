@@ -326,11 +326,11 @@ def plot_wave_spectrum(S,k, phi, k_p=None):
 
     plt.figure()
     plt.plot(k, Sk)
-    plt.axvline(x=k1, color='black', linestyle='--', linewidth=2)
+    plt.axvline(x=k1, color='black', linestyle=':', linewidth=2)
     plt.axvline(x=k10, color='black', linestyle='--', linewidth=2)
     if k_p is not None:
         plt.axvline(x=k_p, color='red', linestyle='--', linewidth=2)
-        plt.axvline(x=10*k_p, color='red', linestyle='--', linewidth=2)
+        plt.axvline(x=10*k_p, color='red', linestyle=':', linewidth=2)
     plt.xlabel('k')
     plt.ylabel('S (m^2/wavenumber)')
     plt.grid()
@@ -341,6 +341,33 @@ def plot_wave_spectrum(S,k, phi, k_p=None):
         plt.legend(('S(k)','1m','10m','k_p','10k_p'))
     else:
         plt.legend(('S(k)','1m','10m'))
+        
+def plot_curve_spectrum(B, k, phi, k_p=None):
+
+    # Note 1m and 10m wavenumbers
+    k1  = 2*np.pi
+    k10 = 2*np.pi/10
+    
+    # Polar integral: dA = int r dr dphi
+    Bk = trapezoid(B*k, phi, axis=0)
+
+    plt.figure()
+    plt.plot(k, Bk)
+    plt.axvline(x=k1, color='black', linestyle=':', linewidth=2)
+    plt.axvline(x=k10, color='black', linestyle='--', linewidth=2)
+    if k_p is not None:
+        plt.axvline(x=k_p, color='red', linestyle='--', linewidth=2)
+        plt.axvline(x=10*k_p, color='red', linestyle=':', linewidth=2)
+    plt.xlabel('k')
+    plt.ylabel('B')
+    plt.grid()
+    plt.xscale('log')
+    plt.yscale('log')
+    plt.title('Curvature spectrum')
+    if k_p is not None:
+        plt.legend(('B(k)','1m','10m','k_p','10k_p'))
+    else:
+        plt.legend(('B(k)','1m','10m'))
 
 def plot_transfer_function(T, k, phi):
 
@@ -421,21 +448,18 @@ def plot_wave_breaking(S, k, phi, u_10):
     plt.title(f'Wave breaking q = {q:.3f}, U10 = {u_10:2.1f}')
     
     
-def plot_merged_spec(B,B_lw,B_sw,k,phi,f=None):
+def plot_merged_spec(B,B_lw,B_sw,k_p,k,phi,f=None):
     
     B_lw_int = trapezoid(B_lw.T, phi)
     B_sw_int = trapezoid(B_sw.T, phi)
     B_int = trapezoid(B.T, phi)
-    
-    I_kp = np.argmax(B_lw_int/k**4)
-    k_p = k[I_kp]
     
     fig, ax1 = plt.subplots()
     l1=ax1.semilogx(k,B_int, label='merged spec')
     l2=ax1.semilogx(k,B_lw_int,'--', label='lw spec')
     l3=ax1.semilogx(k,B_sw_int,'--', label='sw spec')
     l4=ax1.axvline(x=k_p, color='black', linestyle='--', linewidth=2, label='k_p')
-    l5=ax1.axvline(x=10*k_p, color='black', linestyle='--', linewidth=2, label='k_l')
+    l5=ax1.axvline(x=10*k_p, color='red', linestyle='--', linewidth=2, label='k_l')
     ax1.set_ylabel('S*k^4')
     ax1.set_ylim((0,0.01))
     ax1.legend()

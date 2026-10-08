@@ -781,9 +781,9 @@ def write_report_inv(params_inv,params_fwd):
     
         elements.append(PageBreak())
         elements.append(Paragraph("NRCS", styles['Heading2']))
-        nrcsHA_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HA', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HA (m/s)"])
-        nrcsS1_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='S1', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "S1 (m/s)"])
-        nrcsHB_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HB', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HB (m/s)"])
+        nrcsHA_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HA', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HA"])
+        nrcsS1_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='S1', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "S1"])
+        nrcsHB_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HB', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HB"])
         nrcsHA_err_i = add_fig_to_pdf(nrcsHA_err_fig, max_width=width)
         nrcsS1_err_i = add_fig_to_pdf(nrcsS1_err_fig, max_width=width)
         nrcsHB_err_i = add_fig_to_pdf(nrcsHB_err_fig, max_width=width)

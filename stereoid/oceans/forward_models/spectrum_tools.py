@@ -349,29 +349,40 @@ def compute_spec(
 
     # short-wave spectrum
     if spec_type in ("SWAN_noneq", "WW3"):
-        # here we create a local short-wave spectrum which is not altered by currents
+        # here we create a local short-wave spectrum
         # it requies local wind speed and direction the non-equilibrium part for the energy balance comes from long waves
         
-        Omega_c = 0.84
-        k_0     = 9.81 / model['wnd_norm'][i,j] ** 2
-        k_p_elf = k_0 * Omega_c ** 2
-
         # Wind-sea partition by wave age: a component is local (wind sea) if its
         # phase speed is below 1.3 * the local wind speed, regardless of direction,
         # so seas generated under a recently shifted wind are kept. Only fast,
         # non-local swell is excluded.
         # Based on Hansson & Phillips 2001 with directional requirement relaxed.
-        k_temp, phi_temp = np.meshgrid(wn["k"], wn["phi"])
-        with np.errstate(divide="ignore", invalid="ignore"):
-            c_phase = np.sqrt(9.81 / k_temp)
-        wind_sea = c_phase < 1.3 * nwnd_local
-        S_ws     = np.where(wind_sea & np.isfinite(S_lw), S_lw, 0.0)
+        k_temp, _   = np.meshgrid(wn["k"], wn["phi"])
+        c_phase     = np.sqrt(9.81 / k_temp)
+        wind_sea    = c_phase < 1.3 * nwnd_local
+        S_ws        = np.where(wind_sea & np.isfinite(S_lw), S_lw, 0.0)
+        
         if np.any(S_ws > 0):
+            # This finds the peak in the directional spectrum
             k_p_0 = k_temp.ravel()[np.argmax(S_ws)]
+            
+            # This finds the peak in the integrated spectrum
+            # Sk_ws = trapezoid(S_ws, wn['phi'], axis=0)
+            # I_kp = np.argmax(Sk_ws)
+            # k_p_0 = wn['k'][I_kp]
+            
         else:
             # no wind sea found (e.g. very low wind): fall back to the full spectrum
-            k_p_0 = k_temp.ravel()[np.nanargmax(S_lw)] if np.any(np.isfinite(S_lw)) else k_p_elf
-        k_p     = np.min((k_p_0, 2*np.pi/10 )) # Do not allow peak wavelength < 10 m
+            k_p_0 = k_temp.ravel()[np.nanargmax(S_lw)] 
+            if not np.any(np.isfinite(S_lw)):
+                print('Warning: no k_p could not be found. Using Elfouhaily spectrum.')
+                Omega_c     = 0.84
+                k_0         = 9.81 / model['wnd_norm'][i,j] ** 2
+                k_p_elf     = k_0 * Omega_c ** 2
+                k_p_0       = k_p_elf
+        
+        # Do not allow peak wavelength < 10 m
+        k_p     = np.min((k_p_0, 2*np.pi/10 )) 
         
         Bm, B_neq, B_w, B_pc = swave_spectra.Kudry_spec_polar(
             wn["k"], 
@@ -541,6 +552,7 @@ def compute_spec(
     # wsplt.plot_polar_spec(np.log10(S), wn['k'], wn['phi'], title='merged wave spectrum (wavenumber, trig)')
     # wsplt.plot_wavenumber_spectra(S, wn['k'], wn['phi'],k_p=k_p)
     # wsplt.plot_wave_breaking(S,  wn['k'], wn['phi'], nwnd_local)
+    # wsplt.plot_merged_spec(B,B_lw,B_sw,k_p,wn['k'], wn['phi'])
 
     return B, S, S_q, k_p
 
