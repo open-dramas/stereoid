@@ -529,7 +529,7 @@ def write_report_inv(params_inv,params_fwd):
         fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=1e3, figsize=figsize, db=False, txt=["Fetch (km)"],cblabelcolor='white')
         
         # Wave-breaking
-        q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.15, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
+        q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.1, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
         
         # Significant wave height
         hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=4, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='white')
@@ -1216,7 +1216,7 @@ def write_report_fwd(params_fwd):
     fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=1e3, figsize=figsize, db=False, txt=["Fetch (km)"],cblabelcolor='white')
     
     # Wave-breaking
-    q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.15, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
+    q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.1, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
     
     # Significant wave height
     hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=4, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='white')

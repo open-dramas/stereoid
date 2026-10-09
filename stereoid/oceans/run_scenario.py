@@ -259,7 +259,7 @@ def compute_lut(lut_cfg_path):
     # Set up parameter sweep
     lut_iwa_range   = getattr(par,'lut_iwa_range')
     lut_wind_range  = getattr(par,'lut_wind_range')
-    iwa_sweep       = tools.arange_phil(lut_iwa_range[0], lut_iwa_range[1], lut_iwa_range[2])
+    iwa_sweep       = np.arange(lut_iwa_range[0], lut_iwa_range[1], lut_iwa_range[2])
     wind_sweep      = tools.arange_phil(lut_wind_range[0], lut_wind_range[1], lut_wind_range[2])
 
     print('iwa sweep: ', iwa_sweep)
@@ -364,9 +364,6 @@ def worker_lut(*args):
     k_0     = g / _wnd_norm ** 2
     fetch   = X / k_0
     ws      = None
-    
-    if ~np.isfinite(fetch):
-        return None
 
     # model dict should contain wnd_u, wnd_v, wnd_norm, wnd_anomaly
     model = scene_tools.generate_wind(nb_points, _wnd_norm)

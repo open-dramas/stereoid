@@ -305,6 +305,9 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0.0, k_cut=None, k_p=None):
     k_cut : float, optional
         Wavenumber separating long- and short-wave contributions; by default
         the cutoff is based on ten times the wind-sea peak wavenumber.
+    k_p : float, optional
+        Peak wavenumber of the long wave spectrum. If not supplied, it will be 
+        calculated here
 
     Returns
     -------
