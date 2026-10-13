@@ -165,10 +165,6 @@ def read_scenario_swath(
         scene['tsc_u'] = scene['wnd_u'] * 0.0
         scene['tsc_v'] = scene['wnd_v'] * 0.0
     
-    # Filter land areas
-    tsc             = np.sqrt(scene['tsc_u']**2 + scene['tsc_v']**2)
-    scene           = scene.map(lambda da: da.where(tsc>1e-6))
-    
     # Convert U10 to U10s
     # scene['wnd_u']  = scene['wnd_u'] - scene['tsc_u']
     # scene['wnd_v']  = scene['wnd_v'] - scene['tsc_v']

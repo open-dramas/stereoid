@@ -936,7 +936,7 @@ def _nnls_3x3(matrix, values):
     """Solve independent 3-by-3 least-squares systems with x >= 1e-4.
     This thing prevents the NRCS decomposition from coming up with negative solutions
     """
-    minimum = 1e-4
+    minimum = 1e-4 #-40 dB
     matrix = np.asarray(matrix)
     values = np.asarray(values)
     original_shape = np.broadcast_shapes(matrix.shape[:-2], values.shape[:-1])

@@ -79,15 +79,27 @@ def read_scene(par):
             del model[key]
 
     
-    model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
+    model["wnd_norm"]   = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
+    model["wnd_dir"]    = np.arctan2(model["wnd_v"], model["wnd_u"])
+    
+    # Filter land areas
+    tsc         = np.sqrt(model['tsc_u']**2 + model['tsc_v']**2)
+    tsc_mask    = tsc < 1e-6
+    model["wnd_u"][tsc_mask]    = np.nan
+    model["wnd_v"][tsc_mask]    = np.nan
+    model["wnd_norm"][tsc_mask] = np.nan
+    model["wnd_dir"][tsc_mask]  = np.nan
+    model["tsc_u"][tsc_mask]    = np.nan
+    model["tsc_v"][tsc_mask]    = np.nan
     
     # Mask values with wind speed less than 2
-    wnd_mask = model["wnd_norm"] < 4
-    model["wnd_u"][wnd_mask] = np.nan
-    model["wnd_v"][wnd_mask] = np.nan
+    wnd_mask                    = model["wnd_norm"] < 2
+    model["wnd_u"][wnd_mask]    = np.nan
+    model["wnd_v"][wnd_mask]    = np.nan
     model["wnd_norm"][wnd_mask] = np.nan
-    model["wnd_dir"][wnd_mask] = np.nan
+    model["wnd_dir"][wnd_mask]  = np.nan
+    model["tsc_u"][wnd_mask]    = np.nan
+    model["tsc_v"][wnd_mask]    = np.nan
 
     # Project current to estimate roughly interior currents:
     model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
