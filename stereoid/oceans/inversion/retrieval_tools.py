@@ -1,6 +1,5 @@
 import numpy as np
 from scipy.constants import g
-from scipy.ndimage import gaussian_filter
 from scipy.signal import medfilt
 import xarray as xr
 import matplotlib.pyplot as plt
@@ -189,9 +188,9 @@ def retrieve_wind(
 
     # apply filter to estimated Dopplers
     if output_filt_len is not None:
-        wave_dop    = nan_gaussian_filter(wave_dop, sigma=output_filt_len, axes=(0,1))
-        wnd_u       = nan_gaussian_filter(wnd_u, sigma=output_filt_len, axes=(0,1))    
-        wnd_v       = nan_gaussian_filter(wnd_v, sigma=output_filt_len, axes=(0,1))
+        wave_dop    = tools.nan_gaussian_filter(wave_dop, sigma=output_filt_len, axes=(0,1))
+        wnd_u       = tools.nan_gaussian_filter(wnd_u, sigma=output_filt_len, axes=(0,1))    
+        wnd_v       = tools.nan_gaussian_filter(wnd_v, sigma=output_filt_len, axes=(0,1))
 
     l2_out['wnd_u'] = wnd_u
     l2_out['wnd_v'] = wnd_v
@@ -631,24 +630,24 @@ def filter_nrcs(
     wind vector to filtered speed and direction before decimation.
     """
 
-    tmp = nan_gaussian_filter(nrcs, sigma=(rfac / 2), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(nrcs, sigma=(rfac / 2), axes=(0,1))
     lr_nrcs = tmp[::rfac, ::rfac, ...]
     
     if np.iscomplexobj(imacs):
-        tmp_r = nan_gaussian_filter(np.real(imacs), sigma=(rfac / 2), axes=(0,1))
-        tmp_i = nan_gaussian_filter(np.imag(imacs), sigma=(rfac / 2), axes=(0,1))
+        tmp_r = tools.nan_gaussian_filter(np.real(imacs), sigma=(rfac / 2), axes=(0,1))
+        tmp_i = tools.nan_gaussian_filter(np.imag(imacs), sigma=(rfac / 2), axes=(0,1))
         lr_imacs = tmp_r[::rfac, ::rfac, ...] + 1j*tmp_i[::rfac, ::rfac, ...]
     else: 
-        tmp = nan_gaussian_filter(imacs, sigma=(rfac / 2), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(imacs, sigma=(rfac / 2), axes=(0,1))
         lr_imacs = tmp[::rfac, ::rfac, ...]
 
-    tmp = nan_gaussian_filter(cut_off, sigma=(rfac / 2), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(cut_off, sigma=(rfac / 2), axes=(0,1))
     lr_cut_off = tmp[::rfac, ::rfac, ...]
 
     wnd_u = wnd_norm * np.cos(wnd_dir)
     wnd_v = wnd_norm * np.sin(wnd_dir)
-    tmp_u = nan_gaussian_filter(wnd_u, sigma=(rfac / 2), axes=(0,1))
-    tmp_v = nan_gaussian_filter(wnd_v, sigma=(rfac / 2), axes=(0,1))
+    tmp_u = tools.nan_gaussian_filter(wnd_u, sigma=(rfac / 2), axes=(0,1))
+    tmp_v = tools.nan_gaussian_filter(wnd_v, sigma=(rfac / 2), axes=(0,1))
     
     tmp_n = np.sqrt(tmp_u**2+tmp_v**2)
     lr_wnd_norm = tmp_n[::rfac, ::rfac]
@@ -659,13 +658,13 @@ def filter_nrcs(
     lr_incm = incm[::rfac]
     
     if cov is not None:
-        tmp = nan_gaussian_filter(cov, sigma=(rfac / 2), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(cov, sigma=(rfac / 2), axes=(0,1))
         lr_cov = tmp[::rfac, ::rfac]
     else:
         lr_cov = None        
     
     if dop is not None:
-        tmp = nan_gaussian_filter(dop, sigma=(rfac / 2), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(dop, sigma=(rfac / 2), axes=(0,1))
         lr_dop = tmp[::rfac, ::rfac]
     else:
         lr_dop = None
@@ -761,38 +760,6 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None):
 
     return tsc[:,:,0], tsc[:,:,1]
 
-def nan_gaussian_filter(data, sigma, axes=(0,1)):
-    """Apply Gaussian smoothing without treating missing values as zeros.
-
-    Parameters
-    ----------
-    data : numpy.ndarray
-        Input array that may contain NaNs.
-    sigma : float or sequence[float]
-        Gaussian standard deviation supplied to SciPy's filter.
-    axes : tuple[int, ...], default=(0, 1)
-        Axes along which to apply the filter.
-
-    Returns
-    -------
-    numpy.ndarray
-        Smoothed array with NaNs retained where no finite samples contribute.
-
-    The function filters zero-filled data and a finite-value mask separately,
-    then divides the filtered values by their local valid-sample weights.
-    """
-    mask = np.isfinite(data).astype(float)
-    data_filled = np.nan_to_num(data, nan=0.0)
-
-    num = gaussian_filter(data_filled, sigma=sigma, mode='nearest', axes=axes)
-    den = gaussian_filter(mask,        sigma=sigma, mode='nearest', axes=axes)
-
-    with np.errstate(invalid='ignore', divide='ignore'):
-        result = num / den
-        result[den == 0] = np.nan
-
-    return result
-
 def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.0):
     mission_cfg     = getattr(par,'mission_config_file')
     dau             = getattr(par,'dau')
@@ -886,10 +853,10 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     nrcs_Vm_b       = nrcs[...,2,0]
     nrcs_VM_a       = nrcs[...,1,1]
     nrcs_VM_b       = nrcs[...,2,1]
-    nrcs_Mm_a       = nan_gaussian_filter(nrcs_Mm[...,0], sigma=3)
-    nrcs_Mm_b       = nan_gaussian_filter(nrcs_Mm[...,1], sigma=3)
-    nrcs_s_a        = nan_gaussian_filter(nrcs_s[...,0],  sigma=3)
-    nrcs_s_b        = nan_gaussian_filter(nrcs_s[...,1],  sigma=3)
+    nrcs_Mm_a       = tools.nan_gaussian_filter(nrcs_Mm[...,0], sigma=3)
+    nrcs_Mm_b       = tools.nan_gaussian_filter(nrcs_Mm[...,1], sigma=3)
+    nrcs_s_a        = tools.nan_gaussian_filter(nrcs_s[...,0],  sigma=3)
+    nrcs_s_b        = tools.nan_gaussian_filter(nrcs_s[...,1],  sigma=3)
     
     # Doppler difference between receive polarizations
     # We do not need to filter the ATI Dopplers because they have very good quality

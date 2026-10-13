@@ -613,32 +613,19 @@ def make_SAR_spectra(
     noise       = getattr(par,'SAR_spectra_noise')
     model_shp   = model["wnd_norm"].shape
     
-    
-    # we will take low-pass filtered input grids to compute the spectra
-    # FIXME: we assume that for real scenes spec_samp is never 1, but for the LUT it is. You do not want any filtering applied for the LUT.
-    if spec_samp[0] != 1: # this lives under the assumption that both directions it is not 1
-        # FIXME: if spec_samp is even, we have 1 row/column overlap between successive spectra
-        L0 = spec_samp[0]
-        L1 = spec_samp[1]
-        if np.mod(spec_samp[0],2) == 0:
-            L0=L0+1
-        if np.mod(spec_samp[1],2) == 0:
-            L1=L1+1
-        fi = np.ones((L0, L1)) / L0 / L1
-        w_x = np.cos(model["wnd_dir"]) * model["wnd_norm"]
-        w_y = np.sin(model["wnd_dir"]) * model["wnd_norm"]
-        w_x = conv2(w_x, fi, 'same')
-        w_y = conv2(w_y, fi, 'same')
-
-        # filter wind
-        model["wnd_norm"] = np.sqrt(w_x ** 2 + w_y ** 2)
-        model["wnd_dir"] = np.arctan2(w_y, w_x)
+    # Low-pass filter the input grids to compute the spectra (NaN-aware, so masked
+    # pixels neither spread NaNs nor get filled). Not applied for the LUT (spec_samp = 1).
+    valid_scene = np.isfinite(model["wnd_norm"])
+    if spec_samp[0] != 1 or spec_samp[1] != 1:
+        sigma = (spec_samp[0] / 3, spec_samp[1] / 3)
+        w_x = tools.nan_gaussian_filter(model["wnd_norm"] * np.cos(model["wnd_dir"]), sigma=sigma, axes=(0, 1))
+        w_y = tools.nan_gaussian_filter(model["wnd_norm"] * np.sin(model["wnd_dir"]), sigma=sigma, axes=(0, 1))
+        model["wnd_norm"] = np.where(valid_scene, np.sqrt(w_x ** 2 + w_y ** 2), np.nan)
+        model["wnd_dir"] = np.where(valid_scene, np.arctan2(w_y, w_x), np.nan)
 
         # filter current gradients
-        model["dudy"]=conv2(model["dudy"], fi, 'same')
-        model["dudx"]=conv2(model["dudx"], fi, 'same')
-        model["dvdy"]=conv2(model["dvdy"], fi, 'same')
-        model["dvdx"]=conv2(model["dvdx"], fi, 'same')
+        for key in ("dudy", "dudx", "dvdy", "dvdx"):
+            model[key] = tools.nan_gaussian_filter(model[key], sigma=sigma, axes=(0, 1))
 
     # set modulation transfer functions to zero
     # effectively we ignore the effect of currents on the transfer functions
@@ -666,8 +653,6 @@ def make_SAR_spectra(
     grg     = model['grg']
     daz     = az[1]-az[0]
     dgrg    = grg[1]-grg[0]
-    # az_ds   = np.arange(sizeaz[0], sizeaz[1], spec_samp[0]*daz) + spec_samp[0]*daz/2
-    # grg_ds  = np.arange(sizer[0], sizer[1], spec_samp[1]*dgrg) + spec_samp[1]*dgrg/2
     az_ds   = az[::spec_samp[0]] + spec_samp[0]*daz/2
     grg_ds  = grg[::spec_samp[1]] + spec_samp[1]*dgrg/2
     mshp    = (az_ds.shape[0], grg_ds.shape[0])
@@ -714,18 +699,25 @@ def make_SAR_spectra(
     pg = progress_bar
 
     listsat = ("S1", "HA", "HB")
+    # centre pixel of each output cell
+    ci = np.minimum(np.arange(0, model_shp[0], spec_samp[0]) + spec_samp[0] // 2, model_shp[0] - 1)
+    cj = np.minimum(np.arange(0, model_shp[1], spec_samp[1]) + spec_samp[1] // 2, model_shp[1] - 1)
     lon = np.zeros(mshp)
     lat = np.zeros(mshp)
+    if 'longitude' in model.keys():
+        lon = np.asarray(model['longitude'])[np.ix_(ci, cj)].copy()
+    if 'latitude' in model.keys():
+        lat = np.asarray(model['latitude'])[np.ix_(ci, cj)].copy()
     
     spec_out = xr.Dataset(
         data_vars={
-            'cospec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32)),
-            'cospec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32)),
-            'crspec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32)),
-            'crspec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32)),
-            'rmacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2), dtype=np.float32)),
-            'imacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2), dtype=np.float32)),
-            'cutoff': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2), dtype=np.float32)),
+            'cospec_r': (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32)),
+            'cospec_i': (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32)),
+            'crspec_r': (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32)),
+            'crspec_i': (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32)),
+            'rmacs': (('az','grg','sat','pol'), np.full((mshp[0],mshp[1],3,2), np.nan, dtype=np.float32)),
+            'imacs': (('az','grg','sat','pol'), np.full((mshp[0],mshp[1],3,2), np.nan, dtype=np.float32)),
+            'cutoff': (('az','grg','sat','pol'), np.full((mshp[0],mshp[1],3,2), np.nan, dtype=np.float32)),
             # 'Hs': (('az','grg'),  np.zeros((mshp[0],mshp[1])))
         },
         coords={
@@ -745,29 +737,34 @@ def make_SAR_spectra(
     )
     
     if noise:
-        spec_out['cospec_std']  = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
-        spec_out['crspec_std']  = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
+        spec_out['cospec_std']  = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
+        spec_out['crspec_std']  = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
     
     if getattr(par,'save_noise_free_icsm',False):
-        spec_out['cospec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
-        spec_out['cospec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
-        spec_out['crspec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
-        spec_out['crspec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), dtype=np.float32))
+        spec_out['cospec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
+        spec_out['cospec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
+        spec_out['crspec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
+        spec_out['crspec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
 
     tools.print_info_spec(spec_type)
     
     if spec_type == "WW3":
         ws = ws.assign_coords({"dir": (270 - ws.dir) % 360})
         ws = ws.sortby("dir")
-    
-    # print(f"Memory usage line 840 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
+
+    # Built after the direction transform so the interpolated spectra match ws.dir
+    if spec_model == 'WW3' and 'lat' not in ws.dims and 'lat' in ws.coords:
+        interp = SpectralInterpolator(ws, k=3)
     
     # look in two directions through the scene
     for j in tools.progress(0, model_shp[1], step=spec_samp[1], progress_bar=pg): # this goes through the 'x-direction' (range)
 
+        # centre pixel of the cell in range
+        jc = min(j + spec_samp[1] // 2, model_shp[1] - 1)
+
         # observation geometry
-        obs_geo_c_angles_j = obs_geo_trio.concordia.get_angles_at_index([0, j]) 
-        obs_geo_d_angles_j = obs_geo_trio.discordia.get_angles_at_index([0, j])
+        obs_geo_c_angles_j = obs_geo_trio.concordia.get_angles_at_index([0, jc]) 
+        obs_geo_d_angles_j = obs_geo_trio.discordia.get_angles_at_index([0, jc])
         
         inc_tx      = obs_geo_c_angles_j.inc_m
         inc_rxc     = obs_geo_c_angles_j.inc_b
@@ -786,10 +783,15 @@ def make_SAR_spectra(
 
         for i in range(0, model_shp[0], spec_samp[0]):  # this goes through the 'y-direction' (azimuth)
 
-            #print('Az spectrum ' + str(i+1) + ' of ' + str(model_shp[0]))
-            
-            rwnd_dir = model["wnd_dir"][i, j]
-            nwnd_local = model["wnd_norm"][i, j]
+            # centre pixel of the cell in azimuth
+            ic = min(i + spec_samp[0] // 2, model_shp[0] - 1)
+
+            # Skip cells whose centre pixel is masked in the input scene (outputs stay NaN)
+            if not valid_scene[ic, jc]:
+                continue
+
+            rwnd_dir    = model["wnd_dir"][ic, jc]
+            nwnd_local  = model["wnd_norm"][ic, jc]
 
             # This computes a local wind-wave spectrum for SAR transfer function
             # The wind-wave spectrum S_ku is computed on a logarithmic wave number grid
@@ -800,7 +802,7 @@ def make_SAR_spectra(
                 model_shp, 
                 spec_type, 
                 spec_model, 
-                (i, j), 
+                (ic, jc), 
                 fetch=fetch, 
                 k_l=k_l)
             
@@ -811,18 +813,25 @@ def make_SAR_spectra(
                 # # on this grid the SAR spectrum is computed
                 # get long-wave spectrum as the average of
                 spec_count = 0
-                E = np.zeros(ws.efth[0, j + i * model_shp[1], :, :].shape)
+                E = np.zeros(ws.efth[0, jc + ic * model_shp[1], :, :].shape)
                 # These loops add up the spectra over the region designated by spec_samp and averages them
                 # This can probably be done more efficiently
                 # FIXME: we make the odd/even spec_samp to odd filter length (so creates overlap)
-                for jj in range(j - int(spec_samp[1] / 2), j + int(spec_samp[1] / 2) + 1):
-                    for ii in range(i - int(spec_samp[0] / 2), i + int(spec_samp[0] / 2) + 1):
-                        if np.logical_and(jj > -1, jj < model_shp[1]):
-                            if np.logical_and(ii > -1, ii < model_shp[0]):
-                                E_temp = ws.efth[0, j + i * model_shp[1], :, :]
+                for ja in range(jc - int(spec_samp[1] / 2), jc + int(spec_samp[1] / 2) + 1):
+                    for ia in range(ic - int(spec_samp[0] / 2), ic + int(spec_samp[0] / 2) + 1):
+                        if np.logical_and(ja > -1, ja < model_shp[1]):
+                            if np.logical_and(ia > -1, ia < model_shp[0]):
+                                # masked pixels do not contribute to the cell average
+                                if not valid_scene[ia, ja]:
+                                    continue
+                                E_temp = ws.efth[0, ja + ia * model_shp[1], :, :]
                                 E_temp = np.array(E_temp.values)
+                                if not np.all(np.isfinite(E_temp)):
+                                    continue
                                 E = E + E_temp
                                 spec_count = spec_count + 1
+                if spec_count == 0:
+                    continue
                 E = E / spec_count
                 S = spectral_conv.SWAN2Cartesian(
                     E, 
@@ -845,19 +854,25 @@ def make_SAR_spectra(
                 # These loops add up the spectra over the region designated by spec_samp and averages them
                 # This can probably be done more efficiently
                 # FIXME: we make the odd/even spec_samp to odd filter length (so creates overlap)
-                for jj in range(j - int(spec_samp[1] / 2), j + int(spec_samp[1] / 2) + 1):
-                    for ii in range(i - int(spec_samp[0] / 2), i + int(spec_samp[0] / 2) + 1):
-                        if np.logical_and(jj > -1, jj < model_shp[1]):
-                            if np.logical_and(ii > -1, ii < model_shp[0]):
+                for ja in range(jc - int(spec_samp[1] / 2), jc + int(spec_samp[1] / 2) + 1):
+                    for ia in range(ic - int(spec_samp[0] / 2), ic + int(spec_samp[0] / 2) + 1):
+                        if np.logical_and(ja > -1, ja < model_shp[1]):
+                            if np.logical_and(ia > -1, ia < model_shp[0]):
+                                # masked pixels do not contribute to the cell average
+                                if not valid_scene[ia, ja]:
+                                    continue
                                 if 'lat' in ws.dims:
-                                    E_temp = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
+                                    E_temp = ws.efth.sel(lat=model['lat'][ia,ja], lon=model['lon'][ia,ja], method='nearest').values
                                 elif 'lat' in ws.coords:
-                                    interp = SpectralInterpolator(ws, k=3)
-                                    E_temp = interp(model['lat'][i, j].item(),model['lon'][i, j].item())
+                                    E_temp = interp(model['lat'][ia, ja].item(),model['lon'][ia, ja].item())
                                 else:
                                     raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
+                                if not np.all(np.isfinite(E_temp)):
+                                    continue
                                 E = E + E_temp
                                 spec_count = spec_count + 1
+                if spec_count == 0:
+                    continue
                 E = E / spec_count
                 S = spectral_conv.SWAN2Cartesian(
                     E, 
@@ -880,8 +895,9 @@ def make_SAR_spectra(
             S = S * wn_grid["dks"] * kshp[0] * kshp[1]
             # dks is already the two-dimensional cell size
 
-            ii = int(i / spec_samp[0])
-            jj = int(j / spec_samp[1])
+            # Output cell indices
+            ii = i // spec_samp[0]
+            jj = j // spec_samp[1]
 
             # Resolved wave spectrum
             wn_grid["S"] = S
@@ -999,9 +1015,9 @@ def make_SAR_spectra(
                             spec_out['crspec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] *= mask
                     
             if 'longitude' in model.keys():
-                lon[ii, jj] = model['longitude'][i, j]
+                lon[ii, jj] = model['longitude'][ic, jc]
             if 'latitude' in model.keys():
-                lat[ii, jj] = model['latitude'][i, j]
+                lat[ii, jj] = model['latitude'][ic, jc]
             
             # Free up memory    
             wn_grid.pop("S", None)

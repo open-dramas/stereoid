@@ -1,5 +1,6 @@
 import os
 import re
+import shutil
 import sys
 import datetime
 import logging
@@ -807,3 +808,108 @@ def quantize_significant(x, sig=3):
         out[nonzero] = sign[nonzero] * np.round(mag[nonzero] * factor) / factor
 
     return out
+
+def _format_cfg_value(value, name):
+    if isinstance(value, os.PathLike):
+        value = os.fspath(value)
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, np.ndarray):
+        if value.ndim > 2:
+            raise TypeError(
+                f"Cannot write {name}: arrays with more than 2 dimensions are unsupported."
+            )
+        value = value.tolist()
+
+    if value is None:
+        return "None"
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, str):
+        if not re.fullmatch(r"[ \w\s\\:.,/'\-\[\]]+", value):
+            raise ValueError(
+                f"Cannot write {name}: string contains characters unsupported by ConfigFile."
+            )
+        return value
+    if isinstance(value, (list, tuple)):
+        if not value:
+            raise ValueError(f"Cannot write {name}: empty arrays are unsupported by ConfigFile.")
+        if all(isinstance(item, str) for item in value):
+            for item in value:
+                if (
+                    not re.fullmatch(r"[ \w\s\\:.,/'\-\[\]]+", item)
+                    or "," in item
+                    or "'" in item
+                ):
+                    raise ValueError(f"Cannot write {name}: unsupported character in string array value.")
+            return "[" + ",".join(f"'{item}'" for item in value) + "]"
+        if all(isinstance(item, (list, tuple)) for item in value):
+            if len(value) != 2 or any(not row for row in value):
+                raise ValueError(
+                    f"Cannot write {name}: ConfigFile only supports 2-row numeric arrays."
+                )
+            if any(
+                not all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in row)
+                for row in value
+            ):
+                raise TypeError(f"Cannot write {name}: 2D arrays must contain numeric values.")
+            return "[" + ",".join(
+                "[" + ",".join(repr(item) for item in row) + "]" for row in value
+            ) + "]"
+        if all(isinstance(item, bool) for item in value):
+            return "[" + ",".join("True" if item else "False" for item in value) + "]"
+        if all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in value):
+            return "[" + ",".join(repr(item) for item in value) + "]"
+
+    raise TypeError(
+        f"Cannot write {name}: unsupported config value type {type(value).__name__}."
+    )
+
+
+def save_config(par, filename=None):
+    """Save a forward-model configuration alongside its run outputs.
+
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Configuration used for the forward-model run.
+    filename : str or os.PathLike, optional
+        Destination path. Defaults to ``<par.run_dir>/cfg/fwd_params.cfg``.
+
+    The configured mission file is copied to the same directory using its
+    original filename.
+    """
+    if filename is None:
+        run_dir = getattr(par, "run_dir", None)
+        if run_dir is None:
+            raise ValueError("par.run_dir must be set when filename is not provided.")
+        filename = os.path.join(run_dir, "cfg", "fwd_params.cfg")
+
+    filename = os.fspath(filename)
+    config_dir = os.path.dirname(os.path.abspath(filename))
+    mission_config = getattr(par, "mission_config_file", None)
+    if mission_config is None:
+        raise ValueError("par.mission_config_file must be set to save the mission config.")
+    mission_config = os.fspath(mission_config)
+    mission_copy = os.path.join(config_dir, 'mission_config.cfg')
+    if os.path.realpath(mission_copy) == os.path.realpath(filename):
+        raise ValueError("Mission config and forward config would have the same output path.")
+
+    os.makedirs(config_dir, exist_ok=True)
+    if os.path.realpath(mission_config) != os.path.realpath(mission_copy):
+        shutil.copy2(mission_config, mission_copy)
+
+    with open(filename, "w") as config_file:
+        for section in par.sections:
+            if section is par:
+                section_config = par
+            else:
+                config_file.write(f"[{section}]\n")
+                section_config = getattr(par, section)
+
+            for name in section_config.elements:
+                value = getattr(section_config, name)
+                config_file.write(f"{name} = {_format_cfg_value(value, name)}\n")
+            config_file.write("\n")

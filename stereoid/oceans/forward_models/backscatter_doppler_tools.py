@@ -124,37 +124,37 @@ def backscatter_doppler(
     dopd  = {"S1": {}, "HA": {}, "HB": {}}
     geom  = {"S1": {}, "HA": {}, "HB": {}}
     covd  = {
-        "S1": np.zeros(SHP, dtype=complex),
-        "HA": np.zeros(SHP, dtype=complex),
-        "HB": np.zeros(SHP, dtype=complex),
+        "S1": np.full(SHP, np.nan + 1j*np.nan, dtype=complex),
+        "HA": np.full(SHP, np.nan + 1j*np.nan, dtype=complex),
+        "HB": np.full(SHP, np.nan + 1j*np.nan, dtype=complex),
     }
     xdop = {
-        "S1": np.zeros(SHP),
-        "HA": np.zeros(SHP),
-        "HB": np.zeros(SHP),
+        "S1": np.full(SHP, np.nan),
+        "HA": np.full(SHP, np.nan),
+        "HB": np.full(SHP, np.nan),
     }
     
     for key in nrcsd.keys():
         geom[key] = {"incidence": np.zeros((SHP[0])), "other": np.zeros((SHP[0]))}
         if key == "S1":
             # Here for now I chose to use H/V for S1, but we could also just stay with m (=H) and M (=V)
-            nrcsd[key] = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
-            dopd[key]  = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
+            nrcsd[key] = {"H": np.full(SHP, np.nan), "V": np.full(SHP, np.nan)}
+            dopd[key]  = {"H": np.full(SHP, np.nan), "V": np.full(SHP, np.nan)}
         else:
-            nrcsd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
-            dopd[key]  = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
+            nrcsd[key] = {polbase[0]: np.full(SHP, np.nan), polbase[1]: np.full(SHP, np.nan)}
+            dopd[key]  = {polbase[0]: np.full(SHP, np.nan), polbase[1]: np.full(SHP, np.nan)}
         
 
     tools.print_info_spec(spec_type)
     (obs_geo_concordia, obs_geo_discordia) = (obs_geo_trio.concordia,obs_geo_trio.discordia)
-    Hs = np.zeros(SHP)
+    Hs = np.full(SHP, np.nan)
     
     # Peak wavenumber. Will be determined by compute_spec based on input wave spectrum
     # In LUT mode, k_p is determined by the input fetch
-    k_p = np.zeros(SHP)
+    k_p = np.full(SHP, np.nan)
     
     if spec_model != 'LUT':
-        fetch   = np.zeros(SHP)
+        fetch   = np.full(SHP, np.nan)
     else:
         fetch   = np.ones(SHP) * fetch
     
@@ -673,6 +673,11 @@ def backscatter_doppler(
     l1b_out['wave_dop']    = l1b_out['dop']
     l1b_out['tsc_dop']     = (['az', 'grg', 'sat'], tsc_dop)
     l1b_out['dop']         = l1b_out['wave_dop'] + l1b_out['tsc_dop']
+
+    # Pixels masked in the input scene (land, boundaries, low wind) were skipped or
+    # only filled by column-wise operations, so explicitly set them to NaN
+    valid = xr.DataArray(np.isfinite(model["wnd_norm"]), dims=('az', 'grg'))
+    l1b_out = l1b_out.where(valid)
 
     return l1b_out
 

@@ -33,6 +33,7 @@ The checked-in [`forward template`](../PAR/fwd_params_template.cfg) uses placeho
 5. When `l1_variables` requests `COV`, `NRCS`, or `GDC`, `backscatter_doppler` computes the noise-free L1b dataset. `save_l1b` writes the requested products. If `noise=True`, `add_noise` simulates instrument/acquisition errors and `save_l1b` writes the noisy products.
 6. When `l1_variables` requests `ICSM`, `MACS`, or `cutoff`, `make_SAR_spectra` computes L1c products and `save_l1c` writes them.
 7. If `save_report=True`, `write_report_fwd` creates a PDF processing report.
+8. The effective forward configuration and a copy of its mission configuration are saved in the run directory's `cfg/` folder.
 
 The orchestration and numerical stages are described in more detail by their docstrings; see the [Function Reference](function-reference.md).
 
@@ -45,6 +46,8 @@ The run directory is created under `main_path/RESULTS/run_name`. Depending on se
 - `L1b/`: requested noisy Level-1b products when noise is enabled.
 - `L1c/`: requested SAR co-/cross-spectra, MACS, and cutoff products.
 - `swb_report_fwd_*.pdf`: report when `save_report=True`.
+- `cfg/fwd_params.cfg`: the forward configuration used for the run.
+- `cfg/<mission-config-name>.cfg`: a copy of the mission configuration used for the run.
 
 An existing noise-free intermediate dataset may be reused rather than recomputed. With `save_intermediate_vars=False`, the full intermediate dataset is not newly saved.
 

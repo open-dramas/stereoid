@@ -211,10 +211,16 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         # Save L1c data
         write_tools.save_l1c(l1c_out,par)
 
+    # Save fwd cfg file
+    # Useful for running the inversion
+    write_tools.save_config(par)
+        
     # Save report
-    # This is not needed if you are also running the inversion, which contains all the same information
     if getattr(par,'save_report'):
         postprocessing.write_report_fwd(par)
+    
+    
+
 
 
 def compute_lut(lut_cfg_path):
@@ -667,14 +673,26 @@ def read_inv_config(inv_config):
     """
     par = cfg.ConfigFile(inv_config)
 
+    # -- Set path variables
+    # Result directory
+    run_dir = os.path.join(getattr(par,'fwd_model_dir'),getattr(par,'run_name'))
+    setattr(par,'run_dir',run_dir)
+
     # -- Fwd model params
     param_file_fwd  = getattr(par,'fwd_config_file')
-    params_fwd      = read_fwd_config(param_file_fwd)
+    if param_file_fwd is None:
+        param_file_fwd = os.path.join(run_dir,'cfg','fwd_params.cfg')
+        setattr(par,'fwd_config_file',param_file_fwd)
+    params_fwd      = cfg.ConfigFile(param_file_fwd)
     ascending       = getattr(params_fwd,'ascending',True)
     setattr(par,'ascending',ascending)
 
     # -- Mission config
-    mission_config = cfg.ConfigFile(getattr(par,'mission_config_file'))
+    mission_cfg_file = getattr(par,'mission_config_file')
+    if mission_cfg_file is None:
+        mission_cfg_file = os.path.join(run_dir,'cfg','mission_config.cfg')
+        setattr(par,'mission_config_file',mission_cfg_file)
+    mission_config = cfg.ConfigFile(mission_cfg_file)
     rx_cpc_name = getattr(params_fwd,'rx_cpc_name')
     dau = getattr(getattr(mission_config,'formation_primary'),'dau')[0]
     setattr(par,'dau',dau)
@@ -682,11 +700,6 @@ def read_inv_config(inv_config):
     setattr(par,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
     setattr(par,'f0',f0)
-
-    # -- Set path variables
-    # Result directory
-    run_dir = os.path.join(getattr(par,'fwd_model_dir'),getattr(par,'run_name'))
-    setattr(par,'run_dir',run_dir)
 
     return par
 
