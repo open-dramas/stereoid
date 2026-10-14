@@ -444,7 +444,7 @@ def worker_lut(*args):
 
 
 def run_inversion(inv_config_path, overrides=None):
-    """Run the configured L1-to-L2 wind and current retrieval.
+    """Run the L2 wind and current retrieval.
 
     Parameters
     ----------
@@ -452,7 +452,7 @@ def run_inversion(inv_config_path, overrides=None):
         Path to the inversion configuration file.
     overrides : dict, optional
         Configuration attributes to replace in both inversion and linked
-        forward-model settings, commonly used by batch workflows.
+        forward-model settings, used for batch workflows.
 
     Returns
     -------
@@ -466,25 +466,10 @@ def run_inversion(inv_config_path, overrides=None):
     """
     
     # -- Read params
-    par     = read_inv_config(inv_config_path)
-    par_fwd = read_fwd_config(getattr(par,'fwd_config_file'))
-    
-    # -- Check for parameter overrides (for modifying params in batch scripts)
-    if overrides is not None:
-        for key, value in overrides.items():
-            setattr(par, key, value)
-            setattr(par_fwd, key, value)
-            print(f'Overriding config option {key}: {value}')
-            
-            if key == 'run_name':
-                run_dir = os.path.join(getattr(par,'fwd_model_dir'),value)
-                setattr(par,'run_dir',run_dir)
-                setattr(par_fwd,'run_dir',run_dir)
-    
-                if not os.path.exists(run_dir):
-                    os.makedirs(run_dir)
-    
+    par     = read_inv_config(inv_config_path, overrides)
     run_dir = getattr(par,'run_dir')
+    par_fwd = read_fwd_config(getattr(par,'fwd_config_file'))
+    setattr(par_fwd,'run_dir',run_dir)
 
     # -- Read L1 data
     print('Read L1 data')
@@ -654,7 +639,7 @@ def read_fwd_config(fwd_config):
 
     return par
 
-def read_inv_config(inv_config):
+def read_inv_config(inv_config, overrides=None):
     """Load inversion settings and derive their run and mission parameters.
 
     Parameters
@@ -672,11 +657,23 @@ def read_inv_config(inv_config):
     context, then resolves the inversion output directory.
     """
     par = cfg.ConfigFile(inv_config)
+    
+    # -- Check for parameter overrides (for modifying params in batch scripts)
+    if overrides is not None:
+        for key, value in overrides.items():
+            setattr(par, key, value)
+            print(f'Overriding config option {key}: {value}')
+    
+            if key == 'run_name':
+                run_dir = os.path.join(getattr(par,'fwd_model_dir'),value)
+                setattr(par,'run_dir',run_dir)
+    
+                if not os.path.exists(run_dir):
+                    os.makedirs(run_dir)
 
-    # -- Set path variables
-    # Result directory
-    run_dir = os.path.join(getattr(par,'fwd_model_dir'),getattr(par,'run_name'))
-    setattr(par,'run_dir',run_dir)
+    else:
+        run_dir = os.path.join(getattr(par,'fwd_model_dir'),getattr(par,'run_name'))
+        setattr(par,'run_dir',run_dir)
 
     # -- Fwd model params
     param_file_fwd  = getattr(par,'fwd_config_file')
