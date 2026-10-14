@@ -466,14 +466,12 @@ def run_inversion(inv_config_path, overrides=None):
     """
     
     # -- Read params
-    par     = read_inv_config(inv_config_path, overrides)
-    run_dir = getattr(par,'run_dir')
-    par_fwd = read_fwd_config(getattr(par,'fwd_config_file'))
-    setattr(par_fwd,'run_dir',run_dir)
+    par, par_fwd    = read_inv_config(inv_config_path, overrides)
+    run_dir         = getattr(par,'run_dir')
 
     # -- Read L1 data
     print('Read L1 data')
-    l1 = read_tools.read_L1_xr(run_dir,par)
+    l1 = read_tools.read_L1_xr(par)
     
     # Read some attributes from the L1 data
     longitude        = l1['lon'].values
@@ -656,49 +654,49 @@ def read_inv_config(inv_config, overrides=None):
     The function reads the linked forward configuration to obtain mission
     context, then resolves the inversion output directory.
     """
-    par = cfg.ConfigFile(inv_config)
+    params_inv = cfg.ConfigFile(inv_config)
     
     # -- Check for parameter overrides (for modifying params in batch scripts)
     if overrides is not None:
         for key, value in overrides.items():
-            setattr(par, key, value)
+            setattr(params_inv, key, value)
             print(f'Overriding config option {key}: {value}')
     
             if key == 'run_name':
-                run_dir = os.path.join(getattr(par,'fwd_model_dir'),value)
-                setattr(par,'run_dir',run_dir)
+                run_dir = os.path.join(getattr(params_inv,'fwd_model_dir'),value)
+                setattr(params_inv,'run_dir',run_dir)
     
                 if not os.path.exists(run_dir):
                     os.makedirs(run_dir)
 
     else:
-        run_dir = os.path.join(getattr(par,'fwd_model_dir'),getattr(par,'run_name'))
-        setattr(par,'run_dir',run_dir)
+        run_dir = os.path.join(getattr(params_inv,'fwd_model_dir'),getattr(params_inv,'run_name'))
+        setattr(params_inv,'run_dir',run_dir)
 
     # -- Fwd model params
-    param_file_fwd  = getattr(par,'fwd_config_file')
+    param_file_fwd  = getattr(params_inv,'fwd_config_file')
     if param_file_fwd is None:
         param_file_fwd = os.path.join(run_dir,'cfg','fwd_params.cfg')
-        setattr(par,'fwd_config_file',param_file_fwd)
+        setattr(params_inv,'fwd_config_file',param_file_fwd)
     params_fwd      = cfg.ConfigFile(param_file_fwd)
     ascending       = getattr(params_fwd,'ascending',True)
-    setattr(par,'ascending',ascending)
+    setattr(params_inv,'ascending',ascending)
 
     # -- Mission config
-    mission_cfg_file = getattr(par,'mission_config_file')
+    mission_cfg_file = getattr(params_inv,'mission_config_file')
     if mission_cfg_file is None:
         mission_cfg_file = os.path.join(run_dir,'cfg','mission_config.cfg')
-        setattr(par,'mission_config_file',mission_cfg_file)
+        setattr(params_inv,'mission_config_file',mission_cfg_file)
     mission_config = cfg.ConfigFile(mission_cfg_file)
     rx_cpc_name = getattr(params_fwd,'rx_cpc_name')
     dau = getattr(getattr(mission_config,'formation_primary'),'dau')[0]
-    setattr(par,'dau',dau)
+    setattr(params_inv,'dau',dau)
     b_ati = getattr(getattr(mission_config,rx_cpc_name),'azimuth_spacing') * 2
-    setattr(par,'b_ati',b_ati)
+    setattr(params_inv,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
-    setattr(par,'f0',f0)
+    setattr(params_inv,'f0',f0)
 
-    return par
+    return params_inv, params_fwd
 
 def read_lut_cfg(lut_cfg_path):
 

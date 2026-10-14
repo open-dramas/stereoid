@@ -56,7 +56,6 @@ def retrieve_wind(
     # output_filt_len     = 3
     output_filt_len     = None
     
-    
     # Make sure everything is sorted correctly
     l1          = tools.sort_dataset(l1)
     order       = ['az','grg','sat','pol']
@@ -67,9 +66,14 @@ def retrieve_wind(
     grg         = l1['grg'].values
     
     # Filter regions where the forward model has failed
-    # Wave breaking fraction cannot physically be > 1, very unlikely to be > 0.5
+    # Forward model is invalid below 4 m/s wind
+    if norm0 is not None:
+        mask    = xr.DataArray(np.asarray(norm0) < 4, dims=('az', 'grg'))
+        l1      = l1.where(~mask)
+    
+    # Wave breaking fraction cannot physically be >= 1, very unlikely to be > 0.2
     if 'q' in l1:
-        mask    = (l1['q'] >= 1)
+        mask    = l1['q'] >= 1
         l1      = l1.where(~mask)
     
     # Filter NRCS by pol ratio
@@ -630,24 +634,24 @@ def filter_nrcs(
     wind vector to filtered speed and direction before decimation.
     """
 
-    tmp = tools.nan_gaussian_filter(nrcs, sigma=(rfac / 2), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(nrcs, sigma=(rfac/3), axes=(0,1))
     lr_nrcs = tmp[::rfac, ::rfac, ...]
     
     if np.iscomplexobj(imacs):
-        tmp_r = tools.nan_gaussian_filter(np.real(imacs), sigma=(rfac / 2), axes=(0,1))
-        tmp_i = tools.nan_gaussian_filter(np.imag(imacs), sigma=(rfac / 2), axes=(0,1))
+        tmp_r = tools.nan_gaussian_filter(np.real(imacs), sigma=(rfac/3), axes=(0,1))
+        tmp_i = tools.nan_gaussian_filter(np.imag(imacs), sigma=(rfac/3), axes=(0,1))
         lr_imacs = tmp_r[::rfac, ::rfac, ...] + 1j*tmp_i[::rfac, ::rfac, ...]
     else: 
-        tmp = tools.nan_gaussian_filter(imacs, sigma=(rfac / 2), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(imacs, sigma=(rfac/3), axes=(0,1))
         lr_imacs = tmp[::rfac, ::rfac, ...]
 
-    tmp = tools.nan_gaussian_filter(cut_off, sigma=(rfac / 2), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(cut_off, sigma=(rfac/3), axes=(0,1))
     lr_cut_off = tmp[::rfac, ::rfac, ...]
 
     wnd_u = wnd_norm * np.cos(wnd_dir)
     wnd_v = wnd_norm * np.sin(wnd_dir)
-    tmp_u = tools.nan_gaussian_filter(wnd_u, sigma=(rfac / 2), axes=(0,1))
-    tmp_v = tools.nan_gaussian_filter(wnd_v, sigma=(rfac / 2), axes=(0,1))
+    tmp_u = tools.nan_gaussian_filter(wnd_u, sigma=(rfac/3), axes=(0,1))
+    tmp_v = tools.nan_gaussian_filter(wnd_v, sigma=(rfac/3), axes=(0,1))
     
     tmp_n = np.sqrt(tmp_u**2+tmp_v**2)
     lr_wnd_norm = tmp_n[::rfac, ::rfac]
@@ -658,13 +662,13 @@ def filter_nrcs(
     lr_incm = incm[::rfac]
     
     if cov is not None:
-        tmp = tools.nan_gaussian_filter(cov, sigma=(rfac / 2), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(cov, sigma=(rfac/3), axes=(0,1))
         lr_cov = tmp[::rfac, ::rfac]
     else:
         lr_cov = None        
     
     if dop is not None:
-        tmp = tools.nan_gaussian_filter(dop, sigma=(rfac / 2), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(dop, sigma=(rfac/3), axes=(0,1))
         lr_dop = tmp[::rfac, ::rfac]
     else:
         lr_dop = None

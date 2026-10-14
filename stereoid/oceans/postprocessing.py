@@ -988,9 +988,6 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("sigma_norm0", normal), Paragraph(f'{getattr(params_inv,'sigma_norm0')}', normal)],
         [Paragraph("pyramid_factor", normal), Paragraph(f'{getattr(params_inv,'pyramid_factor')}', normal)],
         [Paragraph("threshold_cost", normal), Paragraph(f'{getattr(params_inv,'threshold_cost')}', normal)],
-        [Paragraph("threshold_nrcs", normal), Paragraph(f'{getattr(params_inv,'threshold_nrcs')}', normal)],
-        [Paragraph("filter_nrcs_length", normal), Paragraph(f'{getattr(params_inv,'filter_nrcs_length')}', normal)],
-        # [Paragraph("half_filter_nrcs", normal), Paragraph(f'{getattr(params_inv,'half_filter_nrcs')}', normal)],
         [Paragraph("weight_nrcs", normal), Paragraph(f'{getattr(params_inv,'weight_nrcs')}', normal)],
         [Paragraph("weight_dop", normal), Paragraph(f'{getattr(params_inv,'weight_dop')}', normal)],
         [Paragraph("weight_imacs", normal), Paragraph(f'{getattr(params_inv,'weight_imacs')}', normal)],
@@ -1015,7 +1012,7 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(PageBreak())
     elements.append(Paragraph("Mission configuration parameters", styles["Heading2"]))
     elements.append(_mission_config_table(
-        getattr(params_fwd, 'mission_config_file'), params_fwd, doc, styles
+        getattr(params_inv, 'mission_config_file'), params_inv, doc, styles
     ))
 
     # === Build PDF ===

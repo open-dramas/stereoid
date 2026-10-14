@@ -154,7 +154,7 @@ def read_lut_old(par):
 
 
 
-def read_L1_xr(l1_dir: str, par):
+def read_L1_xr(par):
     """Load L1b observations and resample L1c fields onto their grid.
 
     Parameters
@@ -175,13 +175,14 @@ def read_L1_xr(l1_dir: str, par):
     filtering, resamples L1c fields to the L1b resolution, and sorts the result.
     """
     
+    run_dir     = getattr(par,'run_dir')
     filt_cutoff = getattr(par,'filt_cutoff')
     filt_macs   = getattr(par,'filt_macs')
     
     l1 = xr.Dataset()
     # -- Read dirs
-    l1b_dir     = os.path.join(l1_dir,'L1b')
-    l1c_dir     = os.path.join(l1_dir,'L1c')
+    l1b_dir     = os.path.join(run_dir,'L1b')
+    l1c_dir     = os.path.join(run_dir,'L1c')
     contents    = os.listdir(l1b_dir)
 
     # -- NRCS/COV
