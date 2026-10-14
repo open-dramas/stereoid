@@ -2,7 +2,6 @@ import os
 import numpy as np
 import drama.utils.resample as dr_resample # type: ignore
 import stereoid.utils.tools as tools
-from stereoid.oceans.inversion.retrieval_tools import nan_gaussian_filter
 import xarray as xr
 
 def reconstruct_compressed_icsm(
@@ -214,7 +213,7 @@ def read_L1_xr(l1_dir: str, par):
             else:
                 cutoff = cutoff_data['cutoff'].sel(dict(sat=sat,pol=pol)).values
             if getattr(par,'filter_l1c'):
-                cutoff = nan_gaussian_filter(cutoff,sigma=filt_cutoff)
+                cutoff = tools.nan_gaussian_filter(cutoff,sigma=filt_cutoff)
             
             l1['cut_off'].loc[dict(sat=sat,pol=pol)] = dr_resample.lincongrid2d(cutoff, shape_l1b)
             
@@ -243,8 +242,8 @@ def read_L1_xr(l1_dir: str, par):
             
             # Think this is allowed because real and imag components are orthogonal
             if getattr(par,'filter_l1c'):
-                rmacs = nan_gaussian_filter(rmacs, sigma=filt_macs)
-                imacs = nan_gaussian_filter(imacs, sigma=filt_macs)
+                rmacs = tools.nan_gaussian_filter(rmacs, sigma=filt_macs)
+                imacs = tools.nan_gaussian_filter(imacs, sigma=filt_macs)
             
             rmacs_resamp = dr_resample.lincongrid2d(rmacs, shape_l1b)
             imacs_resamp = dr_resample.lincongrid2d(imacs, shape_l1b)
