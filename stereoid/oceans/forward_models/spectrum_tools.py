@@ -340,7 +340,7 @@ def compute_spec(
             else:
                 S_lw = spectral_conv.SWAN2Polar(E, ws.freq.values, ws_dir.values, wn["k"], wn["phi"])
         else:
-            ws_dir = 90 - (ws.dir - 180)
+            ws_dir = (90 - (ws.dir - 180)) % 360
             E = ws.efth[0, j + i * SHP[1], :, :]
             E = np.array(E.values)
             S_lw = spectral_conv.SWAN2Polar(E, ws.freq.values, ws_dir.values, wn["k"], wn["phi"])
@@ -747,12 +747,7 @@ def make_SAR_spectra(
         spec_out['crspec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
 
     tools.print_info_spec(spec_type)
-    
-    if spec_type == "WW3":
-        ws = ws.assign_coords({"dir": (270 - ws.dir) % 360})
-        ws = ws.sortby("dir")
 
-    # Built after the direction transform so the interpolated spectra match ws.dir
     if spec_model == 'WW3' and 'lat' not in ws.dims and 'lat' in ws.coords:
         interp = SpectralInterpolator(ws, k=3)
     
@@ -809,7 +804,7 @@ def make_SAR_spectra(
             # This computes the 'resolved' wave spectrum on a Cartesian grid
             # To this wave spectrum the SAR spectral transfer functions will be applied
             if (spec_type == "SWAN_noneq" or spec_type == "Elf_noneq") and spec_model != "WW3":
-                ws_dir = 90 - (ws.dir - 180)
+                ws_dir = (90 - (ws.dir - 180)) % 360
                 # # on this grid the SAR spectrum is computed
                 # get long-wave spectrum as the average of
                 spec_count = 0
@@ -847,8 +842,7 @@ def make_SAR_spectra(
                 # # on this grid the SAR spectrum is computed
                 # get long-wave spectrum as the average of
                 spec_count = 0
-                # ws_dir = 90 - (ws.dir - 180)
-                ws_dir = ws.dir # This rotation has been done outside the loops
+                ws_dir = (90 - (ws.dir - 180)) % 360
                 
                 E = np.zeros((ws.freq.values.shape[0],ws.dir.values.shape[0]))
                 # These loops add up the spectra over the region designated by spec_samp and averages them

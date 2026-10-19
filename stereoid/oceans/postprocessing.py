@@ -1477,7 +1477,6 @@ def write_report_fwd(params_fwd):
             [Paragraph("spec_samp", normal), Paragraph(f'{getattr(params_fwd,'spec_samp')}', normal)],
             [Paragraph("SAR_spectra_looks", normal), Paragraph(f'{getattr(params_fwd,'SAR_spectra_looks')}', normal)],
             [Paragraph("SAR_spectra_noise", normal), Paragraph(f'{getattr(params_fwd,'SAR_spectra_noise')}', normal)],
-            # [Paragraph("swell", normal), Paragraph(f'{getattr(params_fwd,'swell')}', normal)],
             [Paragraph("spec_type_doppler_backscatter", normal), Paragraph(getattr(params_fwd,'spec_type_doppler_backscatter'), normal)],
             [Paragraph("spec_type_imacs_cutoff", normal), Paragraph(getattr(params_fwd,'spec_type_imacs_cutoff'), normal)],
             [Paragraph("k_l", normal), Paragraph(f'{getattr(params_fwd,'k_l')}', normal)],

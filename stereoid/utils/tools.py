@@ -58,6 +58,13 @@ def print_info_spec(spec_type: str):
             "Local wind used for Kudryavtsev spectrum \n"
             "Transfer functions to alter short waves by currents"
         )
+    if spec_type == "WW3":
+        logger.info(
+            "Non_equilibrium spectrum from WWIII \n"
+            "Local wind used for Kudryavtsev spectrum \n"
+            "Elfouhaily non-equilibrium spectrum used for wave-breaking fraction"
+            "Transfer functions to alter short waves by currents"
+        )
     if spec_type == "Elf_noneq":
         logger.info(
             "Non-equilibrium spectrum from Elfouhaily \n"

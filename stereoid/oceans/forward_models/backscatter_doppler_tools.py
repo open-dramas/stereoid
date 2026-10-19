@@ -721,7 +721,7 @@ def add_noise(l1b_in, par, dic_geom: dict):
         obs_geo, _, _ = obs_tools.build_geometry(par.parfile, par.incident_angle,dau=par.dau)
         dic_geom["obs_geo"] = obs_geo
 
-    if "frstr_dual" in dic_geom.keys():
+    if "fstr_dual" in dic_geom.keys():
         fstr_dual = dic_geom["fstr_dual"]
         fstr_ati = dic_geom["fstr_ati"]
         fstr_s1 = dic_geom["fstr_s1"]
