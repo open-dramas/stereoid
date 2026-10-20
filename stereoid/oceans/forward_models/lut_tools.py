@@ -322,3 +322,52 @@ def lut_xr2np(lut, par, fill_value=1e3):
             }
 
     return out
+
+def lut_jacobian(lut, variables=('nrcs', 'dop'), incidence=None, iwa=None):
+    """Compute the Jacobian of GMF observables w.r.t. the Cartesian wind.
+
+    Parameters
+    ----------
+    lut : xarray.Dataset
+        Cartesian lookup table as returned by `prepare_lut`, with `w_u` and
+        `w_v` wind-component coordinates.
+    variables : sequence of str, default=('nrcs', 'dop')
+        LUT variables to differentiate.
+    incidence : float or array_like, optional
+        Incidence angle(s) [deg] to select (nearest LUT node). All incidence
+        angles are kept if None.
+    iwa : float or array_like, optional
+        Inverse wave age(s) to select (nearest LUT node). All are kept if None.
+
+    Returns
+    -------
+    xarray.Dataset
+        One variable `jac_<var>` per input variable, holding the partial
+        derivatives d<var>/dU_u and d<var>/dU_v stacked along a new
+        `wind_component` dimension. Dimensions are ordered as
+        (sat, pol, wind_component, ..., w_v, w_u), so that for a fixed
+        polarization, incidence and wind each (sat, wind_component) slice is
+        the Jacobian matrix J of the multi-dimensional GMF.
+
+    Derivatives are computed with second-order central differences
+    (one-sided at the edges of the wind grid) using `xarray.differentiate`.
+    """
+    sel = {}
+    if incidence is not None:
+        sel['incidence'] = incidence
+    if iwa is not None:
+        sel['iwa'] = iwa
+    if sel:
+        lut = lut.sel(sel, method='nearest')
+
+    wind_component = xr.DataArray(['U_u', 'U_v'], dims='wind_component',
+                                  name='wind_component')
+    jac = xr.Dataset()
+    for var_name in variables:
+        d_du = lut[var_name].differentiate('w_u')
+        d_dv = lut[var_name].differentiate('w_v')
+        jac_var = xr.concat([d_du, d_dv], dim=wind_component)
+        lead_dims = [d for d in ('sat', 'pol', 'wind_component') if d in jac_var.dims]
+        jac[f'jac_{var_name}'] = jac_var.transpose(*lead_dims, ..., 'w_v', 'w_u')
+
+    return jac
