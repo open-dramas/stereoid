@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>make_compressed_icsm · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.io.write_tools">stereoid.oceans.io.write_tools</a></p>
+<h1><span class="kind">function</span> make_compressed_icsm</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def make_compressed_icsm(icsm)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/write_tools.py#L779"><code>stereoid/oceans/io/write_tools.py</code></a>, line 779</p>
+<section class="docstring">
+<p>Reduce the storage size of an ICSM (SAR spectra) dataset.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">icsm</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>SAR co- and cross-spectra on <code>(az, grg, sat, pol, kx, ky)</code>.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset</span></dt>
+<dd><p>Dataset restricted to <code>kx &gt;= 0</code>, which loses no information because the spectra are conjugate-symmetric, with spectral variables rounded to three significant digits.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.io.write_tools.save_l1c.html"><code>save_l1c</code></a> → <a href="stereoid.oceans.io.write_tools.make_compressed_icsm.html"><code>make_compressed_icsm</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.io.write_tools.quantize_significant.html"><code>stereoid.oceans.io.write_tools.quantize_significant</code></a><span class="sum">Quantize array <code>x</code> to <code>sig</code> significant digits (relative precision).</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.io.write_tools.save_l1c.html"><code>stereoid.oceans.io.write_tools.save_l1c</code></a><span class="sum">Write selected L1c SAR-spectrum products to the run directory.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def make_compressed_icsm(icsm):
+    &quot;&quot;&quot;Reduce the storage size of an ICSM (SAR spectra) dataset.
+
+    Parameters
+    ----------
+    icsm : xarray.Dataset
+        SAR co- and cross-spectra on ``(az, grg, sat, pol, kx, ky)``.
+
+    Returns
+    -------
+    xarray.Dataset
+        Dataset restricted to ``kx &gt;= 0``, which loses no information because
+        the spectra are conjugate-symmetric, with spectral variables rounded to
+        three significant digits.
+    &quot;&quot;&quot;
+
+    # Reduce the size of the ICSM product
+    
+    # Drop the negative half of the kx domain
+    icsm = icsm.where(icsm[&#x27;kx&#x27;]&gt;=0,drop=True)
+    
+    # Quantize to a certain number of significant digits
+    vars = [&quot;cospec_r&quot;,&quot;crspec_r&quot;,&quot;crspec_i&quot;,&quot;cospec_r_nf&quot;,&quot;crspec_r_nf&quot;,&quot;crspec_i_nf&quot;]
+    vars_in_ds = [v for v in vars if v in icsm]
+    for var in vars_in_ds:
+        icsm[var] = ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;,&#x27;kx&#x27;,&#x27;ky&#x27;), quantize_significant(icsm[var].values,sig=3))
+    
+    return icsm</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

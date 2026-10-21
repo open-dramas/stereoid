@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cut_scene · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.scene_tools">stereoid.oceans.scene_preparation.scene_tools</a></p>
+<h1><span class="kind">function</span> cut_scene</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/scene_tools.py#L271"><code>stereoid/oceans/scene_preparation/scene_tools.py</code></a>, line 271</p>
+<section class="docstring">
+<p>Crop model fields to the configured azimuth and range extent.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">dic_model</span> <span class="type">dict</span></dt>
+<dd><p>Scene fields whose first two dimensions are azimuth and range.</p></dd>
+<dt><span class="pname">dx</span> <span class="type">float</span></dt>
+<dd><p>Source grid spacing in metres.</p></dd>
+<dt><span class="pname">sizeaz</span> <span class="type">sequence[float] or None</span></dt>
+<dd><p>Lower and upper crop bounds in azimuth metres.</p></dd>
+<dt><span class="pname">sizer</span> <span class="type">sequence[float] or None</span></dt>
+<dd><p>Lower and upper crop bounds in range metres.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">dict</span></dt>
+<dd><p>Scene fields sliced to the requested extent; fields with unsupported dimensionality are omitted.</p></dd>
+</dl>
+<p>This helper converts the physical crop bounds to grid indices and applies the resulting slices to each supported scene field.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.cut_scene.html"><code>cut_scene</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.cut_scene.html"><code>cut_scene</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
+    &quot;&quot;&quot;Crop model fields to the configured azimuth and range extent.
+
+    Parameters
+    ----------
+    dic_model : dict
+        Scene fields whose first two dimensions are azimuth and range.
+    dx : float
+        Source grid spacing in metres.
+    sizeaz : sequence[float] or None
+        Lower and upper crop bounds in azimuth metres.
+    sizer : sequence[float] or None
+        Lower and upper crop bounds in range metres.
+
+    Returns
+    -------
+    dict
+        Scene fields sliced to the requested extent; fields with unsupported
+        dimensionality are omitted.
+
+    This helper converts the physical crop bounds to grid indices and applies
+    the resulting slices to each supported scene field.
+    &quot;&quot;&quot;
+    # Cut size to IWS range
+    dy = dx * 1.0
+    
+    if sizeaz is None or sizer is None:
+        slicex = slice(None)
+        slicey = slice(None)
+    else:
+        slicex = slice(int(sizeaz[0] / dy), int(sizeaz[1] / dy))
+        slicey = slice(int(sizer[0] / dx), int(sizer[1] / dx))
+        
+    dic_out = {}
+    for key, var in dic_model.items():
+        _shp = len(np.shape(var))
+        if _shp == 2:
+            dic_out[key] = dic_model[key][slicex, slicey]
+        elif _shp == 3:
+            dic_out[key] = dic_model[key][slicex, slicey, :]
+        else:
+            logger.debug(f&quot;{key} shape not handled by cut_scene function&quot;)
+    # xs = dx * np.arange(tsc.shape[1])
+    # ys = dy * np.arange(tsc.shape[0])
+    return dic_out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

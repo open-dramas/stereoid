@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>retrieve_tsc · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.inversion.retrieval_tools">stereoid.oceans.inversion.retrieval_tools</a></p>
+<h1><span class="kind">function</span> retrieve_tsc</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/inversion/retrieval_tools.py#L683"><code>stereoid/oceans/inversion/retrieval_tools.py</code></a>, line 683</p>
+<section class="docstring">
+<p>Estimate surface currents from Doppler residuals.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">l1</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>L1 Doppler observations with satellite and polarization coordinates.</p></dd>
+<dt><span class="pname">wave_dop</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Retrieved wave-only Doppler prediction.</p></dd>
+<dt><span class="pname">obs_geo</span> <span class="type">ObsGeoTrio</span></dt>
+<dd><p>Sentinel-1 and companion observation geometries.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Configuration providing radar frequency, polarization, and Doppler uncertainty.</p></dd>
+<dt><span class="pname">cov_geo</span> <span class="type">numpy.ndarray, optional</span></dt>
+<dd><p>Optional geometry-error covariance added to the measurement covariance.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[numpy.ndarray, numpy.ndarray]</span></dt>
+<dd><p>Current components in metres per second in the SAR coordinate system.</p></dd>
+</dl>
+<p>The function subtracts wave Doppler from observations and solves the geometry-weighted linear system for the two current components.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieve_tsc.html"><code>retrieve_tsc</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None):
+    &quot;&quot;&quot;Estimate surface currents from Doppler residuals.
+
+    Parameters
+    ----------
+    l1 : xarray.Dataset
+        L1 Doppler observations with satellite and polarization coordinates.
+    wave_dop : numpy.ndarray
+        Retrieved wave-only Doppler prediction.
+    obs_geo : ObsGeoTrio
+        Sentinel-1 and companion observation geometries.
+    par : drama.io.cfg.ConfigFile
+        Configuration providing radar frequency, polarization, and Doppler
+        uncertainty.
+    cov_geo : numpy.ndarray, optional
+        Optional geometry-error covariance added to the measurement covariance.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray]
+        Current components in metres per second in the SAR coordinate system.
+
+    The function subtracts wave Doppler from observations and solves the
+    geometry-weighted linear system for the two current components.
+    &quot;&quot;&quot;
+
+    # Constants
+    f0          = getattr(par,&#x27;f0&#x27;)
+    wl          = cnst.c / f0
+    sigma_dop   = getattr(par,&#x27;sigma_dop&#x27;)
+    pol         = getattr(par,&#x27;pol&#x27;)
+    if pol == &#x27;dual&#x27;:
+        pol = &#x27;M&#x27;
+
+    # Obs geo
+    inc_m       = obs_geo.sentinel1.inc_m
+    inc_b_a     = obs_geo.concordia.inc_b
+    bist_ang_a  = obs_geo.concordia.bist_ang
+    inc_b_b     = obs_geo.discordia.inc_b
+    bist_ang_b  = obs_geo.discordia.bist_ang
+
+    # Observation matrix
+    A = np.zeros(inc_m.shape + (3, 2))
+
+    # Monostatic
+    A[..., 0, 0] = (-2/wl * np.sin(inc_m))
+
+    # Harmony A
+    A[..., 1, 0] = (-1/wl * (np.sin(inc_m) + np.sin(inc_b_a) * np.cos(bist_ang_a)))
+    A[..., 1, 1] = ( 1/wl * np.sin(inc_b_a) * np.sin(bist_ang_a))
+
+    # Harmony B
+    A[..., 2, 0] = (-1/wl * (np.sin(inc_m) + np.sin(inc_b_b) * np.cos(bist_ang_b)))
+    A[..., 2, 1] = ( 1/wl * np.sin(inc_b_b) * np.sin(bist_ang_b))
+
+    # Residual Doppler
+    d_dop = l1[&#x27;dop&#x27;].sel(pol=pol).values - wave_dop
+
+    # Inversion
+    if getattr(par,&#x27;pol&#x27;) == &#x27;dual&#x27;:
+        # Remove the sentinel-1 elements 
+        A           = A[...,1:,:]
+        d_dop       = d_dop[:,:,1:]
+        B           = np.linalg.pinv(A)
+        
+    elif sigma_dop is not None:
+        cov = np.zeros(d_dop.shape + (3,))
+        idx = np.arange(3)
+        cov[..., idx, idx] = sigma_dop**2
+
+        if cov_geo is not None:
+            cov += cov_geo
+
+        W           = np.linalg.inv(cov)
+        AtW         = np.einsum(&quot;...ji,...jk-&gt;...ik&quot;, A, W)
+        AtWA        = np.einsum(&quot;...ij,...jk-&gt;...ik&quot;, AtW, A)
+        AtWA_inv    = np.linalg.inv(AtWA)
+        B           = np.einsum(&quot;...ij,...jk-&gt;...ik&quot;, AtWA_inv, AtW)
+
+    else:
+        B           = np.linalg.pinv(A)
+
+    # TSC estimate
+    tsc = np.einsum(&quot;...ij,...j-&gt;...i&quot;, B, d_dop)
+
+    return tsc[:,:,0], tsc[:,:,1]</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

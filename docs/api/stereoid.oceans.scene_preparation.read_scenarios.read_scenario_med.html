@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_scenario_med · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenarios">stereoid.oceans.scene_preparation.read_scenarios</a></p>
+<h1><span class="kind">function</span> read_scenario_med</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_scenario_med(ncfile: str, smp_out=1000.0, rot_angle=0.0) -&gt; Tuple[dict, float]</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios.py#L208"><code>stereoid/oceans/scene_preparation/read_scenarios.py</code></a>, line 208</p>
+<section class="docstring">
+<p>Read the inputs from Mediteranean CROCO model and return a dictionary variables in the form that the workbench expects.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">ncfile</span> <span class="type">string</span></dt>
+<dd><p>File path to Mediteranean NetCDF scene file.</p></dd>
+<dt><span class="pname">smp_out</span> <span class="type">float</span></dt>
+<dd><p>The desired spatial sampling period of the output.</p></dd>
+<dt><span class="pname">rot_angle</span> <span class="type">float</span></dt>
+<dd><p>Rotation angle in degrees.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[Dict[str, npt.NDArray], float]</span></dt>
+<dd><p>A dictionary containing cleaned input variables in the format expected by the workbench and the spatial sampling period of the output.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_med.html"><code>read_scenario_med</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_med.html"><code>read_scenario_med</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_scenario_med(ncfile: str, 
+                      smp_out = 1000.0,
+                      rot_angle = 0.0
+                     ) -&gt; Tuple[dict, float]:
+    &quot;&quot;&quot;Read the inputs from Mediteranean CROCO model and return a dictionary variables in the form
+    that the workbench expects.
+
+    Parameters
+    ----------
+    ncfile : string
+        File path to Mediteranean NetCDF scene file. 
+
+    smp_out : float
+        The desired spatial sampling period of the output.
+
+    rot_angle : float
+        Rotation angle in degrees.
+
+    Returns
+    -------
+    tuple[Dict[str, npt.NDArray], float]
+        A dictionary containing cleaned input variables in the format
+        expected by the workbench and the spatial sampling period of
+        the output.
+    &quot;&quot;&quot;
+    data_in = xr.open_dataset(ncfile)
+    wnd = np.stack((data_in[&#x27;uwnd&#x27;].values, data_in[&#x27;vwnd&#x27;].values),axis=-1)
+    
+    lat = data_in[&#x27;lat&#x27;].to_numpy()
+    lon = data_in[&#x27;lon&#x27;].to_numpy()
+
+    # Currents are not always provided
+    if &#x27;u&#x27; in data_in.data_vars:
+        tsc = np.stack((data_in[&#x27;u&#x27;].values, data_in[&#x27;v&#x27;].values),axis=-1)
+        # tsc = np.stack((data_in[&#x27;utsc&#x27;].isel(time=t).values, data_in[&#x27;vtsc&#x27;].isel(time=t).values),axis=-1)
+    else:
+        Warning(&#x27;No current data found!&#x27;)
+        tsc = np.zeros_like(wnd)
+    
+    # Sea surface temperature
+    if &#x27;sst&#x27; in data_in.data_vars:    
+        sst = data_in[&#x27;sst&#x27;].values
+    
+    # WW3 wave breaking probability    
+    if &#x27;wbt&#x27; in data_in.data_vars:
+        wave_breaking = data_in[&#x27;wbt&#x27;].values
+        
+    # Water depth
+    if &#x27;depth&#x27; in data_in.data_vars:
+        depth = data_in[&#x27;depth&#x27;].values
+    
+    # Spatial sampling
+    cos_lat = np.cos(np.radians(lat[0]))
+
+    dx = np.sqrt((np.radians(lon[1] - lon[0]) * cos_lat * cnst.r_earth) ** 2 
+               + (np.radians(lat[1] - lat[0]) * cnst.r_earth) ** 2)
+
+    dy = np.sqrt((np.radians(lon[1] - lon[0]) * cos_lat * cnst.r_earth) ** 2 
+               + (np.radians(lat[1] - lat[0]) * cnst.r_earth) ** 2)
+
+    # Interpolate and resample
+    if smp_out is None:
+        smp_out = dx
+    else:
+        # Resample
+        nxo = int(np.floor(wnd.shape[1] * dx / smp_out))
+        nyo = int(np.floor(wnd.shape[0] * dy / smp_out))
+        xo = np.arange(nxo) * smp_out / dx
+        yo = np.arange(nyo) * smp_out / dy
+
+        wnd = drtls.linresample(drtls.linresample(wnd, xo, axis=1, extrapolate=True), yo, axis=0, extrapolate=True)
+        tsc = drtls.linresample(drtls.linresample(tsc, xo, axis=1, extrapolate=True), yo, axis=0, extrapolate=True)
+        lon = drtls.linresample(lon, xo, extrapolate=True)
+        lat = drtls.linresample(lat, yo, extrapolate=True)
+        
+        if &#x27;sst&#x27; in data_in.data_vars:
+            sst = drtls.linresample(drtls.linresample(sst, xo, axis=1, extrapolate=True), yo, axis=0, extrapolate=True)
+            
+        if &#x27;wbt&#x27; in data_in.data_vars:
+            wave_breaking = drtls.linresample(drtls.linresample(wave_breaking, xo, axis=1, extrapolate=True), yo, axis=0, extrapolate=True)
+            
+        if &#x27;depth&#x27; in data_in.data_vars:
+            depth = drtls.linresample(drtls.linresample(depth, xo, axis=1, extrapolate=True), yo, axis=0, extrapolate=True)
+
+    # 2D lat/lon grids
+    lon, lat = np.meshgrid(lon, lat)
+
+    # Rotate to align with satellite track    
+    if not math.isclose(rot_angle, 0):
+        tsc = np.nan_to_num(tsc)
+        wnd = np.nan_to_num(wnd)
+
+        wnd = np.stack([ndimage.rotate(wnd[:, :, 0], rot_angle, cval=np.nan),
+                        ndimage.rotate(wnd[:, :, 1], rot_angle, cval=np.nan)],axis=-1)
+        wnd = ma.masked_invalid(wnd)
+        
+        tsc = np.stack([ndimage.rotate(tsc[:, :, 0], rot_angle, cval=np.nan),
+                        ndimage.rotate(tsc[:, :, 1], rot_angle, cval=np.nan)],axis=-1,)
+        tsc = ma.masked_invalid(tsc)
+        
+        rot_m = np.array([[ np.cos(np.radians(rot_angle)), np.sin(np.radians(rot_angle))],
+                          [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]]
+                         )
+        wnd = np.einsum(&quot;lk,ijk-&gt;ijl&quot;, rot_m, wnd)
+        tsc = np.einsum(&quot;lk,ijk-&gt;ijl&quot;, rot_m, tsc)
+
+        if &#x27;sst&#x27; in data_in.data_vars:
+            sst = np.nan_to_num(sst)
+            sst = ndimage.rotate(sst, rot_angle, cval=np.nan)
+            sst = ma.masked_invalid(sst)
+
+        if &#x27;wbt&#x27; in data_in.data_vars:
+            wave_breaking = np.nan_to_num(wave_breaking)
+            wave_breaking = ndimage.rotate(wave_breaking, rot_angle, cval=np.nan)
+            wave_breaking = ma.masked_invalid(wave_breaking)
+            
+        if &#x27;depth&#x27; in data_in.data_vars:
+            depth = np.nan_to_num(depth)
+            depth = ndimage.rotate(depth, rot_angle, cval=np.nan)
+            # depth = ma.masked_invalid(depth)
+
+        lat = ndimage.rotate(lat, rot_angle, mode=&quot;nearest&quot;)
+        lon = ndimage.rotate(lon, rot_angle, mode=&quot;nearest&quot;)
+        
+        # Mask coastlines?
+        mask = tsc[:,:,0]**2 + tsc[:,:,1]**2 &gt; 1e-6
+        wnd = np.where(mask[:, :, np.newaxis], wnd, np.nan)
+        tsc = np.where(mask[:, :, np.newaxis], tsc, np.nan)
+
+    dic_out = {
+        &#x27;tsc&#x27;: tsc, 
+        &#x27;wnd&#x27;: wnd,
+        &#x27;lon&#x27;: lon, 
+        &#x27;lat&#x27;: lat,
+        &#x27;grid_spacing&#x27;: smp_out,
+        &#x27;rot_angle&#x27;: rot_angle*np.ones_like(lon)
+    }
+    
+    if &#x27;sst&#x27; in data_in.data_vars:
+        dic_out |= {&#x27;sst&#x27;: sst}
+        
+    if &#x27;wbt&#x27; in data_in.data_vars:
+        dic_out |= {&#x27;wave_breaking&#x27;: wave_breaking}
+        
+    if &#x27;depth&#x27; in data_in.data_vars:
+        dic_out |= {&#x27;depth&#x27;: depth}
+    
+    return dic_out, smp_out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

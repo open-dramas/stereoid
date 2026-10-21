@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>_format_cfg_value · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.io.write_tools">stereoid.oceans.io.write_tools</a></p>
+<h1><span class="kind">function</span> _format_cfg_value</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def _format_cfg_value(value, name)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/write_tools.py#L826"><code>stereoid/oceans/io/write_tools.py</code></a>, line 826</p>
+<section class="docstring">
+<p>Format a value as text that <code>drama.io.cfg.ConfigFile</code> can read back.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">value</span> <span class="type">object</span></dt>
+<dd><p>Value to format: None, bool, number, string, path, or a 1-D or two-row list, tuple or array.</p></dd>
+<dt><span class="pname">name</span> <span class="type">str</span></dt>
+<dd><p>Parameter name, used in error messages.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">str</span></dt>
+<dd><p>Text representation of <code>value</code>.</p></dd>
+</dl>
+<h3 class="doc-section">Raises</h3>
+<dl class="fields">
+<dt><span class="pname">TypeError</span></dt>
+<dd><p>If the type, or the element type of an array, is not supported.</p></dd>
+<dt><span class="pname">ValueError</span></dt>
+<dd><p>If a string contains unsupported characters or an array is empty or has an unsupported shape.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.io.write_tools.save_config.html"><code>save_config</code></a> → <a href="stereoid.oceans.io.write_tools._format_cfg_value.html"><code>_format_cfg_value</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.io.write_tools.save_config.html"><code>stereoid.oceans.io.write_tools.save_config</code></a><span class="sum">Save a forward-model configuration alongside its run outputs.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def _format_cfg_value(value, name):
+    &quot;&quot;&quot;Format a value as text that ``drama.io.cfg.ConfigFile`` can read back.
+
+    Parameters
+    ----------
+    value : object
+        Value to format: None, bool, number, string, path, or a 1-D or two-row
+        list, tuple or array.
+    name : str
+        Parameter name, used in error messages.
+
+    Returns
+    -------
+    str
+        Text representation of ``value``.
+
+    Raises
+    ------
+    TypeError
+        If the type, or the element type of an array, is not supported.
+    ValueError
+        If a string contains unsupported characters or an array is empty or has
+        an unsupported shape.
+    &quot;&quot;&quot;
+    if isinstance(value, os.PathLike):
+        value = os.fspath(value)
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, np.ndarray):
+        if value.ndim &gt; 2:
+            raise TypeError(
+                f&quot;Cannot write {name}: arrays with more than 2 dimensions are unsupported.&quot;
+            )
+        value = value.tolist()
+
+    if value is None:
+        return &quot;None&quot;
+    if isinstance(value, bool):
+        return &quot;True&quot; if value else &quot;False&quot;
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, str):
+        if not re.fullmatch(r&quot;[ \w\s\\:.,/&#x27;\-\[\]]+&quot;, value):
+            raise ValueError(
+                f&quot;Cannot write {name}: string contains characters unsupported by ConfigFile.&quot;
+            )
+        return value
+    if isinstance(value, (list, tuple)):
+        if not value:
+            raise ValueError(f&quot;Cannot write {name}: empty arrays are unsupported by ConfigFile.&quot;)
+        if all(isinstance(item, str) for item in value):
+            for item in value:
+                if (
+                    not re.fullmatch(r&quot;[ \w\s\\:.,/&#x27;\-\[\]]+&quot;, item)
+                    or &quot;,&quot; in item
+                    or &quot;&#x27;&quot; in item
+                ):
+                    raise ValueError(f&quot;Cannot write {name}: unsupported character in string array value.&quot;)
+            return &quot;[&quot; + &quot;,&quot;.join(f&quot;&#x27;{item}&#x27;&quot; for item in value) + &quot;]&quot;
+        if all(isinstance(item, (list, tuple)) for item in value):
+            if len(value) != 2 or any(not row for row in value):
+                raise ValueError(
+                    f&quot;Cannot write {name}: ConfigFile only supports 2-row numeric arrays.&quot;
+                )
+            if any(
+                not all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in row)
+                for row in value
+            ):
+                raise TypeError(f&quot;Cannot write {name}: 2D arrays must contain numeric values.&quot;)
+            return &quot;[&quot; + &quot;,&quot;.join(
+                &quot;[&quot; + &quot;,&quot;.join(repr(item) for item in row) + &quot;]&quot; for row in value
+            ) + &quot;]&quot;
+        if all(isinstance(item, bool) for item in value):
+            return &quot;[&quot; + &quot;,&quot;.join(&quot;True&quot; if item else &quot;False&quot; for item in value) + &quot;]&quot;
+        if all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in value):
+            return &quot;[&quot; + &quot;,&quot;.join(repr(item) for item in value) + &quot;]&quot;
+
+    raise TypeError(
+        f&quot;Cannot write {name}: unsupported config value type {type(value).__name__}.&quot;
+    )</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RadarModel.__init__ · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.radar_model">stereoid.instrument.radar_model</a> / <a href="stereoid.instrument.radar_model.RadarModel.html">RadarModel</a></p>
+<h1><span class="kind">method</span> RadarModel.__init__</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def RadarModel.__init__(self, obs_geo, sentinel_fls=None, dual_fls=None, ati_fls=None, sentinel_nesz=None, dual_nesz=None, ati_nesz=None, az_res=20, grg_res=5, b_ati=10, prod_res=2000.0, dual_name=&#x27;tud_2020_dual6m&#x27;, ati_name=&#x27;tud_2020_half&#x27;, degrees=False, par=None)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/radar_model.py#L249"><code>stereoid/instrument/radar_model.py</code></a>, line 249</p>
+<section class="docstring">
+<p>Implements the STEREOID/Harmomy multistatic radar model.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">obs_geo</span> <span class="type">ObsGeo</span></dt>
+<dd><p>Obseration geometry.</p></dd>
+<dt><span class="pname">sentinel_fls</span> <span class="type">dict or None, optional</span></dt>
+<dd><p>Dictionary of files with calculated Sentinel-1 performances.</p></dd>
+<dt><span class="pname">dual_fls</span> <span class="type">dict or None, optional</span></dt>
+<dd><p>Dictionary of files with calculated companion full antenna performances.</p></dd>
+<dt><span class="pname">ati_fls</span> <span class="type">dict or None, optional</span></dt>
+<dd><p>Dictionary of files with calculated companion ATI (single phase center) performances.</p></dd>
+<dt><span class="pname">sentinel_nesz</span> <span class="type">NESZdata or None, optional</span></dt>
+<dd><p>Supersedes NESZ in sentinel_fls.</p></dd>
+<dt><span class="pname">dual_nesz</span> <span class="type">NESZdata or None, optional.</span></dt>
+<dd><p>Supersedes NESZ in dual_fls.</p></dd>
+<dt><span class="pname">ati_nesz</span> <span class="type">NESZdata or None, optional</span></dt>
+<dd><p>Supersedes NESZ in ati_fls.</p></dd>
+<dt><span class="pname">par</span> <span class="type">ConfigFile instance</span></dt>
+<dd></dd>
+<dt><span class="pname">az_res</span> <span class="type">float</span></dt>
+<dd><p>Azimuth resolution, (Defaults to 20 m (IWS)).</p></dd>
+<dt><span class="pname">grg_res</span> <span class="type">float</span></dt>
+<dd><p>Ground range resolution, (Defaults to 5 m).</p></dd>
+<dt><span class="pname">b_ati</span> <span class="type">float</span></dt>
+<dd><p>Along-track short baseline, (Defaults to 10 m).</p></dd>
+<dt><span class="pname">prod_res</span> <span class="type">float</span></dt>
+<dd><p>Product resolution, (Defaults to 2e3 m).</p></dd>
+<dt><span class="pname">dual_name</span> <span class="type">str</span></dt>
+<dd><p>name of dual antenna configuration in case dual_nesz is given.</p></dd>
+<dt><span class="pname">ati_name</span> <span class="type">str</span></dt>
+<dd><p>name of single antenna configuration in case ati_nesz is given.</p></dd>
+<dt><span class="pname">degrees</span> <span class="type">bool</span></dt>
+<dd><p>True if we want to input degrees (defaults to False).</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.radar_model.RadarModel.__init__.html"><code>__init__</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def __init__(
+        self,
+        obs_geo,
+        sentinel_fls=None,
+        dual_fls=None,
+        ati_fls=None,
+        sentinel_nesz=None,
+        dual_nesz=None,
+        ati_nesz=None,
+        az_res=20,
+        grg_res=5,
+        b_ati=10,
+        prod_res=2e3,
+        dual_name=&quot;tud_2020_dual6m&quot;,
+        ati_name=&quot;tud_2020_half&quot;,
+        degrees=False,
+        par = None
+    ):
+        &quot;&quot;&quot;
+        Implements the STEREOID/Harmomy multistatic radar model.
+
+        Parameters
+        ----------
+        obs_geo : ObsGeo
+            Obseration geometry.
+        sentinel_fls : dict or None, optional
+            Dictionary of files with calculated Sentinel-1 performances.
+        dual_fls : dict or None, optional
+            Dictionary of files with calculated companion full antenna performances.
+        ati_fls : dict or None, optional
+            Dictionary of files with calculated companion ATI (single phase center) performances.
+        sentinel_nesz : NESZdata or None, optional
+            Supersedes NESZ in sentinel_fls.
+        dual_nesz : NESZdata or None, optional.
+            Supersedes NESZ in dual_fls.
+        ati_nesz : NESZdata or None, optional
+            Supersedes NESZ in ati_fls.
+        par : ConfigFile instance
+        az_res : float
+            Azimuth resolution, (Defaults to 20 m (IWS)).
+        grg_res : float
+            Ground range resolution, (Defaults to 5 m).
+        b_ati : float
+            Along-track short baseline, (Defaults to 10 m).
+        prod_res : float
+            Product resolution, (Defaults to 2e3 m).
+        dual_name : str
+            name of dual antenna configuration in case dual_nesz is given.
+        ati_name : str
+            name of single antenna configuration in case ati_nesz is given.
+        degrees : bool
+            True if we want to input degrees (defaults to False).
+        &quot;&quot;&quot;
+        self.obs_geo = obs_geo
+        self.b_ati = b_ati
+        self.degrees = degrees
+        # if provided, read NESZs from corresponding files
+        if isinstance(sentinel_fls, dict):
+            self.s1_nesz = NESZdata.from_file(sentinel_fls[&quot;nesz&quot;])
+            self.txname = sentinel_fls[&quot;txname&quot;]
+        else:
+            self.txname = &quot;sentinel&quot;
+
+        if isinstance(dual_fls, dict):
+            self.dual_nesz = NESZdata.from_file(dual_fls[&quot;nesz&quot;])
+            self.rx_dual_name = dual_fls[&quot;rxname&quot;]
+        else:
+            self.rx_dual_name = dual_name
+
+        if isinstance(ati_fls, dict):
+            self.ati_nesz = NESZdata.from_file(ati_fls[&quot;nesz&quot;])
+            self.rx_ati_name = ati_fls[&quot;rxname&quot;]
+        else:
+            self.rx_ati_name = ati_name
+
+        # Initialized correction errors
+        self.s1_gain_err_fact_tx = 1 
+        self.s1_gain_err_fact_rx = 1 
+        self.hrmny_a_gain_err_fact_rx = 1
+        self.hrmny_b_gain_err_fact_rx = 1 
+        if not par is None:
+            gain_error_factors = getattr(par, &quot;_radar_model_gain_error_factors&quot;, None)
+            if gain_error_factors is None:
+                if par.tx.gain_err_random:
+                    gain_err_tx = (np.random.rand()-0.5)*2*par.tx.gain_err_tx
+                    gain_err_rx = (np.random.rand()-0.5)*2*par.tx.gain_err_rx
+                else:
+                    gain_err_tx = par.tx.gain_err_tx
+                    gain_err_rx = par.tx.gain_err_rx
+                if par.rx_cpc.gain_err_random:
+                    gain_cpc_rx_a = (np.random.rand()-0.5)*2*par.rx_cpc.gain_err_rx
+                    gain_cpc_rx_b = (np.random.rand()-0.5)*2*par.rx_cpc.gain_err_rx
+                else:
+                    gain_cpc_rx_a = par.rx_cpc.gain_err_rx
+                    gain_cpc_rx_b = - par.rx_cpc.gain_err_rx
+                gain_error_factors = (
+                    10 ** (gain_err_tx / 10),
+                    10 ** (gain_err_rx / 10),
+                    10 ** (gain_cpc_rx_a / 10),
+                    10 ** (gain_cpc_rx_b / 10),
+                )
+                par._radar_model_gain_error_factors = gain_error_factors
+            else:
+                gain_error_factors = tuple(gain_error_factors)
+            (
+                self.s1_gain_err_fact_tx,
+                self.s1_gain_err_fact_rx,
+                self.hrmny_a_gain_err_fact_rx,
+                self.hrmny_b_gain_err_fact_rx,
+            ) = gain_error_factors
+
+        def read_ambiguity_data(files):
+            if not isinstance(files, dict):
+                return None, None
+            aasr_file = files.get(&quot;aasr&quot;)
+            rasr_file = files.get(&quot;rasr&quot;)
+            aasr = AASRdata.from_file(aasr_file) if aasr_file and os.path.exists(aasr_file) else None
+            rasr = RASRdata.from_file(rasr_file) if rasr_file and os.path.exists(rasr_file) else None
+            return aasr, rasr
+
+        self.s1_aasr, self.s1_rasr = read_ambiguity_data(sentinel_fls)
+        self.dual_aasr, self.dual_rasr = read_ambiguity_data(dual_fls)
+        self.ati_aasr, self.ati_rasr = read_ambiguity_data(ati_fls)
+
+        # if provided use provided NESZ data
+        if isinstance(sentinel_nesz, NESZdata):
+            self.s1_nesz = sentinel_nesz
+
+        if isinstance(dual_nesz, NESZdata):
+            self.dual_nesz = dual_nesz
+
+        if isinstance(ati_nesz, NESZdata):
+            self.ati_nesz = ati_nesz
+        if not self.degrees:
+            self.inc2s1_nesz = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_nesz = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_nesz_tap = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_nesz_tap = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise_tap = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise_tap = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise_tap = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow_tap = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow_tap = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow_tap = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_nesz_tap = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+        else:
+            self.inc2s1_nesz = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_nesz = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_nesz = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_nesz_tap = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_nesz_tap = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_nesz_tap = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise_tap = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise_tap = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise_tap = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow_tap = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow_tap = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow_tap = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+
+        self.ati_perf = None
+        self.dca_perf = None
+        self.s1_dca_perf = None
+        self.az_res = az_res
+        self.grg_res = grg_res
+        # Get ATI baseline
+
+        # This calls some code...
+        self.prod_res = prod_res</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>run_harmony_fwd · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.cli">stereoid.cli</a></p>
+<h1><span class="kind">function</span> run_harmony_fwd</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def run_harmony_fwd()</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/cli.py#L36"><code>stereoid/cli.py</code></a>, line 36</p>
+<section class="docstring">
+<p>Parse the forward-model command line and run the Harmony workbench.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">None</span></dt>
+<dd></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">None</span></dt>
+<dd><p>The function exits the process with status 0 after a successful run.</p></dd>
+</dl>
+</section>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.cli.setup_arg_parser.html"><code>stereoid.cli.setup_arg_parser</code></a><span class="sum">Create the argument parser shared by the workbench command-line tools.</span></li><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def run_harmony_fwd():
+    &quot;&quot;&quot;
+    Parse the forward-model command line and run the Harmony workbench.
+
+    Parameters
+    ----------
+    None
+
+    Returns
+    -------
+    None
+        The function exits the process with status 0 after a successful run.
+    &quot;&quot;&quot;
+    main_logger = logging.getLogger()
+    main_logger.handlers = []
+    handler = logging.StreamHandler()
+    handler.setLevel(logging.DEBUG)
+    main_logger.addHandler(handler)
+    main_logger.setLevel(logging.INFO)
+
+    parser = setup_arg_parser()
+    args = parser.parse_args()
+    if args.params_file is None:
+        main_logger.error(&quot;Please specify a parameter file&quot;)
+        sys.exit(1)
+    if args.debug is True:
+        main_logger.setLevel(logging.DEBUG)
+
+    file_param = args.params_file
+    #p = tools.load_python_file(file_param)
+    try:
+        run_scenario.run_stereoid_fwd(file_param)  # , args.die_on_error)
+    except KeyboardInterrupt:
+        main_logger.error(&quot;\nInterrupted by user (Ctrl+C)&quot;)
+        sys.exit(1)
+    sys.exit(0)</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#calls">Calls</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

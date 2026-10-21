@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>add_noise · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.backscatter_doppler_tools">stereoid.oceans.forward_models.backscatter_doppler_tools</a></p>
+<h1><span class="kind">function</span> add_noise</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def add_noise(l1b_in, par, dic_geom: dict)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/backscatter_doppler_tools.py#L686"><code>stereoid/oceans/forward_models/backscatter_doppler_tools.py</code></a>, line 686</p>
+<section class="docstring">
+<p>Add the configured instrument and acquisition errors to L1b data.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">l1b_in</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>Noise-free L1b backscatter and Doppler variables.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Configuration defining resolution, acquisition mode, and error inputs.</p></dd>
+<dt><span class="pname">dic_geom</span> <span class="type">dict</span></dt>
+<dd><p>Geometry and radar-performance objects, cached here for reuse.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset</span></dt>
+<dd><p>L1b dataset with simulated noise and error variables.</p></dd>
+</dl>
+<p>The function selects the configured acquisition-error model and applies its errors to the NRCS and Doppler observations.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.RadarModel.html"><code>stereoid.instrument.radar_model.RadarModel</code></a><span class="sum">Implements the STEREOID/Harmomy multistatic radar model.</span></li><li><a href="stereoid.instrument.radar_model.RadarModel.__init__.html"><code>stereoid.instrument.radar_model.RadarModel.__init__</code></a><span class="sum">Implements the STEREOID/Harmomy multistatic radar model.</span></li><li><a href="stereoid.instrument.radar_model.RadarModel.add_errors.html"><code>stereoid.instrument.radar_model.RadarModel.add_errors</code></a><span class="sum">Add instrument errors to input data.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions</code></a><span class="sum">A class to implement functionality related to extracting and mosaicing TOPS bursts.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.__init__.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.__init__</code></a><span class="sum">A class to implement functionality related to extracting and mosaicing TOPS bursts.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.extract_subswath.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.extract_subswath</code></a><span class="sum">Extract a specific subswath from the given dataset.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts</code></a><span class="sum">Apply the TOPS radar noise model to every burst of a subswath.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.mosaic.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.mosaic</code></a><span class="sum">Mosaic multiple bursts along the azimuth direction.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.tops_synchronization_error.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.tops_synchronization_error</code></a><span class="sum">Simulate the bistatic clock-synchronization Doppler error for one burst.</span></li><li><a href="stereoid.instrument.tops_model.TOPSParameters.mean_ground_rectilinear_v.html"><code>stereoid.instrument.tops_model.TOPSParameters.mean_ground_rectilinear_v</code></a><span class="sum">Return the mean ground velocity of the burst footprint.</span></li><li><a href="stereoid.instrument.tops_model.tops_parameters.html"><code>stereoid.instrument.tops_model.tops_parameters</code></a><span class="sum">Build TOPS burst geometry and timing parameters for a latitude track.</span></li><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.resample_l1.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.resample_l1</code></a><span class="sum">Upsample an L1 field in azimuth and ground range.</span></li><li><a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>stereoid.oceans.tools.observation_tools.build_geometry</code></a><span class="sum">Build observation geometries for the two companions and Sentinel-1.</span></li><li><a href="stereoid.oceans.tools.observation_tools.build_performance_file.html"><code>stereoid.oceans.tools.observation_tools.build_performance_file</code></a><span class="sum">Load radar-performance file references for the forward-model sensors.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def add_noise(l1b_in, par, dic_geom: dict):
+    &quot;&quot;&quot;Add the configured instrument and acquisition errors to L1b data.
+
+    Parameters
+    ----------
+    l1b_in : xarray.Dataset
+        Noise-free L1b backscatter and Doppler variables.
+    par : drama.io.cfg.ConfigFile
+        Configuration defining resolution, acquisition mode, and error inputs.
+    dic_geom : dict
+        Geometry and radar-performance objects, cached here for reuse.
+
+    Returns
+    -------
+    xarray.Dataset
+        L1b dataset with simulated noise and error variables.
+
+    The function selects the configured acquisition-error model and applies
+    its errors to the NRCS and Doppler observations.
+    &quot;&quot;&quot;
+    
+    if &quot;bist_ang&quot; not in l1b_in.coords or &quot;bist_ang&quot; not in l1b_in:
+        l1b_in[&#x27;bist_ang&#x27;] = -l1b_in[&#x27;phi_s&#x27;]
+        l1b_in = l1b_in.set_coords(&#x27;bist_ang&#x27;)
+    
+    nrcs    = l1b_in[&#x27;nrcs&#x27;]
+    dop     = l1b_in[&#x27;dop&#x27;]
+    dx      = getattr(par,&#x27;l1_resolution&#x27;)
+    f0      = getattr(par,&#x27;f0&#x27;)
+    
+    if &quot;obs_geo&quot; in dic_geom.keys():
+        obs_geo = dic_geom[&quot;obs_geo&quot;]
+    else:
+        # REVIEW recall that build_geometry returns three ObsGeos, one for each
+        # companion but for now we are only using one for the noise
+        obs_geo, _, _ = obs_tools.build_geometry(par.parfile, par.incident_angle,dau=par.dau)
+        dic_geom[&quot;obs_geo&quot;] = obs_geo
+
+    if &quot;fstr_dual&quot; in dic_geom.keys():
+        fstr_dual = dic_geom[&quot;fstr_dual&quot;]
+        fstr_ati = dic_geom[&quot;fstr_ati&quot;]
+        fstr_s1 = dic_geom[&quot;fstr_s1&quot;]
+    else:
+        fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)
+        dic_geom[&quot;fstr_dual&quot;] = fstr_dual
+        dic_geom[&quot;fstr_ati&quot;] = fstr_ati
+        dic_geom[&quot;fstr_s1&quot;] = fstr_s1
+    
+    if getattr(par,&#x27;mode&#x27;) == &#x27;WM&#x27;:
+        # REVIEW I&#x27;m only passing one of the two ObsGeos. Should we
+        # consider both geometries for the noise?
+        radarm = RadarModel(
+            obs_geo.concordia,
+            fstr_s1,
+            fstr_dual,
+            fstr_ati,
+            par=par,
+            az_res=getattr(par,&#x27;az_res&#x27;),
+            prod_res=dx,
+            b_ati=getattr(par,&#x27;b_ati&#x27;),
+        )
+        
+        
+        nrcs, dop = radarm.add_errors(
+            nrcs, dop, f0=f0, go_to_pow=True
+        )
+        nrcs[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;: &#x27;S1&#x27;}] /= (
+            radarm.s1_gain_err_fact_tx * radarm.s1_gain_err_fact_rx
+        )
+        nrcs[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;: &#x27;HA&#x27;}] /= (
+            radarm.s1_gain_err_fact_tx * radarm.hrmny_a_gain_err_fact_rx
+        )
+        nrcs[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;: &#x27;HB&#x27;}] /= (
+            radarm.s1_gain_err_fact_tx * radarm.hrmny_b_gain_err_fact_rx
+        )
+        
+        # Note: We call the TOPS model here to initialize the phase synchronization error.
+        # But we are not applying TOPS to the WM acquisition. 
+        tops_parameters = TOPS.tops_parameters(l1b_in[&#x27;latitude&#x27;].values, getattr(par, &#x27;mission_config_file&#x27;))
+        sensing_time    = ((l1b_in[&#x27;az&#x27;].values - l1b_in[&#x27;az&#x27;].values.mean())/ tops_parameters.mean_ground_rectilinear_v())[:, np.newaxis]
+        sensing_time    = np.broadcast_to(sensing_time,(l1b_in.sizes[&#x27;az&#x27;], l1b_in.sizes[&#x27;grg&#x27;]))
+        
+        sync_input  = xr.Dataset({
+                &#x27;sensing_time&#x27;: ((&#x27;az&#x27;, &#x27;grg&#x27;), sensing_time),
+            },
+            coords={
+                &#x27;az&#x27;: l1b_in[&#x27;az&#x27;],
+                &#x27;grg&#x27;: l1b_in[&#x27;grg&#x27;],
+            },
+        )
+        tops_acqs   = TOPS.TOPSAcquisitions(tops_parameters, 0)
+        sync_err    = tops_acqs.tops_synchronization_error(sync_input, par)
+        dop         = dop + sync_err[&#x27;ati_sync_err&#x27;]
+        l1b_out     = xr.merge([nrcs, dop, sync_err], compat=&#x27;override&#x27;)
+    
+    else:
+    # -- Simulate the TOPS bursts and artifacts, then re-stitch the bursts back together
+
+        # Resample the NRCS data. To see the variation and to actually have more than 
+        # ~1 overlap samples between bursts we need to upsample the signal.
+        # For now use a posting of 200m like in Andreas&#x27;s notebook
+        aasr_file = fstr_ati[&#x27;aasr&#x27;]
+        aasr = AASRdata.from_file(aasr_file)
+        posting = 200
+        osr = int(np.round(dx/posting))
+
+        if osr &lt;= 1:
+            # nrcs = tools.dic2xarray(dic_in,&#x27;nrcs&#x27;,par)
+            # dop = tools.dic2xarray(dic_in,&#x27;dop&#x27;,par)
+
+            nrcs_upsampled = nrcs
+            dop_upsampled = dop
+
+        else:
+            # nrcs = tools.dic2xarray(dic_in,&#x27;nrcs&#x27;,par)
+            nrcs_upsampled, d_grg_new, d_az_new = resample_l1(nrcs,osr)
+
+            # dop = tools.dic2xarray(dic_in,&#x27;dop&#x27;,par)
+            dop_upsampled, _, _ = resample_l1(dop,osr)
+
+        l1_upsampled = xr.merge([nrcs_upsampled,dop_upsampled],compat=&#x27;override&#x27;)
+
+        # Get the TOPS aquisition geometry
+        latitude = l1b_in[&#x27;latitude&#x27;].values
+        parameters = TOPS.tops_parameters(latitude, getattr(par,&#x27;mission_config_file&#x27;))
+        tops_acqs = TOPS.TOPSAcquisitions(
+            parameters,
+            0,
+            fstr_s1=fstr_s1,
+            fstr_dual=fstr_dual,
+            fstr_ati=fstr_ati,
+            aasr=aasr,
+            obs_geo_normal=obs_geo,
+            par=par,
+        )
+
+        # Loop over the subswaths, ex. IW1,IW2,IW3
+        subswaths_noisy = []
+        for i in range(1,4): 
+            # Get the subswaths of the observed scene
+            subswath = tops_acqs.extract_subswath(l1_upsampled, i, drop_invalid=False)
+
+            # Find all the bursts in each subswath, add noise and system artefacts
+            bursts = tops_acqs.get_noisy_bursts(subswath)
+            
+            # Recombine bursts back together
+            subswaths_noisy.append(tops_acqs.mosaic(bursts, remove_overlap=True))
+            # subswaths_noisy.append(xr.concat(bursts, dim=&quot;az&quot;))
+            subswaths_noisy[i-1] = subswaths_noisy[i-1].drop_duplicates(&#x27;az&#x27;)
+
+        # Recombine subswaths together
+        stitched = xr.concat(subswaths_noisy, dim=&quot;grg&quot;,join=&#x27;outer&#x27;,data_vars=&#x27;all&#x27;,coords=&#x27;different&#x27;,compat=&quot;equals&quot;)
+        stitched = stitched.drop_duplicates(&#x27;grg&#x27;)
+        stitched[&#x27;sensing_time&#x27;] = stitched[&#x27;sensing_time&#x27;].transpose()
+        stitched[&#x27;azimuth_time&#x27;] = stitched[&#x27;azimuth_time&#x27;].transpose()
+
+        # Add bistatic clock synchronization error
+        stitched = tops_acqs.tops_synchronization_error(stitched,par)
+        stitched[&#x27;dop&#x27;] = stitched[&#x27;dop&#x27;] + stitched[&#x27;ati_sync_err&#x27;]
+
+        # CHECK THIS
+        #std_sync = np.std(stitched[&#x27;ati_sync_err&#x27;].to_numpy(),axis=2)
+        #stitched[&#x27;std_dop&#x27;] = np.sqrt(stitched[&#x27;std_dop&#x27;]**2 + std_sync**2)
+
+        # Filter and downsample back to original resolution
+        if osr &lt;= 1:
+            l1b_out                  = l1b_in
+            l1b_out[&#x27;nrcs&#x27;]          = stitched[&#x27;nrcs&#x27;]
+            l1b_out[&#x27;std_nrcs&#x27;]      = stitched[&#x27;std_nrcs&#x27;]
+            l1b_out[&#x27;dop&#x27;]           = stitched[&#x27;dop&#x27;]
+            l1b_out[&#x27;std_dop&#x27;]       = stitched[&#x27;std_dop&#x27;]
+            l1b_out[&#x27;ati_sync_err&#x27;]  = stitched[&#x27;ati_sync_err&#x27;]
+            l1b_out[&#x27;t_az&#x27;]          = stitched[&#x27;azimuth_time&#x27;]
+
+        else:
+            l1b_out     = l1b_in
+            ml_fac      = int(np.floor(dx/posting))
+            shape_init  = [nrcs.sizes[&#x27;az&#x27;],nrcs.sizes[&#x27;grg&#x27;]]
+        
+            l1b_out = l1b_out.assign(std_nrcs=((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.nan*np.ones_like(l1b_out[&#x27;nrcs&#x27;])))
+            l1b_out = l1b_out.assign(std_dop=((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.nan*np.ones_like(l1b_out[&#x27;dop&#x27;])))
+            l1b_out = l1b_out.assign(ati_sync_err=((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.nan*np.ones_like(l1b_out[&#x27;dop&#x27;])))
+
+            # Loop over all aquisitions, interpolate and downsample
+            # Ideally we could just use coarsen() for this, but it does a bad job with downsampling,
+            # also it will just apply a boxcar filter which we dont want
+            # Divide stds by increase in multilooking factor
+            for sat in stitched[&#x27;nrcs&#x27;].sat:
+                for pol in stitched[&#x27;nrcs&#x27;].pol:
+                    nrcs_filt = gaussian_filter(stitched[&#x27;nrcs&#x27;].sel(sat=sat,pol=pol),ml_fac/2)
+                    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;: sat,&#x27;pol&#x27;: pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
+
+                    std_nrcs = stitched[&#x27;std_nrcs&#x27;].sel(sat=sat,pol=pol).values
+                    l1b_out[&#x27;std_nrcs&#x27;].loc[{&#x27;sat&#x27;: sat,&#x27;pol&#x27;: pol}] = dr_resample.lincongrid2d(std_nrcs, shape_init)/np.sqrt(ml_fac)
+
+                    dop_filt = gaussian_filter(stitched[&#x27;dop&#x27;].sel(sat=sat,pol=pol),ml_fac/2)
+                    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;: sat,&#x27;pol&#x27;: pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
+
+                    std_dop = stitched[&#x27;std_dop&#x27;].sel(sat=sat,pol=pol).values
+                    l1b_out[&#x27;std_dop&#x27;].loc[{&#x27;sat&#x27;: sat,&#x27;pol&#x27;: pol}] = dr_resample.lincongrid2d(std_dop, shape_init)/np.sqrt(ml_fac)
+                
+                    sync_err = stitched[&#x27;ati_sync_err&#x27;].sel(sat=sat,pol=pol).to_numpy()
+                    l1b_out[&#x27;ati_sync_err&#x27;].loc[{&#x27;sat&#x27;: sat,&#x27;pol&#x27;: pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
+
+            # CHECK: make sure interpolation over discontinuous jumps doesn&#x27;t mess up, maybe use &#x27;nearest&#x27;
+            sensing_time = stitched.sensing_time.interp_like(l1b_out, method=&quot;linear&quot;, kwargs={&quot;fill_value&quot;: &quot;extrapolate&quot;})
+            l1b_out = l1b_out.assign(sensing_time=((&quot;az&quot;,&quot;grg&quot;), sensing_time.data))
+
+            # Azimuth time is independent of range, so only keep a 1D record
+            azimuth_time = dr_resample.lincongrid1d(stitched[&#x27;azimuth_time&#x27;][:,0].to_numpy(),shape_init[0])
+            l1b_out = l1b_out.assign_coords(azimuth_time=(&quot;az&quot;, azimuth_time))
+
+        l1b_out.attrs[&#x27;noise&#x27;] = 1
+
+    # Estimate noise in the cross-pol COV term
+    # This assumes full correlation between polarizations. Not true, but consistent with the 
+    # cov calculation in backscatter_doppler. 
+    cov         = l1b_in[&#x27;cov_r&#x27;].values + 1j*l1b_in[&#x27;cov_i&#x27;].values
+    cov_std     = np.sqrt(l1b_out[&#x27;std_nrcs&#x27;].sel(pol=&#x27;m&#x27;).values * l1b_out[&#x27;std_nrcs&#x27;].sel(pol=&#x27;M&#x27;).values)
+    cov_noisy   = cov + np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2) + 1j*np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2)
+
+    xdop        = l1b_in[&#x27;xdop&#x27;].values
+    xdop_std    = np.sqrt(l1b_out[&#x27;std_dop&#x27;].sel(pol=&#x27;m&#x27;).values * l1b_out[&#x27;std_dop&#x27;].sel(pol=&#x27;M&#x27;).values)
+    xdop_noisy  = xdop + np.random.normal(0,1,cov.shape)*xdop_std
+
+    l1b_out[&#x27;cov_r&#x27;]    = ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.real(cov_noisy))
+    l1b_out[&#x27;cov_i&#x27;]    = ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.imag(cov_noisy))
+    l1b_out[&#x27;xdop&#x27;]     = ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), xdop_noisy)
+    l1b_out[&#x27;xdop_std&#x27;] = ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), xdop_std)
+    l1b_out = l1b_out.assign({&#x27;std_cov&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), cov_std)})
+    l1b_out = l1b_out.rename({&#x27;azimuth_time&#x27;:&#x27;t_az&#x27;})
+
+    return l1b_out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inversion · Stereoid Manual</title>
+<link rel="stylesheet" href="assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="index.html">Home</a></li><li><a href="running.html">Running Stereoid</a></li><li><a href="forward-model.html">Forward Model</a></li><li><a class="active" href="inversion.html">Inversion</a></li><li><a href="configuration.html">Configuration</a></li><li><a href="function-reference.html">Function Reference</a></li><li><a href="api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<h1 id="inversion">Inversion</h1>
+<p>The inversion estimates wind and surface currents from L1 observations using a geophysical model function (GMF) lookup table. It writes Level-2 (L2) NetCDF output and a PDF report.</p>
+<h2 id="launch">Launch</h2>
+<p>Use either the CLI or the inversion call in <a href="../stereoid/RUN_SWB_MAIN.py"><code>RUN_SWB_MAIN.py</code></a>:</p>
+<pre><code class="lang-sh">harmulator_inv /path/to/inv_params.cfg</code></pre>
+<p>Both routes call <code>stereoid.oceans.run_scenario.run_inversion(config_path)</code>. The checked-in launcher currently has an inversion call active with a site-specific example path; replace it in a project-local copy. See <a href="running.html">Running Stereoid</a>.</p>
+<h2 id="required-inputs">Required inputs</h2>
+<p>An inversion run expects a run directory with compatible L1b and L1c products, a mission configuration, a linked forward configuration, and a GMF LUT. The inversion configuration identifies the run name and paths, selects polarization, and sets retrieval weights, uncertainties, filters, and thresholds. See the <a href="../PAR/inv_params_template.cfg"><code>inversion template</code></a> and <a href="configuration.html">Configuration</a>.</p>
+<h2 id="processing-sequence">Processing sequence</h2>
+<ol><li><a class="sym" href="api/stereoid.oceans.run_scenario.read_inv_config.html"><code>read_inv_config</code></a> loads inversion settings and derives mission and run-directory values. The orchestration also loads the linked forward configuration.</li><li><a class="sym" href="api/stereoid.oceans.io.read_tools.read_L1_xr.html"><code>read_L1_xr</code></a> loads NRCS (or covariance in dual-pol mode), Doppler, MACS, and cutoff data from the run&#x27;s <code>L1b/</code> and <code>L1c/</code> folders. It resamples L1c fields to the L1b grid and applies configured filtering if enabled.</li><li><a class="sym" href="api/stereoid.oceans.io.read_tools.read_lut.html"><code>read_lut</code></a> loads and normalizes the GMF. <a class="sym" href="api/stereoid.oceans.forward_models.lut_tools.prepare_lut.html"><code>prepare_lut</code></a> converts the polar wind-speed/direction grid to Cartesian wind components and interpolates incidence and inverse-wave-age axes.</li><li>The initial wind prior is read from <code>input_scene/input_scene.nc</code> if present. Otherwise, the scene is regenerated from the linked forward configuration. If needed, the prior scene is interpolated to the L1 grid.</li><li><a class="sym" href="api/stereoid.oceans.tools.observation_tools.build_geometry.html"><code>build_geometry</code></a> constructs Sentinel-1 and companion observation geometries. <a class="sym" href="api/stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>retrieve_wind</code></a> performs the configured coarse-to-fine/pyramidal retrieval, estimating wind, wave Doppler, costs, and residuals.</li><li><a class="sym" href="api/stereoid.oceans.inversion.retrieval_tools.retrieve_tsc.html"><code>retrieve_tsc</code></a> subtracts modeled wave Doppler from observed Doppler and solves for eastward and northward current components.</li><li><a class="sym" href="api/stereoid.oceans.io.write_tools.save_L2.html"><code>save_L2</code></a> writes the L2 fields and optional residuals. <a class="sym" href="api/stereoid.oceans.postprocessing.write_report_inv.html"><code>write_report_inv</code></a> creates the PDF report.</li></ol>
+<p>The retrieval helpers and their argument/return contracts are indexed in the <a href="function-reference.html">Function Reference</a>.</p>
+<h2 id="outputs">Outputs</h2>
+<p>The L2 NetCDF product is written under the run directory&#x27;s <code>L2/</code> folder. With <code>save_residuals=True</code>, it includes retrieval residual/cost fields in addition to wind and current estimates. The inversion report is named <code>swb_report_inv_*.pdf</code> in the run directory.</p>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#launch">Launch</a></li><li class="lvl2"><a href="#required-inputs">Required inputs</a></li><li class="lvl2"><a href="#processing-sequence">Processing sequence</a></li><li class="lvl2"><a href="#outputs">Outputs</a></li></ul></nav>
+</div>
+<script src="assets/search-index.js"></script>
+<script src="assets/manual.js"></script>
+</body>
+</html>

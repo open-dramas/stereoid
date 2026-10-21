@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lut_xr2np · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.lut_tools">stereoid.oceans.forward_models.lut_tools</a></p>
+<h1><span class="kind">function</span> lut_xr2np</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def lut_xr2np(lut, par, fill_value=1000.0)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/lut_tools.py#L246"><code>stereoid/oceans/forward_models/lut_tools.py</code></a>, line 246</p>
+<section class="docstring">
+<p>Convert a prepared xarray GMF into cached NumPy lookup arrays.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">lut</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>Cartesian lookup table with the polarization selected when required.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Inversion configuration, including polarization mode.</p></dd>
+<dt><span class="pname">fill_value</span> <span class="type">float, default=1000</span></dt>
+<dd><p>Replacement value for NaNs in lookup arrays.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">dict</span></dt>
+<dd><p>Dictionary of NumPy observable arrays, wind grids, axis coordinates, and cached slices for each inverse-wave-age/incidence pair.</p></dd>
+</dl>
+<p>The function removes xarray indexing from the per-pixel retrieval loop.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>retrieve_wind</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>retrieval_3</code></a> → <a href="stereoid.oceans.forward_models.lut_tools.lut_xr2np.html"><code>lut_xr2np</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieval_3</code></a><span class="sum">Find per-pixel wind and inverse wave age by minimizing GMF residuals.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def lut_xr2np(lut, par, fill_value=1e3):
+    &quot;&quot;&quot;Convert a prepared xarray GMF into cached NumPy lookup arrays.
+
+    Parameters
+    ----------
+    lut : xarray.Dataset
+        Cartesian lookup table with the polarization selected when required.
+    par : drama.io.cfg.ConfigFile
+        Inversion configuration, including polarization mode.
+    fill_value : float, default=1000
+        Replacement value for NaNs in lookup arrays.
+
+    Returns
+    -------
+    dict
+        Dictionary of NumPy observable arrays, wind grids, axis coordinates,
+        and cached slices for each inverse-wave-age/incidence pair.
+
+    The function removes xarray indexing from the per-pixel retrieval loop.
+    &quot;&quot;&quot;
+
+    # ------------------------------------------------------------
+    # Coordinate vectors
+    # ------------------------------------------------------------
+
+    out                 = {}
+    out[&quot;w_u&quot;]          = lut.w_u.values.astype(np.float32)
+    out[&quot;w_v&quot;]          = lut.w_v.values.astype(np.float32)
+    out[&quot;incidence&quot;]    = lut.incidence.values.astype(np.float32)
+    out[&quot;iwa&quot;]          = lut.iwa.values.astype(np.float32)
+
+    # ------------------------------------------------------------
+    # Precompute wind grids
+    # ------------------------------------------------------------
+
+    out[&quot;wnd_u_grid&quot;]   = out[&quot;w_u&quot;][None, :]
+    out[&quot;wnd_v_grid&quot;]   = out[&quot;w_v&quot;][:, None]
+
+    # ------------------------------------------------------------
+    # Convert LUT variables to numpy
+    #
+    # Expected dims:
+    # (w_v, w_u, iwa, incidence, sat)
+    # ------------------------------------------------------------
+
+
+    lut             = lut.transpose(&quot;w_v&quot;,&quot;w_u&quot;,&quot;iwa&quot;,&quot;incidence&quot;,&quot;sat&quot;)
+    out[&quot;nrcs&quot;]     = np.nan_to_num(lut[&quot;nrcs&quot;].values.astype(np.float32), nan=fill_value)
+    out[&quot;cut_off&quot;]  = np.nan_to_num(lut[&quot;cut_off&quot;].values.astype(np.float32), nan=fill_value)
+    out[&#x27;macs&#x27;]     = np.nan_to_num(lut[&quot;macs_ratio&quot;].values.astype(np.float32), nan=fill_value)
+    out[&quot;dop&quot;]      = np.nan_to_num(lut[&quot;dop&quot;].values.astype(np.float32), nan=fill_value)
+    
+    if getattr(par,&#x27;pol&#x27;) == &#x27;dual&#x27;:
+        out[&quot;nrcs&quot;]     = np.nan_to_num(lut[&quot;nrcs&quot;].isel(sat=slice(1,3)).values.astype(np.float32), nan=fill_value)
+    else:
+        out[&quot;nrcs&quot;]     = np.nan_to_num(lut[&quot;nrcs&quot;].values.astype(np.float32), nan=fill_value)
+
+    # ------------------------------------------------------------
+    # Cache incidence LUT slices
+    # Prevents repeated slicing during retrieval.
+    # ------------------------------------------------------------
+
+    out[&quot;cache&quot;] = {}
+
+    n_iwa = out[&quot;nrcs&quot;].shape[2]
+    n_inc = out[&quot;nrcs&quot;].shape[3]
+
+    for iwa_ind in range(n_iwa):
+        for inc_ind in range(n_inc):
+            key = (iwa_ind, inc_ind)
+
+            out[&quot;cache&quot;][key] = {
+                &quot;nrcs&quot;: out[&quot;nrcs&quot;][:, :, iwa_ind, inc_ind],
+                &quot;macs&quot;: out[&quot;macs&quot;][:, :, iwa_ind, inc_ind],
+                &quot;cut_off&quot;: out[&quot;cut_off&quot;][:, :, iwa_ind, inc_ind],
+                &quot;dop&quot;: out[&quot;dop&quot;][:, :, iwa_ind, inc_ind],
+            }
+
+    return out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

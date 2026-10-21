@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOPSParameters.mean_ground_rectilinear_v · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a> / <a href="stereoid.instrument.tops_model.TOPSParameters.html">TOPSParameters</a></p>
+<h1><span class="kind">method</span> TOPSParameters.mean_ground_rectilinear_v</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def TOPSParameters.mean_ground_rectilinear_v(self) -&gt; float</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L53"><code>stereoid/instrument/tops_model.py</code></a>, line 53</p>
+<section class="docstring">
+<p>Return the mean ground velocity of the burst footprint.</p>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">float</span></dt>
+<dd><p>Burst length divided by burst duration, in metres per second.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSParameters.mean_ground_rectilinear_v.html"><code>mean_ground_rectilinear_v</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.extract_subswath.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.extract_subswath</code></a><span class="sum">Extract a specific subswath from the given dataset.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_burst.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.get_burst</code></a><span class="sum">Retrieve a specific burst from the given subswath dataset.</span></li><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def mean_ground_rectilinear_v(self) -&gt; float:
+        &quot;&quot;&quot;Return the mean ground velocity of the burst footprint.
+
+        Returns
+        -------
+        float
+            Burst length divided by burst duration, in metres per second.
+        &quot;&quot;&quot;
+        return self.burst_length / self.burst_duration</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

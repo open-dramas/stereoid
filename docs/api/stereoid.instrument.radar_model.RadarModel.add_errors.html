@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RadarModel.add_errors · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.radar_model">stereoid.instrument.radar_model</a> / <a href="stereoid.instrument.radar_model.RadarModel.html">RadarModel</a></p>
+<h1><span class="kind">method</span> RadarModel.add_errors</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def RadarModel.add_errors(self, nrcs, dop, f0, noise=True, go_to_pow=False)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/radar_model.py#L641"><code>stereoid/instrument/radar_model.py</code></a>, line 641</p>
+<section class="docstring">
+<p>Add instrument errors to input data.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">nrcs</span> <span class="type">xarray.DataArray</span></dt>
+<dd><p>Noise-free NRCS data with azimuth, range, satellite, and optional polarization dimensions.</p></dd>
+<dt><span class="pname">dop</span> <span class="type">xarray.DataArray</span></dt>
+<dd><p>Noise-free Doppler data on matching observation coordinates.</p></dd>
+<dt><span class="pname">f0</span> <span class="type">float</span></dt>
+<dd><p>Radar carrier frequency in hertz.</p></dd>
+<dt><span class="pname">noise</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether to draw and apply random measurement errors.</p></dd>
+<dt><span class="pname">go_to_pow</span> <span class="type">bool, default=False</span></dt>
+<dd><p>Simulate NRCS measurement noise in received-power space.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[xarray.Dataset, xarray.Dataset]</span></dt>
+<dd><p>NRCS and Doppler datasets containing simulated values and their uncertainty fields.</p></dd>
+</dl>
+<p>The method derives the configured instrument uncertainties and adds random errors to each satellite&#x27;s observations when enabled.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.radar_model.RadarModel.add_errors.html"><code>add_errors</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li><li><a href="stereoid.instrument.radar_model.RadarModel.sigma_dop.html"><code>stereoid.instrument.radar_model.RadarModel.sigma_dop</code></a><span class="sum">Compute SNR driven Doppler uncertaity.</span></li><li><a href="stereoid.instrument.radar_model.RadarModel.sigma_nrcs.html"><code>stereoid.instrument.radar_model.RadarModel.sigma_nrcs</code></a><span class="sum">Compute SNR driven NRCS uncertainty.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def add_errors(self, nrcs, dop, f0, noise=True, go_to_pow=False):
+        &quot;&quot;&quot;
+        Add instrument errors to input data.
+
+        Parameters
+        ----------
+        nrcs : xarray.DataArray
+            Noise-free NRCS data with azimuth, range, satellite, and optional
+            polarization dimensions.
+        dop : xarray.DataArray
+            Noise-free Doppler data on matching observation coordinates.
+        f0 : float
+            Radar carrier frequency in hertz.
+        noise : bool, default=True
+            Whether to draw and apply random measurement errors.
+        go_to_pow : bool, default=False
+            Simulate NRCS measurement noise in received-power space.
+
+        Returns
+        -------
+        tuple[xarray.Dataset, xarray.Dataset]
+            NRCS and Doppler datasets containing simulated values and their
+            uncertainty fields.
+
+        The method derives the configured instrument uncertainties and adds
+        random errors to each satellite&#x27;s observations when enabled.
+        &quot;&quot;&quot;
+        
+        if self.obs_geo.degrees:
+            t_inc_m = np.radians(self.obs_geo.inc_m)
+        else:
+            t_inc_m = self.obs_geo.inc_m
+        # ati baseline
+        try:
+            atipar = self.obs_geo.swth_geo.bati2insarpar(t_inc_m, f0=f0, ascending=self.obs_geo.ascending)
+            tau_ati = self.b_ati * atipar[&quot;dtdb&quot;]
+        except:
+            tau_ati = None
+        
+        if (nrcs.shape[-1] == 2) and (nrcs.ndim == 4):
+            # The nrcs has n_az x n_rg x n_sat x pol dimensions
+            nshp = nrcs[..., 0, :].shape
+        else:
+            # Assume the nrcs has n_az x n_rg x s_sat dimensions
+            nshp = nrcs[..., 0].shape
+        
+        nrcs_out                = xr.zeros_like(nrcs).to_dataset(name=&quot;nrcs&quot;)
+        dop_out                 = xr.zeros_like(dop).to_dataset(name=&quot;dop&quot;)
+        nrcs_out[&#x27;std_nrcs&#x27;]    = xr.zeros_like(nrcs)
+        dop_out[&#x27;std_dop&#x27;]      = xr.zeros_like(dop)
+        
+        if noise:
+            t_inc_m_degrees = np.degrees(t_inc_m)
+            if (nrcs.pol.shape[0] == 2) and (nrcs.ndim == 4):
+                # Add a singleton dimension. When this is passed to
+                # DCAPerf&#x27;s sigma_dop it is fed to the NESZ 1D
+                # interpolator. The interpolator respects the input
+                # shape and returns an NESZ of shape n_az_lut x n_rg x
+                # 1 but we select the middle of the aperture in
+                # azimuth so it becomes n_rg x 1. Then, when the ratio
+                # of NRCS to NESZ is used to find the SNR they
+                # broadcast to n_az x n_rg x n_pol.
+                t_inc_m_degrees = t_inc_m_degrees[..., np.newaxis]
+            
+            
+            
+            for sat in dop.sat:
+                if sat == &#x27;S1&#x27;:
+                    sigma_dop = self.s1_dca_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs.sel(sat=&#x27;S1&#x27;)))
+                    dop_out[&#x27;std_dop&#x27;].loc[{&#x27;sat&#x27;:sat}] = sigma_dop
+                    dop_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:sat}] = dop.sel(sat=sat) + sigma_dop * np.random.randn(*nshp)
+            
+                else:
+                    sigma_dop = self.ati_perf.sigma_dop(t_inc_m_degrees, drtls.db(nrcs.sel(sat=sat)), tau=tau_ati)
+                    dop_out[&#x27;std_dop&#x27;].loc[{&#x27;sat&#x27;:sat}] = sigma_dop
+                    dop_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:sat}] = dop.sel(sat=sat) + sigma_dop * np.random.randn(*nshp)
+            
+            nrcs_noisy, sigma_nrcs = self.sigma_nrcs(
+                nrcs, go_to_pow=go_to_pow
+            )
+            nrcs_out[&#x27;nrcs&#x27;] = ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), nrcs_noisy.values)
+            nrcs_out[&#x27;std_nrcs&#x27;] = ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), sigma_nrcs.values)
+        
+        else:
+            nrcs_out = nrcs
+        
+        return nrcs_out, dop_out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_scenario_DALES_KNMI · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenarios">stereoid.oceans.scene_preparation.read_scenarios</a></p>
+<h1><span class="kind">function</span> read_scenario_DALES_KNMI</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_scenario_DALES_KNMI(ncfile, smp_out=500, wind_adjustment_func=dummy_wind_adjustment, SST0=292, rot_angle=0, add_margin=22000.0)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios.py#L554"><code>stereoid/oceans/scene_preparation/read_scenarios.py</code></a>, line 554</p>
+<section class="docstring">
+<p>Read a KNMI DALES large-eddy-simulation wind scene.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">ncfile</span> <span class="type">str or os.PathLike</span></dt>
+<dd><p>NetCDF file with <code>U10</code>, <code>V10</code>, <code>w10</code>, <code>latitude</code> and <code>longitude</code> on a cross-track grid.</p></dd>
+<dt><span class="pname">smp_out</span> <span class="type">float, default=500</span></dt>
+<dd><p>Target sampling in metres; data are smoothed and decimated to it.</p></dd>
+<dt><span class="pname">wind_adjustment_func</span> <span class="type">callable, default=dummy_wind_adjustment</span></dt>
+<dd><p>Function <code>(u, v) -&gt; (u, v)</code> applied to the wind components.</p></dd>
+<dt><span class="pname">SST0</span> <span class="type">float, default=292</span></dt>
+<dd><p>Uniform sea-surface temperature in kelvin.</p></dd>
+<dt><span class="pname">rot_angle</span> <span class="type">float, default=0</span></dt>
+<dd><p>Rotation of the scene in degrees.</p></dd>
+<dt><span class="pname">add_margin</span> <span class="type">float, default=22e3</span></dt>
+<dd><p>Margin in metres padded with the mean wind around the scene.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">dic_out</span> <span class="type">dict</span></dt>
+<dd><p>Scene with <code>tsc</code> (zero currents), <code>wnd</code>, <code>sst</code>, <code>lon</code>, <code>lat</code>, <code>grid_spacing</code> and <code>rot_angle</code>.</p></dd>
+<dt><span class="pname">smp_out</span> <span class="type">float</span></dt>
+<dd><p>Actual output sampling in metres.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_DALES_KNMI.html"><code>read_scenario_DALES_KNMI</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_DALES_KNMI.html"><code>read_scenario_DALES_KNMI</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_scenario_DALES_KNMI(
+    ncfile,
+    smp_out=500,
+    wind_adjustment_func=dummy_wind_adjustment,
+    SST0=292,
+    rot_angle=0,
+    add_margin=22e3,
+):
+    &quot;&quot;&quot;Read a KNMI DALES large-eddy-simulation wind scene.
+
+    Parameters
+    ----------
+    ncfile : str or os.PathLike
+        NetCDF file with ``U10``, ``V10``, ``w10``, ``latitude`` and
+        ``longitude`` on a cross-track grid.
+    smp_out : float, default=500
+        Target sampling in metres; data are smoothed and decimated to it.
+    wind_adjustment_func : callable, default=dummy_wind_adjustment
+        Function ``(u, v) -&gt; (u, v)`` applied to the wind components.
+    SST0 : float, default=292
+        Uniform sea-surface temperature in kelvin.
+    rot_angle : float, default=0
+        Rotation of the scene in degrees.
+    add_margin : float, default=22e3
+        Margin in metres padded with the mean wind around the scene.
+
+    Returns
+    -------
+    dic_out : dict
+        Scene with ``tsc`` (zero currents), ``wnd``, ``sst``, ``lon``, ``lat``,
+        ``grid_spacing`` and ``rot_angle``.
+    smp_out : float
+        Actual output sampling in metres.
+    &quot;&quot;&quot;
+    swind = xr.open_dataset(ncfile)
+    dx = 1e3 * (swind.cross_track.values[1] - swind.cross_track.values[0])
+    u = np.flip(np.transpose(swind.U10.values), axis=1)
+    v = np.flip(np.transpose(swind.V10.values), axis=1)
+    z = np.flip(np.transpose(swind.Wind_height.values), axis=1)
+    u, v = wind_adjustment_func(u, v)
+    w = np.flip(np.transpose(swind.w10.values), axis=1)
+    lat = np.flip(np.transpose(swind.latitude.values), axis=1)
+    lon = np.flip(np.transpose(swind.longitude.values), axis=1)
+    if int(np.floor(smp_out / dx)) &gt; 1:
+        # dec = int(np.floor(smp_out / dx))
+        dec = int(np.round(smp_out / dx))
+        smp_out = dec * dx
+        smp0 = int(dec / 2)
+        u = drtls.smooth(u, dec)
+        v = drtls.smooth(v, dec)
+        w = drtls.smooth(w, dec)
+        u = u[smp0:-1:dec, smp0:-1:dec]
+        v = v[smp0:-1:dec, smp0:-1:dec]
+        w = w[smp0:-1:dec, smp0:-1:dec]
+        lat = lat[smp0:-1:dec, smp0:-1:dec]
+        lon = lon[smp0:-1:dec, smp0:-1:dec]
+
+    if int(add_margin / smp_out) &gt; 0:
+        shp = u.shape
+        asmpl = int(add_margin / smp_out)
+        shp_out = (shp[0] + 2 * asmpl, shp[1] + 2 * asmpl)
+        u_ = np.zeros(shp_out) + np.mean(u)
+        u_[asmpl : asmpl + shp[0], asmpl : asmpl + shp[1]] = u
+        u = u_
+        v_ = np.zeros(shp_out) + np.mean(v)
+        v_[asmpl : asmpl + shp[0], asmpl : asmpl + shp[1]] = v
+        v = v_
+
+        lat_ = np.arange(shp_out[0]) * (lat[1, 0] - lat[0, 0])
+        lat = lat_.reshape((shp_out[0], 1)) + np.zeros_like(u) - lat_[asmpl] + lat[0, 0]
+        lon_ = np.arange(shp_out[1]) * (lon[0, 1] - lon[0, 0])
+        lon = lon_.reshape((1, shp_out[1])) + np.zeros_like(u) - lon_[asmpl] + lon[0, 0]
+
+    wind_v = np.stack([u, v], axis=-1)
+    tsc_v = np.zeros_like(wind_v)
+    sst = np.zeros_like(u) + SST0
+
+    if rot_angle != 0:
+        wind_v[np.isnan(wind_v)] = 0
+        tsc_v[np.isnan(tsc_v)] = 0
+        sst[np.isnan(sst)] = 25
+        wind_v = np.stack(
+            [
+                ndimage.rotate(wind_v[:, :, 0], rot_angle),
+                ndimage.rotate(wind_v[:, :, 1], rot_angle),
+            ],
+            axis=-1,
+        )
+        tsc_v = np.stack(
+            [
+                ndimage.rotate(tsc_v[:, :, 0], rot_angle),
+                ndimage.rotate(tsc_v[:, :, 1], rot_angle),
+            ],
+            axis=-1,
+        )
+        sst = ndimage.rotate(sst, rot_angle)
+        lat = ndimage.rotate(lat, rot_angle)
+        lon = ndimage.rotate(lon, rot_angle)
+        rot_m = np.array(
+            [
+                [np.cos(np.radians(rot_angle)), np.sin(np.radians(rot_angle))],
+                [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))],
+            ]
+        )
+        wind_v = np.einsum(&quot;lk,ijk-&gt;ijl&quot;, rot_m, wind_v)
+        tsc_v = np.einsum(&quot;lk,ijk-&gt;ijl&quot;, rot_m, tsc_v)
+
+    dic_out = {
+        &quot;tsc&quot;: tsc_v,
+        &quot;wnd&quot;: wind_v,
+        &quot;sst&quot;: sst,
+        &quot;lon&quot;: lon,
+        &quot;lat&quot;: lat,
+        &quot;grid_spacing&quot;: smp_out,
+        &quot;rot_angle&quot;: rot_angle,
+    }
+    return dic_out, smp_out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_scenario_swath · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenarios">stereoid.oceans.scene_preparation.read_scenarios</a></p>
+<h1><span class="kind">function</span> read_scenario_swath</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_scenario_swath(scene_file: str, par) -&gt; Tuple[dict, float]</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios.py#L126"><code>stereoid/oceans/scene_preparation/read_scenarios.py</code></a>, line 126</p>
+<section class="docstring">
+<p>Reads the inputs from a given input scene and swath parameters and returns a dictionary variables in the form that the workbench expects. Follows the conventions in &#x27;red_scenario_med&#x27;</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">par</span> <span class="type">cfg</span></dt>
+<dd><p>input config object</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[Dict[str, npt.NDArray], float]</span></dt>
+<dd><p>A dictionary containing cleaned input variables in the format expected by the workbench and the spatial sampling period of the output.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_swath.html"><code>read_scenario_swath</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_swath.html"><code>read_scenario_swath</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_to_swath.data2swath.html"><code>stereoid.oceans.scene_preparation.scene_to_swath.data2swath</code></a><span class="sum">Interpolates and rotates ocean and wind data to swath grid. It will fail if the swath does not cover the data area.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_scenario_swath(
+    scene_file: str, 
+    par
+    ) -&gt; Tuple[dict, float]:
+    &quot;&quot;&quot;Reads the inputs from a given input scene and swath parameters and returns a dictionary variables in the form
+    that the workbench expects. Follows the conventions in &#x27;red_scenario_med&#x27;
+
+    Parameters
+    ----------
+    par : cfg
+        input config object
+
+    Returns
+    -------
+    tuple[Dict[str, npt.NDArray], float]
+        A dictionary containing cleaned input variables in the format
+        expected by the workbench and the spatial sampling period of
+        the output.
+    &quot;&quot;&quot;
+
+    scene_file      = getattr(par,&#x27;scene_file&#x27;)
+    track           = int(getattr(par,&#x27;orbit_num&#x27;))
+    mode            = getattr(par,&#x27;mode&#x27;)
+    sys_cfg_file    = getattr(par,&#x27;mission_config_file&#x27;)
+    l1_resolution   = getattr(par,&#x27;l1_resolution&#x27;)
+    ascending       = getattr(par,&#x27;ascending&#x27;)
+    time            = datetime.datetime.strptime(getattr(par,&#x27;time&#x27;),&#x27;%Y-%m-%dT%H:%M&#x27;)
+    
+    print(&#x27;Reading scene data from&#x27;, scene_file)
+    data_in         = xr.open_dataset(scene_file)
+    if &quot;time&quot; in data_in.dims:
+        data_in     = data_in.sel(time=time)
+   
+    # Cut out swath of the given orbit, resample, and rotate
+    scene           = data2swath(sys_cfg_file, data_in, track, grg_smp=l1_resolution, ascending=ascending, mode=mode)
+    
+    # Currents are not always provided
+    if &#x27;tsc_u&#x27; not in scene.data_vars:
+        Warning(&#x27;No current data found!&#x27;)
+        scene[&#x27;tsc_u&#x27;] = scene[&#x27;wnd_u&#x27;] * 0.0
+        scene[&#x27;tsc_v&#x27;] = scene[&#x27;wnd_v&#x27;] * 0.0
+    
+    # Convert U10 to U10s
+    # scene[&#x27;wnd_u&#x27;]  = scene[&#x27;wnd_u&#x27;] - scene[&#x27;tsc_u&#x27;]
+    # scene[&#x27;wnd_v&#x27;]  = scene[&#x27;wnd_v&#x27;] - scene[&#x27;tsc_v&#x27;]
+    
+    #FIXME: In the future, just return this xarray. For now convert to dictionary to match the other model readers
+    wnd_u           = scene[&#x27;wnd_u&#x27;].values
+    wnd_v           = scene[&#x27;wnd_v&#x27;].values
+    tsc_u           = scene[&#x27;tsc_u&#x27;].values
+    tsc_v           = scene[&#x27;tsc_v&#x27;].values
+    lat             = scene[&#x27;lat&#x27;].values
+    lon             = scene[&#x27;lon&#x27;].values
+    rot_angle       = scene[&#x27;rot_angle&#x27;].values
+
+    dic_out = {
+        &#x27;wnd&#x27;: np.stack([wnd_u,wnd_v],axis=-1),
+        &#x27;tsc&#x27;: np.stack([tsc_u,tsc_v],axis=-1),
+        &#x27;lon&#x27;: lon, 
+        &#x27;lat&#x27;: lat,
+        &#x27;az&#x27;: scene.az.values,
+        &#x27;grg&#x27;: scene.grg.values,
+        &#x27;grid_spacing&#x27;: l1_resolution,
+        &#x27;rot_angle&#x27;: rot_angle}
+    
+    # Sea surface temperature
+    if &#x27;sst&#x27; in scene.data_vars:    
+        sst = scene[&#x27;sst&#x27;].values
+        dic_out |= {&#x27;sst&#x27;: sst}
+    
+    # Wave model wave breaking probability/fraction
+    if &#x27;wave_breaking&#x27; in scene.data_vars:
+        wave_breaking = scene[&#x27;wave_breaking&#x27;].values
+        dic_out |= {&#x27;wave_breaking&#x27;: wave_breaking}
+        
+    # Water depth
+    if &#x27;depth&#x27; in scene.data_vars:
+        depth = scene[&#x27;depth&#x27;].values
+        dic_out |= {&#x27;depth&#x27;: depth}
+    
+    return dic_out, l1_resolution</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

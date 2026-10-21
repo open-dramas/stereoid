@@ -51,13 +51,13 @@ def run_spectra_SWB(
     u10: float, 
     phi_w: float, 
     num_looks: int,
-    k_r: float, 
+    k_r: float,
+    k_p: float, 
     cross: Optional[bool] = True,
     noise: Optional[bool] = True,
     pol: str = "V",
     polbase = ['m', 'M'],
     nord: Optional[int] = 5,
-    fetch: Optional[float] = 100E3,
     short_wave_spec_type: Optional[str] = 'polar'):
     """
 
@@ -78,6 +78,10 @@ def run_spectra_SWB(
         this is a non-local mean wind direction
     num_looks: int
         number of looks
+    k_r: float
+        radar wavenumber (rad/m)
+    k_p: float
+        spectral peak wavenumber (rad/m)
     cross = True: bool
         compute cross-spectra or not (1, 0)
     noise = True: bool
@@ -140,78 +144,49 @@ def run_spectra_SWB(
     
     # FIXME: this wrapper implicitely assumes 'V' as transmit pol
     if short_wave_spec_type == 'polar':
-        S_ku = copy.deepcopy(short_waves["S"])
-        k_ku = copy.deepcopy(short_waves["k"])
-        phi_ku = copy.deepcopy(short_waves["phi"])
+        S_ku = short_waves["S"]
+        k_ku = short_waves["k"]
+        phi_ku = short_waves["phi"]
     else:
-        S_ku = copy.deepcopy(short_waves["S"])
-        kx_ku = copy.deepcopy(short_waves["k_x"])
-        ky_ku = copy.deepcopy(short_waves["k_y"])
-    S = copy.deepcopy(long_waves["S"])
-    kx = copy.deepcopy(long_waves["k_x"])
-    ky = copy.deepcopy(long_waves["k_y"])
+        S_ku = short_waves["S"]
+        kx_ku = short_waves["k_x"]
+        ky_ku = short_waves["k_y"]
+    S = long_waves["S"]
+    kx = long_waves["k_x"]
+    ky = long_waves["k_y"]
 
 
     # compute monostatic transfer functions and the scattering components (I think we can do this in the bistatic way)
     # the scattering components are required to weight the RAR transfer functions
-    if short_wave_spec_type == 'polar':
-        # scattering coefficients (and Doppler, not required)
-        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(
-            S_ku, 
-            k_ku, 
-            phi_ku,
-            phi_w,
-            obsgeo_angles, 
-            u10,
-            fetch,
-            pol=pol,
-            k_r=k_r,
-            degrees=False)
+    # scattering coefficients (and Doppler, not required)
+    # S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, degrees=True, u10_local=0, pol="V", S_q=None
+    
+    s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(
+        S_ku, 
+        k_ku, 
+        phi_ku,
+        phi_w,
+        obsgeo_angles, 
+        u10,
+        k_p,
+        pol=pol,
+        k_r=k_r,
+        degrees=False)
 
-        # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(
-            kx, 
-            ky, 
-            theta_t=inc_m, 
-            theta_r=inc_m,
-            alpha=0., 
-            k_r=k_r,
-            mtf='RIM2023',
-            S_ku=S_ku,
-            k_ku=k_ku,
-            phi_ku=phi_ku,
-            phi_w=phi_w, 
-            u10=u10)
-    else:
-        # scattering coefficients (and Doppler, not required)
-        s_mono, d_mono, q = wrappers.backscatter_Doppler_mono(  
-            S_ku, 
-            kx_ku, 
-            ky_ku,
-            dks_ku, 
-            phi_w,
-            obsgeo_angles, 
-            u10,
-            fetch=fetch,
-            k_r=k_r,
-            pol=pol,
-            degrees=False)
-
-        # compute RAR transfer functions
-        T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist(
-            kx, 
-            ky, 
-            theta_t=inc_m, 
-            theta_r=inc_m,
-            alpha=0., 
-            k_r=k_r,
-            mtf='RIM2023',
-            S_ku=S_ku,
-            kx_ku=kx_ku,
-            ky_ku=ky_ku, 
-            dks_ku=dks_ku,
-            phi_w=phi_w, 
-            u10=u10)
+    # compute RAR transfer functions
+    T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(
+        kx, 
+        ky, 
+        theta_t=inc_m, 
+        theta_r=inc_m,
+        alpha=0., 
+        k_r=k_r,
+        mtf='RIM2023',
+        S_ku=S_ku,
+        k_ku=k_ku,
+        phi_ku=phi_ku,
+        phi_w=phi_w, 
+        u10=u10)
 
 
 
@@ -320,12 +295,12 @@ def run_spectra_SWB(
         phi_w,
         num_looks, 
         Rt,
-        k_r=k_r,
+        k_r,
+        k_p,
         cross=cross, 
         noise=noise, 
         nord=nord,
-        magic_num=100, 
-        fetch=fetch,
+        magic_num=100,
         pol=pol, 
         rxpol=polbase)
     
@@ -360,18 +335,18 @@ def run_spectra_SWB(
         phi_w,
         num_looks, 
         Rt,
-        k_r=k_r,
+        k_r,
+        k_p,
         cross=cross, 
         noise=noise, 
         nord=nord,
-        magic_num=100, 
-        fetch=fetch,
+        magic_num=100,
         pol=pol, 
         rxpol=polbase)
     
     # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
-    sigma_Cm = np.real(sigma_Cm)
-    sigma_CM = np.real(sigma_CM)
+    sigma_Dm = np.real(sigma_Dm)
+    sigma_DM = np.real(sigma_DM)
     
     SAR_cospectra["HB"][polbase[0]] = Dm
     SAR_cospectra["HB"][polbase[1]] = DM
@@ -406,28 +381,84 @@ def func_spectrum(
     n: int,
     Rt: float,
     k_r,
+    k_p,
     cross: Optional[bool] = True, 
     noise: Optional[bool] = True,
     nord: Optional[int] = 4, 
     magic_num: Optional[float] = 100,
     pol: Optional[str] = 'V', 
     rxpol: Optional[list] = ['m', 'M'],
-    fetch: Optional[float] = 100E3, 
     short_wave_spec_type: Optional[str] = 'polar'):
+    """Simulate SAR co- and cross-spectra for one bistatic companion.
+
+    Parameters
+    ----------
+    obs_geo_x : ObsGeo
+        Companion observation geometry.
+    inc_m : float
+        Incidence angle of the transmitter in radians.
+    obsgeo_angles : ObsGeoAngles
+        Monostatic observation angles of the pixel.
+    long_waves : dict
+        Long-wave spectrum ``S`` on the Cartesian grid ``k_x``, ``k_y``.
+    short_waves : dict
+        Short-wave spectrum ``S``, on polar ``k``/``phi`` or Cartesian grids
+        depending on ``short_wave_spec_type``.
+    nwnd_local : float
+        Local wind speed in metres per second.
+    phi_w : float
+        Wind direction in radians.
+    n : int
+        Number of looks used for the spectral noise.
+    Rt : float
+        Transmitter slant range in metres.
+    k_r : float
+        Radar wavenumber in rad/m.
+    k_p : float
+        Peak wavenumber of the long-wave spectrum in rad/m.
+    cross : bool, default=True
+        Also compute cross-spectra.
+    noise : bool, default=True
+        Add simulated spectral noise.
+    nord : int, default=4
+        Expansion order passed to ``SAR_spec_bist``.
+    magic_num : float, default=100
+        Scaling between RAR transfer-function magnitude and the phase used in
+        the polarimetric combination.
+    pol : str, default='V'
+        Transmit polarization.
+    rxpol : list of str, default=['m', 'M']
+        Receive polarization basis.
+    short_wave_spec_type : str, default='polar'
+        ``'polar'`` or Cartesian short-wave spectrum.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        ``(Bm, BM, Bm_cr, BM_cr, sigma_m, sigma_M, Bm_nf, BM_nf, Bm_cr_nf,
+        BM_cr_nf)``: co-spectra and cross-spectra in the ``m`` and ``M``
+        receive channels, the spectral noise standard deviations (zeros when
+        ``noise`` is False), and the noise-free versions of each spectrum.
+
+    The short-wave spectrum is rotated into the monostatic-equivalent frame,
+    RAR transfer functions are combined polarimetrically into bistatic
+    transfer functions, and the spectra follow from the covariance functions
+    via ``SAR_spec_bist``.
+    """
     
-    S = copy.deepcopy(long_waves["S"])
-    kx = copy.deepcopy(long_waves["k_x"])
-    ky = copy.deepcopy(long_waves["k_y"])
+    S = long_waves["S"]
+    kx = long_waves["k_x"]
+    ky = long_waves["k_y"]
     
     if short_wave_spec_type == 'polar':
-        S_ku = copy.deepcopy(short_waves["S"])
-        k_ku = copy.deepcopy(short_waves["k"])
-        phi_ku = copy.deepcopy(short_waves["phi"])
+        S_ku = short_waves["S"]
+        k_ku = short_waves["k"]
+        phi_ku = short_waves["phi"]
     else:
-        S_ku = copy.deepcopy(short_waves["S"])
-        kx_ku = copy.deepcopy(short_waves["k_x"])
-        ky_ku = copy.deepcopy(short_waves["k_y"])
-        dks_ku = copy.deepcopy(short_waves["dks"])
+        S_ku = short_waves["S"]
+        kx_ku = short_waves["k_x"]
+        ky_ku = short_waves["k_y"]
+        dks_ku = short_waves["dks"]
 
     # angles and ranges
     Rr = obs_geo_x.swth_geo.inc2r_r(inc_m)
@@ -449,62 +480,32 @@ def func_spectrum(
     obsgeo_me = ObsGeoAngles(inc_me_x, None, alpha_rot_x)
     k_rx = k_r * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
 
-    if short_wave_spec_type == 'polar':
-        s_me, d_bi = wrappers.backscatter_Doppler_monoeq_polar(
-            S_ku_rot, 
-            k_ku, 
-            phi_ku, 
-            phi_w, 
-            obsgeo_me, 
-            obsgeo_angles,
-            nwnd_local, 
-            fetch, 
-            pol, 
-            k_r=k_rx, 
-            degrees=False)
-        
-        _res = transfer_func_RAR_bist_polar(
-            kx, 
-            ky, 
-            inc_m, 
-            inc_b_x, 
-            bist_ang_x,
-            k_r=k_rx,
-            mtf='RIM2023', 
-            S_ku=S_ku_rot, 
-            k_ku=k_ku,
-            phi_ku=phi_ku, 
-            phi_w=phi_w, 
-            u10=nwnd_local)
-    else:
-        s_me, d_bi = wrappers.backscatter_Doppler_monoeq(
-            S_ku_rot, 
-            kx_ku, 
-            ky_ku, 
-            dks_ku, 
-            phi_w, 
-            obsgeo_me, 
-            obsgeo_angles,
-            nwnd_local, 
-            fetch, 
-            pol, 
-            k_r=k_rx, 
-            degrees=False)
-        
-        _res = transfer_func_RAR_bist(
-            kx, 
-            ky, 
-            inc_m, 
-            inc_b_x, 
-            bist_ang_x,
-            k_r=k_rx,
-            mtf='RIM2023', 
-            S_ku=S_ku_rot, 
-            kx_ku=kx_ku,
-            ky_ku=ky_ku, 
-            dks_ku=dks_ku, 
-            phi_w=phi_w, 
-            u10=nwnd_local)
+    s_me, d_bi = wrappers.backscatter_Doppler_monoeq_polar(
+        S_ku_rot, 
+        k_ku, 
+        phi_ku, 
+        phi_w, 
+        obsgeo_me, 
+        obsgeo_angles,
+        nwnd_local, 
+        k_p, 
+        pol, 
+        k_r=k_rx, 
+        degrees=False)
+    
+    _res = transfer_func_RAR_bist_polar(
+        kx, 
+        ky, 
+        inc_m, 
+        inc_b_x, 
+        bist_ang_x,
+        k_r=k_rx,
+        mtf='RIM2023', 
+        S_ku=S_ku_rot, 
+        k_ku=k_ku,
+        phi_ku=phi_ku, 
+        phi_w=phi_w, 
+        u10=nwnd_local)
 
     # compute RAR transfer functions
     msg = f'angles inc {np.degrees(inc_m):.3f}, inc_b {np.degrees(inc_b_x):.3f}, bist_ang {np.degrees(bist_ang_x):.3f}'
@@ -1181,6 +1182,35 @@ def corr_func_bist(waves: dict, T_I, theta_t, theta_r, alpha, R_t, R_r,
 def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
                   rho_xy, rho_yx, kx, ky, al=1, be=0,
                   we=1, ord=4):
+    """Compute a SAR image spectrum from the bistatic covariance functions.
+
+    Parameters
+    ----------
+    rho_II, rho_yy, rho_xx : numpy.ndarray
+        Auto-covariance functions of the RAR intensity and of the along-track
+        (y) and cross-track (x) velocity-bunching displacements.
+    rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx : numpy.ndarray
+        Cross-covariance functions between intensity and displacements.
+    kx, ky : numpy.ndarray
+        2-D cross- and along-track wavenumber grids in rad/m.
+    al : float, default=1
+        Inflation factor of the azimuth cut-off.
+    be : float, default=0
+        Additive term of the azimuth cut-off.
+    we : float, default=1
+        Weight of the RAR intensity term.
+    ord : int, default=4
+        Order of the series expansion of the non-linear mapping.
+
+    Returns
+    -------
+    numpy.ndarray
+        Complex SAR image spectrum on the ``kx``, ``ky`` grid.
+
+    The non-linear spectral mapping (Krogstad et al., 1994; Engen and Johnsen,
+    1995) is evaluated with a truncated Taylor expansion of the displacement
+    terms, so each term needs only one FFT.
+    """
     # rho_ab: (co)variance functions
     # kx, ky: 2D waveform grid (cross and along)
     # al: cut-off inflation parameter
@@ -1509,6 +1539,21 @@ def cutoff_and_macs(
 
 
 def fit_cut_off(y, *p):
+    """Gaussian model of a normalized correlation function for cut-off fitting.
+
+    Parameters
+    ----------
+    y : numpy.ndarray
+        Along-track lag in metres.
+    *p : float
+        Centre lag ``y0`` and cut-off wavelength ``la``.
+
+    Returns
+    -------
+    numpy.ndarray
+        ``exp(-pi**2 * (y - y0)**2 / la**2)``, for use with
+        ``scipy.optimize.curve_fit``.
+    """
     y0, la = p
     return np.exp(-np.pi ** 2 * (y - y0) ** 2 / (la ** 2))
 

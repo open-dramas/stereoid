@@ -13,10 +13,25 @@ warnings.simplefilter(action="ignore", category=RuntimeWarning)
 
 
 def read_scenario_California(matfile: str, smp_out = 1e3, rot_angle = 0):
-    """
-    Read tsc and wind from mat file (in Claudia Pasquero's format)
-    :param matfile:
-    :return: dic
+    """Read wind, surface-current, and ancillary fields from a California MAT file.
+
+    Parameters
+    ----------
+    matfile : str
+        Path to the input MATLAB scene file.
+    smp_out : float, default=1000
+        Output grid spacing in metres; ``None`` retains the native spacing.
+    rot_angle : float, default=0
+        Counter-clockwise scene rotation angle in degrees.
+
+    Returns
+    -------
+    tuple[dict, float]
+        A dictionary of wind, current, SST, longitude, and latitude arrays,
+        plus the output grid spacing in metres.
+
+    The reader converts wind stress to wind speed, resamples the source fields,
+    and rotates the scene and vector components when requested.
     """
     scn = spio.loadmat(matfile)
     # crop data to get same dimension for both u and v
@@ -91,7 +106,9 @@ def read_scenario_California(matfile: str, smp_out = 1e3, rot_angle = 0):
                           [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
         wind_v = np.einsum("lk,ijk->ijl", rot_m, wind_v)
         tsc_v = np.einsum("lk,ijk->ijl", rot_m, tsc_v)
+        
         # FIXME: temporary insertion
+        # PC: keeping this in for compatibility with previous runs. 
         wind_v=wind_v+tsc_v
     
     dic_out = {
@@ -105,76 +122,3 @@ def read_scenario_California(matfile: str, smp_out = 1e3, rot_angle = 0):
     }
     
     return dic_out, smp_out
-
-
-if __name__ == '__main__':
-    main_dir = "/Users/plopezdekker/Documents/WORK/STEREOID"
-    pardir = os.path.join(main_dir, 'PAR')
-    datadir = '/Users/plopezdekker/Documents/WORK/STEREOID/DATA/Ocean/Scenarios'
-    # scn_file = 'sample_sfc_velocity_wind.mat
-    scn_file = 'California/ocean_lionel.mat'
-    dic_out, dx = read_scenario_California(os.path.join(datadir, scn_file), smp_out=1e3)
-    sst = dic_out['sst']
-    wind = dic_out['wnd']
-    tsc = dic_out['tsc']
-
-    # %%
-    plt.figure()
-    plt.imshow(sst, origin='lower')
-    plt.colorbar()
-    sst.min()
-    # %%
-    tsc, wind, sst, dx = read_scenario_California(os.path.join(datadir, scn_file), smp_out=1e3, rot_angle=-10)
-    sst = dic_out['sst']
-    wind = dic_out['wnd']
-    tsc = dic_out['tsc']
-    plt.figure()
-    plt.imshow(sst, origin='lower')
-    plt.colorbar()
-    sst.min()
-    # %%
-    scn = 0
-    # scn = spio.loadmat(os.path.join(datadir, scn_file))
-    mtsc = np.linalg.norm(tsc, axis=-1)
-    # mtsc = np.sqrt(scn['usfc']**2 + scn['vsfc']**2)
-    mwind = np.linalg.norm(wind, axis=-1)
-    # mwind = np.sqrt(scn['uwind'] ** 2 + scn['vwind'] ** 2)
-    # vorticity
-    # rough
-    dy = dx
-    xs = dx * np.arange(tsc.shape[1])
-    ys = dy * np.arange(tsc.shape[0])
-    dvtsc_dy, dvtsc_dx = np.gradient(tsc[:, :, 1], dy, dx)
-    dutsc_dy, dutsc_dx = np.gradient(tsc[:, :, 0], dy, dx)
-    vort_tsc = dvtsc_dx - dutsc_dy
-    div_tsc = dutsc_dx + dvtsc_dy
-
-    plt.figure()
-    strm_tsc = plt.streamplot(xs / 1e3, ys / 1e3,
-                              tsc[:, :, 0], tsc[:, :, 1],
-                              color=mtsc, cmap='viridis_r')
-    plt.colorbar(strm_tsc.lines)
-    plt.figure()
-
-    strm_wind = plt.streamplot(xs / 1e3, ys / 1e3,
-                               wind[:, :, 0], wind[:, :, 1],
-                               color=mwind, cmap='viridis_r')
-    plt.colorbar(strm_wind.lines)
-
-    vort_tsc = np.ma.masked_invalid(vort_tsc)
-    plt.figure()
-    plt.imshow(vort_tsc, origin='lower',
-               extent=[xs[0] / 1e3, xs[-1]/1e3, ys[0] / 1e3, ys[-1] / 1e3],
-               vmin=-np.max(np.abs(vort_tsc))/4, vmax=np.max(np.abs(vort_tsc))/4,
-               cmap='bwr')
-    plt.title("TSC vorticity")
-    plt.colorbar()
-
-    div_tsc = np.ma.masked_invalid(div_tsc)
-    plt.figure()
-    plt.imshow(div_tsc, origin='lower',
-               extent=[xs[0] / 1e3, xs[-1]/1e3, ys[0] / 1e3, ys[-1] / 1e3],
-               vmin=-np.max(np.abs(div_tsc)), vmax=np.max(np.abs(div_tsc)),
-               cmap='bwr')
-    plt.title("TSC divergence")
-    plt.colorbar()

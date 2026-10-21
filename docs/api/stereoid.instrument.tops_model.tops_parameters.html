@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tops_parameters · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a></p>
+<h1><span class="kind">function</span> tops_parameters</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def tops_parameters(latitude: npt.ArrayLike, par_file_path: Path, burst_duration: float = BURST_DURATION, burst_overlap: float = BURST_OVERLAP) -&gt; TOPSParameters</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L680"><code>stereoid/instrument/tops_model.py</code></a>, line 680</p>
+<section class="docstring">
+<p>Build TOPS burst geometry and timing parameters for a latitude track.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">latitude</span> <span class="type">numpy.typing.ArrayLike</span></dt>
+<dd><p>Latitude samples along the processed track, in degrees.</p></dd>
+<dt><span class="pname">par_file_path</span> <span class="type">str or pathlib.Path</span></dt>
+<dd><p>Path to the mission configuration file.</p></dd>
+<dt><span class="pname">burst_duration</span> <span class="type">float, default=BURST_DURATION</span></dt>
+<dd><p>Duration of each burst in seconds.</p></dd>
+<dt><span class="pname">burst_overlap</span> <span class="type">float, default=BURST_OVERLAP</span></dt>
+<dd><p>Temporal overlap between adjacent bursts in seconds.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">TOPSParameters</span></dt>
+<dd><p>Burst lengths, overlap, incidence angles, slant ranges, and timing values required by the TOPS acquisition model.</p></dd>
+</dl>
+<p>The function derives ground speed and slant-range geometry from the orbit configuration and the supplied track latitudes.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.tops_parameters.html"><code>tops_parameters</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TOPSParameters.html"><code>stereoid.instrument.tops_model.TOPSParameters</code></a><span class="sum">A class to store the TOPS burst parameters</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def tops_parameters(
+    latitude: npt.ArrayLike,
+    par_file_path: Path,
+    burst_duration: float = BURST_DURATION,
+    burst_overlap: float = BURST_OVERLAP,
+) -&gt; TOPSParameters:
+    &quot;&quot;&quot;Build TOPS burst geometry and timing parameters for a latitude track.
+
+    Parameters
+    ----------
+    latitude : numpy.typing.ArrayLike
+        Latitude samples along the processed track, in degrees.
+    par_file_path : str or pathlib.Path
+        Path to the mission configuration file.
+    burst_duration : float, default=BURST_DURATION
+        Duration of each burst in seconds.
+    burst_overlap : float, default=BURST_OVERLAP
+        Temporal overlap between adjacent bursts in seconds.
+
+    Returns
+    -------
+    TOPSParameters
+        Burst lengths, overlap, incidence angles, slant ranges, and timing
+        values required by the TOPS acquisition model.
+
+    The function derives ground speed and slant-range geometry from the orbit
+    configuration and the supplied track latitudes.
+    &quot;&quot;&quot;
+    par_data    = cfg.ConfigFile(par_file_path)
+    swath       = d_swath_geo.SingleSwath(par_file=par_file_path, orb_type=&quot;sunsync&quot;)
+    qgeo        = d_geo.QuickRadarGeometry(swath.Horb, degrees=False)
+    # Local earth radius at near range over an entire orbit
+    r_e         = linalg.norm(swath.xyz[swath.asc_idx[0] : swath.asc_idx[-1], 0], axis=1) 
+    cs          = CubicSpline(swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0], r_e)
+    r_e         = cs(latitude)
+    inc_near    = np.deg2rad(par_data.IWS.inc_near)
+    inc_far     = np.deg2rad(par_data.IWS.inc_far)
+    n           = np.sqrt(d_constants.gm_earth / swath.a**3)
+    theta_l     = qgeo.inc_to_look(inc_near[0])
+    beta        = inc_near[0] - theta_l
+    v_g         = r_e * n * np.cos(beta)
+    v_s         = np.linalg.norm(swath.v_ecef[swath.asc_idx[0] : swath.asc_idx[-1]], axis=1)
+    cs          = CubicSpline(swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0], v_s)
+    v_s         = cs(latitude)
+    v_r         = np.sqrt(v_s * v_g)
+    mean_ground_rectilinear_v = np.mean(v_r)
+    burst_length    = mean_ground_rectilinear_v * burst_duration
+    overlap_length  = mean_ground_rectilinear_v * burst_overlap
+    nr_of_bursts    = 8
+    
+    # Calculate slant range
+    cs = CubicSpline(
+        swath.lats[swath.asc_idx[0] : swath.asc_idx[-1], 0],
+        swath.R[swath.asc_idx[0] : swath.asc_idx[-1], 0],
+    )
+    r_s = cs(latitude)
+    
+    return TOPSParameters(
+        burst_length,
+        overlap_length,
+        burst_duration,
+        burst_overlap,
+        nr_of_bursts,
+        inc_near,
+        inc_far,
+        r_s,
+        par_data.IWS.burst_length,
+    )</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

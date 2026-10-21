@@ -1,9 +1,9 @@
 import logging
 from collections import namedtuple
-from typing import Tuple, Optional
+from typing import Tuple
 
 import numpy as np
-from scipy import signal
+from scipy.integrate import trapezoid
 import xarray as xr
 from scipy.ndimage import zoom
 from scipy.ndimage import gaussian_filter
@@ -14,6 +14,7 @@ from drama.io import cfg as cfg
 from drama.performance.sar import SARModeFromCfg, AASRdata
 from drama.geo.bistatic_pol import CompanionPolarizations
 
+import stereoid.oceans.waves.wave_spectra as wave_spectra
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.forward_models.wrappers as wrappers
@@ -61,52 +62,46 @@ def backscatter_doppler(
     ws,
     model,
     obs_geo_trio,
-    mod_transfer,
     wn,
     fetch,
     par,
 ):
-    """Polarimetric bistatic backscatter and Doppler
-    Parameters:
-    -----------
-    ws: wavespectra
-        Wave spectra object from SWAN or None
-    Model data: dict
-        Model dict that contains tsc_u, tsc_v, wnd_u, wnd_v, wnd_norm, wnd_dir
-                                 sst, anomalies,
-    obs_geo: ObsGeo
-        Geometry of Sentinel1, Companions
-    mod_transfer: dict
-        Modulation transfer function
-    wn: dict
-        Wave number
-    txpol = 'V': str
-        polarization of Sentinel1
-    rxpol = 'mM': str
-        polarization of companions
-    swell = True: bool
-        Compute swell
-    spec_type = "SWAN": str
-        Spectrum type, SWAN or LUT
-    progress_bar = True: bool
-        Activate / deactivate progress bar
-    fetch = None: float
-        Fetch length in m (for LUT generation)
-    k_l = None: float
-        Separating wave number for merging the long and short wave spectra.
-    f0 = 5.45e9: float
-        Radar centre frequency
+    """Simulate polarimetric bistatic backscatter, covariance, and Doppler.
+
+    Parameters
+    ----------
+    ws : xarray.Dataset or None
+        Long-wave spectrum dataset.
+    model : dict
+        Prepared wind, current, location, and gradient scene fields.
+    obs_geo_trio : ObsGeoTrio
+        Sentinel-1 and companion observation geometries.
+    mod_transfer : dict
+        Short-wave modulation transfer functions.
+    wn : dict
+        Wavenumber grid used to evaluate each local spectrum.
+    fetch : float or None
+        Fetch override for LUT runs; regular runs estimate fetch from the
+        input wave spectrum.
+    par : drama.io.cfg.ConfigFile
+        Forward-model settings, including polarizations and spectral choices.
+
+    Returns
+    -------
+    xarray.Dataset
+        Noise-free L1b variables and coordinates, including NRCS, covariance,
+        Doppler, wave-breaking fraction, and estimated fetch and wave height.
+
+    The function evaluates a local wave spectrum at each valid scene pixel,
+    applies monostatic and bistatic scattering models, and assembles L1b data.
     """
     # TODO: The wrappers should go to the forward_models directory, as they are part of the RIM
     
     f0                      = getattr(par,'f0')
     txpol                   = getattr(par,'txpol')
     rxpol                   = getattr(par,'rxpolbase')
-    swell                   = False
     spec_type               = getattr(par,'spec_type_doppler_backscatter')
     spec_model              = getattr(par,'spec_model')
-    short_wave_spec_type    = 'polar'
-    # fetch                   = getattr(par,'fetch')
     k_l                     = getattr(par,'k_l')
     add_current_Doppler     = getattr(par,'add_current_Doppler')
     progress_bar            = getattr(par,'progress_bar')
@@ -129,38 +124,50 @@ def backscatter_doppler(
     dopd  = {"S1": {}, "HA": {}, "HB": {}}
     geom  = {"S1": {}, "HA": {}, "HB": {}}
     covd  = {
-        "S1": np.zeros(SHP, dtype=complex),
-        "HA": np.zeros(SHP, dtype=complex),
-        "HB": np.zeros(SHP, dtype=complex),
+        "S1": np.full(SHP, np.nan + 1j*np.nan, dtype=complex),
+        "HA": np.full(SHP, np.nan + 1j*np.nan, dtype=complex),
+        "HB": np.full(SHP, np.nan + 1j*np.nan, dtype=complex),
+    }
+    xdop = {
+        "S1": np.full(SHP, np.nan),
+        "HA": np.full(SHP, np.nan),
+        "HB": np.full(SHP, np.nan),
     }
     
     for key in nrcsd.keys():
         geom[key] = {"incidence": np.zeros((SHP[0])), "other": np.zeros((SHP[0]))}
         if key == "S1":
-            # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
-            nrcsd[key] = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
-            dopd[key]  = {"H": np.zeros(SHP), "V": np.zeros(SHP)}
+            # Here for now I chose to use H/V for S1, but we could also just stay with m (=H) and M (=V)
+            nrcsd[key] = {"H": np.full(SHP, np.nan), "V": np.full(SHP, np.nan)}
+            dopd[key]  = {"H": np.full(SHP, np.nan), "V": np.full(SHP, np.nan)}
         else:
-            nrcsd[key] = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
-            dopd[key]  = {polbase[0]: np.zeros(SHP), polbase[1]: np.zeros(SHP)}
+            nrcsd[key] = {polbase[0]: np.full(SHP, np.nan), polbase[1]: np.full(SHP, np.nan)}
+            dopd[key]  = {polbase[0]: np.full(SHP, np.nan), polbase[1]: np.full(SHP, np.nan)}
+        
 
-    # Change reference for direction of waves from SWAN:
-    nwnd_mean = np.mean(model["wnd_norm"])
     tools.print_info_spec(spec_type)
     (obs_geo_concordia, obs_geo_discordia) = (obs_geo_trio.concordia,obs_geo_trio.discordia)
+    Hs = np.full(SHP, np.nan)
     
-    inc_out = np.zeros((SHP[1]))
-    Hs      = np.zeros(SHP)
+    # Peak wavenumber. Will be determined by compute_spec based on input wave spectrum
+    # In LUT mode, k_p is determined by the input fetch
+    k_p = np.full(SHP, np.nan)
     
     if spec_model != 'LUT':
-        fetch   = np.zeros(SHP)
+        fetch   = np.full(SHP, np.nan)
     else:
         fetch   = np.ones(SHP) * fetch
     
     # loop over all pixels
-    # goes over each column (x-direction)
+    # goes over each column (constant range)
     k0 = np.pi * 2 * f0 / co.c
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
+        
+        # Detect which pixels are valid in this column
+        valid_i = np.flatnonzero(np.isfinite(model["wnd_norm"][:, j]))
+
+        if valid_i.size == 0:
+            continue
 
         # we use the griddata interpolator to rotate the spectrum
         # in azimuth this is always more-or-less the same, so we can use the same indices
@@ -172,38 +179,28 @@ def backscatter_doppler(
         # for both the trailing and heading satellite we compute the monostatic equivalent geometry
         # this is required for the correct computation of backscatter and Doppler (which includes a rotation of the spectrum)
         # relevant variables are:
-        # - 'bistatic_angle_me(_d)': wrongly named, it is the angle between the ground-range direction and 'cross-track'
-        # - 'inc_me(_d)': monostatic equivalent incidence angle
+        # - 'bistatic_angle_me_c/d': wrongly named, it is the angle between the ground-range direction and 'cross-track'
+        # - 'inc_me_c/d': monostatic equivalent incidence angle
         # - 'kr_c/d': the effective range-projected wavelength (will not change too much)
         inc_tx = obs_geo_c_angles_j.inc_m
         
         # HA/Concordia (leading): monstatic equivalent angles and wavenumbers
-        inc_me = obs_geo_concordia.swth_geo.inc2me_inc(inc_tx)
-        
-        if short_wave_spec_type != 'polar':
-            bistatic_angle_me, vtx_h, wts_h = rotation_companion(obs_geo_concordia, inc_tx,  wn)
-        else:
-            inc_rx              = obs_geo_c_angles_j.inc_b
-            bist_ang            = obs_geo_c_angles_j.bist_ang
-            bistatic_angle_me   = np.arctan2(np.sin(bist_ang) * np.sin(inc_rx), (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
-        
-        obs_geo_me_angles   = ObsGeoAngles(inc_me, None, bistatic_angle_me)
+        inc_me_c            = obs_geo_concordia.swth_geo.inc2me_inc(inc_tx)
+        inc_rx              = obs_geo_c_angles_j.inc_b
+        bist_ang            = obs_geo_c_angles_j.bist_ang
+        bistatic_angle_me_c = np.arctan2(np.sin(bist_ang) * np.sin(inc_rx), (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
+        obs_geo_me_angles_c = ObsGeoAngles(inc_me_c, None, bistatic_angle_me_c)
         kr_c                = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
         
         # HB/Discordia (trailing): monstatic equivalent angles and wavenumbers
-        inc_me_d = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx)
-        
-        if short_wave_spec_type != 'polar':
-            bistatic_angle_me_d, vtx_t, wts_t = rotation_companion(obs_geo_discordia, inc_tx,  wn)
-        else:
-            inc_rx              = obs_geo_d_angles_j.inc_b
-            bist_ang            = obs_geo_d_angles_j.bist_ang
-            bistatic_angle_me_d = np.arctan2(np.sin(bist_ang) * np.sin(inc_rx), (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
-        
+        inc_me_d            = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx)
+        inc_rx              = obs_geo_d_angles_j.inc_b
+        bist_ang            = obs_geo_d_angles_j.bist_ang
+        bistatic_angle_me_d = np.arctan2(np.sin(bist_ang) * np.sin(inc_rx), (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
         obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
         kr_d                = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
 
-        for i in range(0, SHP[0]):  # goes over each row (y-direction)
+        for i in valid_i:  # goes over each valid pixel (y-direction)
 
             # Local wind
             wnd_dir     = model["wnd_dir"][i, j]
@@ -214,7 +211,8 @@ def backscatter_doppler(
                 if 'lat' in ws.dims:
                     E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
                 elif 'lat' in ws.coords:
-                    E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
+                    interp = spec_tools.SpectralInterpolator(ws, k=3)
+                    E = interp(model['lat'][i, j].item(),model['lon'][i, j].item())
                 else:
                     raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
                 
@@ -232,41 +230,26 @@ def backscatter_doppler(
             if 'wave_breaking' in model.keys():
                 q_model = model['wave_breaking'][i,j]
 
-            # Check if the magnitudes make sense
-            # Estimate the fetch and SWH
-            # PC: I use this fetch to drive the spectral computation now, instead of the constant fetch assumed in the parameter file
-            if spec_model != 'LUT':
-                flat_index  = E.argmax()
-                m, n        = np.unravel_index(flat_index, E.shape)
-                idxs        = {dim: ws[dim][idx].item() for dim, idx in zip(('freq','dir'), (m, n))}
-                omega_max   = 2*np.pi*idxs['freq']
-                k_p         = omega_max**2 / 9.81
-                lambda_p    = 2*np.pi/k_p
-                omega_n     = omega_max * nwnd_local / 9.81
-                omega0      = 15
-                qf          = -0.275
-                fetch_n     = (omega_n/omega0)**(1/qf)
-                fetch[i,j]  = (fetch_n*nwnd_local**2)/9.81
-                
-                # Estimate significant wave height
-                Ef          = np.trapz(E, ws.dir.values, axis=1)
-                m0          = np.trapz(Ef, ws.freq.values)
-                Hs[i,j]     = 4 * np.sqrt(m0) 
-
             # computes a wind-wave spectrum (or what we refer to as short waves) for each pixel on a non-linear wavenumber grid
-            # we have now the option to do this Cartesian and polar, polar is recommended for numerical purposes
-            B, S = spec_tools.compute_spec(
+            B, S, S_q, k_p[i,j] = spec_tools.compute_spec(
                 ws,
                 wn,
                 model,
                 SHP,
                 spec_type,
                 spec_model,
-                mod_transfer, 
                 (i, j), 
                 fetch=fetch[i,j], 
-                k_l=k_l,
-                short_wave_spec_type=short_wave_spec_type)
+                k_l=k_l
+            )
+
+            # Estimate the fetch and SWH to check if the magnitudes make sense
+            # This fetch is not used for anything, it's just an approximate guess
+            if spec_type != 'LUT':
+                fetch[i, j] = wave_spectra.fetch_from_kp(k_p[i,j],nwnd_local)
+                Ef          = trapezoid(E, ws.dir.values, axis=1)
+                m0          = trapezoid(Ef, ws.freq.values)
+                Hs[i,j]     = 4 * np.sqrt(m0) 
 
             # Plot the wave, curvature, etc specta in wavenumber domain (for debugging)
             # wsplt.plot_wavenumber_spectra(S, wn['k'], wn['phi'])
@@ -286,11 +269,12 @@ def backscatter_doppler(
                 wnd_dir,
                 obs_geo_c_angles_j,
                 nwnd_local,
-                fetch[i,j],
+                k_p[i,j],
                 k_r=k0,
                 degrees=False,
                 u10_local=nwnd_local,
                 pol=txpol,
+                S_q=S_q,
             )
             
             for key in nrcs_mono.keys():
@@ -298,9 +282,14 @@ def backscatter_doppler(
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
 
-            # for debugging
-            # B, S = spec_tools.compute_spec(ws,wn,model,SHP,spec_type,mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
+            # test_nrcs = 10*np.log10(nrcs_mono["Bragg"][i,j]*(1 - qij) + nrcs_mono["wave_breaking"][i,j]*qij)
+            # if qij > 0.1: #or test_nrcs > -10:
+            #     print('hi')
 
+            # for debugging
+            # wsplt.plot_wave_breaking(S, wn['k'], wn['phi'], nwnd_local)
+            # wsplt.plot_wavenumber_spectra(S, wn['k'], wn['phi'], u10=nwnd_local, k_p=k_p[i,j])
+            # B, S = spec_tools.compute_spec(ws,wn,model,SHP,spec_type,mod_transfer, (i, j), fetch=fetch, k_l=k_l,short_wave_spec_type=short_wave_spec_type)
             # wsplt.plot_polar_spec(np.log10(S), wn['k'], wn['phi'], k_l=10*k_p, title='merged wave spectrum (wavenumber, trig)', vmin=-5, vmax=0, rad_lims=(0,10))
             # wsplt.plot_polar_efth(ws,lat=model['lat'][i, j],lon=model['lon'][i, j],figsize=(8,6), rad_lims=(0,0.9),style='nautical')
             # site=j + i * SHP[1]+1; wsplt.plot_polar_efth(ws,site=site,figsize=(8,6),style='nautical')
@@ -315,23 +304,22 @@ def backscatter_doppler(
             # FIXME: why is this implemented differently than for S-1 (where q is applied, etc)
             
             wn["S"] = S
-            Sb=obs_tools.compute_rotation_polar(bistatic_angle_me, wn)
-            # call the bistatic wrapper
-            # bkscatt = wrappers.backscatter_Doppler_bistatic
+            Sb      = obs_tools.compute_rotation_polar(bistatic_angle_me_c, wn)
             bkscatt = wrappers.backscatter_Doppler_monoeq_polar
             ij_sbi, ij_dbi = bkscatt(
                 Sb,
                 wn["k"],
                 wn["phi"],
-                wnd_dir + bistatic_angle_me,
-                obs_geo_me_angles,
+                wnd_dir + bistatic_angle_me_c,
+                obs_geo_me_angles_c,
                 obs_geo_c_angles_j,
                 nwnd_local,
-                fetch[i,j],
+                k_p[i,j],
                 'V',
                 degrees=False,
                 k_r=kr_c,
                 u10_local=nwnd_local,
+                S_q=S_q,
             )
 
             for key in nrcs_me1.keys():
@@ -342,7 +330,7 @@ def backscatter_doppler(
             # - bistatic trailing (HB) - #
             # Analog to the bistatic heading scatter and Doppler
             # rotate the spectrum
-            Sb=obs_tools.compute_rotation_polar(bistatic_angle_me_d, wn)
+            Sb      = obs_tools.compute_rotation_polar(bistatic_angle_me_d, wn)
             bkscatt = wrappers.backscatter_Doppler_monoeq_polar
             ij_sbi, ij_dbi = bkscatt(
                 Sb,
@@ -352,11 +340,12 @@ def backscatter_doppler(
                 obs_geo_me_angles_d,
                 obs_geo_d_angles_j,
                 nwnd_local,
-                fetch[i,j],
+                k_p[i,j],
                 'V',
                 degrees=False,
-                k_r=kr_c,
+                k_r=kr_d,
                 u10_local=nwnd_local,
+                S_q=S_q,
             )
             
 
@@ -365,20 +354,20 @@ def backscatter_doppler(
             for key in dop_me2.keys():
                 dop_me2[key][i, j] = ij_dbi[key]
 
-
+            # end for i
+            
         # Polarimetry is handled by separating three contributions:
         # - regular (Bragg) scattering
         # - specular type scattering (specular and wave breaking)
         # - cross-pol
         # Here I have a fixed geometry, i.e. all point are at the same range
-        # LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross',
-        #          'specular_cross', 'wave_breaking_cross']
+        # LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross','specular_cross', 'wave_breaking_cross']
         
         # --- HA ---
-        sigma_r = nrcs_me1["Bragg"][:, j]
-        sigma_s = nrcs_me1["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
-        sigma_cp = nrcs_me1["wave_breaking_cross"][:, j]
-        cov_bi1 = polrot.monoeq2bistatic(
+        sigma_r     = nrcs_me1["Bragg"][:, j]
+        sigma_s     = nrcs_me1["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
+        sigma_cp    = nrcs_me1["wave_breaking_cross"][:, j]
+        cov_bi1     = polrot.monoeq2bistatic(
             sigma_r,
             sigma_s,
             sigma_cp,
@@ -423,14 +412,15 @@ def backscatter_doppler(
         # The Doppler velocity is then converted to Doppler frequency [Hz]
         nrcsd["HA"][polbase[0]][:, j]   = cov_bi1[:, 0, 0]
         nrcsd["HA"][polbase[1]][:, j]   = cov_bi1[:, 1, 1]
-        dopd["HA"][polbase[0]][:, j]    = np.angle(xcov_bi1[:, 0, 0]) * (-100) * kr_c / np.pi * np.sin(inc_me)
-        dopd["HA"][polbase[1]][:, j]    = np.angle(xcov_bi1[:, 1, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me)
+        dopd["HA"][polbase[0]][:, j]    = np.angle(xcov_bi1[:, 0, 0]) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
+        dopd["HA"][polbase[1]][:, j]    = np.angle(xcov_bi1[:, 1, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
+        xdop["HA"][:, j]                = np.angle(xcov_bi1[:, 0, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
         covd["HA"][:, j]                = cov_bi1[:, 0, 1]
 
         # --- HB ---
         # Polarimetry for HB is equivalent to the first (but with different geometry)
         sigma_r     = nrcs_me2["Bragg"][:, j]
-        sigma_s     = nrcs_me2["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
+        sigma_s     = nrcs_me2["specular"][:, j] + nrcs_me2["wave_breaking"][:, j]
         sigma_cp    = nrcs_me2["wave_breaking_cross"][:, j]
 
         cov_bi2 = polrot.monoeq2bistatic(
@@ -448,8 +438,8 @@ def backscatter_doppler(
         dphase_hh_r = dop_me2["Bragg_hh"][:, j] / 100
         dphase_s    = (nrcs_me2["specular"][:, j] * dop_me2["specular"][:, j]  +  
                        nrcs_me2["wave_breaking"][:, j] * dop_me2["wave_breaking"][:, j]) / (nrcs_me2["specular"][:, j] + nrcs_me2["wave_breaking"][:, j]) / 100
-        
         dphase_cp   = dop_me2["wave_breaking_cross"][:, j] / 100
+        
         xcov_bi2 = polrot.monoeq2bistatic(
             sigma_r,
             sigma_s,
@@ -470,9 +460,12 @@ def backscatter_doppler(
         nrcsd["HB"][polbase[1]][:, j]   = cov_bi2[:, 1, 1]
         dopd["HB"][polbase[0]][:, j]    = np.angle(xcov_bi2[:, 0, 0]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
         dopd["HB"][polbase[1]][:, j]    = np.angle(xcov_bi2[:, 1, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
+        xdop["HB"][:, j]                = np.angle(xcov_bi2[:, 0, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
         covd["HB"][:, j]                = cov_bi2[:, 0, 1]
 
-    # The integral scattering and Doppler for the monostatic
+        # end for j
+
+    # Sentinel-1 NRCS and Doppler
     if txpol == "V" or txpol == "v":
         nrcsd["S1"]["H"]    = nrcs_mono["wave_breaking_cross"]*q
         nrcsd["S1"]["V"]    = (nrcs_mono["Bragg"] + nrcs_mono["specular"]) * (1 - q) + nrcs_mono["wave_breaking"] * q
@@ -488,7 +481,7 @@ def backscatter_doppler(
     
     # Define the output dataset
     incidence = np.stack((
-        obs_geo_trio.concordia.inc_m[0], 
+        obs_geo_trio.sentinel1.inc_m[0], 
         obs_geo_trio.concordia.inc_b[0],
         obs_geo_trio.discordia.inc_b[0]), axis=-1)
     
@@ -509,19 +502,32 @@ def backscatter_doppler(
         me_ang_hb), axis=-1).squeeze()
     
     # Pol decomposition
-    polgeo_a = CompanionPolarizations(getattr(par,'mission_config_file'), 350e3/7.4e3)
-    polgeo_b = CompanionPolarizations(getattr(par,'mission_config_file'), -350e3/7.4e3)
+    polgeo_a = CompanionPolarizations(getattr(par,'mission_config_file'), -getattr(par,'dau')/7.4e3)
+    polgeo_b = CompanionPolarizations(getattr(par,'mission_config_file'), getattr(par,'dau')/7.4e3)
     
     # Rotation angles
-    ascending=True
-    phi_p_a = polgeo_a.inc2PTProt(incidence, ascending=ascending)
-    phi_p_b = polgeo_b.inc2PTProt(incidence, ascending=ascending)
+    # FIXME: I assume these functions use the S1 inc angles as reference but this should be checked
+    ascending   = getattr(par,'ascending',True)
+    phi_p_a     = polgeo_a.inc2PTProt(incidence[:,0], ascending=ascending)
+    phi_p_b     = polgeo_b.inc2PTProt(incidence[:,0], ascending=ascending)
+    f_r_a       = ((polgeo_a.inc2Elfouhailiynorm(incidence[:,0], txpol='m', ascending=ascending)**2) / 
+                   (polgeo_a.inc2Elfouhailiynorm(incidence[:,0], txpol='M', ascending=ascending)**2) )
+    f_r_b       = ((polgeo_b.inc2Elfouhailiynorm(incidence[:,0], txpol='m', ascending=ascending)**2) / 
+                   (polgeo_b.inc2Elfouhailiynorm(incidence[:,0], txpol='M', ascending=ascending)**2) )
     
-    # Convert nrcs components back to VM pol
-    nrcs_bragg_VM_a = np.cos(phi_p_a[:,1])**2 * nrcs_me1["Bragg"]
-    nrcs_bragg_VM_b = np.cos(phi_p_b[:,2])**2 * nrcs_me2["Bragg"]
-    nrcs_wb_VM_a = np.cos(phi_p_a[:,1])**2 * nrcs_me1["wave_breaking"]
-    nrcs_wb_VM_b = np.cos(phi_p_b[:,2])**2 * nrcs_me2["wave_breaking"]
+    # Convert nrcs components back to major-minor pol basis
+    # Note: these quantities are not actually used, they are for only for consistency checks
+    # The wave_breaking_cross and Bragg_cross terms contribute to nrcs_Mm (Bragg_cross neglected)
+    nrcs_bragg_VM_a = np.cos(phi_p_a)**2 * nrcs_me1["Bragg"]
+    nrcs_bragg_VM_b = np.cos(phi_p_b)**2 * nrcs_me2["Bragg"]
+    nrcs_bragg_Vm_a = np.sin(phi_p_a)**2 * nrcs_me1["Bragg"] * f_r_a
+    nrcs_bragg_Vm_b = np.sin(phi_p_b)**2 * nrcs_me2["Bragg"] * f_r_b
+    nrcs_wb_VM_a    = np.cos(phi_p_a)**2 * nrcs_me1["wave_breaking"]
+    nrcs_wb_VM_b    = np.cos(phi_p_b)**2 * nrcs_me2["wave_breaking"]
+    nrcs_wb_Vm_a    = np.sin(phi_p_a)**2 * nrcs_me1["wave_breaking"]
+    nrcs_wb_Vm_b    = np.sin(phi_p_b)**2 * nrcs_me2["wave_breaking"]
+    nrcs_wbc_Vm_a   = np.cos(phi_p_a)**2 * nrcs_me1["wave_breaking_cross"]
+    nrcs_wbc_Vm_b   = np.cos(phi_p_b)**2 * nrcs_me2["wave_breaking_cross"]
 
     # Note, we use pol incides 'm' and 'M' in the dataset, with the understanding that 
     # 'm' = 'H' and 'M' = 'V' for S-1
@@ -529,13 +535,14 @@ def backscatter_doppler(
         data_vars={
             'nrcs': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
             'nrcs_bragg': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
-            'nrcs_bragg_me': (('az','grg','sat'), np.zeros((SHP[0], SHP[1], 3))),
+            'nrcs_bragg_me': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
             'nrcs_specular_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'nrcs_wb': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'nrcs_wb_cross': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'nrcs_wb_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'nrcs_wb_cross_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
+            'xdop': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'wave_dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'dop_bragg_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop_bragg_vv_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
@@ -547,6 +554,7 @@ def backscatter_doppler(
             'cov_i': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'q': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
             'fetch': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
+            'k_p': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
             'Hs': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
         },
         coords={
@@ -566,42 +574,62 @@ def backscatter_doppler(
     # Bistatic NRCS    
     l1b_out['nrcs'].loc[{'sat':'S1','pol':'M'}] = nrcsd["S1"]["V"]
     l1b_out['nrcs'].loc[{'sat':'S1','pol':'m'}] = nrcsd["S1"]["H"]
-    l1b_out['nrcs'].loc[{'sat':'HA','pol':'M'}] = nrcsd["HA"]["M"]
-    l1b_out['nrcs'].loc[{'sat':'HA','pol':'m'}] = nrcsd["HA"]["m"]
-    l1b_out['nrcs'].loc[{'sat':'HB','pol':'M'}] = nrcsd["HB"]["M"]
-    l1b_out['nrcs'].loc[{'sat':'HB','pol':'m'}] = nrcsd["HB"]["m"]
+    l1b_out['nrcs'].loc[{'sat':'HA','pol':'M'}] = nrcsd["HA"][polbase[1]]
+    l1b_out['nrcs'].loc[{'sat':'HA','pol':'m'}] = nrcsd["HA"][polbase[0]]
+    l1b_out['nrcs'].loc[{'sat':'HB','pol':'M'}] = nrcsd["HB"][polbase[1]]
+    l1b_out['nrcs'].loc[{'sat':'HB','pol':'m'}] = nrcsd["HB"][polbase[0]]
+    
+    # COV
+    l1b_out['cov_r'].loc[{'sat':'S1'}] = np.real(covd["S1"])
+    l1b_out['cov_i'].loc[{'sat':'S1'}] = np.imag(covd["S1"])
+    l1b_out['cov_r'].loc[{'sat':'HA'}] = np.real(covd["HA"])
+    l1b_out['cov_i'].loc[{'sat':'HA'}] = np.imag(covd["HA"])
+    l1b_out['cov_r'].loc[{'sat':'HB'}] = np.real(covd["HB"])
+    l1b_out['cov_i'].loc[{'sat':'HB'}] = np.imag(covd["HB"])
     
     # Bistatic NRCS components
-    # FIXME: minor pol not implemented?
-    l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"] # Check this?
+    # Note: Bragg_cross is very small and is neglected
+    # Quantities not specifically set here default to zero
     l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'M'}] = nrcs_bragg_VM_a
     l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'M'}] = nrcs_bragg_VM_b
-    l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["wave_breaking"] # Check this?
+    l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'m'}] = nrcs_bragg_Vm_a
+    l1b_out['nrcs_bragg'].loc[{'sat':'HB','pol':'m'}] = nrcs_bragg_Vm_b
+    l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["wave_breaking"]*q
     l1b_out['nrcs_wb'].loc[{'sat':'HA','pol':'M'}] = nrcs_wb_VM_a
     l1b_out['nrcs_wb'].loc[{'sat':'HB','pol':'M'}] = nrcs_wb_VM_b
+    l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["wave_breaking_cross"]*q
+    l1b_out['nrcs_wb'].loc[{'sat':'HA','pol':'m'}] = nrcs_wb_Vm_a
+    l1b_out['nrcs_wb'].loc[{'sat':'HB','pol':'m'}] = nrcs_wb_Vm_b
+    l1b_out['nrcs_wb_cross'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["wave_breaking_cross"]*q
+    l1b_out['nrcs_wb_cross'].loc[{'sat':'HA','pol':'m'}] = nrcs_wbc_Vm_a
+    l1b_out['nrcs_wb_cross'].loc[{'sat':'HB','pol':'m'}] = nrcs_wbc_Vm_b
     
-    # NRCS monstatic equivalents & components
-    l1b_out['nrcs_bragg_me'].loc[{'sat':'S1'}] = nrcs_mono["Bragg"]
-    l1b_out['nrcs_bragg_me'].loc[{'sat':'HA'}] = nrcs_me1["Bragg"]
-    l1b_out['nrcs_bragg_me'].loc[{'sat':'HB'}] = nrcs_me2["Bragg"]
-    
-    l1b_out['nrcs_specular_me'].loc[{'sat':'S1'}] = nrcs_mono["specular"]
+    # NRCS monstatic equivalents & components (S1 term is redundant)
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"]*(1-q)
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'HA','pol':'M'}] = nrcs_me1["Bragg"]
+    l1b_out['nrcs_bragg_me'].loc[{'sat':'HB','pol':'M'}] = nrcs_me2["Bragg"]
+    l1b_out['nrcs_specular_me'].loc[{'sat':'S1'}] = nrcs_mono["specular"]*(1-q)
     l1b_out['nrcs_specular_me'].loc[{'sat':'HA'}] = nrcs_me1["specular"]
     l1b_out['nrcs_specular_me'].loc[{'sat':'HB'}] = nrcs_me2["specular"]
-    l1b_out['nrcs_wb_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking"]
+    l1b_out['nrcs_wb_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking"]*q
     l1b_out['nrcs_wb_me'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking"]
     l1b_out['nrcs_wb_me'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking"]
-    l1b_out['nrcs_wb_cross_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking_cross"]
+    l1b_out['nrcs_wb_cross_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking_cross"]*q
     l1b_out['nrcs_wb_cross_me'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking_cross"]
     l1b_out['nrcs_wb_cross_me'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking_cross"]
     
-    # Bistatic Doppler    
+    # Bistatic Doppler (GDC)   
     l1b_out['dop'].loc[{'sat':'S1','pol':'M'}] = dopd["S1"]["V"]
     l1b_out['dop'].loc[{'sat':'S1','pol':'m'}] = dopd["S1"]["H"]
-    l1b_out['dop'].loc[{'sat':'HA','pol':'M'}] = dopd["HA"]["M"]
-    l1b_out['dop'].loc[{'sat':'HA','pol':'m'}] = dopd["HA"]["m"]
-    l1b_out['dop'].loc[{'sat':'HB','pol':'M'}] = dopd["HB"]["M"]
-    l1b_out['dop'].loc[{'sat':'HB','pol':'m'}] = dopd["HB"]["m"]
+    l1b_out['dop'].loc[{'sat':'HA','pol':'M'}] = dopd["HA"][polbase[1]]
+    l1b_out['dop'].loc[{'sat':'HA','pol':'m'}] = dopd["HA"][polbase[0]]
+    l1b_out['dop'].loc[{'sat':'HB','pol':'M'}] = dopd["HB"][polbase[1]]
+    l1b_out['dop'].loc[{'sat':'HB','pol':'m'}] = dopd["HB"][polbase[0]]
+    
+    # Cross-pol GDC (xGDC)
+    l1b_out['xdop'].loc[{'sat':'S1'}] = xdop["S1"]
+    l1b_out['xdop'].loc[{'sat':'HA'}] = xdop["HA"]
+    l1b_out['xdop'].loc[{'sat':'HB'}] = xdop["HB"]
     
     # Doppler monostatic equivalents/components
     l1b_out['dop_bragg_me'].loc[{'sat':'S1'}] = dop_mono["Bragg"]
@@ -619,18 +647,11 @@ def backscatter_doppler(
     l1b_out['dop_wb_cross_me'].loc[{'sat':'HA'}] = dop_me1["wave_breaking_cross"]
     l1b_out['dop_wb_cross_me'].loc[{'sat':'HB'}] = dop_me2["wave_breaking_cross"]
     
-    # COV
-    l1b_out['cov_r'].loc[{'sat':'S1'}] = np.real(covd["S1"])
-    l1b_out['cov_i'].loc[{'sat':'S1'}] = np.imag(covd["S1"])
-    l1b_out['cov_r'].loc[{'sat':'HA'}] = np.real(covd["HA"])
-    l1b_out['cov_i'].loc[{'sat':'HA'}] = np.imag(covd["HA"])
-    l1b_out['cov_r'].loc[{'sat':'HB'}] = np.real(covd["HB"])
-    l1b_out['cov_i'].loc[{'sat':'HB'}] = np.imag(covd["HB"])
-    
     # Other variables
     l1b_out['q'] = (['az', 'grg'], q)
     l1b_out['fetch'] = (['az', 'grg'], fetch)
     l1b_out['Hs'] = (['az', 'grg'], Hs)
+    l1b_out['k_p'] = (['az', 'grg'], k_p)
 
     # The Doppler velocity from the currents are added here
     # We assume it doesn't carry any polarimetric signature
@@ -653,11 +674,35 @@ def backscatter_doppler(
     l1b_out['tsc_dop']     = (['az', 'grg', 'sat'], tsc_dop)
     l1b_out['dop']         = l1b_out['wave_dop'] + l1b_out['tsc_dop']
 
+    # Pixels masked in the input scene (land, boundaries, low wind) were skipped or
+    # only filled by column-wise operations, so explicitly set them to NaN
+    valid = xr.DataArray(np.isfinite(model["wnd_norm"]), dims=('az', 'grg'))
+    l1b_out = l1b_out.where(valid)
+
     return l1b_out
 
 
 # FIXME move this to instrument/something
-def add_noise(l1b_in, model, par, dic_geom: dict):
+def add_noise(l1b_in, par, dic_geom: dict):
+    """Add the configured instrument and acquisition errors to L1b data.
+
+    Parameters
+    ----------
+    l1b_in : xarray.Dataset
+        Noise-free L1b backscatter and Doppler variables.
+    par : drama.io.cfg.ConfigFile
+        Configuration defining resolution, acquisition mode, and error inputs.
+    dic_geom : dict
+        Geometry and radar-performance objects, cached here for reuse.
+
+    Returns
+    -------
+    xarray.Dataset
+        L1b dataset with simulated noise and error variables.
+
+    The function selects the configured acquisition-error model and applies
+    its errors to the NRCS and Doppler observations.
+    """
     
     if "bist_ang" not in l1b_in.coords or "bist_ang" not in l1b_in:
         l1b_in['bist_ang'] = -l1b_in['phi_s']
@@ -676,7 +721,7 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
         obs_geo, _, _ = obs_tools.build_geometry(par.parfile, par.incident_angle,dau=par.dau)
         dic_geom["obs_geo"] = obs_geo
 
-    if "frstr_dual" in dic_geom.keys():
+    if "fstr_dual" in dic_geom.keys():
         fstr_dual = dic_geom["fstr_dual"]
         fstr_ati = dic_geom["fstr_ati"]
         fstr_s1 = dic_geom["fstr_s1"]
@@ -694,14 +739,44 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
             fstr_s1,
             fstr_dual,
             fstr_ati,
+            par=par,
             az_res=getattr(par,'az_res'),
             prod_res=dx,
             b_ati=getattr(par,'b_ati'),
         )
         
-        #FIXME: No synchronization error considered in wave mode
-        nrcs, dop = radarm.add_errors(nrcs, dop, f0=f0)
-        l1b_out = xr.merge([nrcs,dop], compat='override')
+        
+        nrcs, dop = radarm.add_errors(
+            nrcs, dop, f0=f0, go_to_pow=True
+        )
+        nrcs['nrcs'].loc[{'sat': 'S1'}] /= (
+            radarm.s1_gain_err_fact_tx * radarm.s1_gain_err_fact_rx
+        )
+        nrcs['nrcs'].loc[{'sat': 'HA'}] /= (
+            radarm.s1_gain_err_fact_tx * radarm.hrmny_a_gain_err_fact_rx
+        )
+        nrcs['nrcs'].loc[{'sat': 'HB'}] /= (
+            radarm.s1_gain_err_fact_tx * radarm.hrmny_b_gain_err_fact_rx
+        )
+        
+        # Note: We call the TOPS model here to initialize the phase synchronization error.
+        # But we are not applying TOPS to the WM acquisition. 
+        tops_parameters = TOPS.tops_parameters(l1b_in['latitude'].values, getattr(par, 'mission_config_file'))
+        sensing_time    = ((l1b_in['az'].values - l1b_in['az'].values.mean())/ tops_parameters.mean_ground_rectilinear_v())[:, np.newaxis]
+        sensing_time    = np.broadcast_to(sensing_time,(l1b_in.sizes['az'], l1b_in.sizes['grg']))
+        
+        sync_input  = xr.Dataset({
+                'sensing_time': (('az', 'grg'), sensing_time),
+            },
+            coords={
+                'az': l1b_in['az'],
+                'grg': l1b_in['grg'],
+            },
+        )
+        tops_acqs   = TOPS.TOPSAcquisitions(tops_parameters, 0)
+        sync_err    = tops_acqs.tops_synchronization_error(sync_input, par)
+        dop         = dop + sync_err['ati_sync_err']
+        l1b_out     = xr.merge([nrcs, dop, sync_err], compat='override')
     
     else:
     # -- Simulate the TOPS bursts and artifacts, then re-stitch the bursts back together
@@ -731,9 +806,18 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
         l1_upsampled = xr.merge([nrcs_upsampled,dop_upsampled],compat='override')
 
         # Get the TOPS aquisition geometry
-        latitude = model['latitude']
+        latitude = l1b_in['latitude'].values
         parameters = TOPS.tops_parameters(latitude, getattr(par,'mission_config_file'))
-        tops_acqs = TOPS.TOPSAcquisitions(parameters, 0)
+        tops_acqs = TOPS.TOPSAcquisitions(
+            parameters,
+            0,
+            fstr_s1=fstr_s1,
+            fstr_dual=fstr_dual,
+            fstr_ati=fstr_ati,
+            aasr=aasr,
+            obs_geo_normal=obs_geo,
+            par=par,
+        )
 
         # Loop over the subswaths, ex. IW1,IW2,IW3
         subswaths_noisy = []
@@ -742,14 +826,7 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
             subswath = tops_acqs.extract_subswath(l1_upsampled, i, drop_invalid=False)
 
             # Find all the bursts in each subswath, add noise and system artefacts
-            bursts = tops_acqs.get_noisy_bursts(
-                subswath, 
-                fstr_s1,
-                fstr_dual,
-                fstr_ati,
-                aasr,
-                obs_geo,  
-                par)
+            bursts = tops_acqs.get_noisy_bursts(subswath)
             
             # Recombine bursts back together
             subswaths_noisy.append(tops_acqs.mosaic(bursts, remove_overlap=True))
@@ -827,14 +904,39 @@ def add_noise(l1b_in, model, par, dic_geom: dict):
     cov_std     = np.sqrt(l1b_out['std_nrcs'].sel(pol='m').values * l1b_out['std_nrcs'].sel(pol='M').values)
     cov_noisy   = cov + np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2) + 1j*np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2)
 
-    l1b_out['cov_r'] = (('az','grg','sat'), np.real(cov_noisy))
-    l1b_out['cov_i'] = (('az','grg','sat'), np.imag(cov_noisy))
+    xdop        = l1b_in['xdop'].values
+    xdop_std    = np.sqrt(l1b_out['std_dop'].sel(pol='m').values * l1b_out['std_dop'].sel(pol='M').values)
+    xdop_noisy  = xdop + np.random.normal(0,1,cov.shape)*xdop_std
+
+    l1b_out['cov_r']    = (('az','grg','sat'), np.real(cov_noisy))
+    l1b_out['cov_i']    = (('az','grg','sat'), np.imag(cov_noisy))
+    l1b_out['xdop']     = (('az','grg','sat'), xdop_noisy)
+    l1b_out['xdop_std'] = (('az','grg','sat'), xdop_std)
     l1b_out = l1b_out.assign({'std_cov': (('az','grg','sat'), cov_std)})
     l1b_out = l1b_out.rename({'azimuth_time':'t_az'})
 
     return l1b_out
 
 def resample_l1(data,osr):
+    """Upsample an L1 field in azimuth and ground range.
+
+    Parameters
+    ----------
+    data : xarray.DataArray
+        Field on ``(az, grg, sat, pol)``.
+    osr : int
+        Oversampling ratio applied to both spatial dimensions.
+
+    Returns
+    -------
+    da_resampled : xarray.DataArray
+        Linearly interpolated field on the finer grid, with ``resolution`` and
+        ``posting`` attributes in metres.
+    d_grg_new : float
+        New ground-range posting in metres.
+    d_az_new : float
+        New azimuth posting in metres.
+    """
     grg             = data.grg.to_numpy()
     az              = data.az.to_numpy()
     d_grg_new       = (grg[1] - grg[0]) / osr
@@ -853,4 +955,3 @@ def resample_l1(data,osr):
         resolution=(az[1] - az[0]), resolution_units="m", posting=d_az_new, posting_units="m"
     )
     return da_resampled, d_grg_new, d_az_new
-

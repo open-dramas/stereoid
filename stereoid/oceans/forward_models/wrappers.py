@@ -10,15 +10,29 @@ from stereoid.polarimetry.bistatic_pol import elfouhaily as Elf_pol
 from scipy.spatial import Delaunay
 from matplotlib import pyplot as plt
 
-LIST_MONO = ['Bragg', 'specular', 'wave_breaking', 'wave_breaking_cross']
-LIST_BI =['Bragg', 'specular', 'wave_breaking', 'Bragg_cross',
-          'specular_cross', 'wave_breaking_cross']
-LIST_BI_DOP = ['Bragg_hh','Bragg_vv', 'specular', 'wave_breaking', 'Bragg_cross',
-               'specular_cross', 'wave_breaking_cross']
+LIST_MONO   = ['Bragg', 'specular', 'wave_breaking', 'wave_breaking_cross', 'Bragg_cross']
+LIST_BI     = ['Bragg', 'specular', 'wave_breaking', 'Bragg_cross','specular_cross', 'wave_breaking_cross']
+LIST_BI_DOP = ['Bragg_hh','Bragg_vv', 'specular', 'wave_breaking', 'Bragg_cross', 'specular_cross', 'wave_breaking_cross']
 
 
 def make_grids_mono(shape:np.ndarray, list_key: Optional[list]=LIST_MONO):
-    ''' Initialize matrix for mono sensor '''
+    """Allocate monostatic backscatter and Doppler component grids.
+
+    Parameters
+    ----------
+    shape : sequence[int]
+        Scene dimensions for each output grid.
+    list_key : list[str], optional
+        Component names to allocate; defaults to ``LIST_MONO``.
+
+    Returns
+    -------
+    tuple[dict, dict, numpy.ndarray]
+        Backscatter grids, Doppler grids, and a wave-breaking-fraction grid.
+
+    The function creates zero-filled arrays for the requested monostatic
+    scattering components.
+    """
     s_grd = {}
     d_grd = {}
     # monostatic (completely unnecessary, but okay)
@@ -29,9 +43,26 @@ def make_grids_mono(shape:np.ndarray, list_key: Optional[list]=LIST_MONO):
     return s_grd, d_grd, q
 
 
-def make_grids_bistatic(shape: np.ndarray, nrcs_list_key: Optional[list]=LIST_BI,
-                        dop_list_key: Optional[list]=LIST_BI_DOP):
-    # bistatic (completely unnecessary, but okay)
+def make_grids_bistatic(shape: np.ndarray, nrcs_list_key: Optional[list]=LIST_BI, dop_list_key: Optional[list]=LIST_BI_DOP):
+    """Allocate bistatic backscatter and Doppler component grids.
+
+    Parameters
+    ----------
+    shape : sequence[int]
+        Scene dimensions for each output grid.
+    nrcs_list_key : list[str], optional
+        Backscatter component names to allocate.
+    dop_list_key : list[str], optional
+        Doppler component names to allocate.
+
+    Returns
+    -------
+    tuple[dict, dict, numpy.ndarray]
+        Backscatter grids, Doppler grids, and a wave-breaking-fraction grid.
+
+    The function creates zero-filled arrays for the requested bistatic
+    scattering components.
+    """
     s_grd = {}
     d_grd = {}
     for key in nrcs_list_key:
@@ -43,41 +74,63 @@ def make_grids_bistatic(shape: np.ndarray, nrcs_list_key: Optional[list]=LIST_BI
     return s_grd, d_grd, qb1
 
 # Monostatic wrapper for polar spectra
-def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
-                             fetch, k_r, degrees=True, u10_local=0, pol="V"):
-    """
+def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, degrees=True, u10_local=0, pol="V", S_q=None):
+    """Evaluate monostatic backscatter and Doppler for a polar wave spectrum.
 
     Parameters
     ----------
-    S
-    k
-    phi
-    phi_w
-    obs_geo
-    U_mean
-    fetch
-    degrees
-    u10_local
-    model:
-        Kudry2005: Kudry et al. (2005) for RIM and Hansen et al. (2012) for DopRIM
-        Kudry2023: Kudry et al. (2005) with (2023) adjustments for RIM and Hansen et al. (2012) with a few Kudry et al. (2023) adjustments for DopRIM
+    S : numpy.ndarray
+        Elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave direction samples in radians.
+    phi_w : float
+        Wind direction in radians.
+    obs_geo : ObsGeoAngles
+        Monostatic observation angles.
+    U_mean : float
+        Wind speed used by the scattering model.
+    fetch : float
+        Fetch length in metres.
+    k_r : float
+        Radar wavenumber in radians per metre.
+    degrees : bool, default=True
+        Whether input angles are expressed in degrees.
+    u10_local : float, default=0
+        Optional local wind speed used by the Doppler model.
+    pol : str, default='V'
+        Transmit polarization, ``V`` or ``H``.
+    S_q : numpy.ndarray, optional
+        Alternate spectrum for the wave-breaking fraction calculation.
 
     Returns
     -------
+    tuple[dict, dict, float]
+        Backscatter components, Doppler components, and wave-breaking
+        fraction.
 
+    The wrapper combines the selected polarimetric backscatter and DopRIM
+    models into component dictionaries for one monostatic observation.
     """
 
     # monostatic backscatter (RIM)
     # Radar Imaging Model (RIM)
-    sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean, k_r=k_r)
-    _, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=obs_geo.inc_m, u_10=U_mean, fetch=fetch, k_r=k_r)
+    sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean, k_r=k_r, S_q=S_q)
+    s_brcr, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=obs_geo.inc_m, u_10=U_mean)
 
     s_sp=sigma_los[0]
     s_br=sigma_los[1] if pol.upper() == "V" else sigma_los[2]
     s_wb=sigma_los[3]
 
-    s_mono = {'Bragg': s_br, 'specular': sigma_los[0], 'wave_breaking': sigma_los[3],
-              'wave_breaking_cross': s_wbcr}
+    # PC: added cross-pol bragg, which was not being returned for some reason
+    s_mono = {
+        'Bragg': s_br, 
+        'specular': sigma_los[0], 
+        'wave_breaking': sigma_los[3],
+        'Bragg_cross': s_brcr, 
+        'wave_breaking_cross': s_wbcr
+    }
 
     
     #s_wbcr = sigma_los[3]
@@ -85,52 +138,75 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean,
     rat = (np.array([s_sp * (1 - qt), s_br * (1 - qt), s_wb * qt]) / (s_sp * (1 - qt) + s_br * (1 - qt) + s_wb * qt))
 
     # monostatic Doppler RIM (DopRIM)
-    # FIXME: this is a bit ugly, DopRIM2023_DP calls implicitly backscatter_Kudry2023
-    c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP_polar(S, k, phi,
-                                                                               obs_geo.inc_m, U_mean,
-                                                                               phi_w, k_r=k_r)
+    c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP_polar(
+        S, 
+        k, 
+        phi,
+        obs_geo.inc_m, 
+        U_mean,
+        k_r,
+        dsigmadth
+    )
 
     # monostatic Doppler components (specular, Bragg, wave breaking)
     # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
-    c_br_pol = c_br_vv if pol.upper() == "V" else c_br_hh
-    d_sp = rat[ 0 ] * (c_sp_bar + c_sp)
-    d_br = rat[ 1 ] * (c_br_bar + c_br_pol)
-    d_wb = rat[ 2 ] * (c_wb_bar + c_wb)
-    d_wbcr = (c_wb_bar + c_wb)
-    d_mono = {'Bragg': d_br, 'specular': d_sp, 'wave_breaking': d_wb,
-              'wave_breaking_cross': d_wbcr}
+    c_br_pol    = c_br_vv if pol.upper() == "V" else c_br_hh
+    d_sp        = rat[ 0 ] * (c_sp_bar + c_sp)
+    d_br        = rat[ 1 ] * (c_br_bar + c_br_pol)
+    d_wb        = rat[ 2 ] * (c_wb_bar + c_wb)
+    d_wbcr      = (c_wb_bar + c_wb)
+    d_brcr      = 0.0
+    d_mono      = {
+        'Bragg': d_br, 
+        'specular': d_sp, 
+        'wave_breaking': d_wb,
+        'wave_breaking_cross': d_wbcr,
+        'Bragg_cross': d_brcr
+    }
+    
     return s_mono, d_mono, qt
 
 # Monostatic equivalent wrapper for polar spectra
-def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_geo_angles,
-                                 U_mean, fetch, pol, degrees=True, k_r=0, u10_local=0):
-    """
+def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_geo_angles, U_mean, k_p, pol, degrees=True, k_r=0, u10_local=0, S_q=None):
+    """Evaluate monostatic-equivalent backscatter and Doppler for a polar spectrum.
 
     Parameters
     ----------
-    S
-    k
-    phi
-    phi_w
-    obs_geo_me_angles
-    obs_geo_angles
-    U_mean
-    fetch
-    pol
-    degrees
-    k_r
-    u10_local
-    model:
-        Kudry2005: Kudry et al. (2005) for RIM and Hansen et al. (2012) for DopRIM
-        Kudry2023: Kudry et al. (2005) with (2023) adjustments for RIM and Hansen et al. (2012) with a few Kudry et al. (2023) adjustments for DopRIM
+    S : numpy.ndarray
+        Rotated elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave direction samples in radians.
+    phi_w : float
+        Wind direction in radians.
+    obs_geo_me_angles : ObsGeoAngles
+        Monostatic-equivalent observation angles.
+    obs_geo_angles : ObsGeoAngles
+        Original bistatic observation angles used to derive polarization terms.
+    U_mean : float
+        Wind speed used by the scattering model.
+    fetch : float
+        Fetch length in metres.
+    pol : str
+        Transmit polarization, ``V`` or ``H``.
+    degrees : bool, default=True
+        Whether input angles are expressed in degrees.
+    k_r : float, default=0
+        Effective radar wavenumber in radians per metre.
+    u10_local : float, default=0
+        Optional local wind speed used by the Doppler model.
+    S_q : numpy.ndarray, optional
+        Alternate spectrum for the wave-breaking fraction calculation.
 
     Returns
     -------
+    tuple[dict, dict]
+        Bistatic-equivalent backscatter and Doppler component dictionaries.
 
+    The wrapper computes the monostatic-equivalent NRCS and Doppler terms before
+    the caller applies the bistatic polarization transformation.
     """
-    """ This function calculates the contributions to the NRCS and Doppler for the
-        monostatic-equivalent system, i.e. without considering the bistatic polarizations,
-        which are handled separately. """
 
     # for now turn swell and currents off
     v_c = 0
@@ -159,32 +235,44 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
 
 
     # bistatic Radar Imaging Model (RIM)
-    sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=inc_me,
-                                                      u_10=U_mean,
-                                                      k_r=k_r)
-    _, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, theta=inc_me, u_10=U_mean, fetch=fetch,
-                                                  k_r=k_r)
+    sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(
+        S, 
+        k, 
+        phi, 
+        phi_w=phi_w, 
+        theta=inc_me,
+        u_10=U_mean,
+        k_r=k_r,
+        S_q=S_q,
+    )
+    
+    st_brcr, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=inc_me, u_10=U_mean)
 
-    st_sp=sigma_los[0]
-    st_br = sigma_los[1]
-    st_wb = sigma_los[3]
+    st_sp   = sigma_los[0]
+    st_br   = sigma_los[1]
+    st_wb   = sigma_los[3]
     st_wbcr = st_wbcr*1.0
+    st_brcr = st_brcr*1.0
 
     # bistatic Doppler RIM (DopRIM)
-    # FIXME: this is a bit ugly, DopRIM2023_DP calls implicitly backscatter_Kudry2023
-    c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP_polar(S, k, phi,
-                                                                               inc_me, U_mean,
-                                                                               phi_w, k_r=k_r)
-
+    c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP_polar(S, k, phi, inc_me, U_mean, k_r, dsigmadth)
 
     # bistatic scattering (specular, Bragg, wave breaking)
-    sb1_sp = st_sp * (1 - qt)
-    sb1_br = st_br * (1 - qt)
-    sb1_wb = st_wb * qt
-    sb1_spcr = st_sp * (1 - qt) # @Paco, not sure why you did this. It is not used anyway
-    sb1_brcr = st_br * (1 - qt)
-    sb1_wbcr =  st_wbcr * qt
-    s_me = {'Bragg': sb1_br, 'specular': sb1_sp, 'wave_breaking': sb1_wb,'Bragg_cross': sb1_brcr, 'specular_cross': sb1_spcr,'wave_breaking_cross': sb1_wbcr}
+    sb1_sp      = st_sp * (1 - qt)
+    sb1_br      = st_br * (1 - qt)
+    sb1_wb      = st_wb * qt
+    sb1_spcr    = st_sp * (1 - qt) # @Paco, not sure why you did this. It is not used anyway
+    # sb1_brcr  = st_br * (1 - qt)
+    sb1_brcr    = st_brcr * (1 - qt) # PC: I changed this, I noticed the previous cross-pol bragg was just a copy of the copol bragg for some reason
+    sb1_wbcr    =  st_wbcr * qt
+    s_me        = {
+        'Bragg': sb1_br, 
+        'specular': sb1_sp, 
+        'wave_breaking': sb1_wb,
+        'Bragg_cross': sb1_brcr, 
+        'specular_cross': sb1_spcr,
+        'wave_breaking_cross': sb1_wbcr
+    }
 
     # bistatic Doppler co-pol
     # rat = np.array( [ sb1_sp, sb1_br, sb1_wb ] ) / (
@@ -193,16 +281,23 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     # db1_sp = rat[ 0 ] * (c_sp_bar + c_sp)  # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
     # db1_br = rat[ 1 ] * (c_br_bar + c_br)
     # db1_wb = rat[ 2 ] * (c_wb_bar + c_wb)
-    db1_sp = (c_sp_bar + c_sp)  # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
-    db1_br_vv = (c_br_bar + c_br_vv)
-    db1_br_hh = (c_br_bar + c_br_hh)
-    db1_wb = (c_wb_bar + c_wb)
-    db1_spcr = 0
-    db1_brcr = 0
-    db1_wbcr = (c_wb_bar + c_wb)
-    d_bi = {'Bragg_hh': db1_br_hh, 'Bragg_vv': db1_br_vv, 'specular': db1_sp, 'wave_breaking': db1_wb,
-            'Bragg_cross': db1_brcr, 'specular_cross': db1_spcr,
-            'wave_breaking_cross': db1_wbcr}
+    
+    db1_sp      = (c_sp_bar + c_sp)  # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
+    db1_br_vv   = (c_br_bar + c_br_vv)
+    db1_br_hh   = (c_br_bar + c_br_hh)
+    db1_wb      = (c_wb_bar + c_wb)
+    db1_spcr    = 0.0
+    db1_brcr    = 0.0
+    db1_wbcr    = (c_wb_bar + c_wb)
+    d_bi        = {
+        'Bragg_hh': db1_br_hh, 
+        'Bragg_vv': db1_br_vv, 
+        'specular': db1_sp, 
+        'wave_breaking': db1_wb,
+        'Bragg_cross': db1_brcr, 
+        'specular_cross': db1_spcr,
+        'wave_breaking_cross': db1_wbcr
+    }
 
     return s_me, d_bi
 
@@ -437,6 +532,27 @@ def backscatter_Doppler_monoeq(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_g
 # this breaks up the griddata interpolator to get indices
 # got this from: https://stackoverflow.com/questions/20915502/speedup-scipy-griddata-for-multiple-interpolations-between-two-irregular-grids
 def interp_weights(xy, uv,d=2):
+    """Compute barycentric weights for repeated linear interpolation.
+
+    Parameters
+    ----------
+    xy : numpy.ndarray
+        Source points, shape ``(n_points, d)``.
+    uv : numpy.ndarray
+        Target points, shape ``(n_targets, d)``.
+    d : int, default=2
+        Number of dimensions.
+
+    Returns
+    -------
+    vertices : numpy.ndarray
+        Indices of the source points enclosing each target.
+    weights : numpy.ndarray
+        Barycentric weights of those vertices.
+
+    This is the triangulation step of ``scipy.interpolate.griddata``, split out
+    so the result can be reused for many fields on the same grids.
+    """
     tri = Delaunay(xy)
     simplex = tri.find_simplex(uv)
     vertices = np.take(tri.simplices, simplex, axis=0)
@@ -446,6 +562,23 @@ def interp_weights(xy, uv,d=2):
     return vertices, np.hstack((bary, 1 - bary.sum(axis=1, keepdims=True)))
 
 def interpolate(values, vtx, wts):
+    """Interpolate values with precomputed barycentric weights.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        Flattened values at the source points.
+    vtx : numpy.ndarray
+        Vertex indices from ``interp_weights``.
+    wts : numpy.ndarray
+        Weights from ``interp_weights``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Interpolated values at the target points; targets outside the convex
+        hull of the source points are not valid.
+    """
     return np.einsum('nj,nj->n', np.take(values, vtx), wts)
 
 

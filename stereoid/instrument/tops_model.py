@@ -51,6 +51,13 @@ class TOPSParameters:
         )
 
     def mean_ground_rectilinear_v(self) -> float:
+        """Return the mean ground velocity of the burst footprint.
+
+        Returns
+        -------
+        float
+            Burst length divided by burst duration, in metres per second.
+        """
         return self.burst_length / self.burst_duration
 
 
@@ -64,11 +71,39 @@ class TOPSAcquisitions:
         az_offset: float,
         az_sampling: float = SLC_AZ_SAMPLING,
         nr_demarc_lines: int = SLC_NR_DEMARC_LINES,
+        fstr_s1=None,
+        fstr_dual=None,
+        fstr_ati=None,
+        aasr=None,
+        obs_geo_normal=None,
+        par=None,
     ):
         self.parameters = parameters
         self.az_offset = az_offset
         self.az_sampling = az_sampling
         self.nr_demarc_lines = nr_demarc_lines
+        self.aasr = aasr
+        self.obs_geo_normal = obs_geo_normal
+        self.par = par
+        self.radarm = None
+        if (
+            fstr_s1 is not None
+            and fstr_dual is not None
+            and fstr_ati is not None
+            and par is not None
+        ):
+            self.radarm = TopsModel(
+                np.array([0.0]),
+                getattr(par, "l1_resolution"),
+                ObsGeo(0.0, 0.0, 0.0),
+                fstr_s1,
+                fstr_dual,
+                fstr_ati,
+                par=par,
+                az_res=getattr(par, "az_res"),
+                prod_res=getattr(par, "l1_resolution"),
+                b_ati=getattr(par, "b_ati"),
+            )
 
     def get_burst(
         self,
@@ -237,19 +272,56 @@ class TOPSAcquisitions:
     def get_noisy_bursts(
             self,
             subswath, 
-            fstr_s1,
-            fstr_dual,
-            fstr_ati,
-            aasr,
-            obs_geo_normal, 
-            par):
+            fstr_s1=None,
+            fstr_dual=None,
+            fstr_ati=None,
+            aasr=None,
+            obs_geo_normal=None, 
+            par=None):
+        """Apply the TOPS radar noise model to every burst of a subswath.
+
+        Parameters
+        ----------
+        subswath : int
+            Subswath number to process.
+        fstr_s1 : dict, optional
+            Sentinel-1 performance files, as returned by ``build_performance_file``.
+        fstr_dual : dict, optional
+            Companion dual-antenna performance files.
+        fstr_ati : dict, optional
+            Companion ATI (single phase centre) performance files.
+        aasr : object, optional
+            Azimuth-ambiguity data with ``inc_v`` and ``aasr_par`` attributes.
+            Defaults to the value stored on the instance.
+        obs_geo_normal : ObsGeoTrio, optional
+            Observation geometries of the full swath. Defaults to the value stored
+            on the instance.
+        par : drama.io.cfg.ConfigFile, optional
+            Forward-model settings providing ``az_res``, ``l1_resolution`` and
+            ``b_ati``. Defaults to the value stored on the instance.
+
+        Returns
+        -------
+        list of xarray.Dataset
+            One dataset per burst with noisy ``nrcs`` and ``dop`` fields and their
+            standard deviations ``std_nrcs`` and ``std_dop``, plus the ATI time lag
+            ``tau_ati``.
+
+        A ``TopsModel`` is created on the first burst and updated with the geometry
+        of each subsequent burst. NRCS noise is drawn from the burst-dependent NESZ
+        and Doppler noise from the DCA (Sentinel-1) or ATI (companions) performance.
+        """
 
         # FIXME: there are two different obs_geo classes and I dont know what the difference is!
 
+        aasr = self.aasr if aasr is None else aasr
+        obs_geo_normal = self.obs_geo_normal if obs_geo_normal is None else obs_geo_normal
+        par = self.par if par is None else par
         az_res      = getattr(par,'az_res')
         prod_res    = getattr(par,'l1_resolution')
         b_ati       = getattr(par,'b_ati')
         bursts      = []
+        radarm      = self.radarm
 
         # Iteratively find number of bursts in scene
         _, nr_of_bursts = self.get_all_bursts(subswath, demarc=True, data_var_name='nrcs')
@@ -266,17 +338,22 @@ class TOPSAcquisitions:
             )
 
             zero_doppler_time = b_drop_nan.azimuth_time - np.median(b_drop_nan.azimuth_time)
-            radarm = TopsModel(
-                zero_doppler_time,
-                posting,
-                obs_geo,
-                fstr_s1,
-                fstr_dual,
-                fstr_ati,
-                az_res=az_res,
-                prod_res=posting,
-                b_ati=b_ati,
-            )
+            if radarm is None:
+                radarm = TopsModel(
+                    zero_doppler_time,
+                    posting,
+                    obs_geo,
+                    fstr_s1,
+                    fstr_dual,
+                    fstr_ati,
+                    par=par,
+                    az_res=az_res,
+                    prod_res=posting,
+                    b_ati=b_ati,
+                )
+                self.radarm = radarm
+            else:
+                radarm.update_burst_geometry(zero_doppler_time, posting, obs_geo)
             # Apply noise model to burst
             # sigma_nrcs, nesz = radarm.sigma_nrcs(b_drop_nan.nrcs)
             # b_nrcs = b_drop_nan.nrcs + np.random.randn(*b_drop_nan.nrcs.shape) * sigma_nrcs
@@ -486,6 +563,28 @@ class TOPSAcquisitions:
         return subswath
 
     def tops_synchronization_error(self,data_in,par):
+        """Simulate the bistatic clock-synchronization Doppler error for one burst.
+
+        Parameters
+        ----------
+        data_in : xarray.Dataset
+            Burst data with ``az`` and ``grg`` coordinates and a ``sensing_time``
+            field in seconds.
+        par : drama.io.cfg.ConfigFile
+            Settings providing ``clock_err_bw`` (synchronization filter bandwidth in
+            hertz) and ``clock_err_power`` (residual phase-error power in deg^2).
+
+        Returns
+        -------
+        xarray.Dataset
+            ``data_in`` merged with ``ati_sync_err``, the ATI Doppler error in hertz
+            on ``(az, grg, sat, pol)``. The Sentinel-1 error is zero.
+
+        For each companion, low-pass filtered white noise is scaled to the required
+        phase-error power. The time derivative of that phase history is the ATI
+        Doppler error, sampled at each pixel's sensing time. See
+        Rodrigues-Silva et al. (2024), doi:10.1109/TGRS.2024.3406797.
+        """
     
         # Simulates a bistatic clock synchronization error for a 
         # single burst. Ideally we would want a continuous error over the entire
@@ -584,13 +683,27 @@ def tops_parameters(
     burst_duration: float = BURST_DURATION,
     burst_overlap: float = BURST_OVERLAP,
 ) -> TOPSParameters:
-    """
-    Create the TOPS parameters for the track defiend by the parameter file.
+    """Build TOPS burst geometry and timing parameters for a latitude track.
 
     Parameters
     ----------
-    par_file_path : Path
-        The path to the harmony system parameter file.
+    latitude : numpy.typing.ArrayLike
+        Latitude samples along the processed track, in degrees.
+    par_file_path : str or pathlib.Path
+        Path to the mission configuration file.
+    burst_duration : float, default=BURST_DURATION
+        Duration of each burst in seconds.
+    burst_overlap : float, default=BURST_OVERLAP
+        Temporal overlap between adjacent bursts in seconds.
+
+    Returns
+    -------
+    TOPSParameters
+        Burst lengths, overlap, incidence angles, slant ranges, and timing
+        values required by the TOPS acquisition model.
+
+    The function derives ground speed and slant-range geometry from the orbit
+    configuration and the supplied track latitudes.
     """
     par_data    = cfg.ConfigFile(par_file_path)
     swath       = d_swath_geo.SingleSwath(par_file=par_file_path, orb_type="sunsync")
@@ -635,6 +748,86 @@ def tops_parameters(
 
 
 class TopsModel(stereoid.instrument.radar_model.RadarModel):
+    @staticmethod
+    def _nesz_field(nesz_data, field_name):
+        """Return an NESZ-data field, accepting the legacy ``sigma02pow_tab`` name.
+
+        Parameters
+        ----------
+        nesz_data : NESZdata
+            Performance data.
+        field_name : str
+            Requested field name.
+
+        Returns
+        -------
+        numpy.ndarray
+            The requested field. ``sigma02pow_tab`` is returned for
+            ``sigma02pow_tap`` when only the older spelling exists.
+        """
+        if field_name == "sigma02pow_tap" and not hasattr(nesz_data, field_name):
+            return getattr(nesz_data, "sigma02pow_tab")
+        return getattr(nesz_data, field_name)
+
+    def _make_tops_nesz_interpolator(self, nesz_data, inc_v, field_name):
+        """Build a 2-D interpolator of an NESZ field over burst time and incidence.
+
+        Parameters
+        ----------
+        nesz_data : NESZdata
+            Performance data with a ``t_in_burst`` axis.
+        inc_v : numpy.ndarray
+            Incidence-angle axis of the performance data.
+        field_name : str
+            Name of the NESZ-data field to interpolate.
+
+        Returns
+        -------
+        scipy.interpolate.RegularGridInterpolator
+            Linear interpolator that extrapolates outside the grid.
+        """
+        return RegularGridInterpolator(
+            (nesz_data.t_in_burst, inc_v),
+            self._nesz_field(nesz_data, field_name),
+            method="linear",
+            bounds_error=False,
+            fill_value=None,
+        )
+
+    def _set_tops_nesz_interpolators(self, sat_name, nesz_data, inc_v):
+        """Attach burst-time-dependent NESZ interpolators for one satellite.
+
+        Parameters
+        ----------
+        sat_name : str
+            Satellite label used in the attribute names (``s1``, ``dual`` or
+            ``ati``).
+        nesz_data : NESZdata
+            Performance data of that satellite.
+        inc_v : numpy.ndarray
+            Incidence-angle axis in the units used by the model.
+
+        Sets attributes named ``inc2<sat_name>_<field>`` for the NESZ, noise and
+        signal-power fields, overriding the 1-D interpolators of ``RadarModel``.
+        """
+        field_names = (
+            "nesz",
+            "nesz_tap",
+            "noise",
+            "noise_tap",
+            "sigma02pow",
+            "sigma02pow_tap",
+        )
+        for field_name in field_names:
+            interpolator = self._make_tops_nesz_interpolator(
+                nesz_data,
+                inc_v,
+                field_name,
+            )
+            setattr(self, f"inc2{sat_name}_{field_name}", interpolator)
+            if field_name == "sigma02pow_tap":
+                setattr(self, f"inc2{sat_name}_sigma02pow_tab", interpolator)
+
     def __init__(
         self,
         t_in_bs: Union[float, npt.ArrayLike],
@@ -666,29 +859,41 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
             s1_inc_v = np.deg2rad(s1_inc_v)
             dual_inc_v = np.deg2rad(dual_inc_v)
             ati_inc_v = np.deg2rad(ati_inc_v)
-        self.inc2s1_nesz = RegularGridInterpolator(
-            (self.s1_nesz.t_in_burst, s1_inc_v),
-            self.s1_nesz.nesz,
-            method="linear",
-            bounds_error=False,
-            fill_value=None,
-        )
-        self.inc2dual_nesz = RegularGridInterpolator(
-            (self.dual_nesz.t_in_burst, dual_inc_v),
-            self.dual_nesz.nesz,
-            method="linear",
-            bounds_error=False,
-            fill_value=None,
-        )
-        self.inc2ati_nesz = RegularGridInterpolator(
-            (self.ati_nesz.t_in_burst, ati_inc_v),
-            self.ati_nesz.nesz,
-            method="linear",
-            bounds_error=False,
-            fill_value=None,
-        )
+        self._set_tops_nesz_interpolators("s1", self.s1_nesz, s1_inc_v)
+        self._set_tops_nesz_interpolators("dual", self.dual_nesz, dual_inc_v)
+        self._set_tops_nesz_interpolators("ati", self.ati_nesz, ati_inc_v)
 
-    def sigma_nrcs(self, nrcs_v):
+
+    def update_burst_geometry(
+        self,
+        t_in_bs: Union[float, npt.ArrayLike],
+        posting: float,
+        obs_geo: ObsGeo,
+    ):
+        """Update the model for a new burst without rebuilding it.
+
+        Parameters
+        ----------
+        t_in_bs : float or array_like
+            Zero-Doppler time within the burst in seconds.
+        posting : float
+            Sample posting of the burst in metres.
+        obs_geo : ObsGeo
+            Observation geometry of the burst.
+        """
+        self.t_in_bs = t_in_bs
+        self.posting = posting
+        self.obs_geo = obs_geo
+    
+    def inc2sigma02pow_perturbed(self, t_new, inc_new):
+        nrcs2pow_nom = self.inc2s1_sigma02pow((t_new, inc_new))
+        nrcs2pow_pert_s1 = nrcs2pow_nom * self.s1_gain_err_fact_tx * self.s1_gain_err_fact_rx
+        nrcs2pow_nom = self.inc2dual_sigma02pow((t_new, inc_new))
+        nrcs2pow_pert_a = nrcs2pow_nom * self.s1_gain_err_fact_tx * self.hrmny_a_gain_err_fact_rx
+        nrcs2pow_pert_b = nrcs2pow_nom * self.s1_gain_err_fact_tx * self.hrmny_b_gain_err_fact_rx
+        return nrcs2pow_pert_s1, nrcs2pow_pert_a, nrcs2pow_pert_b
+    
+    def sigma_nrcs(self, nrcs_v, go_to_pow=True):
         """
         Compute NRCS uncertainty based on system noise and speckle.
         Currently does not take imperfect knowledge of the NESZ into account. 
@@ -698,6 +903,8 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         nrcs_v : ndarray
             NRCS values, last dimension should have two or three elements,
             corresonding to the Sentinel-1 and one or two companions.
+        go_to_pow: Bool
+            adds noise at intensity level, before pattern correction
 
         Returns
         -------
@@ -707,18 +914,61 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         t_new, inc_new  = np.meshgrid(self.t_in_bs, self.obs_geo.inc_m, indexing="ij", sparse=True)
         nesz_hrmny      = 10 ** (self.inc2dual_nesz((t_new, inc_new)) / 10)
         nesz_S1         = 10 ** (self.inc2s1_nesz((t_new, inc_new)) / 10)
-        
-        if (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim <= 3):
-            neszs = np.stack((nesz_S1, nesz_hrmny), axis=-1)
-        
-        elif (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim == 4):
+        noise_hrmny     = self.inc2dual_noise((t_new, inc_new))
+        noise_S1        = self.inc2s1_noise((t_new, inc_new))
+        sigma02pow_hrmny = self.inc2dual_sigma02pow((t_new, inc_new))
+        sigma02pow_S1    = self.inc2s1_sigma02pow((t_new, inc_new))
+        (
+            sigma02pow_pert_S1,
+            sigma02pow_pert_hrmny_a,
+            sigma02pow_pert_hrmny_b,
+        ) = self.inc2sigma02pow_perturbed(t_new, inc_new)
+        if nrcs_v.ndim == 4:
             # In this case the nrcs has n_az x n_grg x n_sat x pol dimensions, so
             # stack the neszs of S-1 and the companions and add a singleton
             # dimension to broadcast over the polarisations.
             neszs = np.stack((nesz_S1, nesz_hrmny, nesz_hrmny), axis=-1)
+            noises = np.stack((noise_S1, noise_hrmny, noise_hrmny), axis=-1)
+            sigma02pows = np.stack(
+                (sigma02pow_S1, sigma02pow_hrmny, sigma02pow_hrmny),
+                axis=-1,
+            )
+            sigma02pows_pert = np.stack(
+                (
+                    sigma02pow_pert_S1,
+                    sigma02pow_pert_hrmny_a,
+                    sigma02pow_pert_hrmny_b,
+                ),
+                axis=-1,
+            )
+            
             neszs = neszs[..., np.newaxis]
+            noises = noises[..., np.newaxis]
+            sigma02pows = sigma02pows[..., np.newaxis]
+            sigma02pows_pert = sigma02pows_pert[..., np.newaxis]
+        elif (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim <= 3):
+            neszs = np.stack((nesz_S1, nesz_hrmny), axis=-1)
+            noises = np.stack((noise_S1, noise_hrmny), axis=-1)
+            sigma02pows = np.stack((sigma02pow_S1, sigma02pow_hrmny), axis=-1)
+            sigma02pows_pert = np.stack(
+                (sigma02pow_pert_S1, sigma02pow_pert_hrmny_a),
+                axis=-1,
+            )
         else:
             neszs = np.stack((nesz_S1, nesz_hrmny, nesz_hrmny), axis=-1)
+            noises = np.stack((noise_S1, noise_hrmny, noise_hrmny), axis=-1)
+            sigma02pows = np.stack(
+                (sigma02pow_S1, sigma02pow_hrmny, sigma02pow_hrmny),
+                axis=-1,
+            )
+            sigma02pows_pert = np.stack(
+                (
+                    sigma02pow_pert_S1,
+                    sigma02pow_pert_hrmny_a,
+                    sigma02pow_pert_hrmny_b,
+                ),
+                axis=-1,
+            )
         
         # Multilooking
         n_looks     = self.posting**2 / self.az_res / self.grg_res
@@ -727,10 +977,17 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         # sigma_nrcs = overall uncertainty in the NRCS measurement
         # Does not include uncertainty in NESZ determination
         sigma_nrcs  = (nrcs_v.values + neszs)/np.sqrt(n_looks)
-        nrcs_noisy  = nrcs_v.values + neszs + sigma_nrcs * np.random.normal(0,1,nrcs_v.shape)
-
-        # "Denoising": in real life you would need to estimate the noise levels
-        nrcs_noisy  = nrcs_noisy - neszs
+        if go_to_pow:
+            # something cool
+            pow = nrcs_v.values * sigma02pows + noises 
+            sigma_pow = pow/np.sqrt(n_looks)
+            pow_noisy = pow + sigma_pow * np.random.normal(0,1,nrcs_v.shape)
+            pow_est = pow_noisy - noises
+            nrcs_noisy = pow_est / sigma02pows_pert
+        else:
+            nrcs_noisy  = nrcs_v.values + neszs + sigma_nrcs * np.random.normal(0,1,nrcs_v.shape)
+            # "Denoising": in real life you would need to estimate the noise levels
+            nrcs_noisy  = nrcs_noisy - neszs
 
         return sigma_nrcs, neszs, nrcs_noisy
 
@@ -774,6 +1031,35 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         return sigma_nrcs.to_numpy(), neszs
     
     def tops_dop_error(self, burst, aasr, nesz, obsgeo, par):
+        """Estimate Doppler uncertainty for a TOPS burst.
+
+        Parameters
+        ----------
+        burst : xarray.Dataset
+            Burst data with ``nrcs`` and ``inc`` on ``(az, grg, sat, pol)``.
+        aasr : object
+            Azimuth-ambiguity data with ``inc_v`` and ``aasr_par`` attributes.
+        nesz : numpy.ndarray
+            Noise-equivalent sigma zero on ``(az, grg, sat)``.
+        obsgeo : ObsGeo
+            Companion observation geometry used to compute the ATI time lag.
+        par : drama.io.cfg.ConfigFile
+            Settings providing ``b_ati``, ``mode``, ``f0``, ``az_res``, ``grg_res``
+            and ``mission_config_file``.
+
+        Returns
+        -------
+        coh : numpy.ndarray
+            ATI coherence on ``(az, grg, sat, pol)``; zero for Sentinel-1.
+        std_dop : numpy.ndarray
+            Doppler standard deviation in hertz on ``(az, grg, sat, pol)``.
+        tau_ati : numpy.ndarray
+            ATI time lag in seconds on ``(grg, sat)``.
+
+        Sentinel-1 uses the Doppler-centroid-anomaly performance model. For the
+        companions, coherence is the product of SNR, azimuth-ambiguity and system
+        coherence, and is converted to an ATI phase and then a Doppler uncertainty.
+        """
         
         ati_b           = getattr(par,'b_ati')
         mode            = getattr(par,'mode')

@@ -10,6 +10,9 @@ Reference:
 import warnings
 import numpy as np
 import scipy as sp
+from matplotlib import pyplot as plt
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
+from scipy.integrate import trapezoid
 
 rho = 1000.  # Density of water in kg/m^3
 S = 0.072  # Surface tension of water in N/m
@@ -17,6 +20,7 @@ X_0 = 22e3  # Dimensionless fetch
 
 from scipy.constants import g
 from stereoid.oceans.forward_models.RIM_constants import constants as co
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 
 # Sea water rel.dielectric constant
 epsilon_sw = complex(73, 18)
@@ -67,6 +71,19 @@ cb = 1.2e-2
 
 
 def __gamma_function(Omega_c):
+    """Return the peak-enhancement factor of the Elfouhaily spectrum.
+
+    Parameters
+    ----------
+    Omega_c : float
+        Inverse wave age.
+
+    Returns
+    -------
+    float
+        ``gamma`` of Elfouhaily et al. (1997), eq. 3. Values outside
+        0.84 < Omega_c < 5 raise a warning and use the value for 5.
+    """
     # Eq. 3 (below)
     if (Omega_c > 0.84) and (Omega_c < 1.0):
         gamma = 1.7
@@ -80,6 +97,20 @@ def __gamma_function(Omega_c):
 
 
 def __alpha_m_function(ustar, c_m):
+    """Return the generalized Phillips-Kitaigorodskii equilibrium parameter.
+
+    Parameters
+    ----------
+    ustar : float
+        Friction velocity in metres per second.
+    c_m : float
+        Phase speed at the gravity-capillary peak in metres per second.
+
+    Returns
+    -------
+    float
+        ``alpha_m`` of Elfouhaily et al. (1997), eq. 44.
+    """
     # Eq. 44
     if ustar < c_m:
         alpha_m = 1e-2 * (1. + np.log(ustar / c_m))
@@ -90,6 +121,26 @@ def __alpha_m_function(ustar, c_m):
 
 
 def elfouhaily(k, U_10, fetch):
+    """Compute the omnidirectional Elfouhaily et al. (1997) wave spectrum.
+
+    Parameters
+    ----------
+    k : numpy.ndarray
+        Wavenumber in rad/m.
+    U_10 : float
+        Wind speed at 10 m in metres per second.
+    fetch : float
+        Fetch in metres.
+
+    Returns
+    -------
+    numpy.ndarray
+        Elevation spectrum ``(B_l + B_h) / k**3``.
+
+    The long-wave curvature ``B_l`` and short-wave curvature ``B_h`` follow the
+    equation numbers in the paper. As in McDaniel (2001), the Pierson-Moskowitz
+    factor ``L_pm`` is applied to both.
+    """
     # Calculated variables
     k_m = 2 * np.pi / 0.017
     # Eq. 3 (below)
@@ -203,9 +254,48 @@ def elfouhaily_spread(k, theta, U_10, fetch, dtheta=0):
 
     return G
 
+def fetch_from_kp(k_p,u_10):
+    """Estimate fetch from the spectral peak wavenumber.
 
+    Parameters
+    ----------
+    k_p : float or numpy.ndarray
+        Peak wavenumber in rad/m.
+    u_10 : float or numpy.ndarray
+        Wind speed at 10 m in metres per second.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Fetch in metres, from inverting the fetch-limited growth law for the
+        dimensionless peak frequency.
+    """
+    omega_p     = np.sqrt(k_p*9.81)
+    omega_n     = omega_p * u_10 / 9.81
+    omega0      = 15
+    qf          = -0.275
+    fetch_n     = (omega_n / omega0) ** (1 / qf)
+    fetch       = (fetch_n * u_10**2)/9.81
+    
+    return fetch
+    
 # Elfhouhaily et al. (1997)
 def spec_peak(u_10, fetch):
+    """Return the peak wavenumber of a fetch-limited wind sea.
+
+    Parameters
+    ----------
+    u_10 : float or numpy.ndarray
+        Wind speed at 10 m in metres per second.
+    fetch : float or numpy.ndarray
+        Fetch in metres.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Peak wavenumber in rad/m, following Elfouhaily et al. (1997), eqs. 3,
+        4 and 37.
+    """
     X_0 = 22e3  # Dimensionless fetch
     k_0 = g / u_10 ** 2
     # Eq. 4 (below)
@@ -272,23 +362,38 @@ from stereoid.oceans.forward_models.RIM_constants import constants as co
 # FIXME: there is an anomaly is S at low wave numbers in the upwind direction
 # FIXME: possibly related to combination of B's in bottom of the code
 # FIXME: there is a 'disconuity' caused by the combination of B's
-def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
-    """
+def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0.0, k_cut=None, k_p=None):
+    """Compute the polar Kudryavtsev short-wave saturation spectrum.
 
     Parameters
     ----------
-    kx
-    phi_k
-    u_10
-    fetch
-    phi_w
-    S
-    k_cut: wavenumber limit between long and short waves, if None it is set to 10*k_p
-    note, in other functions this is k_l, but it is here already used
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi_k : numpy.ndarray
+        Wave direction samples in radians.
+    u_10 : float
+        Wind speed in metres per second.
+    fetch : float
+        Fetch length in metres; zero uses the peak inferred from ``S``.
+    phi_w : float
+        Wind direction in radians.
+    S : numpy.ndarray or float, default=0
+        Existing spectrum used to infer the peak when ``fetch`` is zero.
+    k_cut : float, optional
+        Wavenumber separating long- and short-wave contributions; by default
+        the cutoff is based on ten times the wind-sea peak wavenumber.
+    k_p : float, optional
+        Peak wavenumber of the long wave spectrum. If not supplied, it will be 
+        calculated here
 
     Returns
     -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        Total saturation spectrum, non-equilibrium spectrum, wind-wave
+        saturation component, and parasitic-capillary component.
 
+    The function combines non-equilibrium, breaking-wave, and capillary-wave
+    contributions on a polar wavenumber grid.
     """
 
     # let's ignore the log(0) and 1/0 errors (they will be handled properly)
@@ -312,11 +417,21 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
 
     ## some required paramaters
     if fetch != 0:
+        # For LUT mode: generate the spec with a given fetch
         k_p = spec_peak(u_10, fetch)
-    #if fetch == 0:
-    else:
+        
+    elif k_p is None:
         I_kp = np.argmax(S)
         k_p = k.ravel()[I_kp]
+        # Compute k_p based on non-directional (1D) spectrum
+        # Prevents peak from swell being identified as max
+        # Sk_lw = trapezoid(S*k, phi_k, axis=0)
+        # idx_kp = np.argmax(Sk_lw)
+        # k_p = k[0,idx_kp]
+    
+    # do not allow peak wavelength to drop below 10 m
+    k_p = np.min((k_p, 2*np.pi/10 ))
+    
     k_wb = 2 * np.pi / 0.3
     k_gamma = np.sqrt(co.g / co.gamma * co.rho_w)
     u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)
@@ -337,16 +452,16 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     if k_cut == None:
         f = phi_func((k / (10 * k_p)) ** 2)
     else:
-        if 10 * k_p > k_cut:
-            f = phi_func((k / (10 * k_p)) ** 2)
-        else:
-            f = phi_func((k / k_cut) ** 2)
+        # if 10 * k_p > k_cut:
+        #     f = phi_func((k / (10 * k_p)) ** 2)
+        # else:
+        # PC: If i pick k_l I want it to be consistent
+        f = phi_func((k / k_cut) ** 2)
     # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
     I = k > 0
     beta = np.zeros(k.shape)
     beta_v = np.zeros(k.shape)
-    beta[I] = C_b[I] * (u_star / C[I]) ** 2 * np.cos(phi_k[I] - phi_w) * np.absolute(
-        np.cos(phi_k[I] - phi_w))
+    beta[I] = C_b[I] * (u_star / C[I]) ** 2 * np.cos(phi_k[I] - phi_w) * np.absolute(np.cos(phi_k[I] - phi_w))
     beta_v[I] = beta[I] - 4 * co.nu * k[I] ** 2 / omega_k[I]
 
     ## some initial values
@@ -426,16 +541,15 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     Q_pc = Q_pc * pf
 
     # parasitic capillaries
-    B_pc = alpha / 2 * (
-            -4 * co.nu * k ** 2 / omega_k + np.sqrt((4 * co.nu * k ** 2 / omega_k) ** 2 + 4 * Q_pc / alpha))
+    B_pc = alpha / 2 * (-4 * co.nu * k ** 2 / omega_k + np.sqrt((4 * co.nu * k ** 2 / omega_k) ** 2 + 4 * Q_pc / alpha))
     # FIXME: we have to check this little issue, sometimes the argument in the square-root becomes negative
-    B_pc[B_pc != B_pc] = 0
+    B_pc[np.isnan(B_pc)] = 0
+    B_pc[B_pc < 0] = 0
     B = (1 - f) * B_neq + f * (B_w + B_pc)
     B[k == 0] = 0
     # FIXME: negative B's occur in the opposite direction as the wind
     B[B < 0] = 0
 
-    # from matplotlib import pyplot as plt
     # plt.plot(k[500,500:],B[500,500:])
     # plt.plot( k[ 500, 500: ], B_w[ 500, 500: ] )
     # plt.xlim([1E1,1E4])
@@ -445,175 +559,6 @@ def Kudry_spec_polar(k, phi_k, u_10, fetch, phi_w, S=0, k_cut=None):
     # plt.show()
 
     return B, B_neq, B_w, B_pc
-
-# Kudry et al. (2005) spectrum
-# FIXME: there is an anomaly is S at low wave numbers in the upwind direction
-# FIXME: possibly related to combination of B's in bottom of the code
-# FIXME: there is a 'disconuity' caused by the combination of B's
-def Kudry_spec(kx, ky, u_10, fetch, phi_w, dks, S=0, k_cut=None):
-    # kx,ky [rad/m]: two-dimension wave numbers
-    # u_10 [m/s]: wind speed
-    # fetch [m]: fetch length for the non-equilibrium part of the spectrum
-    # phi_w [rad]: wind direction
-    # dks [(rad/m)^2]: two-dimensional grid resolution
-    # S: Cartesian long-wave spectrum (non-equilibrium waves), optional: if set, set fetch=0
-    # if you set fetch=0, we take the non-equilibrium spectrum S from the input
-
-    # let's ignore the log(0) and 1/0 errors (they will be handled properly)
-    import warnings
-    warnings.simplefilter(action="ignore", category=RuntimeWarning)
-
-    # conversion of angles
-    # phi_w = np.deg2rad( phi_w )
-
-    # wave numbers
-    k = np.sqrt(kx ** 2 + ky ** 2)
-    phi_k = np.arctan2(ky, kx)  # wave directions
-    I = k > 0
-    k_inv = np.where(I, 1 / k, 0)
-    C = np.where(I, np.sqrt(g * k_inv + co.gamma * k / co.rho_w), 0)  # phase speed
-    omega_k = np.where(I, np.sqrt(g * k + co.gamma * k ** 3 / co.rho_w), 0)  # angular velocity
-
-    ## some required paramaters
-    if fetch != 0:
-        k_p = spec_peak(u_10, fetch)
-    #if fetch == 0:
-    else:
-        I_kp = np.argmax(S)
-        k_p = np.sqrt(kx.ravel()[I_kp] ** 2 + ky.ravel()[I_kp] ** 2)
-    k_wb = 2 * np.pi / 0.3
-    k_gamma = np.sqrt(co.g / co.gamma * co.rho_w)
-    u_star = u_10 * np.sqrt((0.8 + 0.065 * u_10) * 1e-3)
-    alpha, n, C_b = tuning_param_wb(u_star, C, k)
-
-    ## non-equilibrium from Elfouhaily et al. (1999)
-    # dphi = phi_k - phi_w
-    # dphi[ dphi < -np.pi ] = dphi[ dphi < -np.pi ] + np.pi * 2
-    # PLD 2022/08/04 fixed wrapping of angles to make sure dphi is always betweem
-    # -pi and pi
-    dphi = np.angle(np.exp(1j * (phi_k - phi_w)))
-    if fetch != 0:
-        # FIXME: we use now an alternative spreading function to avoid discontinuities at the edges
-        #S = np.where(k > 0, elfouhaily_spread(k, dphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
-        S = np.where(k > 0, DandP_spread(k, dphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
-
-    B_neq = k ** 4 * S
-    if k_cut == None:
-        f = phi_func((k / (10 * k_p)) ** 2)
-    else:
-        if 10 * k_p > k_cut:
-            f = phi_func((k / (10 * k_p)) ** 2)
-        else:
-            f = phi_func((k / k_cut) ** 2)
-
-    # wind wave growth rate # taken as eq. 17 of Kudry et al. (2005)
-    I = k > 0
-    beta = np.zeros(k.shape)
-    beta_v = np.zeros(k.shape)
-    beta[I] = C_b[I] * (u_star / C[I]) ** 2 * np.cos(phi_k[I] - phi_w) * np.absolute(
-        np.cos(phi_k[I] - phi_w))
-    beta_v[I] = beta[I] - 4 * co.nu * k[I] ** 2 / omega_k[I]
-
-    ## some initial values
-    # equation 24, Kudry et al. (2005) reference spectrum
-    I = np.logical_and(beta_v >= 0, k > 0)
-    B_d = np.where(I, alpha * beta_v ** (1 / n), 0)
-    B = (1 - f) * B_neq + f * B_d
-    #print(np.sum(B*dks))
-
-
-    # based on KCM14, eq. A3
-    # this is a bit annoying in a Cartesian system, limit k_m varies with k, so the integral changes
-    # it should be similar to eq. 29 in Kudry2005
-    Q_wb = integral_wb(B, k_wb, C, beta, k_inv, dks, k)
-
-    # estimate of spectrum in the cross direction, eq. 25, Kudry2005
-    I = Q_wb > 0
-    B_cr = np.where(I, alpha * (Q_wb / alpha) ** (1 / (n + 1)), 0)
-    # estimate of spectrum in the up direction, eq. 26, Kudry2005
-    I = k > 0
-    B_up = np.where(I, np.absolute(-Q_wb / beta_v), 0)
-
-    # initial values, Yurovskaya et al. (2013), eq. A9
-    B_w = np.maximum(np.maximum(B_d, np.minimum(B_cr, B_up)), 0)
-
-    # non-equilibrium low-frequencies from Elfouhaily
-    B = (1 - f) * B_neq + f * B_w
-
-    ## wind wave spectrum
-    # this is based on the iteration system of eqs. A1, A10 in Yurovskaya et al. (2013)
-    # should converge within a few steps
-    count = 0
-    while count < 5:
-        count = count + 1
-
-        # update energy source
-        # based on KCM14, eq. A3
-        Q_wb = integral_wb(B, k_wb, C, beta, k_inv, dks, k)
-
-        # update energy balance
-        Q = beta_v * B_w - B_w * (B_w / alpha) ** n + Q_wb
-        dQ = beta_v - (n + 1) * (B_w / alpha) ** n
-
-        # update spectrum
-        Bupd_w = Q / dQ
-        #FIXME: some things are dirty here
-        I_lim = np.absolute(Bupd_w) > 0.001  # some hack not to let it blow up
-        Bupd_w[I_lim] = np.sign(Bupd_w[I_lim]) * B_w[I_lim] / 10  # some hack not to let it blow up
-        B_w = B_w - Bupd_w
-        B_w[B_w < 0] = 0
-
-        # use cut-off for non-equilibrium part
-        B = (1 - f) * B_neq + f * B_w
-
-        # from matplotlib import pyplot as plt
-        # plt.imshow( B , origin = 'lower')
-        # plt.colorbar()
-        # plt.show()
-
-    ## capillary wave spectrum
-    # we need some interpolation here
-    # based on the appendix of KCM14
-    k_b = k_gamma ** 2 * k_inv
-    kx_b = k_b * np.cos(phi_k)
-    ky_b = k_b * np.sin(phi_k)
-
-    # This dirty interpolation can be cleaned up
-    # FIXME: I think the energy goes now both ways, even though there is not much energy is the parasitics
-    Q_pc = np.zeros(k.shape)  # Note that in KMC14 they use Q_pc, but it is I_pc in Kudry2005
-    for i in range(0, len(kx_b[0, :])):
-        for j in range(0, len(ky_b[:, 0])):
-            if k[j, i] != 0 and k_b[j, i] < 3 * k_gamma:  # This '3' is arbitrarily set
-                q1 = np.argmin(np.absolute(kx[0, :] - kx_b[j, i]))
-                q2 = np.argmin(np.absolute(ky[:, 0] - ky_b[j, i]))
-                Q_pc[j, i] = B_w[q2, q1] * beta[q2, q1]
-
-    # filter function
-    k_l = 3 / 2 * k_gamma
-    k_h = k_gamma ** 2 / (co.d * k_gamma)
-    pf = phi_func((k / k_l) ** 2) - phi_func((k / k_h) ** 2)
-    Q_pc = Q_pc * pf
-
-    # parasitic capillaries
-    B_pc = alpha / 2 * (
-            -4 * co.nu * k ** 2 / omega_k + np.sqrt((4 * co.nu * k ** 2 / omega_k) ** 2 + 4 * Q_pc / alpha))
-    # FIXME: we have to check this little issue, sometimes the argument in the square-root becomes negative
-    B_pc[B_pc != B_pc] = 0
-    B = (1 - f) * B_neq + f * (B_w + B_pc)
-    B[k == 0] = 0
-    # FIXME: negative B's occur in the opposite direction as the wind
-    B[B < 0] = 0
-
-    # from matplotlib import pyplot as plt
-    # plt.plot(k[500,500:],B[500,500:])
-    # plt.plot( k[ 500, 500: ], B_w[ 500, 500: ] )
-    # plt.xlim([1E1,1E4])
-    # plt.ylim( [ 1E-4, 1E-2 ] )
-    # plt.xscale('log')
-    # plt.yscale('log')
-    # plt.show()
-
-    return B, B_neq, B_w + B_pc, Q_wb + Q_pc
 
 
 # this is based on Yuroskaya et al. (2013) and KCM14, and should resemble eq. 20 of Kudry2005
@@ -648,6 +593,32 @@ def integral_wb(B, k_wb, C, beta, k_inv, dks, k):
 
 # this is based on Yuroskaya et al. (2013) and KCM14, and should resemble eq. 20 of Kudry2005
 def integral_wb_polar(B, k_wb, C, beta, k_inv, k, dk, dphi):
+    """Compute the wave-breaking energy term on a polar wavenumber grid.
+
+    Parameters
+    ----------
+    B : numpy.ndarray
+        Saturation spectrum.
+    k_wb : float
+        Upper wavenumber of the waves that contribute to breaking.
+    C : numpy.ndarray
+        Phase speed.
+    beta : numpy.ndarray
+        Wind-growth rate.
+    k_inv : numpy.ndarray
+        Inverse wavenumber (zero where ``k = 0``).
+    k, dk, dphi : numpy.ndarray
+        Wavenumber, wavenumber spacing and direction spacing of the grid.
+
+    Returns
+    -------
+    numpy.ndarray
+        Wave-breaking source term ``Q_wb``.
+
+    The integral of Kudryavtsev et al. (2003, eq. 16, A2) is evaluated for 20
+    upper limits, smoothed with a 5th-order polynomial, and evaluated at each
+    grid wavenumber. It is constant above ``10 * k_wb``.
+    """
     # let's evaluate the integral in the relevant range
     # in this interval the integral varies
     k_int = np.linspace(np.min(k[k > 0]) * 10, k_wb * 10, 20, endpoint=True)
@@ -677,16 +648,51 @@ def integral_wb_polar(B, k_wb, C, beta, k_inv, k, dk, dphi):
     return Q_wb
 
 # based on A10 in Kydry et al. (2014)
-def phi_func(x):
+def phi_func_old(x):
     f = x ** 4 / (1 + x ** 4)
     return f
 
-def phi_func_quad(x):
-    f = x ** 2 / (1 + x ** 2)
+def phi_func(x):
+    """Return the smooth step ``x**4 / (1 + x**4)``.
+
+    Parameters
+    ----------
+    x : float or numpy.ndarray
+        Normalized wavenumber.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Filter value between 0 and 1.
+    """
+    f = x ** 4 / (1 + x ** 4)
     return f
 
 # based on Kudry et al. (2003) eqs. 19-28
 def tuning_param_wb(u_star, C, k):
+    """Return the tuning parameters of the Kudryavtsev short-wave spectrum.
+
+    Parameters
+    ----------
+    u_star : float
+        Friction velocity in metres per second.
+    C : numpy.ndarray
+        Phase speed.
+    k : numpy.ndarray
+        Wavenumber in rad/m.
+
+    Returns
+    -------
+    alpha : numpy.ndarray
+        Saturation-level parameter.
+    n : numpy.ndarray
+        Exponent of the spectral balance, blended between 1 and ``n_g`` around
+        the wavenumber ``k_gamma / 4``.
+    C_b : numpy.ndarray
+        Wind-growth parameter (Kudryavtsev et al., 2003, eq. 19; 2005, eq. 17).
+
+    Values are zero where ``k = 0``. Constants follow Yurovskaya et al. (2013).
+    """
     # inverse k
     I = k > 0
     k_inv = np.where(I, 1 / k, 0)
@@ -870,253 +876,3 @@ def jonswap_hs(k, phi, omega_p, phi_p, Hs, dks, gamma=3.3, phi_w=None, k_w=2 * n
     S = S * (Hs ** 2 / 16) / np.sum(S[S == S] * dks)
 
     return S
-
-
-if __name__ == "__main__":
-    import numpy as np
-    from matplotlib import pyplot as plt
-
-    u10=5
-    fetch=300E3
-    print(2*np.pi/spec_peak(u10, fetch))
-
-    k_m = 2 * np.pi / 0.017
-    # Eq. 3 (below)
-    k_0 = g / u10 ** 2
-    # Eq. 4 (below)
-    X = k_0 * fetch
-    # Eq. 37: Inverse wave age
-    Omega_c = 0.84 * np.tanh((X / X_0) ** (0.4)) ** (-0.75)
-    print(Omega_c)
-    '''
-    # wavelengths and wave numbers
-    g = 9.81
-    n_k = 100  # number of frequencies single side (total 2*n_k - 1)
-    lambda_min = 0.01  # minimum wave length
-    lambda_max = 2000  # maximum wave length
-    k_min = 2 * np.pi / lambda_max  # minimum wave number
-    k_max = 2 * np.pi / lambda_min  # should at least pass the Bragg wave number
-    # k_x = k_min * np.arange( 1, n_k + 1 )  # vector of wave numbers (single side)
-    k_x = np.reshape(10 ** np.linspace(np.log10(k_min), np.log10(k_max), n_k), (1, n_k))
-    # k_x[ 20: ] = k_x[ 20: ] * 1.015 ** np.arange( 1, n_k - 20 )  # extend domain (distance increase higher wave noms)
-    k_x = np.append(np.append(-np.flip(k_x), 0), k_x)  # double sided spectrum
-    dk = np.gradient(k_x, 1)
-    k_x = np.dot(np.ones((n_k * 2 + 1, 1)), k_x.reshape(1, n_k * 2 + 1))  # two dimensional
-    k_y = np.transpose(k_x)
-    k = np.sqrt(k_x ** 2 + k_y ** 2)
-    omega = np.where(k > 0, np.sqrt(g * k), 0)
-    phi = np.arctan2(k_y, k_x)  # 0 is cross-track direction waves, 90 along-track
-    dks = np.outer(dk, dk)  # patch size
-
-    u_10 = 10
-    fetch = 200E3
-    phi_w = 90
-    Bk, B_lw, B_sw, _ = Kudry_spec(k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks)
-    Sk = np.where(k > 0, Bk * k ** -4, 0)
-
-    dphi = np.angle(np.exp(1j * (phi - np.deg2rad(phi_w))))
-    Se = np.where(k > 0, elfouhaily_spread(k, dphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
-    Be = k ** 4 * Se
-    # print(np.sum(Se*dks))
-
-    # Se2 = np.where(k > 0, elfouhaily_spread(k, dphi, u_10, fetch, dtheta=0.01) * elfouhaily(k, u_10, fetch) / k, 0)
-    Se2 = np.where(k > 0, DandP_spread(k, dphi, u_10, fetch) * elfouhaily(k, u_10, fetch) / k, 0)
-    Be2 = k ** 4 * Se2
-    # print(np.sum(Se2 * dks))
-    D=DandP_spread(k, dphi, u_10, fetch)
-    # plt.figure(figsize=(15, 5))
-    # plt.subplot(1, 3, 1)
-    # plt.imshow(dphi, origin='lower', vmin=-np.pi, vmax=np.pi,cmap='hsv')
-    # plt.colorbar()
-    # plt.show()
-
-    plt.figure(figsize=(15, 5))
-    plt.subplot(1,3,1)
-    plt.imshow(np.log10(Bk),origin='lower',vmin=-5, vmax=-2)
-    plt.colorbar()
-    plt.subplot(1, 3, 2)
-    plt.imshow(np.log10(Be), origin='lower', vmin=-5, vmax=-2)
-    plt.colorbar()
-    plt.subplot(1, 3, 3)
-    plt.imshow(np.log10(Be2), origin='lower', vmin=-5, vmax=-2)
-    plt.colorbar()
-    plt.show()
-
-    # plt.plot(B[:,250])
-    # plt.show()
-
-    
-    Nr = 128
-    Nd = 72
-    r0 = 800
-    r1 = 5
-    k0 = 2 * np.pi / r1
-    k1 = 2 * np.pi / r0
-    ## Evenly spaced wavenumber in log scale
-    drho = np.log( 2 * np.pi / (k0 * r0) ) / (Nr - 1)
-    ## define k as row vector
-    k = np.reshape( k0 * np.exp( drho * np.arange( Nr ) ), (1, Nr) )
-    r = np.reshape( r0 * np.exp( drho * np.arange( Nr ) ), (1, Nr) )
-    d = np.reshape( np.arange( Nd ) * (2 * np.pi / Nd), (Nd, 1) )
-    for u in np.arange( 6, 15, 2 ):
-        wspec = wavespec( k, d, u, 0, iwa = 0.84 )
-        wspec[ wspec < 0 ] = 0
-        enn = np.ones( (Nd, 1), dtype = np.double )
-        wspec = wspec * np.dot( enn, k ** (-4) )
-        plt.loglog( k[ 0, : ], np.sum( wspec, axis = 0 ) );
-        plt.grid();
-        plt.ylim( [ 1e-5, 1e5 ] );
-        plt.show()
-    '''
-
-def ww3_spec_from_moments(moments_ds,ndirs):
-
-# This function calculates the Maximum Entropy Method estimate of
-# the Directional Distribution of a wave field. Lygre & Krogstad, JPO V16 1986
- 
-# From https://github.com/ardhuin/OPTOOLS/blob/main/MATLAB/MEM_calc.m and translated to python
-
-    deg2r   = np.pi/180
-    
-
-    # get a's and b's from th's and sth's
-    th1m    = moments_ds.th1m.values
-    th2m    = moments_ds.th2m.values
-    sth1m   = moments_ds.sth1m.values
-    sth2m   = moments_ds.sth1m.values
-    ef      = moments_ds.ef.values
-    nfreq   = th1m.shape[0]
-    nlat    = th1m.shape[1]
-    nlon    = th1m.shape[2]
- 
-    m1 = np.abs(1 - 0.5*(sth1m*deg2r)**2)
-    m2 = np.abs(1 - 2*(sth2m*deg2r)**2)
-
-    a1 = np.cos(th1m*deg2r)*m1
-    b1 = np.sin(th1m*deg2r)*m1
-    a2 = np.cos(2*th2m*deg2r)*m2
-    b2 = np.sin(2*th2m*deg2r)*m2
-
-    # switch to Krogstad notation
-    d1 = a1
-    d2 = b1
-    d3 = a2
-    d4 = b2
-    c1 = d1 + d2*1j
-    c2 = d3 + d4*1j
-    p1 = (c1 - c2*np.conj(c1))/(1-np.abs(c1)**2)
-    p2 = c2 - c1*p1
-    x1 = 1 - p1*np.conj(c1) - p2*np.conj(c2)
-
-    # define directional domain, this is still in Datawell convention
-    dtheta = 360/ndirs
-    dthetar = dtheta*np.pi/180
-    direc = np.arange(0,360,dtheta)
-
-    # get distribution with "dtheta" degree resolution (still in right hand system)
-    # S is the directional distribution across all frequencies (:) and directions (n).
-    S = np.zeros((ndirs,nfreq,nlat,nlon),dtype=complex)
-    for n in range(0,len(direc)):
-        alpha=direc[n]*deg2r
-        e1 = np.cos(alpha) - 1j*np.sin(alpha)
-        e2 = np.cos(2*alpha) - 1j*np.sin(2*alpha)
-        y1 = np.abs(1 - p1*e1 - p2*e2)**2 
-        S[n,:,:,:] = x1/y1
-    S = np.real(S)
-
-    # normalize each frequency band by the total across all directions
-    # so that the integral of S(theta:f) is 1. Sn is the normalized directional
-    # distribution
-    tot = np.sum(S,axis=0) #* dthetar
-    Sn = S / tot
-
-    # calculate energy density by multiplying the energies at each frequency
-    # by the normalized directional distribution at that frequency
-    E = Sn * ef
-
-    NS = Sn
-    NE = E
-
-    # convert to a geographic coordinate frame
-    # ndirec = np.abs(direc-360)
-
-    # convert from direction towards to direction from
-    # ndirec = ndirec + 180
-    # ndirec = direc + 180
-    # ndirec[ndirec >= 360] -= 360
-    
-    # # the Energy and distribution arrays now don't go from 0-360.
-    # # They now go from 180-5 and then from 360-185. Create new Energy and
-    # # distribution matrices that go from 0-360.
-
-    # for ii in range(len(direc)):
-    #     ia = np.where(ndirec == direc[ii])[0]
-    #     if ia.size > 0:
-    #         idx = ia[0]
-    #         NE[ii, :, :, :] = E[idx, :, :, :]
-    #         NS[ii, :, :, :] = Sn[idx, :, :, :]
-    #     else:
-    #         print("\n Error converting to geographic coordinate frame !!!")
-
-    return NS, NE
-
-def ww3_spec_from_moments2(ws_in,ndirs,lat,lon,time):
-    
-    ws      = ws_in.sel(lat=lat, lon=lon, method='nearest')
-    ws      = ws.isel(time=time)
-    nfreqs  = len(ws.freq.values)
-    deg2r   = np.pi / 180
-
-    # inputs from wave spectrum
-    th1m    = ws.th1m.values
-    th2m    = ws.th2m.values
-    sth1m   = ws.sth1m.values
-    sth2m   = ws.sth1m.values
-    ef      = ws.ef.values
- 
-    # get a's and b's from th's and sth's
-    m1      = np.abs(1 - 0.5*(sth1m*deg2r)**2)
-    m2      = np.abs(1 - 2*(sth2m*deg2r)**2)
-    a1      = np.cos(th1m*deg2r)*m1
-    b1      = np.sin(th1m*deg2r)*m1
-    a2      = np.cos(2*th2m*deg2r)*m2
-    b2      = np.sin(2*th2m*deg2r)*m2
-    	
-	# magic coefficients
-    c1      = a1+b1*1j
-    c2      = a2+b2*1j
-    c3      = np.multiply(c2,np.conjugate(c1))
-    c12     = np.absolute(np.multiply(c1,c1))
-    p1      = np.divide(c1-c3,(1-c12))
-    p2      = c2-np.multiply(c1,p1)
-    p12     = np.multiply(p1,np.conjugate(c1))
-    p22     = np.multiply(p2,np.conjugate(c2))
-    x1      = 1-p12-p22	
-	
-	# define directional domain
-    dtheta  = 360/ndirs
-    angles  = np.arange(0,360,dtheta)
-    dthetar = dtheta*deg2r
-	
-	# Directional distribution (right hand system, 0=East, 90=North)
-	# Dimension directions, f, lat, lon
-    S = np.zeros((ndirs,nfreqs),dtype=complex)
-    for n in range(0,ndirs):
-        alpha   = angles[n]*deg2r
-        e1      = np.cos(alpha)-np.sin(alpha)*1j
-        e2      = np.cos(2*alpha)-np.sin(2*alpha)*1j
-        y1      = np.absolute(1-np.multiply(p1,e1)-np.multiply(p2,e2))
-        # y1      = np.absolute(1-np.multiply(p1,e1))
-        y12     = np.multiply(y1,y1)
-        S[n]    = np.divide(x1,y12)
-    Sr = np.real(S)
-	
-	# Normalize each frequency	  
-    tot = np.sum(Sr,0)*dthetar	
-    Sn  = np.zeros(np.shape(Sr))
-    E   = np.zeros(np.shape(Sr))
-    for f in range(0,nfreqs):
-        Sn[:,f] = Sr[:,f]/tot[f]
-        E[:,f]  = Sn[:,f]*ef[f]
-	
-    return E,Sn

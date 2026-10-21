@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>retrieve_wind · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.inversion.retrieval_tools">stereoid.oceans.inversion.retrieval_tools</a></p>
+<h1><span class="kind">function</span> retrieve_wind</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def retrieve_wind(l1, lut, norm0, dir0, par)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/inversion/retrieval_tools.py#L15"><code>stereoid/oceans/inversion/retrieval_tools.py</code></a>, line 15</p>
+<section class="docstring">
+<p>Retrieve wind vectors and wave Doppler from L1 observations and a GMF.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">l1</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>L1b observations and resampled L1c MACS/cutoff fields.</p></dd>
+<dt><span class="pname">lut</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>Prepared Cartesian GMF lookup table.</p></dd>
+<dt><span class="pname">norm0</span> <span class="type">numpy.ndarray or None</span></dt>
+<dd><p>Initial wind-speed prior in metres per second.</p></dd>
+<dt><span class="pname">dir0</span> <span class="type">numpy.ndarray or None</span></dt>
+<dd><p>Initial wind-direction prior in radians.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Retrieval settings including polarization, pyramid factors, weights, uncertainties, and validity thresholds.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">dict</span></dt>
+<dd><p>Retrieved <code>wnd_u</code>, <code>wnd_v</code>, and <code>wave_dop</code> arrays, together with residuals and retrieval cost fields from the final pyramid level.</p></dd>
+</dl>
+<p>The function estimates wind speed and wave_Doppler based on L1 Harmony SAR observables. The retrieval can be run in a single-pol or dual-pol mode. Wind components are aligned with the SAR reference frame. Additionally, it filters invalid observations, performs the configured coarse-to-fine retrieval, updates the wind prior between levels, and masks solutions with excessive residual costs.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>retrieve_wind</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.filter_nrcs.html"><code>stereoid.oceans.inversion.retrieval_tools.filter_nrcs</code></a><span class="sum">Low-pass filter and decimate L1 observables and wind priors.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.mask_invalid_retrieval.html"><code>stereoid.oceans.inversion.retrieval_tools.mask_invalid_retrieval</code></a><span class="sum">Set retrievals with excessive observation or prior costs to NaN.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieval_3</code></a><span class="sum">Find per-pixel wind and inverse wave age by minimizing GMF residuals.</span></li><li><a href="stereoid.utils.tools.nan_gaussian_filter.html"><code>stereoid.utils.tools.nan_gaussian_filter</code></a><span class="sum">Apply Gaussian smoothing without treating missing values as zeros.</span></li><li><a href="stereoid.utils.tools.sort_dataset.html"><code>stereoid.utils.tools.sort_dataset</code></a><span class="sum">Put the satellite and polarization dimensions in canonical order.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def retrieve_wind(
+    l1,
+    lut, 
+    norm0,
+    dir0,
+    par
+):
+    &quot;&quot;&quot;Retrieve wind vectors and wave Doppler from L1 observations and a GMF.
+
+    Parameters
+    ----------
+    l1 : xarray.Dataset
+        L1b observations and resampled L1c MACS/cutoff fields.
+    lut : xarray.Dataset
+        Prepared Cartesian GMF lookup table.
+    norm0 : numpy.ndarray or None
+        Initial wind-speed prior in metres per second.
+    dir0 : numpy.ndarray or None
+        Initial wind-direction prior in radians.
+    par : drama.io.cfg.ConfigFile
+        Retrieval settings including polarization, pyramid factors, weights,
+        uncertainties, and validity thresholds.
+
+    Returns
+    -------
+    dict
+        Retrieved ``wnd_u``, ``wnd_v``, and ``wave_dop`` arrays, together with
+        residuals and retrieval cost fields from the final pyramid level.
+
+    The function estimates wind speed and wave_Doppler based on L1 Harmony SAR observables. 
+    The retrieval can be run in a single-pol or dual-pol mode. 
+    Wind components are aligned with the SAR reference frame.
+    Additionally, it filters invalid observations, performs the configured
+    coarse-to-fine retrieval, updates the wind prior between levels, and masks
+    solutions with excessive residual costs.
+    &quot;&quot;&quot;
+    # Read parameters
+    rfac        = np.atleast_1d(np.asarray(getattr(par,&#x27;pyramid_factor&#x27;)).astype(int))
+    pol         = getattr(par,&#x27;pol&#x27;)
+    
+    # Move to cfg file
+    # output_filt_len     = 3
+    output_filt_len     = None
+    
+    # Make sure everything is sorted correctly
+    l1          = tools.sort_dataset(l1)
+    order       = [&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;]
+    l1          = l1.transpose(*order)
+    inc         = np.degrees(l1[&#x27;inc&#x27;].sel(sat=&#x27;S1&#x27;).values)
+    lat         = l1[&#x27;lat&#x27;].mean().values
+    az          = l1[&#x27;az&#x27;].values
+    grg         = l1[&#x27;grg&#x27;].values
+    
+    # Filter regions where the forward model has failed
+    # Forward model is invalid below 4 m/s wind
+    if norm0 is not None:
+        mask    = xr.DataArray(np.asarray(norm0) &lt; 4, dims=(&#x27;az&#x27;, &#x27;grg&#x27;))
+        l1      = l1.where(~mask)
+    
+    # Wave breaking fraction cannot physically be &gt;= 1, very unlikely to be &gt; 0.2
+    if &#x27;q&#x27; in l1:
+        mask    = l1[&#x27;q&#x27;] &gt;= 1
+        l1      = l1.where(~mask)
+    
+    # Filter NRCS by pol ratio
+    pol_ratio   = l1[&#x27;nrcs&#x27;].sel(pol=&#x27;m&#x27;)/l1[&#x27;nrcs&#x27;].sel(pol=&#x27;M&#x27;)
+    mask        = (pol_ratio &gt; 0.1).any(dim=(&#x27;sat&#x27;)) # -10 dB
+    l1          = l1.where(~mask)
+
+    # Extracted after masking so failed/filtered pixels are NaN here too, not just in nrcs
+    macs        = l1[&#x27;macs&#x27;].values
+    cut_off     = l1[&#x27;cut_off&#x27;].values
+    dop         = l1[&#x27;dop&#x27;].values
+    nrcs        = l1[&#x27;nrcs&#x27;]
+    
+    if pol == &#x27;dual&#x27;:
+        cov     = l1[&#x27;cov_r&#x27;]  # signed real part; imag component is just speckle
+    else:
+        cov     = None
+    
+    # Dummy values which should not be used
+    if dir0 is None or norm0 is None:
+        dir0    = np.zeros_like(l1[&#x27;nrcs&#x27;].isel(sat=0,pol=0).values)
+        norm0   = np.zeros_like(l1[&#x27;nrcs&#x27;].isel(sat=0,pol=0).values)
+    
+    nrcs        = nrcs.values    
+    wnd_dir0    = dir0.copy()
+    wnd_norm0   = norm0.copy()
+    tscv        = None
+    wnd_u       = np.zeros_like(dir0)
+    wnd_v       = np.zeros_like(dir0)
+    wave_dop    = np.zeros_like(dir0)
+    j1a         = np.zeros_like(dir0)
+    j1b         = np.zeros_like(dir0)
+    j1d0        = np.zeros_like(dir0)
+    l2_out      = dict()
+
+    # pyramidal processing, the index goes through the pyramidal levels
+    for ind in range(len(rfac)):
+
+        # filtering applied for the pyramid levels
+        print(f&#x27;Process level {ind} of pyramid with {rfac[ind]} filtering&#x27;)
+        
+        if rfac[ind] != 1:
+            _res = filter_nrcs(nrcs, wnd_dir0, wnd_norm0, macs, cut_off, inc, rfac[ind], cov, dop)
+            lr_nrcs, lr_wnd_dir0, lr_wnd_norm0, lr_macs, _, lr_cut_off, lr_cov, lr_dop = _res
+            lr_inc  = inc[::rfac[ind]]
+            lr_az   = az[::rfac[ind]]
+            lr_grg  = grg[::rfac[ind]]
+        
+        else:
+            lr_nrcs             = nrcs.copy()
+            lr_wnd_dir0         = wnd_dir0.copy()
+            lr_wnd_norm0        = wnd_norm0.copy()
+            lr_macs             = macs.copy()
+            lr_cut_off          = cut_off.copy()
+            lr_inc              = inc.copy()
+            if cov is not None:
+                lr_cov          = cov.copy()
+            else:
+                lr_cov          = None
+            if dop is not None:
+                lr_dop          = dop.copy()
+            else:
+                lr_dop          = None
+        
+        l2_out = retrieval_3(
+            lut,
+            lr_nrcs, 
+            lr_macs, 
+            lr_cut_off,
+            lr_cov,
+            lr_dop,
+            lr_inc, 
+            lr_wnd_dir0,
+            lr_wnd_norm0,
+            tscv, 
+            ind,
+            pol,
+            lat,
+            par
+        )
+        
+        wnd_u       = l2_out[&#x27;wnd_u&#x27;]
+        wnd_v       = l2_out[&#x27;wnd_v&#x27;]
+        wave_dop    = l2_out[&#x27;wave_dop&#x27;]
+        j1a         = l2_out[&#x27;j1a&#x27;]
+        j1b         = l2_out[&#x27;j1b&#x27;]
+        j1d0        = l2_out[&#x27;j1d0&#x27;]
+
+        # temporary storage for pyramidal retrieval
+        if rfac[ind] != 1:
+            lr_ds = xr.Dataset(
+                data_vars = {
+                    &#x27;wnd_u&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), wnd_u),
+                    &#x27;wnd_v&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), wnd_v),
+                },
+                coords = {
+                    &#x27;az&#x27;: lr_az,
+                    &#x27;grg&#x27;: lr_grg,
+                }
+            )
+            
+            ds_tmp = lr_ds.interp(az=az, grg=grg)
+            wnd_u_tmp = ds_tmp[&#x27;wnd_u&#x27;].values
+            wnd_v_tmp = ds_tmp[&#x27;wnd_v&#x27;].values
+            
+        else:
+            wnd_u_tmp   = wnd_u
+            wnd_v_tmp   = wnd_v
+
+        # update first-guess wind speed and direction
+        wnd_dir0     = np.arctan2(wnd_v_tmp, wnd_u_tmp)
+        wnd_norm0    = np.sqrt(wnd_u_tmp**2 + wnd_v_tmp**2)
+
+    # mask invalid retrievals
+    wnd_u, wnd_v, wave_dop = mask_invalid_retrieval(wnd_u, wnd_v, wave_dop, j1a, j1b, j1d0, getattr(par,&#x27;threshold_cost&#x27;))
+
+    # apply filter to estimated Dopplers
+    if output_filt_len is not None:
+        wave_dop    = tools.nan_gaussian_filter(wave_dop, sigma=output_filt_len, axes=(0,1))
+        wnd_u       = tools.nan_gaussian_filter(wnd_u, sigma=output_filt_len, axes=(0,1))    
+        wnd_v       = tools.nan_gaussian_filter(wnd_v, sigma=output_filt_len, axes=(0,1))
+
+    l2_out[&#x27;wnd_u&#x27;] = wnd_u
+    l2_out[&#x27;wnd_v&#x27;] = wnd_v
+    l2_out[&#x27;wave_dop&#x27;] = wave_dop
+
+    # output wind vector, wave-Doppler, and cost functions
+    return l2_out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

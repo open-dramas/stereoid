@@ -3,6 +3,7 @@ import xarray as xr
 import matplotlib.pyplot as plt
 from datetime import datetime
 import os
+from html import escape
 from reportlab.lib.pagesizes import A4 
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Image, Table, TableStyle, PageBreak
 from reportlab.lib.styles import getSampleStyleSheet
@@ -10,10 +11,134 @@ from reportlab.lib import colors
 from reportlab.lib.units import cm
 import io
 
+import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.visualization.geo_plot as gplt
+import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
+from drama.io import cfg
+
+
+def _selected_mission_sections(mission_config, params_fwd):
+    """List the mission-config sections actually used by a forward-model run.
+
+    The mission configuration file defines many alternative antenna,
+    formation, and mode sections (e.g. several receiver antenna variants and
+    both WM/IWS mode timings); only a handful of these are relevant to any
+    given run, as chosen by ``params_fwd``. This selects just those sections
+    instead of dumping the whole file.
+    """
+    section_names = []
+
+    def add(name):
+        if name and name not in section_names and hasattr(mission_config, name):
+            section_names.append(name)
+
+    # Sections that apply regardless of the chosen antenna/mode
+    for common_section in ("orbit", "sar", "sync_errors"):
+        add(common_section)
+
+    # Transmitter (Sentinel-1) and selected formation baseline
+    add("sentinel")
+    add("formation_primary")
+
+    # Selected companion receiver antennas
+    rx_cpc_name = getattr(params_fwd, "rx_cpc_name", None)
+    rx_ipc_name = getattr(params_fwd, "rx_ipc_name", None)
+    add(rx_cpc_name)
+    add(rx_ipc_name)
+
+    # Antenna element sub-sections referenced by the selected antennas
+    for antenna_name in (rx_cpc_name, rx_ipc_name):
+        if antenna_name and hasattr(mission_config, antenna_name):
+            element_pattern = getattr(
+                getattr(mission_config, antenna_name), "element_pattern", None
+            )
+            if element_pattern is not None:
+                for sub_section_name in np.atleast_1d(element_pattern):
+                    add(str(sub_section_name))
+
+    # Selected acquisition mode (e.g. WM, IWS)
+    add(getattr(params_fwd, "mode", None))
+
+    return section_names
+
+
+def _mission_config_table(mission_config_file, params_fwd, doc, styles):
+    """Build a report table from the mission settings selected by ``params_fwd``.
+
+    Parameters
+    ----------
+    mission_config_file : str or os.PathLike
+        Path to the mission configuration file.
+    params_fwd : drama.io.cfg.ConfigFile
+        Forward-model configuration used to pick the relevant antenna,
+        formation, and mode sections out of the mission configuration.
+    doc : reportlab.platypus.SimpleDocTemplate
+        Report document providing available table width.
+    styles : reportlab.lib.styles.StyleSheet1
+        ReportLab styles used to format table cells.
+
+    Returns
+    -------
+    reportlab.platypus.Table
+        Formatted table of configuration sections, parameter names, and values.
+    """
+    mission_config = cfg.ConfigFile(mission_config_file)
+    normal = styles["BodyText"]
+    rows = [[
+        Paragraph("Section", normal),
+        Paragraph("Parameter", normal),
+        Paragraph("Value", normal),
+    ]]
+
+    for section_name in _selected_mission_sections(mission_config, params_fwd):
+        section = getattr(mission_config, section_name)
+        for parameter_name in section.elements:
+            if parameter_name in {"we_tx_phase_1", "we_tx_phase_2", "we_tx_phase_3"}:
+                continue
+            value = getattr(section, parameter_name)
+            if isinstance(value, np.ndarray):
+                value = np.array2string(value, separator=", ")
+            rows.append([
+                Paragraph(escape(section_name), normal),
+                Paragraph(escape(parameter_name), normal),
+                Paragraph(escape(str(value)).replace("\n", "<br/>"), normal),
+            ])
+
+    table = Table(
+        rows,
+        colWidths=[0.32 * doc.width, 0.28 * doc.width, 0.40 * doc.width],
+        repeatRows=1,
+    )
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+    ]))
+    return table
 
 def write_report_inv(params_inv,params_fwd):
+    """Create a PDF summary report for a completed inversion run.
+
+    Parameters
+    ----------
+    params_inv : drama.io.cfg.ConfigFile
+        Inversion configuration with run paths and mission settings.
+    params_fwd : drama.io.cfg.ConfigFile
+        Linked forward configuration describing the input scene and scenario.
+
+    Returns
+    -------
+    None
+        The PDF report is written to the inversion run directory.
+
+    The function gathers available scene, L1, and L2 products with run
+    configuration details into a processing report.
+    """
     
     print('Generating processing report...')
     
@@ -31,12 +156,17 @@ def write_report_inv(params_inv,params_fwd):
     run_dir         = getattr(params_inv,'run_dir')
     output_pdf      = os.path.join(run_dir,f'swb_report_inv_{tnowshort}.pdf')
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
+
+    # Intermediate
+    int_file        = f'intermediate_vars_nonoise_{pattern}.nc'
+    int_path        = os.path.join(run_dir,'intermediate',int_file)
     
     # Level 1
     nrcs_file       = f'NRCS_{pattern}.nc'
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
+    icsm_file       = f'ICSM_{pattern}.nc'
 
     # Level 2
     l2_file         = f'L2_{pattern}.nc'
@@ -53,57 +183,63 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(Paragraph(f'Run name: {getattr(params_inv,'run_name')}', styles["BodyText"]))
     elements.append(Paragraph(f'Created on {tnowlong}', styles["BodyText"]))
     # elements.append(Paragraph(f'SWB version: {commit_hash}', styles["BodyText"]))
-    elements.append(Spacer(1, 10))
+    elements.append(Spacer(1, 5))
 
 
     # === Read data ===
     
     # Input scene
-    model, _  = scene_tools.read_scene(params_fwd)
-    modelData = xr.Dataset(
-        data_vars=dict(
-            wnd_u       = (["az", "grg"], model['wnd_u']),
-            wnd_v       = (["az", "grg"], model['wnd_v']),
-            wnd_norm    = (["az", "grg"], model['wnd_norm']),
-            wnd_dir     = (["az", "grg"], model['wnd_dir']),
-            tsc_u       = (["az", "grg"], model['tsc_u']),
-            tsc_v       = (["az", "grg"], model['tsc_v']),
-            tsc_dir     = (['az','grg'], np.arctan2(model['tsc_v'], model['tsc_u'])),
-        ),
-        coords=dict(
-            longitude   = (["az", "grg"], model['longitude']),
-            latitude    = (["az", "grg"], model['latitude'])
-        ),
-        attrs=dict(
-            dx          = model['dx'],
-            dy          = model['dy'],
-        )
-    )
-    if 'wave_breaking' in model.keys():
-        modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
-    if 'depth' in model.keys():
-        modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
+    if os.path.isfile(os.path.join(run_dir,'input_scene','input_scene.nc')):
+        modelData           = xr.open_dataset(os.path.join(run_dir,'input_scene','input_scene.nc'))
+        modelData['dir0']   = np.arctan2(modelData['wnd_v'], modelData['wnd_u'])
+        modelData['norm0']  = np.sqrt(modelData['wnd_v']**2 + modelData['wnd_u']**2)
+        rot_angle           = -modelData['phi_r']
         
-    if getattr(params_fwd,'model_reader') != 'swath':
-        model['rot_angle'] = np.radians(model['rot_angle'])
+    else:
+        model, _  = scene_tools.read_scene(params_fwd)
+        modelData = xr.Dataset(
+            data_vars=dict(
+                wnd_u       = (["az", "grg"], model['wnd_u']),
+                wnd_v       = (["az", "grg"], model['wnd_v']),
+                wnd_norm    = (["az", "grg"], model['wnd_norm']),
+                wnd_dir     = (["az", "grg"], model['wnd_dir']),
+                tsc_u       = (["az", "grg"], model['tsc_u']),
+                tsc_v       = (["az", "grg"], model['tsc_v']),
+                tsc_dir     = (['az','grg'], np.arctan2(model['tsc_v'], model['tsc_u'])),
+            ),
+            coords=dict(
+                longitude   = (["az", "grg"], model['longitude']),
+                latitude    = (["az", "grg"], model['latitude'])
+            ),
+            attrs=dict(
+                dx          = model['dx'],
+                dy          = model['dy'],
+            )
+        )
+        if 'wave_breaking' in model.keys():
+            modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
+        if 'depth' in model.keys():
+            modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
+            
+        if getattr(params_fwd,'model_reader') != 'swath':
+            model['rot_angle'] = np.radians(model['rot_angle'])
+            
+        rot_angle = model['rot_angle']
 
     # === Input scene and Estimated L2 ===
     # Title
     elements.append(Paragraph("<b>U10s estimation</b>", styles["Heading2"]))
-    elements.append(Spacer(1, 5))
 
     # Spatial extent of plots
     lat_range   = [modelData.latitude.values.min(),  modelData.latitude.values.max()]
     lon_range   = [modelData.longitude.values.min(), modelData.longitude.values.max()]
     
-    grg_range   = [modelData.grg.values.min(),  modelData.grg.values.max()]
-    az_range    = [modelData.az.values.min(), modelData.az.values.max()]
-    
-    ratio       = (az_range[1] - az_range[0])/(grg_range[1] - grg_range[0])
-    figsize     = (4, 4*ratio)
+    # grg_range   = [modelData.grg.values.min(),  modelData.grg.values.max()]
+    # az_range    = [modelData.az.values.min(), modelData.az.values.max()]
+    figsize     = (4, 6)
 
     u10s                = np.stack([modelData.wnd_u, modelData.wnd_v], axis=-1)
-    u10s                = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    u10s                = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(rot_angle))
     modelData["u10s"]   = (['az', 'grg'], np.linalg.norm(u10s, axis=-1))
 
     wnd_model_fig = gplt.geoquiver(modelData, u10s, decim=11, basedata=modelData, bvarname='u10s', sat='S1', figsize=figsize, 
@@ -127,7 +263,7 @@ def write_report_inv(params_inv,params_fwd):
     # --- Wind ---
     # Determine U10 in polar
     u10s            = np.stack([l2Data.wnd_u, l2Data.wnd_v], axis=-1)
-    u10s            = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    u10s            = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(rot_angle))
     l2Data["u10s"]  = (['az', 'grg'], np.linalg.norm(u10s, axis=-1))
 
     # Plot
@@ -163,6 +299,34 @@ def write_report_inv(params_inv,params_fwd):
         ('BOTTOMPADDING', (0,0), (-1,-1), 0),
     ]))
     elements.append(table)
+    
+    wnd_scat = plt.figure(figsize=(5,4))
+    f=plt.scatter(modelData["u10s"].values.flatten(),l2Data["u10s"].values.flatten(), marker='.')
+    f=plt.plot(np.linspace(0,20,200),np.linspace(0,20,200),'r--')
+    plt.grid()
+    plt.xlabel('True wind speed (m/s)')
+    plt.ylabel('Estimated wind speed (m/s)')
+    plt.xlim([0,18])
+    plt.ylim([0,18])
+    wind_ticks = np.arange(0, 19, 2)
+    plt.xticks(wind_ticks)
+    plt.yticks(wind_ticks)
+    plt.gca().set_aspect('equal', adjustable='box')
+    scatter_width = 2.8 * width
+    wnd_scat_i   = add_fig_to_pdf(wnd_scat, max_width=scatter_width, left=0.15)
+    data = [[wnd_scat_i]]
+    table = Table(data, colWidths=scatter_width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
+    elements.append(table)
+    elements.append(Spacer(1, 10))
+    
 
     # Table
     wind_mean_sim = np.nanmean(modelData["u10s"].values)
@@ -184,11 +348,12 @@ def write_report_inv(params_inv,params_fwd):
         ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
     ]))
+    elements.append(Spacer(1, 5))
     elements.append(table)
 
     # --- TSC ---
     tsc = np.stack([modelData['tsc_u'], modelData['tsc_v']], axis=-1)
-    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(rot_angle))
     modelData["tsc_norm"] = (['az', 'grg'], np.linalg.norm(tsc, axis=-1))
 
     tsc_model_fig = gplt.geoquiver(modelData, tsc, decim=11, basedata=modelData, bvarname='tsc_norm', sat='S1', figsize=figsize, 
@@ -196,7 +361,7 @@ def write_report_inv(params_inv,params_fwd):
         txt='Input scene TSC (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='white', base_is_same=True)
 
     tsc = np.stack([l2Data['tsc_u'], l2Data['tsc_v']], axis=-1)
-    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(rot_angle))
     l2Data["tsc_norm"] = (['az', 'grg'], np.linalg.norm(tsc, axis=-1))
 
     tsc_l2_fig = gplt.geoquiver(l2Data, tsc, decim=11, basedata=l2Data, bvarname='tsc_norm', sat='S1', figsize=figsize, 
@@ -207,7 +372,7 @@ def write_report_inv(params_inv,params_fwd):
     tsc_err_u           = l2Data.tsc_u - modelData.tsc_u
     tsc_err_v           = l2Data.tsc_v - modelData.tsc_v
     tsc_err             = np.stack([tsc_err_u, tsc_err_v], axis=-1)
-    tsc_err             = gplt.rot_vect(tsc_err, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    tsc_err             = gplt.rot_vect(tsc_err, northing_rad=-np.radians(90)+np.mean(rot_angle))
     l2Data["tsc_err"]   = (['az', 'grg'], np.linalg.norm(tsc_err, axis=-1))
 
 
@@ -235,8 +400,35 @@ def write_report_inv(params_inv,params_fwd):
     # Title
     elements.append(PageBreak())
     elements.append(Paragraph("<b>TSC estimation</b>", styles["Heading2"]))
-    elements.append(Spacer(1, 5))
     elements.append(table)
+    
+    tsc_scat = plt.figure(figsize=(5,4))
+    f=plt.scatter(modelData["tsc_norm"].values.flatten(),l2Data["tsc_norm"].values.flatten(), marker='.')
+    f=plt.plot(np.linspace(0,1.5,150),np.linspace(0,1.5,150),'r--')
+    plt.grid()
+    plt.xlabel('True TSC (m/s)')
+    plt.ylabel('Estimated TSC (m/s)')
+    plt.xlim([0,1.5])
+    plt.ylim([0,1.5])
+    tsc_ticks = np.arange(0, 1.51, 0.25)
+    plt.xticks(tsc_ticks)
+    plt.yticks(tsc_ticks)
+    plt.gca().set_aspect('equal', adjustable='box')
+   
+    scatter_width = 2.8 * width
+    tsc_scat_i = add_fig_to_pdf(tsc_scat, max_width=scatter_width, max_height=3*width, left=0.15)
+    data = [[tsc_scat_i]]
+    table = Table(data, colWidths=scatter_width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
+    elements.append(table)
+    elements.append(Spacer(1, 10))
 
     # Table
     tsc_mean_sim = np.nanmean(modelData["tsc_norm"].values)
@@ -258,27 +450,21 @@ def write_report_inv(params_inv,params_fwd):
         ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
     ]))
+    elements.append(Spacer(1, 5))
     elements.append(table)
     
     # === Cost functions ===
-    nrcs_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1a']))
-    plt.title('NRCS cost')
-    plt.colorbar(shrink=0.6, pad=0.02)
-
-    imacs_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1b']))
-    plt.title('IMACS cost')
-    plt.colorbar(shrink=0.6, pad=0.02)
-
-    prior_cost_fig = plt.figure(figsize=figsize)
-    plt.imshow(np.flipud(l2Data['j1d0']))
-    plt.title('Prior cost')
-    plt.colorbar(shrink=0.6, pad=0.02)
+    nrcs_cost_fig  = gplt.geoplot(l2Data, "j1a", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["NRCS cost"] ,cblabelcolor='white')
+    imacs_cost_fig = gplt.geoplot(l2Data, "j1b", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["MACS cost"] ,cblabelcolor='white')
+    dop_cost_fig = gplt.geoplot(l2Data, "j1c", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["Doppler cost"] ,cblabelcolor='white')
+    prior_cost_fig = gplt.geoplot(l2Data, "j1d0", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["Prior cost"] ,cblabelcolor='white')
     
     width = np.round(doc.width*0.32).astype(int)
     nrcs_cost_i     = add_fig_to_pdf(nrcs_cost_fig, max_width=width)
-    imacs_cost_i    = add_fig_to_pdf(imacs_cost_fig, max_width=width)
+    if np.allclose(getattr(params_inv,'weight_dop'),0):
+        imacs_cost_i    = add_fig_to_pdf(imacs_cost_fig, max_width=width)
+    else:
+        imacs_cost_i    = add_fig_to_pdf(dop_cost_fig, max_width=width)
     prior_cost_i    = add_fig_to_pdf(prior_cost_fig, max_width=width)
     
     # Create a single row table for tsc images
@@ -299,11 +485,78 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(Paragraph("Cost functions", styles["Heading2"]))
     elements.append(Spacer(1, 5))
     elements.append(table)
+    
+    # === Wave Doppler ===
+    if 'wave_dop' in l2Data:
+        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
+        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
+        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
+        
+        width = np.round(doc.width*0.32).astype(int)
+        wave_dop_ha_i   = add_fig_to_pdf(wave_dop_ha_fig, max_width=width)
+        wave_dop_s1_i   = add_fig_to_pdf(wave_dop_s1_fig, max_width=width)
+        wave_dop_hb_i   = add_fig_to_pdf(wave_dop_hb_fig, max_width=width)
+        
+        # Create a single row table for tsc images
+        data = [[wave_dop_ha_i, wave_dop_s1_i, wave_dop_hb_i]]
+        
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        
+        # Title
+        elements.append(Paragraph("Wave-Doppler (single-pol estimate)", styles["Heading2"]))
+        elements.append(Spacer(1, 5))
+        elements.append(table)
+
+        # === Fwd Model ===
+        elements.append(PageBreak())
+        elements.append(Paragraph("Forward model", styles['Heading1']))
+        
+        int_data = xr.open_dataset(int_path)
+        int_data['fetch'] = int_data['fetch']/1e3 
+        
+        # k_p
+        kp      = gplt.geoplot(int_data, "k_p", cmap='viridis', vmin=0, vmax=0.3, figsize=figsize, db=False, txt=["kp (rad/m)"],cblabelcolor='white')
+        
+        # Fetch
+        fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=1e3, figsize=figsize, db=False, txt=["Fetch (km)"],cblabelcolor='white')
+        
+        # Wave-breaking
+        q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.1, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
+        
+        # Significant wave height
+        hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=4, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='white')
+        
+        width   = np.round(doc.width*0.32).astype(int)
+        kp_i    = add_fig_to_pdf(kp, max_width=width)
+        fetch_i = add_fig_to_pdf(fetch, max_width=width)
+        q_i     = add_fig_to_pdf(q, max_width=width)
+        hs_i    = add_fig_to_pdf(hs, max_width=width)
+        
+        # Create a table for images
+        data = [[fetch_i, kp_i],[q_i, hs_i]]
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
 
     # === L1 Data ===
     elements.append(PageBreak())
     elements.append(Paragraph("L1 data", styles['Heading1']))
-    elements.append(Paragraph("NRCS", styles['Heading2']))
+    elements.append(Paragraph("NRCS", styles["Heading2"]))
     
     # Backscatter
     nrcsHAm     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HA', pol='m', vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "HA (m)"],cblabelcolor='white')
@@ -313,7 +566,7 @@ def write_report_inv(params_inv,params_fwd):
     nrcsS1M     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='S1', pol='M', vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "S1 (V)"],cblabelcolor='white')
     nrcsHBM     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HB', pol='M', vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "HB (M)"],cblabelcolor='white')
 
-    width = np.round(doc.width*0.32).astype(int)
+    width = np.round(doc.width*0.31).astype(int)
     nrcsHAm_i = add_fig_to_pdf(nrcsHAm, max_width=width)
     nrcsS1m_i = add_fig_to_pdf(nrcsS1m, max_width=width)
     nrcsHBm_i = add_fig_to_pdf(nrcsHBm, max_width=width)
@@ -333,6 +586,79 @@ def write_report_inv(params_inv,params_fwd):
         ('BOTTOMPADDING', (0,0), (-1,-1), 0),
     ]))
     elements.append(table)
+    
+    # Pol decomposition
+    if getattr(params_inv,'pol') == 'dual':
+        int_data = xr.open_dataset(int_path)
+        l2Data['wave_dop_err'] = l2Data['wave_dop_dp'] - int_data['wave_dop'].sel(pol='M')
+        elements.append(PageBreak())
+        elements.append(Paragraph("NRCS Decomposition", styles["Heading2"]))
+        
+        # Bragg scattering
+        braggHA     = gplt.geoplot(l2Data, "nrcs_bragg", cmap='gray', sat='HA', vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HA (MM)"],cblabelcolor='white')
+        braggHB     = gplt.geoplot(l2Data, "nrcs_bragg", cmap='gray', sat='HB', vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HB (MM)"],cblabelcolor='white')
+        
+        # Specular scattering (wave-breaking)
+        sHA         = gplt.geoplot(l2Data, "nrcs_s", cmap='gray', sat='HA', vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HA"],cblabelcolor='white')
+        sHB         = gplt.geoplot(l2Data, "nrcs_s", cmap='gray', sat='HB', vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HB"],cblabelcolor='white')
+        
+        # Cross-pol
+        MmHA        = gplt.geoplot(l2Data, "nrcs_Mm", cmap='gray', sat='HA', vmin=-40, vmax=-30, figsize=figsize, db=True, txt=["NRCS cross (dB)", "HA (Mm)"],cblabelcolor='white')
+        MmHB        = gplt.geoplot(l2Data, "nrcs_Mm", cmap='gray', sat='HB', vmin=-40, vmax=-30, figsize=figsize, db=True, txt=["NRCS cross (dB)", "HB (Mm)"],cblabelcolor='white')
+
+        width = np.round(doc.width*0.31).astype(int)
+        braggHA_i   = add_fig_to_pdf(braggHA, max_width=width)
+        braggHB_i   = add_fig_to_pdf(braggHB, max_width=width)
+        sHA_i       = add_fig_to_pdf(sHA, max_width=width)
+        sHB_i       = add_fig_to_pdf(sHB, max_width=width)
+        MmHA_i      = add_fig_to_pdf(MmHA, max_width=width)
+        MmHB_i      = add_fig_to_pdf(MmHB, max_width=width)
+
+        # Create a two row table for nrcs images
+        data = [[braggHA_i, sHA_i, MmHA_i], [braggHB_i, sHB_i, MmHB_i]]
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+        
+        elements.append(PageBreak())
+        elements.append(Paragraph("Polarimetric wave-Doppler estimation", styles["Heading2"]))
+        
+        wd_pol_HA_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HA', pol='M', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HB', pol='M', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HB"], cblabelcolor='black')
+        wd_pol_HA = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HB"], cblabelcolor='black')
+        wd_pol_HA_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HA', vmin=-10, vmax=10, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HB', vmin=-10, vmax=10, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HB"], cblabelcolor='black')
+
+        wd_pol_HA_i = add_fig_to_pdf(wd_pol_HA, max_width=width)
+        wd_pol_HB_i = add_fig_to_pdf(wd_pol_HB, max_width=width)
+        wd_pol_HA_true_i = add_fig_to_pdf(wd_pol_HA_true, max_width=width)
+        wd_pol_HB_true_i = add_fig_to_pdf(wd_pol_HB_true, max_width=width)
+        wd_pol_HA_err_i = add_fig_to_pdf(wd_pol_HA_err, max_width=width)
+        wd_pol_HB_err_i = add_fig_to_pdf(wd_pol_HB_err, max_width=width)
+        
+        # Create table for images
+        data = [
+            [wd_pol_HA_true_i, wd_pol_HA_i, wd_pol_HA_err_i],
+            [wd_pol_HB_true_i, wd_pol_HB_i, wd_pol_HB_err_i],
+        ]
+        table = Table(data, colWidths=[width, width, width])
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
 
     # Doppler
     elements.append(PageBreak())
@@ -377,22 +703,16 @@ def write_report_inv(params_inv,params_fwd):
     imacsData = xr.open_dataset(imacs_path)
     if 'macs' in imacsData.data_vars:
         imacsData = imacsData.assign({'imacs': (('az','grg','sat','pol'), imacsData.imacs.values['i'])})
-    imacsHAm = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HA', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HA (m)"])
-    imacsS1m = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='S1', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "S1 (H)"])
-    imacsHBm = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HB', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HB (m)"])
     imacsHAM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HA', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HA (M)"])
     imacsS1M = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='S1', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "S1 (V)"])
     imacsHBM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HB', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HB (M)"])
 
-    imacsHAm_i = add_fig_to_pdf(imacsHAm, max_width=width)
-    imacsS1m_i = add_fig_to_pdf(imacsS1m, max_width=width)
-    imacsHBm_i = add_fig_to_pdf(imacsHBm, max_width=width)
     imacsHAM_i = add_fig_to_pdf(imacsHAM, max_width=width)
     imacsS1M_i = add_fig_to_pdf(imacsS1M, max_width=width)
     imacsHBM_i = add_fig_to_pdf(imacsHBM, max_width=width)
     
-    # Create a two row table for dop images
-    data = [[imacsHAm_i, imacsS1m_i, imacsHBm_i],[imacsHAM_i, imacsS1M_i, imacsHBM_i]]
+    # Create a one row table for imacs images
+    data = [[imacsHAM_i, imacsS1M_i, imacsHBM_i]]
     table = Table(data, colWidths=[width, width, width])  # same widths as max_width
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
@@ -405,7 +725,6 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(table)
 
     #Cut-off
-    elements.append(PageBreak())
     elements.append(Paragraph("Azimuth cut-off", styles['Heading2']))
     
     cutoff_path = os.path.join(run_dir,'L1c',cutoff_file)
@@ -414,22 +733,16 @@ def write_report_inv(params_inv,params_fwd):
     if 'cutoff' in cutoffData:
             cutoffData = cutoffData.rename_vars({'cutoff':'cut_off'})
     
-    cutoffHAm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (m)"])
-    cutoffS1m = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (H)"])
-    cutoffHBm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (m)"])
     cutoffHAM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (M)"])
     cutoffS1M = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (V)"])
     cutoffHBM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (M)"])
 
-    cutoffHAm_i = add_fig_to_pdf(cutoffHAm, max_width=width)
-    cutoffS1m_i = add_fig_to_pdf(cutoffS1m, max_width=width)
-    cutoffHBm_i = add_fig_to_pdf(cutoffHBm, max_width=width)
     cutoffHAM_i = add_fig_to_pdf(cutoffHAM, max_width=width)
     cutoffS1M_i = add_fig_to_pdf(cutoffS1M, max_width=width)
     cutoffHBM_i = add_fig_to_pdf(cutoffHBM, max_width=width)
     
-    # Create a two row table for dop images
-    data = [[cutoffHAm_i, cutoffS1m_i, cutoffHBm_i],[cutoffHAM_i, cutoffS1M_i, cutoffHBM_i]]
+    # Create a one row table for cutoff images
+    data = [[cutoffHAM_i, cutoffS1M_i, cutoffHBM_i]]
     table = Table(data, colWidths=[width, width, width])  # same widths as max_width
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
@@ -465,11 +778,12 @@ def write_report_inv(params_inv,params_fwd):
             ('BOTTOMPADDING', (0,0), (-1,-1), 0),
         ]))
         elements.append(table)
-        
+    
+        elements.append(PageBreak())
         elements.append(Paragraph("NRCS", styles['Heading2']))
-        nrcsHA_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HA', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HA (m/s)"])
-        nrcsS1_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='S1', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "S1 (m/s)"])
-        nrcsHB_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HB', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HB (m/s)"])
+        nrcsHA_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HA', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HA"])
+        nrcsS1_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='S1', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "S1"])
+        nrcsHB_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HB', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HB"])
         nrcsHA_err_i = add_fig_to_pdf(nrcsHA_err_fig, max_width=width)
         nrcsS1_err_i = add_fig_to_pdf(nrcsS1_err_fig, max_width=width)
         nrcsHB_err_i = add_fig_to_pdf(nrcsHB_err_fig, max_width=width)
@@ -487,6 +801,28 @@ def write_report_inv(params_inv,params_fwd):
         ]))
         elements.append(table)
         
+        elements.append(Paragraph("Doppler", styles['Heading2']))
+        dopHA_err_fig = gplt.geoplot(l2Data, "dop_err", sat='HA', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "HA (Hz)"])
+        dopS1_err_fig = gplt.geoplot(l2Data, "dop_err", sat='S1', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "S1 (Hz)"])
+        dopHB_err_fig = gplt.geoplot(l2Data, "dop_err", sat='HB', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "HB (Hz)"])
+        dopHA_err_i = add_fig_to_pdf(dopHA_err_fig, max_width=width)
+        dopS1_err_i = add_fig_to_pdf(dopS1_err_fig, max_width=width)
+        dopHB_err_i = add_fig_to_pdf(dopHB_err_fig, max_width=width)
+        
+        # Create table for images
+        data = [[dopHA_err_i, dopS1_err_i, dopHB_err_i]]
+        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+        
+        elements.append(PageBreak())
         elements.append(Paragraph("MACS", styles['Heading2']))
         macsHA_err_fig = gplt.geoplot(l2Data, "macs_err", sat='HA', cmap='RdBu', vmin=-0.5, vmax=0.5, figsize=figsize, basedata=None, txt=["MACS residual", "HA (m/s)"])
         macsS1_err_fig = gplt.geoplot(l2Data, "macs_err", sat='S1', cmap='RdBu', vmin=-0.5, vmax=0.5, figsize=figsize, basedata=None, txt=["MACS residual", "S1 (m/s)"])
@@ -528,12 +864,65 @@ def write_report_inv(params_inv,params_fwd):
             ('BOTTOMPADDING', (0,0), (-1,-1), 0),
         ]))
         elements.append(table)
+        
+    # === Wave and SAR spectra ===
+    
+    # elements.append(PageBreak())
+    # elements.append(Paragraph("Wave spectra", styles['Heading2']))
+    
+    # # Find two locations to plot: low error and high error
+    # p20, p80    = np.nanpercentile(np.abs(l2Data["u10s_err"]), [20, 80])
+    # idx20       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p20)), l2Data["u10s_err"].shape)
+    # idx80       = np.unravel_index(np.nanargmin(np.abs(l2Data["u10s_err"].values - p80)), l2Data["u10s_err"].shape)
+
+    # grg20       = l2Data["u10s_err"].grg[idx20[1]].item()
+    # az20        = l2Data["u10s_err"].az[idx20[0]].item()
+    # grg80       = l2Data["u10s_err"].grg[idx80[1]].item()
+    # az80        = l2Data["u10s_err"].az[idx80[0]].item()
+    # lat20       = l2Data['latitude'].sel(grg=grg20,az=az20).values
+    # lon20       = l2Data['longitude'].sel(grg=grg20,az=az20).values
+    # lat80       = l2Data['latitude'].sel(grg=grg80,az=az80).values
+    # lon80       = l2Data['longitude'].sel(grg=grg80,az=az80).values
+
+    # Read wave spectra
+    # ws          = scene_tools.read_wave_spectra(params_fwd, rot_angle=np.mean(rot_angle))
+    # ws20_fig    = wsplt.plot_polar_efth(ws,lat=lat20,lon=lon20,style='nautical',db=True, vmin=-40, vmax=-10)
+    # ws80_fig    = wsplt.plot_polar_efth(ws,lat=lat80,lon=lon80,style='nautical',db=True, vmin=-40, vmax=-10)
+    
+    # # Read SAR cross-spectra
+    # if 'ICSM' in getattr(params_fwd, 'l1_variables'):
+    #     imacs_path      = os.path.join(run_dir,'L1c',icsm_file) 
+    #     xspec           = xr.open_dataset(imacs_path,chunks={})
+    #     lat             = xspec['latitude'].values
+    #     lon             = xspec['longitude'].values
+    #     dist            = (lat - lat20)**2 + (lon - lon20)**2
+    #     idx             = dist.argmin()
+    #     j_idx, i_idx    = np.unravel_index(idx, dist.shape)
+    #     wsplt.plot_sar_spec(xspec,'crspec',i_idx,j_idx,'HA','M',halved=True)
+    
+    # ws20_i = add_fig_to_pdf(ws20_fig, max_width=width*0.8)
+    # ws80_i = add_fig_to_pdf(ws80_fig, max_width=width*0.8)
+    
+    # Create table for images
+    # data = [[ws20_i, ws80_i]]
+    # table = Table(data, colWidths=[width, width])  # same widths as max_width
+    # table.setStyle(TableStyle([
+    #     ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+    #     ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+    #     ('LEFTPADDING', (0,0), (-1,-1), 0),
+    #     ('RIGHTPADDING', (0,0), (-1,-1), 0),
+    #     ('TOPPADDING', (0,0), (-1,-1), 0),
+    #     ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    # ]))
+    # elements.append(table)
     
     # === Print forward model parameter file values ===
     elements.append(PageBreak())
     styles = getSampleStyleSheet()
     normal = styles["BodyText"]
     elements.append(Paragraph("Forward model parameters", styles['Heading2']))
+    if getattr(params_fwd,'spec_file') is None:
+        setattr(params_fwd,'spec_file','None')
     data_table = [
         ["Parameter", "Value"],
         [Paragraph("main_path", normal), Paragraph(getattr(params_fwd,'main_path'), normal)],
@@ -542,7 +931,6 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
         [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
         [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
-        [Paragraph("mission_config", normal), Paragraph(getattr(params_fwd,'mission_config'), normal)],
         [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
         [Paragraph("rx_cpc_name", normal), Paragraph(getattr(params_fwd,'rx_cpc_name'), normal)],
         [Paragraph("inc_near", normal), Paragraph(f'{getattr(params_fwd,'inc_near')}', normal)],
@@ -600,17 +988,13 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("sigma_norm0", normal), Paragraph(f'{getattr(params_inv,'sigma_norm0')}', normal)],
         [Paragraph("pyramid_factor", normal), Paragraph(f'{getattr(params_inv,'pyramid_factor')}', normal)],
         [Paragraph("threshold_cost", normal), Paragraph(f'{getattr(params_inv,'threshold_cost')}', normal)],
-        [Paragraph("threshold_nrcs", normal), Paragraph(f'{getattr(params_inv,'threshold_nrcs')}', normal)],
-        [Paragraph("filter_nrcs_length", normal), Paragraph(f'{getattr(params_inv,'filter_nrcs_length')}', normal)],
-        # [Paragraph("half_filter_nrcs", normal), Paragraph(f'{getattr(params_inv,'half_filter_nrcs')}', normal)],
         [Paragraph("weight_nrcs", normal), Paragraph(f'{getattr(params_inv,'weight_nrcs')}', normal)],
+        [Paragraph("weight_dop", normal), Paragraph(f'{getattr(params_inv,'weight_dop')}', normal)],
         [Paragraph("weight_imacs", normal), Paragraph(f'{getattr(params_inv,'weight_imacs')}', normal)],
         [Paragraph("no_iwa", normal), Paragraph(f'{getattr(params_inv,'no_iwa')}', normal)],
-        [Paragraph("dx", normal), Paragraph(f'{getattr(params_inv,'dx')}', normal)],
-        [Paragraph("dspd", normal), Paragraph(f'{getattr(params_inv,'dspd')}', normal)],
-        [Paragraph("duvec", normal), Paragraph(f'{getattr(params_inv,'duvec')}', normal)],
-        [Paragraph("daz", normal), Paragraph(f'{getattr(params_inv,'daz')}', normal)],
+        [Paragraph("duv", normal), Paragraph(f'{getattr(params_inv,'duv')}', normal)],
         [Paragraph("dinc", normal), Paragraph(f'{getattr(params_inv,'dinc')}', normal)],
+        [Paragraph("diwa", normal), Paragraph(f'{getattr(params_inv,'diwa')}', normal)],
         [Paragraph("filt_dop", normal), Paragraph(f'{getattr(params_inv,'filt_dop')}', normal)],
         [Paragraph("filter_l1c", normal), Paragraph(f'{getattr(params_inv,'filter_l1c')}', normal)],
         [Paragraph("filt_cutoff", normal), Paragraph(f'{getattr(params_inv,'filt_cutoff')}', normal)],
@@ -625,12 +1009,33 @@ def write_report_inv(params_inv,params_fwd):
     ]))
     elements.append(table)
 
+    elements.append(PageBreak())
+    elements.append(Paragraph("Mission configuration parameters", styles["Heading2"]))
+    elements.append(_mission_config_table(
+        getattr(params_inv, 'mission_config_file'), params_inv, doc, styles
+    ))
+
     # === Build PDF ===
     doc.build(elements)
     print(f"PDF report created: {output_pdf}")
     
     
 def write_report_fwd(params_fwd):
+    """Create a PDF summary report for a completed forward-model run.
+
+    Parameters
+    ----------
+    params_fwd : drama.io.cfg.ConfigFile
+        Forward-model configuration containing run metadata and output paths.
+
+    Returns
+    -------
+    None
+        The PDF report is written to the configured run directory.
+
+    The function reads available input and L1 product files and assembles them
+    with configuration details into a processing report.
+    """
     
     # Note: this is unneccessary if you are also running the inversion, as it will have all the same information
     
@@ -652,8 +1057,13 @@ def write_report_fwd(params_fwd):
     output_pdf      = os.path.join(run_dir,f'swb_report_fwd_{tnowshort}.pdf')
     pattern         = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
     
+    # Intermediate
+    int_file        = f'intermediate_vars_nonoise_{pattern}.nc'
+    int_path        = os.path.join(run_dir,'intermediate',int_file)
+    
     # Level 1
-    nrcs_file       = f'NRCS_{pattern}.nc'
+    nrcs_file       = f'NRCS_nonoise_{pattern}.nc'
+    # nrcs_file       = f'NRCS_{pattern}.nc'
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
@@ -676,33 +1086,42 @@ def write_report_fwd(params_fwd):
     # === Read data ===
     
     # Input scene
-    model, _  = scene_tools.read_scene(params_fwd)
-    modelData = xr.Dataset(
-        data_vars=dict(
-            wnd_u       = (["az", "grg"], model['wnd_u']),
-            wnd_v       = (["az", "grg"], model['wnd_v']),
-            wnd_norm    = (["az", "grg"], model['wnd_norm']),
-            wnd_dir     = (["az", "grg"], model['wnd_dir']),
-            tsc_u       = (["az", "grg"], model['tsc_u']),
-            tsc_v       = (["az", "grg"], model['tsc_v']),
-            tsc_dir     = (['az','grg'], np.arctan2(model['tsc_v'], model['tsc_u'])),
-        ),
-        coords=dict(
-            longitude   = (["az", "grg"], model['longitude']),
-            latitude    = (["az", "grg"], model['latitude'])
-        ),
-        attrs=dict(
-            dx          = model['dx'],
-            dy          = model['dy'],
+    if os.path.isfile(os.path.join(run_dir,'input_scene','input_scene.nc')):
+        modelData           = xr.open_dataset(os.path.join(run_dir,'input_scene','input_scene.nc'))
+        modelData['dir0']   = np.arctan2(modelData['wnd_v'], modelData['wnd_u'])
+        modelData['norm0']  = np.sqrt(modelData['wnd_v']**2 + modelData['wnd_u']**2)
+        rot_angle           = -modelData['phi_r']
+        
+    else:
+        model, _  = scene_tools.read_scene(params_fwd)
+        modelData = xr.Dataset(
+            data_vars=dict(
+                wnd_u       = (["az", "grg"], model['wnd_u']),
+                wnd_v       = (["az", "grg"], model['wnd_v']),
+                wnd_norm    = (["az", "grg"], model['wnd_norm']),
+                wnd_dir     = (["az", "grg"], model['wnd_dir']),
+                tsc_u       = (["az", "grg"], model['tsc_u']),
+                tsc_v       = (["az", "grg"], model['tsc_v']),
+                tsc_dir     = (['az','grg'], np.arctan2(model['tsc_v'], model['tsc_u'])),
+            ),
+            coords=dict(
+                longitude   = (["az", "grg"], model['longitude']),
+                latitude    = (["az", "grg"], model['latitude'])
+            ),
+            attrs=dict(
+                dx          = model['dx'],
+                dy          = model['dy'],
+            )
         )
-    )
-    if 'wave_breaking' in model.keys():
-        modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
-    if 'depth' in model.keys():
-        modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
-
-    if getattr(params_fwd,'model_reader') != 'swath':
-        model['rot_angle'] = np.radians(model['rot_angle'])
+        if 'wave_breaking' in model.keys():
+            modelData = modelData.assign(dict(q = (["az", "grg"], model['wave_breaking'])))
+        if 'depth' in model.keys():
+            modelData = modelData.assign(dict(depth = (["az", "grg"], model['depth'])))
+            
+        if getattr(params_fwd,'model_reader') != 'swath':
+            model['rot_angle'] = np.radians(model['rot_angle'])
+            
+        rot_angle = model['rot_angle']
 
     # === Input scene ===
     # Title
@@ -722,7 +1141,7 @@ def write_report_fwd(params_fwd):
 
     # --- U10s ---
     u10s                = np.stack([modelData.wnd_u, modelData.wnd_v], axis=-1)
-    u10s                = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    u10s                = gplt.rot_vect(u10s, northing_rad=-np.radians(90)+np.mean(rot_angle))
     modelData["u10s"]   = (['az', 'grg'], np.linalg.norm(u10s, axis=-1))
 
     wnd_model_fig = gplt.geoquiver(modelData, u10s, decim=11, basedata=modelData, bvarname='u10s', sat='S1', figsize=figsize, 
@@ -734,7 +1153,7 @@ def write_report_fwd(params_fwd):
         
     # --- TSC ---
     tsc = np.stack([modelData['tsc_u'], modelData['tsc_v']], axis=-1)
-    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(model['rot_angle']))
+    tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(rot_angle))
     modelData["tsc_norm"] = (['az', 'grg'], np.linalg.norm(tsc, axis=-1))
 
     tsc_model_fig = gplt.geoquiver(modelData, tsc, decim=11, basedata=modelData, bvarname='tsc_norm', sat='S1', figsize=figsize, 
@@ -746,7 +1165,7 @@ def write_report_fwd(params_fwd):
     # Create a single row table for tsc images
     data = [[wnd_model_i, tsc_model_i]]
     
-    table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+    table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
     table.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
         ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -778,6 +1197,45 @@ def write_report_fwd(params_fwd):
     ]))
     elements.append(table)
     
+    
+    
+    # === Fwd Model ===
+    elements.append(PageBreak())
+    elements.append(Paragraph("Forward model", styles['Heading1']))
+    
+    int_data = xr.open_dataset(int_path)
+    int_data['fetch'] = int_data['fetch']/1e3 
+    
+    # k_p
+    kp      = gplt.geoplot(int_data, "k_p", cmap='viridis', vmin=0, vmax=0.3, figsize=figsize, db=False, txt=["kp (rad/m)"],cblabelcolor='white')
+    
+    # Fetch
+    fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=1e3, figsize=figsize, db=False, txt=["Fetch (km)"],cblabelcolor='white')
+    
+    # Wave-breaking
+    q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.1, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
+    
+    # Significant wave height
+    hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=4, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='white')
+    
+    width   = np.round(doc.width*0.32).astype(int)
+    kp_i    = add_fig_to_pdf(kp, max_width=width)
+    fetch_i = add_fig_to_pdf(fetch, max_width=width)
+    q_i     = add_fig_to_pdf(q, max_width=width)
+    hs_i    = add_fig_to_pdf(hs, max_width=width)
+    
+    # Create a table for images
+    data = [[fetch_i, kp_i],[q_i, hs_i]]
+    table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
+    elements.append(table)
 
     # === L1 Data ===
     elements.append(PageBreak())
@@ -786,7 +1244,8 @@ def write_report_fwd(params_fwd):
     if 'NRCS' in getattr(params_fwd,'l1_variables'):
         elements.append(Paragraph("NRCS", styles['Heading2']))
     
-        nrcs_path   = os.path.join(run_dir,'L1b',nrcs_file)
+        # nrcs_path   = os.path.join(run_dir,'L1b',nrcs_file)
+        nrcs_path   = os.path.join(run_dir,'intermediate',nrcs_file)
         nrcsData    = xr.open_dataset(nrcs_path)
     
         # Backscatter
@@ -807,7 +1266,7 @@ def write_report_fwd(params_fwd):
 
         # Create a two row table for nrcs images
         data = [[nrcsHAm_i, nrcsS1m_i, nrcsHBm_i],[nrcsHAM_i, nrcsS1M_i, nrcsHBM_i]]
-        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -842,7 +1301,7 @@ def write_report_fwd(params_fwd):
 
         # Create a two row table for dop images
         data = [[dopHAm_i, dopS1m_i, dopHBm_i],[dopHAM_i, dopS1M_i, dopHBM_i]]
-        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -853,7 +1312,6 @@ def write_report_fwd(params_fwd):
         ]))
         elements.append(table)
 
-
     # IMACS
     if 'MACS' in getattr(params_fwd,'l1_variables') and getattr(params_fwd,'mode') == 'IWS':
         elements.append(PageBreak())
@@ -863,23 +1321,17 @@ def write_report_fwd(params_fwd):
         imacsData = xr.open_dataset(imacs_path)
         if 'macs' in imacsData.data_vars:
             imacsData = imacsData.assign({'imacs': (('az','grg','sat','pol'), imacsData.imacs.values['i'])})
-        imacsHAm = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HA', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HA (m)"])
-        imacsS1m = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='S1', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "S1 (H)"])
-        imacsHBm = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HB', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HB (m)"])
         imacsHAM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HA', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HA (M)"])
         imacsS1M = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='S1', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "S1 (V)"])
         imacsHBM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HB', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HB (M)"])
 
-        imacsHAm_i = add_fig_to_pdf(imacsHAm, max_width=width)
-        imacsS1m_i = add_fig_to_pdf(imacsS1m, max_width=width)
-        imacsHBm_i = add_fig_to_pdf(imacsHBm, max_width=width)
         imacsHAM_i = add_fig_to_pdf(imacsHAM, max_width=width)
         imacsS1M_i = add_fig_to_pdf(imacsS1M, max_width=width)
         imacsHBM_i = add_fig_to_pdf(imacsHBM, max_width=width)
     
-        # Create a two row table for dop images
-        data = [[imacsHAm_i, imacsS1m_i, imacsHBm_i],[imacsHAM_i, imacsS1M_i, imacsHBM_i]]
-        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        # Create a table
+        data = [[imacsHAM_i, imacsS1M_i, imacsHBM_i]]
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -901,23 +1353,17 @@ def write_report_fwd(params_fwd):
         if 'cutoff' in cutoffData:
             cutoffData = cutoffData.rename_vars({'cutoff':'cut_off'})
     
-        cutoffHAm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (m)"])
-        cutoffS1m = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (H)"])
-        cutoffHBm = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (m)"])
-        cutoffHAM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (M)"])
-        cutoffS1M = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (V)"])
-        cutoffHBM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (M)"])
+        cutoffHAM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA"])
+        cutoffS1M = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1"])
+        cutoffHBM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB"])
 
-        cutoffHAm_i = add_fig_to_pdf(cutoffHAm, max_width=width)
-        cutoffS1m_i = add_fig_to_pdf(cutoffS1m, max_width=width)
-        cutoffHBm_i = add_fig_to_pdf(cutoffHBm, max_width=width)
         cutoffHAM_i = add_fig_to_pdf(cutoffHAM, max_width=width)
         cutoffS1M_i = add_fig_to_pdf(cutoffS1M, max_width=width)
         cutoffHBM_i = add_fig_to_pdf(cutoffHBM, max_width=width)
     
-        # Create a two row table for cutoff images
-        data = [[cutoffHAm_i, cutoffS1m_i, cutoffHBm_i],[cutoffHAM_i, cutoffS1M_i, cutoffHBM_i]]
-        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        # Create a table for cutoff images
+        data = [[cutoffHAM_i, cutoffS1M_i, cutoffHBM_i]]
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -964,7 +1410,7 @@ def write_report_fwd(params_fwd):
     
         # Create a two row table for spec images
         data = [[xspecHAm_i, xspecS1m_i, xspecHBm_i],[xspecHAM_i, xspecS1M_i, xspecHBM_i]]
-        table = Table(data, colWidths=[width, width, width])  # same widths as max_width
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
         table.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
             ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
@@ -982,6 +1428,9 @@ def write_report_fwd(params_fwd):
     elements.append(Paragraph("Forward model parameters", styles['Heading2']))
     
     if getattr(params_fwd,'model_reader') == 'swath':
+        if getattr(params_fwd,'spec_file') is None:
+            setattr(params_fwd,'spec_file','None')
+        
         data_table = [
             ["Parameter", "Value"],
             [Paragraph("main_path", normal), Paragraph(getattr(params_fwd,'main_path'), normal)],
@@ -990,7 +1439,6 @@ def write_report_fwd(params_fwd):
             [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
             [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
             [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
-            [Paragraph("mission_config", normal), Paragraph(getattr(params_fwd,'mission_config'), normal)],
             [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
             [Paragraph("rx_cpc_name", normal), Paragraph(getattr(params_fwd,'rx_cpc_name'), normal)],
             [Paragraph("inc_near", normal), Paragraph(f'{getattr(params_fwd,'inc_near')}', normal)],
@@ -1016,7 +1464,6 @@ def write_report_fwd(params_fwd):
             [Paragraph("spec_samp", normal), Paragraph(f'{getattr(params_fwd,'spec_samp')}', normal)],
             [Paragraph("SAR_spectra_looks", normal), Paragraph(f'{getattr(params_fwd,'SAR_spectra_looks')}', normal)],
             [Paragraph("SAR_spectra_noise", normal), Paragraph(f'{getattr(params_fwd,'SAR_spectra_noise')}', normal)],
-            # [Paragraph("swell", normal), Paragraph(f'{getattr(params_fwd,'swell')}', normal)],
             [Paragraph("spec_type_doppler_backscatter", normal), Paragraph(getattr(params_fwd,'spec_type_doppler_backscatter'), normal)],
             [Paragraph("spec_type_imacs_cutoff", normal), Paragraph(getattr(params_fwd,'spec_type_imacs_cutoff'), normal)],
             [Paragraph("k_l", normal), Paragraph(f'{getattr(params_fwd,'k_l')}', normal)],
@@ -1031,7 +1478,6 @@ def write_report_fwd(params_fwd):
             [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
             [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
             [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
-            [Paragraph("mission_config", normal), Paragraph(getattr(params_fwd,'mission_config'), normal)],
             [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
             [Paragraph("rx_cpc_name", normal), Paragraph(getattr(params_fwd,'rx_cpc_name'), normal)],
             [Paragraph("inc_near", normal), Paragraph(f'{getattr(params_fwd,'inc_near')}', normal)],
@@ -1070,13 +1516,19 @@ def write_report_fwd(params_fwd):
     ]))
     elements.append(table)
 
+    elements.append(PageBreak())
+    elements.append(Paragraph("Mission configuration parameters", styles["Heading2"]))
+    elements.append(_mission_config_table(
+        getattr(params_fwd, 'mission_config_file'), params_fwd, doc, styles
+    ))
+
 
     # === Build PDF ===
     doc.build(elements)
     print(f"PDF report created: {output_pdf}")
 
 
-def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150):
+def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150, left=0.01):
     """
     Convert a Matplotlib figure to a ReportLab Image that fits inside
     max_width x max_height points, preserving the figure's aspect ratio.
@@ -1084,11 +1536,15 @@ def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150):
     # Save figure to in-memory buffer
     buf = io.BytesIO()
     fig.subplots_adjust(
-        left=0.01,   # space for y-axis ticks
+        left=left,
         right=0.8,  # space for colorbar / labels
         bottom=0.1, # space for x-axis ticks
         top=0.95     # space for title / top labels
     )
+    if fig.axes and hasattr(fig.axes[0], 'gridlines'):
+        map_axis = fig.axes[0]
+        _, y0, _, axis_height = map_axis.get_position().bounds
+        map_axis.set_position([0.08, y0, 0.78, axis_height])
     fig.savefig(buf, format='png', dpi=dpi, pad_inches=0.05)
     plt.close(fig)
     buf.seek(0)

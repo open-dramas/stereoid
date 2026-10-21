@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>save_l1b · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.io.write_tools">stereoid.oceans.io.write_tools</a></p>
+<h1><span class="kind">function</span> save_l1b</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def save_l1b(l1b, par, noise)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/write_tools.py#L298"><code>stereoid/oceans/io/write_tools.py</code></a>, line 298</p>
+<section class="docstring">
+<p>Write selected L1b variables to the configured run directory.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">l1b</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>Dataset containing simulated L1b variables and coordinates.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Configuration specifying variables, metadata, and output paths.</p></dd>
+<dt><span class="pname">noise</span> <span class="type">int or bool</span></dt>
+<dd><p><code>0</code> writes noise-free products/intermediate data; <code>1</code> writes products with simulated noise.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">None</span></dt>
+<dd></dd>
+</dl>
+<p>The function selects requested L1b products, applies output metadata and encoding, and writes NetCDF files.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.io.write_tools.save_l1b.html"><code>save_l1b</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def save_l1b(l1b, par, noise):
+    &quot;&quot;&quot;Write selected L1b variables to the configured run directory.
+
+    Parameters
+    ----------
+    l1b : xarray.Dataset
+        Dataset containing simulated L1b variables and coordinates.
+    par : drama.io.cfg.ConfigFile
+        Configuration specifying variables, metadata, and output paths.
+    noise : int or bool
+        ``0`` writes noise-free products/intermediate data; ``1`` writes
+        products with simulated noise.
+
+    Returns
+    -------
+    None
+
+    The function selects requested L1b products, applies output metadata and
+    encoding, and writes NetCDF files.
+    &quot;&quot;&quot;
+    
+    # -- Attributes
+    l1_variables    = getattr(par,&#x27;l1_variables&#x27;)
+    dau             = getattr(par,&#x27;dau&#x27;)
+    spec_run        = getattr(par,&#x27;spec_run&#x27;)
+    run_name        = getattr(par,&#x27;run_name&#x27;)
+    scenario        = getattr(par,&#x27;scenario&#x27;)
+    spec_samp       = getattr(par,&#x27;spec_samp&#x27;)
+    txpol           = getattr(par,&#x27;txpol&#x27;)
+    swell           = int(getattr(par,&#x27;swell&#x27;))
+    spec_type_l1b   = getattr(par,&#x27;spec_type_doppler_backscatter&#x27;),
+    spec_type_l1c   = getattr(par,&#x27;spec_type_imacs_cutoff&#x27;),
+    k_l             = getattr(par,&#x27;k_l&#x27;),
+    created_time    = datetime.datetime.today().strftime(&#x27;%Y-%m-%dT%H:%M:%SZ&#x27;)
+    description     = &quot;Simulated L1 Harmony product based on stereoid tools&quot;
+    
+    # Set the output path
+    run_dir = getattr(par,&#x27;run_dir&#x27;)
+    os.makedirs(run_dir, exist_ok=True)
+    
+    # Make folder for l1b/noiseless products
+    if noise == 1:
+        l1b_path = os.path.join(run_dir,&#x27;L1b&#x27;)
+        if not os.path.exists(l1b_path):
+            os.makedirs(l1b_path)
+    else:
+        l1b_path = os.path.join(run_dir,&#x27;intermediate&#x27;)
+        if not os.path.exists(l1b_path):
+            os.makedirs(l1b_path)
+    
+    # Filename pattern for output generated by this run
+    if noise == 1:
+        pattern = f&#x27;{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}&#x27;
+    else:
+        pattern = f&#x27;nonoise_{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}&#x27;
+        
+    # Rename bist_ang to phi_s
+    # The PSD defines all angles according to a right-handed convention
+    # ie. HA, looking backwards, has a negative angle
+    if &#x27;phi_s&#x27; not in l1b.coords or &#x27;phi_s&#x27; not in l1b:
+        l1b[&#x27;phi_s&#x27;] = -l1b[&#x27;bist_ang&#x27;]
+        l1b = l1b.set_coords(&#x27;phi_s&#x27;)
+       
+    # -- Prepare datasets
+    # NRCS dataset
+    if &#x27;NRCS&#x27; in l1_variables:
+        vars_to_keep = [&quot;nrcs&quot;, &quot;std_nrcs&quot;, &quot;q&quot;, &quot;fetch&quot;]
+        list_to_keep = [v for v in vars_to_keep if v in l1b]
+        nrcs_out = l1b[list_to_keep]
+        encoding = {
+            v: {&quot;dtype&quot;: &quot;float32&quot;, &quot;zlib&quot;: True, &quot;complevel&quot;: 6}
+            for v in list_to_keep
+            }
+        nrcs_out.attrs = dict(
+            dau=dau,
+            spec_run=spec_run,
+            spec_samp=spec_samp,
+            txpol=txpol,
+            swell=swell,
+            spec_type_l1b=spec_type_l1b,
+            spec_type_l1c=spec_type_l1c,
+            run_name=run_name,
+            scenario=scenario,
+            created_time=created_time,
+            description=description,
+            noise=noise)
+        nrcs_out.to_netcdf(os.path.join(l1b_path,f&#x27;NRCS_{pattern}.nc&#x27;),encoding=encoding,engine=&#x27;h5netcdf&#x27;)
+    
+    # Dop dataset
+    if &#x27;GDC&#x27; in l1_variables:        
+        vars_to_keep = [&quot;dop&quot;, &quot;xdop&quot;,&quot;std_dop&quot;, &quot;wave_dop&quot;, &quot;tsc_dop&quot;, &quot;q&quot;, &quot;fetch&quot;]
+        list_to_keep = [v for v in vars_to_keep if v in l1b]
+        dop_out = l1b[list_to_keep]
+        encoding = {
+            v: {&quot;dtype&quot;: &quot;float32&quot;, &quot;zlib&quot;: True, &quot;complevel&quot;: 6}
+            for v in list_to_keep
+            }
+        dop_out.attrs = dict(
+            dau=dau,
+            spec_run=spec_run,
+            spec_samp=spec_samp,
+            txpol=txpol,
+            swell=swell,
+            spec_type_l1b=spec_type_l1b,
+            spec_type_l1c=spec_type_l1c,
+            run_name=run_name,
+            scenario=scenario,
+            created_time=created_time,
+            description=description,
+            noise=noise)
+        dop_out.to_netcdf(os.path.join(l1b_path,f&#x27;GDC_{pattern}.nc&#x27;),encoding=encoding,engine=&#x27;h5netcdf&#x27;)
+    
+    # COV dataset
+    if &#x27;COV&#x27; in l1_variables:        
+        vars_to_keep = [&quot;nrcs&quot;, &quot;std_nrcs&quot;, &quot;cov_r&quot;, &quot;cov_i&quot;, &quot;std_cov&quot;, &quot;q&quot;, &quot;fetch&quot;]
+        list_to_keep = [v for v in vars_to_keep if v in l1b]
+        cov_out = l1b[list_to_keep]
+        encoding = {
+            v: {&quot;dtype&quot;: &quot;float32&quot;, &quot;zlib&quot;: True, &quot;complevel&quot;: 6}
+            for v in list_to_keep
+            }
+        cov_out.attrs = dict(
+            dau=dau,
+            spec_run=spec_run,
+            spec_samp=spec_samp,
+            txpol=txpol,
+            swell=swell,
+            spec_type_l1b=spec_type_l1b,
+            spec_type_l1c=spec_type_l1c,
+            run_name=run_name,
+            scenario=scenario,
+            created_time=created_time,
+            description=description,
+            noise=noise)
+        cov_out.to_netcdf(os.path.join(l1b_path,f&#x27;COV_{pattern}.nc&#x27;),encoding=encoding,engine=&#x27;h5netcdf&#x27;)    
+        
+    if noise == 1:
+        print(f&#x27;Saved L1b data to {l1b_path}&#x27;)
+    else:
+        print(f&#x27;Saved noise-free L1b data to {l1b_path}&#x27;)
+        
+    # Intermediate variables
+    # This can be expanded by supplying a list of which variables to save
+    if getattr(par, &#x27;save_intermediate_vars&#x27;) and noise == 0:
+        encoding = {
+            v: {&quot;dtype&quot;: &quot;float32&quot;, &quot;zlib&quot;: True, &quot;complevel&quot;: 6}
+            for v in l1b.data_vars
+            }
+        l1b.attrs = dict(
+            dau=dau,
+            spec_run=spec_run,
+            spec_samp=spec_samp,
+            txpol=txpol,
+            swell=swell,
+            spec_type_l1b=spec_type_l1b,
+            spec_type_l1c=spec_type_l1c,
+            run_name=run_name,
+            scenario=scenario,
+            created_time=created_time,
+            description=description,
+            noise=noise)
+        l1b.to_netcdf(os.path.join(l1b_path,f&#x27;intermediate_vars_{pattern}.nc&#x27;),encoding=encoding,engine=&#x27;h5netcdf&#x27;)
+    
+        print(f&#x27;Saved intermediate data to {l1b_path}&#x27;)</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

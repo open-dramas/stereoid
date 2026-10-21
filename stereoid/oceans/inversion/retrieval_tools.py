@@ -1,80 +1,584 @@
 import numpy as np
-from scipy.ndimage import gaussian_filter
+from scipy.constants import g
 from scipy.signal import medfilt
-from scipy.signal import convolve2d
+import xarray as xr
+import matplotlib.pyplot as plt
 
-from drama.utils.filtering import smooth1d # type: ignore
 import drama.utils as drtls # type: ignore
-
+from drama import constants as cnst # type: ignore
+from drama.geo.bistatic_pol import CompanionPolarizations # type: ignore
 import stereoid.utils.tools as tools
-from stereoid.oceans import RetrievalModel, FwdModelRIM
+import stereoid.oceans.forward_models.lut_tools as lut_tools
 
+xr.set_options(use_new_combine_kwarg_defaults=True)
 
+def retrieve_wind(
+    l1,
+    lut, 
+    norm0,
+    dir0,
+    par
+):
+    """Retrieve wind vectors and wave Doppler from L1 observations and a GMF.
 
+    Parameters
+    ----------
+    l1 : xarray.Dataset
+        L1b observations and resampled L1c MACS/cutoff fields.
+    lut : xarray.Dataset
+        Prepared Cartesian GMF lookup table.
+    norm0 : numpy.ndarray or None
+        Initial wind-speed prior in metres per second.
+    dir0 : numpy.ndarray or None
+        Initial wind-direction prior in radians.
+    par : drama.io.cfg.ConfigFile
+        Retrieval settings including polarization, pyramid factors, weights,
+        uncertainties, and validity thresholds.
 
-def fwd_model_rim(lut, obs_geo, par):
-    ''' Compute forward model for RIM '''
+    Returns
+    -------
+    dict
+        Retrieved ``wnd_u``, ``wnd_v``, and ``wave_dop`` arrays, together with
+        residuals and retrieval cost fields from the final pyramid level.
+
+    The function estimates wind speed and wave_Doppler based on L1 Harmony SAR observables. 
+    The retrieval can be run in a single-pol or dual-pol mode. 
+    Wind components are aligned with the SAR reference frame.
+    Additionally, it filters invalid observations, performs the configured
+    coarse-to-fine retrieval, updates the wind prior between levels, and masks
+    solutions with excessive residual costs.
+    """
+    # Read parameters
+    rfac        = np.atleast_1d(np.asarray(getattr(par,'pyramid_factor')).astype(int))
+    pol         = getattr(par,'pol')
     
-    nrcs            = lut['nrcs']
-    dop             = lut['dop']
-    imacs           = lut['macs'] # Complex valued
-    # imacs           = np.imag(lut['macs'])
-    cut_off         = lut['cut_off']
+    # Move to cfg file
+    # output_filt_len     = 3
+    output_filt_len     = None
+    
+    # Make sure everything is sorted correctly
+    l1          = tools.sort_dataset(l1)
+    order       = ['az','grg','sat','pol']
+    l1          = l1.transpose(*order)
+    inc         = np.degrees(l1['inc'].sel(sat='S1').values)
+    lat         = l1['lat'].mean().values
+    az          = l1['az'].values
+    grg         = l1['grg'].values
+    
+    # Filter regions where the forward model has failed
+    # Forward model is invalid below 4 m/s wind
+    if norm0 is not None:
+        mask    = xr.DataArray(np.asarray(norm0) < 4, dims=('az', 'grg'))
+        l1      = l1.where(~mask)
+    
+    # Wave breaking fraction cannot physically be >= 1, very unlikely to be > 0.2
+    if 'q' in l1:
+        mask    = l1['q'] >= 1
+        l1      = l1.where(~mask)
+    
+    # Filter NRCS by pol ratio
+    pol_ratio   = l1['nrcs'].sel(pol='m')/l1['nrcs'].sel(pol='M')
+    mask        = (pol_ratio > 0.1).any(dim=('sat')) # -10 dB
+    l1          = l1.where(~mask)
 
-    # LUT interpolation deltas
-    dspd            = getattr(par,'dspd')
-    duvec           = getattr(par,'duvec')
-    dx              = getattr(par,'dx')
-    daz             = getattr(par,'daz')
-    dinc            = getattr(par,'dinc')
+    # Extracted after masking so failed/filtered pixels are NaN here too, not just in nrcs
+    macs        = l1['macs'].values
+    cut_off     = l1['cut_off'].values
+    dop         = l1['dop'].values
+    nrcs        = l1['nrcs']
+    
+    if pol == 'dual':
+        cov     = l1['cov_r']  # signed real part; imag component is just speckle
+    else:
+        cov     = None
+    
+    # Dummy values which should not be used
+    if dir0 is None or norm0 is None:
+        dir0    = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
+        norm0   = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
+    
+    nrcs        = nrcs.values    
+    wnd_dir0    = dir0.copy()
+    wnd_norm0   = norm0.copy()
+    tscv        = None
+    wnd_u       = np.zeros_like(dir0)
+    wnd_v       = np.zeros_like(dir0)
+    wave_dop    = np.zeros_like(dir0)
+    j1a         = np.zeros_like(dir0)
+    j1b         = np.zeros_like(dir0)
+    j1d0        = np.zeros_like(dir0)
+    l2_out      = dict()
 
-    fwdm = FwdModelRIM(
-        nrcs, 
-        dop, 
-        imacs, 
-        cut_off, 
-        daz=daz,
-        dinc=dinc,
-        dspd=dspd,
-        duvec=duvec,
-        model="RIM", 
-        sigma_nrcs_db=getattr(par,'sigma_nrcs_db')
-    )
+    # pyramidal processing, the index goes through the pyramidal levels
+    for ind in range(len(rfac)):
 
-    # Instantiate retrieval model
-    retm = RetrievalModel(
-        fwdm, 
-        obs_geo.concordia, 
-        obs_geo.discordia,
-        grid_spacing=dx, 
-        cartesian=True,
-        f0=getattr(par,'f0')
-    )
+        # filtering applied for the pyramid levels
+        print(f'Process level {ind} of pyramid with {rfac[ind]} filtering')
+        
+        if rfac[ind] != 1:
+            _res = filter_nrcs(nrcs, wnd_dir0, wnd_norm0, macs, cut_off, inc, rfac[ind], cov, dop)
+            lr_nrcs, lr_wnd_dir0, lr_wnd_norm0, lr_macs, _, lr_cut_off, lr_cov, lr_dop = _res
+            lr_inc  = inc[::rfac[ind]]
+            lr_az   = az[::rfac[ind]]
+            lr_grg  = grg[::rfac[ind]]
+        
+        else:
+            lr_nrcs             = nrcs.copy()
+            lr_wnd_dir0         = wnd_dir0.copy()
+            lr_wnd_norm0        = wnd_norm0.copy()
+            lr_macs             = macs.copy()
+            lr_cut_off          = cut_off.copy()
+            lr_inc              = inc.copy()
+            if cov is not None:
+                lr_cov          = cov.copy()
+            else:
+                lr_cov          = None
+            if dop is not None:
+                lr_dop          = dop.copy()
+            else:
+                lr_dop          = None
+        
+        l2_out = retrieval_3(
+            lut,
+            lr_nrcs, 
+            lr_macs, 
+            lr_cut_off,
+            lr_cov,
+            lr_dop,
+            lr_inc, 
+            lr_wnd_dir0,
+            lr_wnd_norm0,
+            tscv, 
+            ind,
+            pol,
+            lat,
+            par
+        )
+        
+        wnd_u       = l2_out['wnd_u']
+        wnd_v       = l2_out['wnd_v']
+        wave_dop    = l2_out['wave_dop']
+        j1a         = l2_out['j1a']
+        j1b         = l2_out['j1b']
+        j1d0        = l2_out['j1d0']
 
-    return fwdm, retm
+        # temporary storage for pyramidal retrieval
+        if rfac[ind] != 1:
+            lr_ds = xr.Dataset(
+                data_vars = {
+                    'wnd_u': (('az','grg'), wnd_u),
+                    'wnd_v': (('az','grg'), wnd_v),
+                },
+                coords = {
+                    'az': lr_az,
+                    'grg': lr_grg,
+                }
+            )
+            
+            ds_tmp = lr_ds.interp(az=az, grg=grg)
+            wnd_u_tmp = ds_tmp['wnd_u'].values
+            wnd_v_tmp = ds_tmp['wnd_v'].values
+            
+        else:
+            wnd_u_tmp   = wnd_u
+            wnd_v_tmp   = wnd_v
 
+        # update first-guess wind speed and direction
+        wnd_dir0     = np.arctan2(wnd_v_tmp, wnd_u_tmp)
+        wnd_norm0    = np.sqrt(wnd_u_tmp**2 + wnd_v_tmp**2)
+
+    # mask invalid retrievals
+    wnd_u, wnd_v, wave_dop = mask_invalid_retrieval(wnd_u, wnd_v, wave_dop, j1a, j1b, j1d0, getattr(par,'threshold_cost'))
+
+    # apply filter to estimated Dopplers
+    if output_filt_len is not None:
+        wave_dop    = tools.nan_gaussian_filter(wave_dop, sigma=output_filt_len, axes=(0,1))
+        wnd_u       = tools.nan_gaussian_filter(wnd_u, sigma=output_filt_len, axes=(0,1))    
+        wnd_v       = tools.nan_gaussian_filter(wnd_v, sigma=output_filt_len, axes=(0,1))
+
+    l2_out['wnd_u'] = wnd_u
+    l2_out['wnd_v'] = wnd_v
+    l2_out['wave_dop'] = wave_dop
+
+    # output wind vector, wave-Doppler, and cost functions
+    return l2_out
+
+def retrieval_3(
+    lut,
+    nrcs_in,
+    macs,
+    cut_off,
+    cov,
+    dop_in,
+    inc,
+    dir0,
+    norm0,
+    tscv,
+    pyramid_ind,
+    pol,
+    lat,
+    par,
+):
+    """Find per-pixel wind and inverse wave age by minimizing GMF residuals.
+
+    Parameters
+    ----------
+    lut : xarray.Dataset
+        Prepared Cartesian GMF, with a polarization selection applied for
+        single-polarization retrieval.
+    nrcs_in, macs, cut_off, cov, dop_in : numpy.ndarray
+        L1 NRCS, complex MACS, cutoff, optional covariance, and Doppler data.
+    inc : numpy.ndarray
+        Incidence angle by range sample, in degrees.
+    dir0, norm0 : numpy.ndarray
+        Wind-direction (radians) and wind-speed prior arrays.
+    tscv : numpy.ndarray or None
+        Optional current-velocity prior; currently passed as ``None`` here.
+    pyramid_ind : int
+        Current pyramid level, used to select weights and uncertainties.
+    pol : {'M', 'm', 'dual'}
+        Polarization retrieval mode.
+    lat : numpy.ndarray or float
+        Mean scene latitude, used by the retrieval model.
+    par : drama.io.cfg.ConfigFile
+        Retrieval thresholds, uncertainties, weights, and related settings.
+
+    Returns
+    -------
+    dict
+        Wind components, wave Doppler, retrieval costs, prior errors, and
+        observable residual arrays; dual-pol mode includes decomposition data.
+
+    The function searches the LUT wind grid for minimum weighted NRCS, Doppler,
+    MACS, cutoff, and prior costs at each valid pixel.
+    """
+
+    # Parameters
+    ind             = min(pyramid_ind, 1)
+    sigma_nrcs_db   = getattr(par, "sigma_nrcs_db")
+    sigma_dop       = np.atleast_1d(np.asarray(getattr(par, "sigma_dop")))[ind]
+    sigma_macs      = np.atleast_1d(np.asarray(getattr(par, "sigma_imacs")))[ind]
+    sigma_norm0     = np.atleast_1d(np.asarray(getattr(par, "sigma_norm0")))[ind]
+    weight_macs     = getattr(par, "weight_imacs")[ind]
+    weight_nrcs     = getattr(par, "weight_nrcs")[ind]
+    weight_dop      = getattr(par, "weight_dop")
+    sigma_nrcs_scl  = 10 ** (sigma_nrcs_db / 10) - 1
+    
+    # Initialize outputs
+    shp_in          = nrcs_in.shape
+    n_pix           = shp_in[0] * shp_in[1]
+    n_sat           = shp_in[2]
+    wnd_u           = np.full(n_pix, np.nan, dtype=np.float32)
+    wnd_v           = np.full(n_pix, np.nan, dtype=np.float32)
+    wave_dop        = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
+    iwa             = np.full(n_pix, np.nan, dtype=np.float32)
+    j1amat          = np.full(n_pix, np.nan, dtype=np.float32)
+    j1bmat          = np.full(n_pix, np.nan, dtype=np.float32)
+    j1cmat          = np.full(n_pix, np.nan, dtype=np.float32)
+    j1d0mat         = np.full(n_pix, np.nan, dtype=np.float32)
+    u0_err_mat      = np.full(n_pix, np.nan, dtype=np.float32)
+    v0_err_mat      = np.full(n_pix, np.nan, dtype=np.float32)
+    nrcs_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
+    dop_err_mat     = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
+    macs_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
+    coff_err_mat    = np.full((n_pix, n_sat), np.nan, dtype=np.float32)
+
+    if pol == "M":
+        pol_ind     = 1
+        nrcs        = nrcs_in[:, :, :, pol_ind]
+        dop         = dop_in[:, :, :, pol_ind]
+        macs        = macs[:, :, :, pol_ind]
+        cut_off     = cut_off[:, :, :, pol_ind]
+        lut         = lut.sel(pol=pol)
+        nrcs_f      = nrcs.reshape(n_pix, n_sat)
+
+    elif pol == "m":
+        pol_ind     = 0
+        nrcs        = nrcs_in[:, :, :, pol_ind]
+        dop         = dop_in[:, :, :, pol_ind]
+        macs        = macs[:, :, :, pol_ind]
+        cut_off     = cut_off[:, :, :, pol_ind]
+        lut         = lut.sel(pol=pol)
+        nrcs_f      = nrcs.reshape(n_pix, n_sat)
+    
+    elif pol == "dual":
+        # Pol decomposition of L1 observables
+        print('Applying pol decomposition')
+        
+        nrcs_MM_r, nrcs_s, nrcs_Mm = pol_decomposition_nrcs(nrcs_in, cov, np.radians(inc), par, f_a=1.0, f_b=1.0)
+        
+        # Remove areas where the estimate fails (cannot be negative)
+        nrcs_MM_r           = np.where(nrcs_MM_r > 0, nrcs_MM_r, np.nan)
+
+        # Replace NRCS with estimated Bragg component
+        nrcs                = nrcs_MM_r
+        nrcs_f              = nrcs.reshape(n_pix, 2)     
+        nrcs_err_mat        = np.full((n_pix, 2), np.nan, dtype=np.float32)  
+        # S1 (sat index 0) is not part of nrcs_f for dual-pol; gate validity on it separately below
+        s1_valid            = ~np.isnan(nrcs_in[:, :, 0, 1]).reshape(n_pix)
+        pol_ind             = 1
+        dop                 = dop_in[:, :, :, pol_ind]
+        macs                = macs[:,:,:,pol_ind]
+        cut_off             = cut_off[:,:,:,pol_ind]
+        
+        # Estimate the equivalent Bragg contribution in the GMF
+        nrcs_lut            = lut['nrcs']
+        cov_lut             = lut['cov']
+        inc_lut             = nrcs_lut['incidence'].values * np.pi/180
+        nrcs_lut_t          = nrcs_lut.transpose(*['w_v','w_u','iwa','incidence','sat','pol'])
+        cov_lut_t           = cov_lut.transpose(*['w_v','w_u','iwa','incidence','sat'])
+        
+        nrcs_MM_r_lut, _, _ = pol_decomposition_nrcs(nrcs_lut_t, cov_lut_t, inc_lut, par, f_a=1.0, f_b=1.0)
+        
+        # Remove areas where the estimate fails
+        nrcs_MM_r_lut       = np.where(nrcs_MM_r_lut > 0, nrcs_MM_r_lut, np.nan)
+        
+        nrcs_lut = xr.Dataset(
+            data_vars={
+                'nrcs': (('w_v','w_u','iwa','incidence','sat'), nrcs_MM_r_lut)
+            },
+            coords={
+                'w_v': nrcs_lut['w_v'].values,
+                'w_u': nrcs_lut['w_u'].values,
+                'iwa': nrcs_lut['iwa'].values,
+                'incidence': nrcs_lut['incidence'].values,
+                'sat': ['HA','HB']
+            }
+        )
+        
+        order       = ['w_v','w_u','incidence','iwa','sat']
+        nrcs_lut    = nrcs_lut.transpose(*order)
+        
+        # Replace NRCS LUT with estimated NRCS Bragg component
+        lut         = lut.sel(pol='M').squeeze()
+        lut['nrcs'] = nrcs_lut['nrcs']
+        
+    else:
+        raise ValueError(
+            "Invalid polarization chosen!"
+        )
+
+    if pol != "dual":
+        s1_valid = None
+        
+    # Convert LUTs to numpy and cache by incidence angle to improve speed
+    lut_np          = lut_tools.lut_xr2np(lut, par, fill_value=1e3)
+
+    # Flatten inputs
+    dop_f           = dop.reshape(n_pix, n_sat)
+    macs_f          = macs.reshape(n_pix, n_sat)
+    cutoff_f        = cut_off.reshape(n_pix, n_sat)
+    dir0_f          = dir0.reshape(n_pix)
+    norm0_f         = norm0.reshape(n_pix)
+    inc_f           = np.tile(inc, shp_in[0])
+
+    # Precompute
+    cos_dir0        = np.cos(dir0_f)
+    sin_dir0        = np.sin(dir0_f)
+    u0_all          = norm0_f * cos_dir0
+    v0_all          = norm0_f * sin_dir0
+    valid           = ~np.any(np.isnan(nrcs_f), axis=-1)
+    if s1_valid is not None:
+        valid       = valid & s1_valid
+    valid_idx       = np.where(valid)[0]
+
+    # Incidence angle lookup indices
+    inc_lut         = lut_np["incidence"]
+    inc_idx         = np.abs(inc_lut[:, None] - inc_f[None, :]).argmin(axis=0)
+
+    # Vectorized observables/variances (avoids recomputation per pixel in the loop below)
+    den_f           = np.real(macs_f)
+    macs_tv_f       = np.divide(np.imag(macs_f), den_f, out=np.zeros_like(den_f), where=np.abs(den_f) > 1e-12)
+    var_nrcs_f      = np.maximum((sigma_nrcs_scl * nrcs_f) ** 2, 1e-12)
+    inv_var_nrcs_f  = weight_nrcs**2 / var_nrcs_f
+    var_dop         = sigma_dop ** 2
+    inv_var_dop     = weight_dop**2 / var_dop
+    var_imacs       = sigma_macs**2
+
+    # Full incidence-slice cutoff LUT, cached per incidence index (indep. of coff_ind/iwa)
+    cutoff_lut_by_inc = lut_np["cut_off"]
+
+    # Wind grids
+    wnd_u_grid      = lut_np["wnd_u_grid"]
+    wnd_v_grid      = lut_np["wnd_v_grid"]
+    
+    # IWA grid
+    iwa_grid        = lut_np["iwa"]
+
+    # Loop over all pixels
+    for i in tools.progress(0, len(valid_idx), step=1, progress_bar=True):
+        pix     = valid_idx[i]
+
+        # Prior
+        u0      = u0_all[pix]
+        v0      = v0_all[pix]
+        u0_err  = wnd_u_grid - u0
+        v0_err  = wnd_v_grid - v0
+        j1d0    = (u0_err**2 + v0_err**2) / sigma_norm0**2
+
+
+        # Observables
+        nrcs_tv         = nrcs_f[pix]
+        dop_tv          = dop_f[pix]
+        macs_tv         = macs_tv_f[pix]
+        cutoff_tv       = cutoff_f[pix]
+
+        # NRCS variance
+        inv_var_nrcs    = inv_var_nrcs_f[pix]
+
+        # cutoff LUT for this pixel's incidence bin, fixed across both "it" iterations below
+        cutoff_lut      = cutoff_lut_by_inc[:, :, :, inc_idx[pix], :]
+
+        # Two-step retrieval: create an initial wind and iwa estimate, then iterate again  
+        # use the MACS
+        coff_ind = 0
+        for it in range(2):
+            
+            # LUT slices
+            cache       = lut_np["cache"][(coff_ind, inc_idx[pix])]
+            nrcs_lut    = cache["nrcs"]
+            dop_lut     = cache["dop"]
+            macs_lut    = cache["macs"]
+
+            # NRCS cost
+            nrcs_err    = nrcs_lut - nrcs_tv
+            j1a         = np.sum(nrcs_err * nrcs_err * inv_var_nrcs, axis=-1)
+            
+            # MACS cost
+            macs_err    = macs_lut - macs_tv
+            j1b         = np.sum(macs_err * macs_err * weight_macs**2 / var_imacs, axis=-1)
+            
+            # Doppler cost
+            dop_err     = dop_lut - dop_tv
+            j1c         = np.sum(dop_err * dop_err * inv_var_dop, axis=-1)
+
+            # Disable MACS first iteration
+            if it == 0:
+                j1b[:] = 0.0
+
+            # Total cost
+            j1 = j1a + j1b + j1c + j1d0
+            v_ind, u_ind = np.unravel_index(np.argmin(j1), j1.shape)
+
+            # Update IWA estimate
+            coff_err    = (cutoff_lut[v_ind, u_ind] - cutoff_tv)
+            j2          = np.sum(coff_err * coff_err, axis=-1)
+
+            if it == 0:
+                coff_ind = np.argmin(j2)
+                if np.mean(cutoff_tv) == 0:
+                    coff_ind = 0
+
+        # Estimate the wave-Doppler
+        wave_dop[pix] = dop_lut[v_ind,u_ind]
+        wave_dop[pix][wave_dop[pix] > 100] = np.nan # keeps wave dop from exploding if solution clips into NaN/1e3 region
+
+        # Save outputs and residuals
+        wnd_u[pix]          = lut_np["w_u"][u_ind]
+        wnd_v[pix]          = lut_np["w_v"][v_ind]
+        j1amat[pix]         = j1a[v_ind, u_ind]
+        j1bmat[pix]         = j1b[v_ind, u_ind]
+        j1cmat[pix]         = j1c[v_ind, u_ind]
+        j1d0mat[pix]        = j1d0[v_ind, u_ind]
+        u0_err_mat[pix]     = np.squeeze(u0_err)[u_ind] 
+        v0_err_mat[pix]     = np.squeeze(v0_err)[v_ind] 
+        nrcs_err_mat[pix]   = nrcs_err[v_ind, u_ind]
+        dop_err_mat[pix]    = dop_err[v_ind, u_ind]
+        macs_err_mat[pix]   = macs_err[v_ind, u_ind]
+        coff_err_mat[pix]   = coff_err[coff_ind]
+        iwa[pix]            = iwa_grid[coff_ind]
+    
+    # Reshape final outputs
+    wnd_u           = wnd_u.reshape(shp_in[:2])
+    wnd_v           = wnd_v.reshape(shp_in[:2])
+    wave_dop        = wave_dop.reshape(shp_in[:3])
+    j1amat          = j1amat.reshape(shp_in[:2])
+    j1bmat          = j1bmat.reshape(shp_in[:2])
+    j1cmat          = j1cmat.reshape(shp_in[:2])
+    j1d0mat         = j1d0mat.reshape(shp_in[:2])
+    u0_err_mat      = u0_err_mat.reshape(shp_in[:2])
+    v0_err_mat      = v0_err_mat.reshape(shp_in[:2])
+    dop_err_mat     = dop_err_mat.reshape(shp_in[:3])
+    macs_err_mat    = macs_err_mat.reshape(shp_in[:3])
+    coff_err_mat    = coff_err_mat.reshape(shp_in[:3])
+    iwa             = iwa.reshape(shp_in[:2])
+    
+    if getattr(par,'pol') == 'dual':
+        nrcs_err_mat    = nrcs_err_mat.reshape(shp_in[:2]+(2,))
+        nrcs_err_mat    = np.stack([np.zeros(shp_in[0:2]), nrcs_err_mat[:,:,0], nrcs_err_mat[:,:,1]], axis=-1)
+        u10             = np.sqrt(wnd_u**2+wnd_v**2)
+        wave_dop_dp     = pol_decomposition_dop(dop_in, nrcs_in, nrcs_s, nrcs_Mm, iwa, u10, np.radians(inc), par)
+        
+    else:
+        nrcs_err_mat    = nrcs_err_mat.reshape(shp_in[:3])
+
+    l2_out = {
+        "wnd_u": wnd_u,
+        "wnd_v": wnd_v,
+        "wave_dop": wave_dop,
+        "j1a": j1amat,
+        "j1b": j1bmat,
+        "j1c": j1cmat,
+        "j1d0": j1d0mat,
+        "u0_err": u0_err_mat,
+        "v0_err": v0_err_mat,
+        "nrcs_err": nrcs_err_mat,
+        "dop_err": dop_err_mat,
+        "macs_err": macs_err_mat,
+        "coff_err": coff_err_mat,
+    }
+    
+    if getattr(par,'pol') == 'dual':       
+        l2_out |= {
+            "nrcs_MM_r": np.stack([np.zeros(shp_in[0:2]), nrcs_MM_r[:,:,0], nrcs_MM_r[:,:,1]], axis=-1), 
+            "nrcs_s": np.stack([np.zeros(shp_in[0:2]), nrcs_s[:,:,0], nrcs_s[:,:,1]], axis=-1), 
+            "nrcs_Mm": np.stack([np.zeros(shp_in[0:2]), nrcs_Mm[:,:,0], nrcs_Mm[:,:,1]], axis=-1),
+            "wave_dop_dp": np.stack([np.zeros(shp_in[0:2]), wave_dop_dp[:,:,0], wave_dop_dp[:,:,1]], axis=-1),
+        }
+
+    return l2_out
 
 def mask_invalid_retrieval(
     w_u, 
-    w_v, 
+    w_v,
+    wave_dop, 
     j1a,
     j1b,
     j1d0, 
     threshold_j,
 ):
-    """Mask invalid values when values retrieved are outside the range of the
-    LUTs"""
+    """Set retrievals with excessive observation or prior costs to NaN.
+
+    Parameters
+    ----------
+    w_u, w_v, wave_dop : numpy.ndarray
+        Retrieved wind components and modeled wave Doppler to mask in place.
+    j1a, j1b, j1d0 : numpy.ndarray
+        NRCS, MACS, and prior cost arrays.
+    threshold_j : float
+        Maximum allowed cost for retaining a retrieval.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        The masked wind components and wave-Doppler array.
+
+    A pixel is invalidated if any of the supplied costs exceeds the threshold.
+    """
         
     w_u[np.where(j1a > threshold_j)] = np.nan
     w_v[np.where(j1a > threshold_j)] = np.nan
+    wave_dop[np.where(j1a > threshold_j)] = np.nan
     
     w_u[np.where(j1b > threshold_j)] = np.nan
     w_v[np.where(j1b > threshold_j)] = np.nan
+    wave_dop[np.where(j1b > threshold_j)] = np.nan
     
     w_u[np.where(j1d0 > threshold_j)] = np.nan
     w_v[np.where(j1d0 > threshold_j)] = np.nan
+    wave_dop[np.where(j1d0 > threshold_j)] = np.nan
     
-    return w_u, w_v
+    return w_u, w_v, wave_dop
 
 
 def mask_invalid_nrcs(
@@ -108,204 +612,401 @@ def filter_nrcs(
     cut_off, 
     incm, 
     rfac,
+    cov,
     dop = None,
 ):
-    
-    # Works for both single and dual-pol
+    """Low-pass filter and decimate L1 observables and wind priors.
 
-    tmp = nan_gaussian_filter(nrcs, sigma=(rfac / 2), axes=(0,1))
+    Parameters
+    ----------
+    nrcs, wnd_dir, wnd_norm, imacs, cut_off, incm : numpy.ndarray
+        NRCS, prior direction/speed, MACS, cutoff, and incidence arrays.
+    rfac : int
+        Spatial decimation factor for the current pyramid level.
+    cov, dop : numpy.ndarray or None
+        Optional covariance and Doppler arrays to filter alongside the other
+        observables.
+
+    Returns
+    -------
+    tuple
+        Decimated NRCS, wind direction, wind speed, MACS, incidence, cutoff,
+        covariance, and Doppler arrays, in that order.
+
+    The function applies NaN-aware Gaussian filtering and converts the prior
+    wind vector to filtered speed and direction before decimation.
+    """
+
+    tmp = tools.nan_gaussian_filter(nrcs, sigma=(rfac/3), axes=(0,1))
     lr_nrcs = tmp[::rfac, ::rfac, ...]
     
     if np.iscomplexobj(imacs):
-        tmp_r = nan_gaussian_filter(np.real(imacs), sigma=(rfac / 2), axes=(0,1))
-        tmp_i = nan_gaussian_filter(np.imag(imacs), sigma=(rfac / 2), axes=(0,1))
+        tmp_r = tools.nan_gaussian_filter(np.real(imacs), sigma=(rfac/3), axes=(0,1))
+        tmp_i = tools.nan_gaussian_filter(np.imag(imacs), sigma=(rfac/3), axes=(0,1))
         lr_imacs = tmp_r[::rfac, ::rfac, ...] + 1j*tmp_i[::rfac, ::rfac, ...]
     else: 
-        tmp = nan_gaussian_filter(imacs, sigma=(rfac / 2), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(imacs, sigma=(rfac/3), axes=(0,1))
         lr_imacs = tmp[::rfac, ::rfac, ...]
 
-    tmp = nan_gaussian_filter(cut_off, sigma=(rfac / 2), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(cut_off, sigma=(rfac/3), axes=(0,1))
     lr_cut_off = tmp[::rfac, ::rfac, ...]
 
-    tmp = nan_gaussian_filter(wnd_dir, sigma=(rfac / 2), axes=(0,1))
-    lr_wnd_dir = tmp[::rfac, ::rfac]
+    wnd_u = wnd_norm * np.cos(wnd_dir)
+    wnd_v = wnd_norm * np.sin(wnd_dir)
+    tmp_u = tools.nan_gaussian_filter(wnd_u, sigma=(rfac/3), axes=(0,1))
+    tmp_v = tools.nan_gaussian_filter(wnd_v, sigma=(rfac/3), axes=(0,1))
     
-    tmp = nan_gaussian_filter(wnd_norm, sigma=(rfac / 2), axes=(0,1))
-    lr_wnd_norm = tmp[::rfac, ::rfac]
+    tmp_n = np.sqrt(tmp_u**2+tmp_v**2)
+    lr_wnd_norm = tmp_n[::rfac, ::rfac]
+    
+    tmp_d = np.arctan2(tmp_v,tmp_u)
+    lr_wnd_dir = tmp_d[::rfac, ::rfac]
     
     lr_incm = incm[::rfac]
     
+    if cov is not None:
+        tmp = tools.nan_gaussian_filter(cov, sigma=(rfac/3), axes=(0,1))
+        lr_cov = tmp[::rfac, ::rfac]
+    else:
+        lr_cov = None        
+    
     if dop is not None:
-        tmp = nan_gaussian_filter(dop, sigma=(rfac / 2), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(dop, sigma=(rfac/3), axes=(0,1))
         lr_dop = tmp[::rfac, ::rfac]
-        return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off, lr_dop
-    
     else:
-        return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off
+        lr_dop = None
+        
+    return lr_nrcs, lr_wnd_dir, lr_wnd_norm, lr_imacs, lr_incm, lr_cut_off, lr_cov, lr_dop
 
 
-def retrieve_wind(
-    l1,
-    retm, 
-    norm0,
-    dir0,
-    par):
-    
-    ''' Wind stress retrieval '''
-    # Read parameters
-    rfac                = np.atleast_1d(np.asarray(getattr(par,'pyramid_factor')).astype(int))
-    pol                 = getattr(par,'pol')
-    
-    # Move to cfg file
-    # output_filt_len     = 3
-    output_filt_len     = None
-    
-    # Make sure everything is sorted correctly
-    l1          = tools.sort_dataset(l1)
-    order       = ['az','grg','sat','pol']
-    l1          = l1.transpose(*order)
-    inc         = l1['inc'].sel(sat='S1').values
-    lat         = l1['lat'].mean().values
 
+def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None):
+    """Estimate surface currents from Doppler residuals.
+
+    Parameters
+    ----------
+    l1 : xarray.Dataset
+        L1 Doppler observations with satellite and polarization coordinates.
+    wave_dop : numpy.ndarray
+        Retrieved wave-only Doppler prediction.
+    obs_geo : ObsGeoTrio
+        Sentinel-1 and companion observation geometries.
+    par : drama.io.cfg.ConfigFile
+        Configuration providing radar frequency, polarization, and Doppler
+        uncertainty.
+    cov_geo : numpy.ndarray, optional
+        Optional geometry-error covariance added to the measurement covariance.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray]
+        Current components in metres per second in the SAR coordinate system.
+
+    The function subtracts wave Doppler from observations and solves the
+    geometry-weighted linear system for the two current components.
+    """
+
+    # Constants
+    f0          = getattr(par,'f0')
+    wl          = cnst.c / f0
+    sigma_dop   = getattr(par,'sigma_dop')
+    pol         = getattr(par,'pol')
     if pol == 'dual':
-        nrcs        = l1['nrcs'].values
-        imacs       = l1['macs'].values
-        cut_off     = l1['cut_off'].values
-        dop         = l1['dop'].values
-        # Do another retrieval step with full-res tsc estimates
-        rfac        = np.append(rfac,1)
+        pol = 'M'
+
+    # Obs geo
+    inc_m       = obs_geo.sentinel1.inc_m
+    inc_b_a     = obs_geo.concordia.inc_b
+    bist_ang_a  = obs_geo.concordia.bist_ang
+    inc_b_b     = obs_geo.discordia.inc_b
+    bist_ang_b  = obs_geo.discordia.bist_ang
+
+    # Observation matrix
+    A = np.zeros(inc_m.shape + (3, 2))
+
+    # Monostatic
+    A[..., 0, 0] = (-2/wl * np.sin(inc_m))
+
+    # Harmony A
+    A[..., 1, 0] = (-1/wl * (np.sin(inc_m) + np.sin(inc_b_a) * np.cos(bist_ang_a)))
+    A[..., 1, 1] = ( 1/wl * np.sin(inc_b_a) * np.sin(bist_ang_a))
+
+    # Harmony B
+    A[..., 2, 0] = (-1/wl * (np.sin(inc_m) + np.sin(inc_b_b) * np.cos(bist_ang_b)))
+    A[..., 2, 1] = ( 1/wl * np.sin(inc_b_b) * np.sin(bist_ang_b))
+
+    # Residual Doppler
+    d_dop = l1['dop'].sel(pol=pol).values - wave_dop
+
+    # Inversion
+    if getattr(par,'pol') == 'dual':
+        # Remove the sentinel-1 elements 
+        A           = A[...,1:,:]
+        d_dop       = d_dop[:,:,1:]
+        B           = np.linalg.pinv(A)
+        
+    elif sigma_dop is not None:
+        cov = np.zeros(d_dop.shape + (3,))
+        idx = np.arange(3)
+        cov[..., idx, idx] = sigma_dop**2
+
+        if cov_geo is not None:
+            cov += cov_geo
+
+        W           = np.linalg.inv(cov)
+        AtW         = np.einsum("...ji,...jk->...ik", A, W)
+        AtWA        = np.einsum("...ij,...jk->...ik", AtW, A)
+        AtWA_inv    = np.linalg.inv(AtWA)
+        B           = np.einsum("...ij,...jk->...ik", AtWA_inv, AtW)
+
     else:
-        nrcs        = l1['nrcs'].sel(pol=pol).values
-        imacs       = l1['macs'].sel(pol=pol).values
-        cut_off     = l1['cut_off'].sel(pol=pol).values
-        dop         = l1['dop'].sel(pol=pol).values
-        
+        B           = np.linalg.pinv(A)
+
+    # TSC estimate
+    tsc = np.einsum("...ij,...j->...i", B, d_dop)
+
+    return tsc[:,:,0], tsc[:,:,1]
+
+def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.0):
+    """Decompose companion NRCS into Bragg, scalar and cross-polar components.
+
+    Parameters
+    ----------
+    nrcs : numpy.ndarray
+        Observed NRCS on ``(az, grg, sat, pol)``.
+    cov : numpy.ndarray
+        Cross-correlation between receive channels on ``(az, grg, sat)``.
+    inc : numpy.ndarray
+        Incidence angle in radians.
+    par : drama.io.cfg.ConfigFile
+        Settings providing ``mission_config_file``, ``dau`` and ``ascending``.
+    rho_a, rho_b : float, default=1.0
+        Correlation coefficient of the Bragg term for companions A and B.
+    f_a, f_b : float, default=1.0
+        Additional scaling of the Bragg polarization ratio for each companion.
+
+    Returns
+    -------
+    nrcs_MM_r : numpy.ndarray
+        Regular (Bragg) component, last axis ``(HA, HB)``.
+    nrcs_s : numpy.ndarray
+        Scalar (non-Bragg) component.
+    nrcs_Mm : numpy.ndarray
+        Cross-polar component.
+
+    For each companion a 3x3 linear system relating the components to the two
+    NRCS channels and their cross-correlation is built from the polarization
+    rotation angle and solved by non-negative least squares. Pixels with any
+    negative component are set to NaN.
+    """
+    mission_cfg     = getattr(par,'mission_config_file')
+    dau             = getattr(par,'dau')
+    polgeo_a        = CompanionPolarizations(mission_cfg, -dau/7.4e3)
+    polgeo_b        = CompanionPolarizations(mission_cfg, dau/7.4e3)
     
-    # Dummy values which should not be used
-    if dir0 is None:
-        dir0    = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
-    if norm0 is None:
-        norm0   = np.zeros_like(l1['nrcs'].isel(sat=0,pol=0).values)
-
-    wnd_dir0    = dir0.copy()
-    wnd_norm0   = norm0.copy()
-    tscv        = None
-    wnd_u       = np.zeros_like(dir0)
-    wnd_v       = np.zeros_like(dir0)
-    wave_dop    = np.zeros_like(dir0)
-    j1a         = np.zeros_like(dir0)
-    j1b         = np.zeros_like(dir0)
-    j1d0        = np.zeros_like(dir0)
-    l2_out      = dict()
-
-    # pyramidal processing, the index goes through the pyramidal levels
-    for ind in range(len(rfac)):
-
-        # filtering applied for the pyramid levels
-        print(f'Process level {ind} of pyramid with {rfac[ind]} filtering')
-        
-        if rfac[ind] != 1:
-            _res = filter_nrcs(nrcs, wnd_dir0, wnd_norm0, imacs, cut_off, retm.incm_ind, rfac[ind], dop)
-            lr_nrcs, lr_wnd_dir0, lr_wnd_norm0, lr_imacs, retm.incm_ind_lr, lr_cut_off, lr_dop = _res
-            lr_inc = inc[::rfac[ind]]
-        
-        else:
-            lr_nrcs             = nrcs.copy()
-            lr_wnd_dir0         = wnd_dir0.copy()
-            lr_wnd_norm0        = wnd_norm0.copy()
-            lr_imacs            = imacs.copy()
-            lr_cut_off          = cut_off.copy()
-            retm.incm_ind_lr    = retm.incm_ind.copy()
-            lr_inc              = inc.copy()
-            lr_dop              = dop.copy()
-
-        l2_out = retm.retrieval_2(
-            lr_nrcs, 
-            lr_imacs, 
-            lr_cut_off,
-            lr_dop,
-            lr_inc, 
-            lr_wnd_dir0,
-            lr_wnd_norm0,
-            tscv, 
-            ind,
-            pol,
-            lat,
-            par
-        )
-        
-        wnd_u       = l2_out['wnd_u']
-        wnd_v       = l2_out['wnd_v']
-        wave_dop    = l2_out['wave_dop']
-        j1a         = l2_out['j1a']
-        j1b         = l2_out['j1b']
-        j1d0        = l2_out['j1d0']
-
-        # temporary storage for pyramidal retrieval
-        if rfac[ind] != 1:
-            wnd_u_tmp   = np.repeat(np.repeat(wnd_u, rfac[ind], axis=0), rfac[ind], axis=1)
-            wnd_v_tmp   = np.repeat(np.repeat(wnd_v, rfac[ind], axis=0), rfac[ind], axis=1)
-
-        else:
-            wnd_u_tmp   = wnd_u
-            wnd_v_tmp   = wnd_v
-            
-            # first estimate of TSC
-            if pol == 'dual':
-                tscv, _, _  = retm.tscv(dop[:,:,:,1], wave_dop, s1_weight=0.25)
-
-        # update first-guess wind speed and direction
-        wnd_dir0     = np.arctan2(wnd_v_tmp, wnd_u_tmp)
-        wnd_norm0    = np.sqrt(wnd_u_tmp**2 + wnd_v_tmp**2)
-
-    # mask invalid retrievals
-    wnd_u, wnd_v = mask_invalid_retrieval(wnd_u, wnd_v, j1a, j1b, j1d0, getattr(par,'threshold_cost'))
-
-    # apply filter to estimated Dopplers
-    if output_filt_len is not None:
-        wave_dop    = nan_gaussian_filter(wave_dop, sigma=output_filt_len, axes=(0,1))
-        wnd_u       = nan_gaussian_filter(wnd_u, sigma=output_filt_len, axes=(0,1))    
-        wnd_v       = nan_gaussian_filter(wnd_v, sigma=output_filt_len, axes=(0,1))
-
-    l2_out['wnd_u'] = wnd_u
-    l2_out['wnd_v'] = wnd_v
-    l2_out['wave_dop'] = wave_dop
-
-    # output wind vector, wave-Doppler, and cost functions
-    return l2_out
-
-
-def retrieve_tsc(
-    l1, 
-    retm, 
-    wave_dop,
-    par
-):
-    ''' TSC retrieval '''
+    # Rotation angles
+    ascending       = getattr(par,'ascending')
+    phi_p_a         = polgeo_a.inc2PTProt(inc, ascending=ascending)
+    phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
     
-    obs_dop = l1['dop'].sel(pol='M').values
-    tscv, a, b025 = retm.tscv(obs_dop, wave_dop, s1_weight=0.25)
+    # Input NRCS and cross-correlation products
+    nrcs_Vm_a       = nrcs[...,1,0]
+    nrcs_VM_a       = nrcs[...,1,1]
+    nrcs_Vm_b       = nrcs[...,2,0]
+    nrcs_VM_b       = nrcs[...,2,1]
+    X_a             = cov[...,1]
+    X_b             = cov[...,2]
+    
+    # Decomposition into scalar and regular components
+    # k is sometimes called 'f'. Using 'k' to be consistent with wave-dop estimation 
+    # and avoid confusion with 'frequency'
+    f_r_a           = (polgeo_a.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2) * f_a
+    A_a             = np.zeros(inc.shape+(3,3))
+    A_a[...,0,0]    = np.sin(phi_p_a)**2 * f_r_a
+    A_a[...,0,1]    = np.sin(phi_p_a)**2
+    A_a[...,0,2]    = np.cos(phi_p_a)**2
+    A_a[...,1,0]    = np.cos(phi_p_a)**2
+    A_a[...,1,1]    = np.cos(phi_p_a)**2
+    A_a[...,2,0]    = rho_a * np.sqrt(f_r_a) * np.sin(phi_p_a) * np.cos(phi_p_a)
+    A_a[...,2,1]    = np.sin(phi_p_a) * np.cos(phi_p_a)
+    
+    f_r_b           = (polgeo_b.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2) * f_b
+    A_b             = np.zeros(inc.shape+(3,3))
+    A_b[...,0,0]    = np.sin(phi_p_b)**2 * f_r_b
+    A_b[...,0,1]    = np.sin(phi_p_b)**2
+    A_b[...,0,2]    = np.cos(phi_p_b)**2
+    A_b[...,1,0]    = np.cos(phi_p_b)**2
+    A_b[...,1,1]    = np.cos(phi_p_b)**2
+    A_b[...,2,0]    = rho_b * np.sqrt(f_r_b) * np.sin(phi_p_b) * np.cos(phi_p_b)
+    A_b[...,2,1]    = np.sin(phi_p_b) * np.cos(phi_p_b)
+    
+    # Solve
+    B_a             = np.stack([nrcs_Vm_a, nrcs_VM_a, X_a], axis=-1)
+    x_hat           = _nnls_3x3(A_a, B_a)
+    nrcs_MM_r_a     = x_hat[...,0]
+    nrcs_s_a        = x_hat[...,1]
+    nrcs_Mm_a       = x_hat[...,2]
 
-    # Run the TSC estimation disregarding any wave-Doppler
-    # This approach may be advantageous when considering current gradients (vorticity)
-    tscv_no_wnd, _, _ = retm.tscv(obs_dop, np.zeros_like(wave_dop), s1_weight=0.25)
-    return tscv[:, :, 0], tscv[:, :, 1], tscv_no_wnd[:, :, 0], tscv_no_wnd[:, :, 1]
+    B_b             = np.stack([nrcs_Vm_b, nrcs_VM_b, X_b], axis=-1)
+    x_hat           = _nnls_3x3(A_b, B_b)
+    nrcs_MM_r_b     = x_hat[...,0]
+    nrcs_s_b        = x_hat[...,1]
+    nrcs_Mm_b       = x_hat[...,2]
+    
+    # Bragg, scalar and cross-pol components
+    nrcs_MM_r       = np.stack([nrcs_MM_r_a, nrcs_MM_r_b], axis=-1)
+    nrcs_s          = np.stack([nrcs_s_a, nrcs_s_b], axis=-1)
+    nrcs_Mm         = np.stack([nrcs_Mm_a, nrcs_Mm_b], axis=-1)
+    
+    # Remove invalid results
+    valid           = ((nrcs_MM_r >= 0) & (nrcs_s >= 0) & (nrcs_Mm >= 0))
+    nrcs_MM_r       = np.where(valid, nrcs_MM_r, np.nan)
+    nrcs_s          = np.where(valid, nrcs_s, np.nan)
+    nrcs_Mm         = np.where(valid, nrcs_Mm, np.nan)
+    
+    return nrcs_MM_r, nrcs_s, nrcs_Mm
 
-def conv2(x, y, mode='same'):
-    return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
+def iwa_to_fetch(u10, iwa):
+    """Invert Elfouhaily's Omega_c(X) relation to recover fetch from inverse wave age."""
+    X_0     = 22e3  # dimensionless fetch scalar
+    k_0     = g / u10 ** 2
+    X       = np.arctanh((iwa / 0.84) ** (-1 / 0.75)) ** (1 / 0.4) * X_0
+    return X / k_0
 
-def nan_gaussian_filter(data, sigma, axes=(0,1)):
-    mask = np.isfinite(data).astype(float)
-    data_filled = np.nan_to_num(data, nan=0.0)
+def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
+    """Estimate the wave Doppler from the two companion receive polarizations.
 
-    num = gaussian_filter(data_filled, sigma=sigma, mode='nearest', axes=axes)
-    den = gaussian_filter(mask,        sigma=sigma, mode='nearest', axes=axes)
+    Parameters
+    ----------
+    dop : numpy.ndarray
+        Observed Doppler on ``(az, grg, sat, pol)``.
+    nrcs : numpy.ndarray
+        Observed NRCS on ``(az, grg, sat, pol)``.
+    nrcs_s : numpy.ndarray
+        Scalar (non-Bragg) NRCS component per companion, last axis
+        ``(HA, HB)``.
+    nrcs_Mm : numpy.ndarray
+        Cross-polar NRCS component per companion.
+    iwa : numpy.ndarray
+        Inverse wave age.
+    u10 : numpy.ndarray
+        Wind speed in metres per second.
+    inc : numpy.ndarray
+        Incidence angle in radians.
+    par : drama.io.cfg.ConfigFile
+        Settings providing ``mission_config_file``, ``dau``, ``ascending`` and
+        ``dop_lut_file``.
 
-    with np.errstate(invalid='ignore', divide='ignore'):
-        result = num / den
-        result[den == 0] = np.nan
+    Returns
+    -------
+    numpy.ndarray
+        Wave Doppler for each companion, last axis ``(HA, HB)``.
 
-    return result
+    The Doppler difference between the ``m`` and ``M`` channels is scaled by
+    the scattering-component fractions from ``pol_decomposition_nrcs`` and by
+    Doppler ratios ``k_r`` and ``k_s`` from the Doppler LUT. Fetch is derived
+    from the inverse wave age, and LUT coordinates are clipped to its range.
+    """
+    # Estimate the wave-Doppler using both pol channels
+    
+    mission_cfg     = getattr(par,'mission_config_file')
+    dau             = getattr(par,'dau')
+    polgeo_a        = CompanionPolarizations(mission_cfg, -dau/7.4e3)
+    polgeo_b        = CompanionPolarizations(mission_cfg, dau/7.4e3)
+    
+    # Rotation angles
+    ascending       = getattr(par,'ascending')
+    phi_p_a         = polgeo_a.inc2PTProt(inc, ascending=ascending)
+    phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
+        
+    # Filter NRCS inputs for the wave-Doppler estimation
+    nrcs_Vm_a       = nrcs[...,1,0]
+    nrcs_Vm_b       = nrcs[...,2,0]
+    nrcs_VM_a       = nrcs[...,1,1]
+    nrcs_VM_b       = nrcs[...,2,1]
+    nrcs_Mm_a       = tools.nan_gaussian_filter(nrcs_Mm[...,0], sigma=3)
+    nrcs_Mm_b       = tools.nan_gaussian_filter(nrcs_Mm[...,1], sigma=3)
+    nrcs_s_a        = tools.nan_gaussian_filter(nrcs_s[...,0],  sigma=3)
+    nrcs_s_b        = tools.nan_gaussian_filter(nrcs_s[...,1],  sigma=3)
+    
+    # Doppler difference between receive polarizations
+    # We do not need to filter the ATI Dopplers because they have very good quality
+    d_dop_a         = dop[:,:,1,0] - dop[:,:,1,1]
+    d_dop_b         = dop[:,:,2,0] - dop[:,:,2,1]
+    
+    # Backscatter ratios
+    fs_Vm_a         = (np.sin(phi_p_a)**2 * nrcs_s_a + np.cos(phi_p_a)**2 * nrcs_Mm_a) / nrcs_Vm_a
+    fs_Vm_b         = (np.sin(phi_p_b)**2 * nrcs_s_b + np.cos(phi_p_b)**2 * nrcs_Mm_b) / nrcs_Vm_b
+    
+    fs_VM_a         = np.cos(phi_p_a)**2 * nrcs_s_a / nrcs_VM_a
+    fs_VM_b         = np.cos(phi_p_b)**2 * nrcs_s_b / nrcs_VM_b
+    
+    # Estimate fetch from IWA
+    fetch           = iwa_to_fetch(u10, iwa)
 
-def smooth2d(data: np.ndarray, s: int) -> np.ndarray:
-    return smooth1d(smooth1d(data, s, axis=0), s, axis=1)
+    # Pointwise LUT lookup: inc/fetch are broadcast onto a shared 'point' dim so
+    # xarray does not build an outer-product grid between the two coordinates
+    inc_b, fetch_b  = np.broadcast_arrays(inc, fetch)
+
+    # Doppler ratios
+    dop_lut         = xr.open_dataset(getattr(par,'dop_lut_file'))
+
+    # interp() returns NaN for query points outside the LUT coordinate range;
+    # clip to the LUT bounds so out-of-range/invalid fetch estimates don't propagate NaNs
+    inc_clip        = np.clip(inc_b, dop_lut['incidence'].values.min(), dop_lut['incidence'].values.max())
+    fetch_clip      = np.clip(np.nan_to_num(fetch_b, nan=0.0, posinf=dop_lut['fetch'].values.max(), neginf=0.0),
+                               dop_lut['fetch'].values.min(), dop_lut['fetch'].values.max())
+    inc_pt          = xr.DataArray(inc_clip.ravel(), dims='point')
+    fetch_pt        = xr.DataArray(fetch_clip.ravel(), dims='point')
+    k_r_a           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HA').values.reshape(inc_b.shape)
+    k_r_b           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HB').values.reshape(inc_b.shape)
+    k_s_a           = dop_lut['k_s_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HA').values.reshape(inc_b.shape)
+    k_s_b           = dop_lut['k_s_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HB').values.reshape(inc_b.shape)
+    
+    # Wave-Dop estimation       
+    wave_dop_a      = (1 + fs_VM_a*(k_s_a-1))/((fs_Vm_a-fs_VM_a)*k_s_a + k_r_a - 1 - k_r_a*fs_Vm_a + fs_VM_a) * d_dop_a
+    wave_dop_b      = (1 + fs_VM_b*(k_s_b-1))/((fs_Vm_b-fs_VM_b)*k_s_b + k_r_b - 1 - k_r_b*fs_Vm_b + fs_VM_b) * d_dop_b
+    wave_dop        = np.stack([wave_dop_a, wave_dop_b], axis=-1)
+
+    return wave_dop
+
+def _nnls_3x3(matrix, values):
+    """Solve independent 3-by-3 least-squares systems with x >= 1e-4.
+    This thing prevents the NRCS decomposition from coming up with negative solutions
+    """
+    minimum = 1e-4 #-40 dB
+    matrix = np.asarray(matrix)
+    values = np.asarray(values)
+    original_shape = np.broadcast_shapes(matrix.shape[:-2], values.shape[:-1])
+    matrix = np.broadcast_to(matrix, original_shape + (3, 3)).reshape(-1, 3, 3)
+    values = np.broadcast_to(values, original_shape + (3,)).reshape(-1, 3)
+    minimum_solution = np.full_like(values, minimum, dtype=np.result_type(matrix, values, float))
+    shifted_values = values - np.einsum('nij,nj->ni', matrix, minimum_solution)
+    solution = np.zeros_like(values, dtype=np.result_type(matrix, values, float))
+    best_residual = np.full(values.shape[0], np.inf, dtype=solution.dtype)
+
+    for active in ((), (0,), (1,), (2,), (0, 1), (0, 2), (1, 2), (0, 1, 2)):
+        candidate = np.zeros_like(solution)
+        if active:
+            columns = np.array(active)
+            active_matrix = matrix[:, :, columns]
+            gram = np.einsum('nki,nkj->nij', active_matrix, active_matrix)
+            rhs = np.einsum('nki,nk->ni', active_matrix, shifted_values)
+            if len(active) == 1:
+                active_solution = rhs / gram[:, 0, 0, None]
+            else:
+                active_solution = np.linalg.solve(gram, rhs[..., None])[..., 0]
+            feasible = np.all(active_solution >= 0, axis=1)
+            candidate[:, columns] = np.maximum(active_solution, 0.0)
+        else:
+            feasible = np.ones(values.shape[0], dtype=bool)
+
+        candidate += minimum_solution
+        residual = np.sum((np.einsum('nij,nj->ni', matrix, candidate) - values) ** 2, axis=1)
+        update = feasible & (residual < best_residual)
+        solution[update] = candidate[update]
+        best_residual[update] = residual[update]
+
+    invalid = ~np.isfinite(best_residual)
+    solution[invalid] = np.nan
+    return solution.reshape(original_shape + (3,))

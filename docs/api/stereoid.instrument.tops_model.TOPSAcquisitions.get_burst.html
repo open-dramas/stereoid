@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOPSAcquisitions.get_burst · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a> / <a href="stereoid.instrument.tops_model.TOPSAcquisitions.html">TOPSAcquisitions</a></p>
+<h1><span class="kind">method</span> TOPSAcquisitions.get_burst</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def TOPSAcquisitions.get_burst(self, subswath: xr.Dataset, burst_nr: int, demarc: bool = True, data_var_name: str = &#x27;nrcs&#x27;) -&gt; xr.Dataset</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L108"><code>stereoid/instrument/tops_model.py</code></a>, line 108</p>
+<section class="docstring">
+<p>Retrieve a specific burst from the given subswath dataset.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">subswath</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>Dataset representing the subswath from which to extract the burst.</p></dd>
+<dt><span class="pname">burst_nr</span> <span class="type">int</span></dt>
+<dd><p>The number of the burst to retrieve. The minimum is 1 and the maximum is determined by the number of bursts within the acquisition.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset</span></dt>
+<dd><p>Dataset representing the specified burst.</p></dd>
+</dl>
+<h3 class="doc-section">Notes</h3>
+<p>This method extracts and returns a specific burst from the provided subswath dataset. The burst number (burst_nr) indicates the position of the desired burst.</p>
+<h3 class="doc-section">Examples</h3>
+<pre>&gt;&gt;&gt; burst_data = tops_acqs.get_burst(subswath_data, 2)</pre>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts.html"><code>get_noisy_bursts</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_burst.html"><code>get_burst</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TOPSParameters.mean_ground_rectilinear_v.html"><code>stereoid.instrument.tops_model.TOPSParameters.mean_ground_rectilinear_v</code></a><span class="sum">Return the mean ground velocity of the burst footprint.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_all_bursts.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.get_all_bursts</code></a><span class="sum">Finds all the bursts contained in a scene for a given subswath.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts</code></a><span class="sum">Apply the TOPS radar noise model to every burst of a subswath.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def get_burst(
+        self,
+        subswath: xr.Dataset,
+        burst_nr: int,
+        demarc: bool = True,
+        data_var_name: str = &quot;nrcs&quot;,
+    ) -&gt; xr.Dataset:
+        &quot;&quot;&quot;
+        Retrieve a specific burst from the given subswath dataset.
+
+        Parameters
+        ----------
+        subswath : xarray.Dataset
+            Dataset representing the subswath from which to extract the burst.
+
+        burst_nr : int
+            The number of the burst to retrieve. The minimum is 1 and the
+            maximum is determined by the number of bursts within the
+            acquisition.
+
+        Returns
+        -------
+        xarray.Dataset
+            Dataset representing the specified burst.
+
+        Notes
+        -----
+        This method extracts and returns a specific burst from the provided subswath dataset.
+        The burst number (burst_nr) indicates the position of the desired burst.
+
+        Examples
+        --------
+        &gt;&gt;&gt; burst_data = tops_acqs.get_burst(subswath_data, 2)
+        &quot;&quot;&quot;
+        # az_start = subswath.isel(az=0).az.to_numpy()
+        az_start                = subswath.starting_az
+        burst_length            = self.parameters.burst_length
+        overlap_length          = self.parameters.overlap_length
+        cycle_time              = 2.75
+        subswath_switching_time = 0.01
+
+        # Determine burst boundaries in azimuth
+        starting_point  = self.az_offset + az_start
+        burst_beginning = starting_point + (burst_nr - 1) * (burst_length - overlap_length)
+        burst_end       = starting_point + (burst_nr * burst_length - (burst_nr - 1) * overlap_length)
+        az_mask         = (subswath.az &gt;= burst_beginning) &amp; (subswath.az &lt;= burst_end)
+        burst           = subswath.isel(az=az_mask)
+        
+        if burst.az.shape[0] == 0:
+            return burst
+
+        demarc_interval = self.az_sampling * self.nr_demarc_lines
+        mean_ground_rectilinear_v = self.parameters.mean_ground_rectilinear_v()
+        demarc_length = demarc_interval * mean_ground_rectilinear_v
+     
+
+        mask_beginning = burst.az &lt; (burst.az.min() + demarc_length)
+        mask_end = burst.az &gt; (burst.az.max() - demarc_length)
+        mask_demarc = mask_beginning | mask_end
+
+        burst_duration = self.parameters.burst_duration
+        burst_overlap = self.parameters.overlap_duration
+         
+        zero_doppler_time = (burst.az - self.az_offset).to_numpy() / mean_ground_rectilinear_v
+        burst = burst.assign_coords(azimuth_time=(&quot;az&quot;, zero_doppler_time))
+
+        # These are the exact zero-Doppler times of the first and last lines but
+        # since we are not interpolating the subswath to these exact values, the
+        # first and last values of zero_doppler_time can be different. Store
+        # these exact values as attributes.
+        switching_time = (subswath.subswath_number - 1) * 0.9
+        burst_beginning_zdt = switching_time + (burst_nr - 1) * (burst_duration - burst_overlap)
+        burst_end_zdt = (switching_time + burst_nr * burst_duration - (burst_nr - 1) * burst_overlap)
+        
+
+        # PC: this value just gets overwritten ?
+        # if burst_nr == 1 and subswath.subswath_number == 1:
+        #     initial_sensing_time = 0
+        # else:
+        #     initial_sensing_time = self.parameters.burst_sensing_duration[subswath.subswath_number - 1]
+        
+        
+        
+        # Determine subswath initial sensing time
+        if subswath.subswath_number == 1:
+            initial_sensing_time = 0
+        else:
+            previous_subswath = subswath.subswath_number - 1
+            i_of_previous_subswath = (previous_subswath - 1) % 3
+            initial_sensing_time = (np.sum(self.parameters.burst_sensing_duration[: i_of_previous_subswath + 1])
+                                 + len(range(i_of_previous_subswath + 1)) * subswath_switching_time)
+
+        # Determine sensing times of first and last lines of the burst    
+        first_line_sensing_time = initial_sensing_time + (burst_nr - 1) * cycle_time
+        last_line_sensing_time = first_line_sensing_time + self.parameters.burst_sensing_duration[subswath.subswath_number - 1]
+        
+        # Interpolate the sensing time over the burst duration and assign as a coordinate
+        sensing_time = np.interp(
+            burst.az,
+            np.linspace(burst_beginning, burst_end),
+            np.linspace(first_line_sensing_time, last_line_sensing_time),
+        )
+        burst = burst.assign(sensing_time=(&quot;az&quot;, sensing_time))
+        burst = burst.assign_attrs(
+            azimuth_overlap_length = overlap_length,
+            first_zdt = burst_beginning_zdt,
+            last_zdt = burst_end_zdt,
+            first_line_sensing_time = first_line_sensing_time,
+            last_line_sensing_time = last_line_sensing_time,
+        )
+
+        if demarc:
+            burst[&quot;nrcs&quot;] = burst.nrcs.where(~mask_demarc, np.nan)
+            burst[&quot;dop&quot;] = burst.dop.where(~mask_demarc, np.nan)
+        
+        burst = burst.assign(mask_demarc=mask_demarc)
+        return burst</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

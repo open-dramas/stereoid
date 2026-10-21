@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fullpol_rotation_matrix · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.polarimetry.pol_rotations">stereoid.polarimetry.pol_rotations</a></p>
+<h1><span class="kind">function</span> fullpol_rotation_matrix</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def fullpol_rotation_matrix(dphi_p, dphi_q)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/polarimetry/pol_rotations.py#L12"><code>stereoid/polarimetry/pol_rotations.py</code></a>, line 12</p>
+<section class="docstring">
+<p>Comptes rotation matrix to change pol covariance matrix from one basis into another.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">dphi_p</span> <span class="type">float or np.array</span></dt>
+<dd><p>Relative rotation of target transmit pol basis respect to source.</p></dd>
+<dt><span class="pname">dphi_q</span> <span class="type">float or np.array</span></dt>
+<dd><p>Relative rotation of target receive pol basis respect to source..</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">nd.array</span></dt>
+<dd><p>Description of returned object.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.polarimetry.pol_rotations.monoeq2bistatic.html"><code>monoeq2bistatic</code></a> → <a href="stereoid.polarimetry.pol_rotations.monoeq2bistatic_fp.html"><code>monoeq2bistatic_fp</code></a> → <a href="stereoid.polarimetry.pol_rotations.fullpol_rotation_matrix.html"><code>fullpol_rotation_matrix</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.polarimetry.pol_rotations.monoeq2bistatic_fp.html"><code>stereoid.polarimetry.pol_rotations.monoeq2bistatic_fp</code></a><span class="sum">Short summary.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def fullpol_rotation_matrix(dphi_p, dphi_q):
+    &quot;&quot;&quot;Comptes rotation matrix to change pol covariance matrix from one basis into
+    another.
+
+    Parameters
+    ----------
+    dphi_p : float or np.array
+        Relative rotation of target transmit pol basis respect to source.
+    dphi_q : float or np.array
+        Relative rotation of target receive pol basis respect to source..
+
+    Returns
+    -------
+    nd.array
+        Description of returned object.
+
+    &quot;&quot;&quot;
+    if not type(dphi_p) is np.ndarray:
+        dphi_p = np.array(dphi_p)
+    if not type(dphi_q) is np.ndarray:
+        dphi_q = np.array(dphi_q)
+    rp = np.zeros(dphi_p.shape + (2,2))
+    rp[..., 0, 0] = np.cos(dphi_p)
+    rp[..., 1, 1] = np.cos(dphi_p)
+    rp[..., 0, 1] = np.sin(dphi_p)
+    rp[..., 1, 0] = -np.sin(dphi_p)
+    rq = np.zeros(dphi_q.shape + (2,2))
+    rq[..., 0, 0] = np.cos(dphi_q)
+    rq[..., 1, 1] = np.cos(dphi_q)
+    rq[..., 0, 1] = np.sin(dphi_q)
+    rq[..., 1, 0] = -np.sin(dphi_q)
+    r_fp = np.zeros(dphi_q.shape + (4,4))
+    r_fp[...,0:2, 0:2] = rq[..., 0, 0, np.newaxis, np.newaxis] * rp
+    r_fp[...,0:2, 2:4] = rq[..., 0, 1, np.newaxis, np.newaxis] * rp
+    r_fp[...,2:4, 0:2] = rq[..., 1, 0, np.newaxis, np.newaxis] * rp
+    r_fp[...,2:4, 2:4] = rq[..., 1, 1, np.newaxis, np.newaxis] * rp
+    return r_fp</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

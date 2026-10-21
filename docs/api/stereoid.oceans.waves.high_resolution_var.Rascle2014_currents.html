@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rascle2014_currents · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.waves.high_resolution_var">stereoid.oceans.waves.high_resolution_var</a></p>
+<h1><span class="kind">function</span> Rascle2014_currents</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def Rascle2014_currents(S, k, phi, u_10, k_p, m_star=1.0, mtf_type=&#x27;reduced&#x27;)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/waves/high_resolution_var.py#L10"><code>stereoid/oceans/waves/high_resolution_var.py</code></a>, line 10</p>
+<section class="docstring">
+<p>Compute short-wave modulation transfer functions for current gradients.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">S</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Reference elevation spectrum on the polar grid.</p></dd>
+<dt><span class="pname">k</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Radial wavenumber samples.</p></dd>
+<dt><span class="pname">phi</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Direction samples in radians.</p></dd>
+<dt><span class="pname">u_10</span> <span class="type">float</span></dt>
+<dd><p>Reference wind speed in metres per second.</p></dd>
+<dt><span class="pname">k_p</span> <span class="type">float</span></dt>
+<dd><p>Peak wavenumber of long wave spectrum (rad/m).</p></dd>
+<dt><span class="pname">m_star</span> <span class="type">float, default=1.0</span></dt>
+<dd><p>Scaling parameter for the wave-action relaxation time.</p></dd>
+<dt><span class="pname">mtf_type</span> <span class="type">{&#x27;full&#x27;, &#x27;reduced&#x27;}, default=&#x27;reduced&#x27;</span></dt>
+<dd><p>Include both radial and directional derivatives, or only radial derivatives. The reduced form avoids the directional-wrap derivative.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]</span></dt>
+<dd><p>Transfer functions for eastward-current x/y modulation and northward-current x/y modulation, in that order.</p></dd>
+</dl>
+<p>The function applies the Rascle et al. current-modulation formulation to the reference wave-action spectrum.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>compute_spec</code></a> → <a href="stereoid.oceans.waves.high_resolution_var.Rascle2014_currents.html"><code>Rascle2014_currents</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.RIM_constants.constants.html"><code>stereoid.oceans.forward_models.RIM_constants.constants</code></a><span class="sum">Physical and empirical constants for the Kudryavtsev spectrum and RIM model.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.tuning_param_wb.html"><code>stereoid.oceans.waves.wave_spectra.tuning_param_wb</code></a><span class="sum">Return the tuning parameters of the Kudryavtsev short-wave spectrum.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>stereoid.oceans.forward_models.spectrum_tools.compute_spec</code></a><span class="sum">Combine the local long- and short-wave contributions into a spectrum.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def Rascle2014_currents( S, k, phi, u_10, k_p, m_star = 1.0, mtf_type=&#x27;reduced&#x27;):
+    &quot;&quot;&quot;Compute short-wave modulation transfer functions for current gradients.
+
+    Parameters
+    ----------
+    S : numpy.ndarray
+        Reference elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Direction samples in radians.
+    u_10 : float
+        Reference wind speed in metres per second.
+    k_p : float
+        Peak wavenumber of long wave spectrum (rad/m).
+    m_star : float, default=1.0
+        Scaling parameter for the wave-action relaxation time.
+    mtf_type : {&#x27;full&#x27;, &#x27;reduced&#x27;}, default=&#x27;reduced&#x27;
+        Include both radial and directional derivatives, or only radial
+        derivatives. The reduced form avoids the directional-wrap derivative.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        Transfer functions for eastward-current x/y modulation and
+        northward-current x/y modulation, in that order.
+
+    The function applies the Rascle et al. current-modulation formulation to
+    the reference wave-action spectrum.
+    &quot;&quot;&quot;
+
+    # k and phi matrices
+    dk = np.gradient(k)
+    dphi = (phi[1] - phi[0]) * np.ones(len(phi))
+    k, phi = np.meshgrid(k, phi)
+    dk, dphi = np.meshgrid(dk, dphi)
+
+    # angular velocity and group velocity
+    omega=np.where( k &gt; 0, np.sqrt( co.g * k + co.gamma * k ** 3 / co.rho_w ), 0)
+    C = np.where( k &gt; 0, np.sqrt( co.g / k + co.gamma * k / co.rho_w ), 0 )  # phase speed
+
+    # curvature spectrum
+    k_lim=0
+    N = np.where( k &gt; k_lim, omega * k ** -1 * S, 0 )
+
+    # some parameters for relaxation time (non-equilibrium and equilibrium)
+    u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
+    #C_b=0.03 # FIXME: should be consistent with the wave spectra
+    alpha, n, C_b = wave_spectra.tuning_param_wb( u_star, C, k )
+    
+    beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
+    # tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
+    
+    # PC: C_b and beta_0 have a zero crossing near k_p causing tau to explode 
+    # Floor the (dimensionless) relaxation rate so tau stays finite and positive
+    # where C_b crosses zero (not from the paper; see Kudry2005 eq. 39-40)
+    # This happens in the regime where this model isnt valid anymore anyways
+    rate_min = 1e-4
+    rate = np.maximum(np.maximum(2 * beta_0 / m_star, beta_0), rate_min)
+    tau = np.where(k &gt; 0, 1 / rate, 0)
+    
+    # derivative of the wave action spectrum
+    # this limit doesn&#x27;t really matter, we override this anyway
+    k_lim = k_p*1.0
+    dN_k = np.gradient( N, axis = 1 )
+    dN_phi = np.gradient( N, axis = 0 )
+    m_k=k/N*dN_k/dk
+    m_phi = 1/N*dN_phi/dphi
+
+    # this is based on Rascle2014, eq. 3
+    shp = k.shape
+    Tux = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
+    Tvx = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
+    Tuy = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
+    Tvy = np.zeros( (shp[ 0 ], shp[ 1 ] ) )
+    # compute T for kx,ky
+    I = k &gt; k_lim
+    if mtf_type == &#x27;full&#x27;:
+        Tux[ I ] = tau[ I ] * N[I] * ( np.cos(phi[I])**2 * m_k[I] - np.cos(phi[I])*np.sin(phi[I])*m_phi[I] )
+        Tvx[ I ] = tau[ I ] * N[I] * ( np.cos(phi[I])*np.sin(phi[I]) * m_k[I] + np.cos(phi[I])**2*m_phi[I] )
+        Tuy[ I ] = tau[ I ] * N[I] * ( np.cos(phi[I])*np.sin(phi[I]) * m_k[I] - np.sin(phi[I])**2*m_phi[I] )
+        Tvy[ I ] = tau[ I ] * N[I] * ( np.sin(phi[I])**2 * m_k[I] + np.cos(phi[I])*np.sin(phi[I])*m_phi[I] )
+    else:
+        Tux[I] = tau[I] * N[I] * (np.cos(phi[I]) ** 2 * m_k[I] )
+        Tvx[I] = tau[I] * N[I] * (np.cos(phi[I]) * np.sin(phi[I]) * m_k[I] )
+        Tuy[I] = tau[I] * N[I] * (np.cos(phi[I]) * np.sin(phi[I]) * m_k[I] )
+        Tvy[I] = tau[I] * N[I] * (np.sin(phi[I]) ** 2 * m_k[I] )
+
+    # for the x-y axis
+    # FIXME: check if this is okay
+    Tux[ np.logical_or(np.isinf(np.absolute(Tux)), np.isnan(Tux)) ] = 0
+    Tvx[ np.logical_or(np.isinf(np.absolute(Tvx)), np.isnan(Tvx)) ] = 0
+    Tuy[ np.logical_or(np.isinf(np.absolute(Tuy)), np.isnan(Tuy)) ] = 0
+    Tvy[ np.logical_or(np.isinf(np.absolute(Tvy)), np.isnan(Tvy)) ] = 0
+
+    # in this form it gives the impulse response of the wave action
+    # they have to be multiplied by dudx, dvdx, dudy, dvdy to get the local anomaly N&#x27;
+    return Tux, Tvx, Tuy, Tvy</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

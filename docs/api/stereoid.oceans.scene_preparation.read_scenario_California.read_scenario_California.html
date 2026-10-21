@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_scenario_California · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenario_California">stereoid.oceans.scene_preparation.read_scenario_California</a></p>
+<h1><span class="kind">function</span> read_scenario_California</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_scenario_California(matfile: str, smp_out=1000.0, rot_angle=0)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenario_California.py#L15"><code>stereoid/oceans/scene_preparation/read_scenario_California.py</code></a>, line 15</p>
+<section class="docstring">
+<p>Read wind, surface-current, and ancillary fields from a California MAT file.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">matfile</span> <span class="type">str</span></dt>
+<dd><p>Path to the input MATLAB scene file.</p></dd>
+<dt><span class="pname">smp_out</span> <span class="type">float, default=1000</span></dt>
+<dd><p>Output grid spacing in metres; <code>None</code> retains the native spacing.</p></dd>
+<dt><span class="pname">rot_angle</span> <span class="type">float, default=0</span></dt>
+<dd><p>Counter-clockwise scene rotation angle in degrees.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[dict, float]</span></dt>
+<dd><p>A dictionary of wind, current, SST, longitude, and latitude arrays, plus the output grid spacing in metres.</p></dd>
+</dl>
+<p>The reader converts wind stress to wind speed, resamples the source fields, and rotates the scene and vector components when requested.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenario_California.read_scenario_California.html"><code>read_scenario_California</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenario_California.read_scenario_California.html"><code>read_scenario_California</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_scenario_California(matfile: str, smp_out = 1e3, rot_angle = 0):
+    &quot;&quot;&quot;Read wind, surface-current, and ancillary fields from a California MAT file.
+
+    Parameters
+    ----------
+    matfile : str
+        Path to the input MATLAB scene file.
+    smp_out : float, default=1000
+        Output grid spacing in metres; ``None`` retains the native spacing.
+    rot_angle : float, default=0
+        Counter-clockwise scene rotation angle in degrees.
+
+    Returns
+    -------
+    tuple[dict, float]
+        A dictionary of wind, current, SST, longitude, and latitude arrays,
+        plus the output grid spacing in metres.
+
+    The reader converts wind stress to wind speed, resamples the source fields,
+    and rotates the scene and vector components when requested.
+    &quot;&quot;&quot;
+    scn = spio.loadmat(matfile)
+    # crop data to get same dimension for both u and v
+    scn[&#x27;u&#x27;] = scn[&#x27;u&#x27;][:, 0:-1]
+    scn[&#x27;su&#x27;] = scn[&#x27;su&#x27;][:, 0:-1]
+    scn[&#x27;oclon_u&#x27;] = scn[&#x27;oclon_u&#x27;][:, 0:-1]
+    scn[&#x27;oclat_u&#x27;] = scn[&#x27;oclat_u&#x27;][:, 0:-1]
+
+    scn[&#x27;v&#x27;] = scn[&#x27;v&#x27;][0:-1, :]
+    scn[&#x27;sv&#x27;] = scn[&#x27;sv&#x27;][0:-1, :]
+
+    tsc_v = np.zeros(scn[&#x27;u&#x27;].shape + (2,))
+    wind_v = np.zeros_like(tsc_v)
+
+    tsc_v[:, :, 0] = scn[&#x27;u&#x27;]
+    tsc_v[:, :, 1] = scn[&#x27;v&#x27;]
+
+    # convert wind stress to wind speed with Cd=1e-3, air_density = 1.22 kg/m^3
+    ind = scn[&#x27;su&#x27;] &lt; 0
+    scn[&#x27;su&#x27;][ind] = -scn[&#x27;su&#x27;][ind]
+    wind_v[:, :, 0] = np.sqrt(scn[&#x27;su&#x27;] / 1.22e-3)
+    wind_v[:, :, 0][ind] = -wind_v[:, :, 0][ind]
+    ind = scn[&#x27;sv&#x27;] &lt; 0
+    scn[&#x27;sv&#x27;][ind] = -scn[&#x27;sv&#x27;][ind]
+    wind_v[:, :, 1] = np.sqrt(scn[&#x27;sv&#x27;] / 1.22e-3)
+    wind_v[:, :, 1][ind] = -wind_v[:, :, 1][ind]
+    cos_lat = np.cos(np.radians(scn[&#x27;oclat_u&#x27;][0, 0]))
+    dx = np.sqrt((np.radians(scn[&#x27;oclon_u&#x27;][0, 1] - scn[&#x27;oclon_u&#x27;][0, 0]) * cos_lat * cnst.r_earth) ** 2
+                 + (np.radians(scn[&#x27;oclat_u&#x27;][0, 1] - scn[&#x27;oclat_u&#x27;][0, 0]) * cnst.r_earth) ** 2)
+    dy = np.sqrt((np.radians(scn[&#x27;oclon_u&#x27;][1, 0] - scn[&#x27;oclon_u&#x27;][0, 0]) * cos_lat * cnst.r_earth) ** 2 + (
+                np.radians(scn[&#x27;oclat_u&#x27;][1, 0] - scn[&#x27;oclat_u&#x27;][0, 0]) * cnst.r_earth) ** 2)
+    # print(dx)
+    # print(dy)
+    lon = scn[&#x27;oclon_u&#x27;]
+    lat = scn[&#x27;oclat_u&#x27;]
+    sst = scn[&#x27;sst&#x27;]
+    if smp_out is None:
+        smp_out = dx
+    else:
+        # Resample
+        nxo = int(np.floor(tsc_v.shape[1] * dx / smp_out))
+        nyo = int(np.floor(tsc_v.shape[0] * dy / smp_out))
+        xo = np.arange(nxo) * smp_out / dx
+        yo = np.arange(nyo) * smp_out / dy
+        wind_v = drtls.linresample(drtls.linresample(wind_v, xo, axis=1, extrapolate=True),
+                                   yo, axis=0, extrapolate=True)
+        tsc_v = drtls.linresample(drtls.linresample(tsc_v, xo, axis=1, extrapolate=True),
+                                  yo, axis=0, extrapolate=True)
+        sst = drtls.linresample(drtls.linresample(sst, xo, axis=1, extrapolate=True),
+                                yo, axis=0, extrapolate=True)
+        lon = drtls.linresample(drtls.linresample(lon, xo, axis=1, extrapolate=True),
+                                yo, axis=0, extrapolate=True)
+        lat = drtls.linresample(drtls.linresample(lat, xo, axis=1, extrapolate=True),
+                                yo, axis=0, extrapolate=True)
+    wind_v = np.transpose(wind_v, axes=[1, 0, 2])
+    tsc_v = np.transpose(tsc_v, axes=[1, 0, 2])
+    sst = np.transpose(sst)
+    lat = np.transpose(lat)
+    lon = np.transpose(lon)
+    if rot_angle != 0:
+        wind_v[np.isnan(wind_v)] = 0
+        tsc_v[np.isnan(tsc_v)] = 0
+        sst[np.isnan(sst)] = 25
+        wind_v = np.stack([ndimage.rotate(wind_v[:, :, 0], rot_angle),
+                           ndimage.rotate(wind_v[:, :, 1], rot_angle)], axis=-1)
+        tsc_v = np.stack([ndimage.rotate(tsc_v[:, :, 0], rot_angle),
+                          ndimage.rotate(tsc_v[:, :, 1], rot_angle)], axis=-1)
+        sst = ndimage.rotate(sst, rot_angle)
+        lat = ndimage.rotate(lat, rot_angle)
+        lon = ndimage.rotate(lon, rot_angle)
+        rot_m = np.array([[ np.cos(np.radians(rot_angle)), np.sin(np.radians(rot_angle))],
+                          [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
+        wind_v = np.einsum(&quot;lk,ijk-&gt;ijl&quot;, rot_m, wind_v)
+        tsc_v = np.einsum(&quot;lk,ijk-&gt;ijl&quot;, rot_m, tsc_v)
+        
+        # FIXME: temporary insertion
+        # PC: keeping this in for compatibility with previous runs. 
+        wind_v=wind_v+tsc_v
+    
+    dic_out = {
+        &#x27;tsc&#x27;: tsc_v, 
+        &#x27;wnd&#x27;: wind_v, 
+        &#x27;sst&#x27;: sst,
+        &#x27;lon&#x27;: lon, 
+        &#x27;lat&#x27;: lat, 
+        &#x27;grid_spacing&#x27;: smp_out,
+        &#x27;rot_angle&#x27;: rot_angle*np.ones_like(lon)
+    }
+    
+    return dic_out, smp_out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpectralNoiseModel.add_noise_correlated · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.radar_model">stereoid.instrument.radar_model</a> / <a href="stereoid.instrument.radar_model.SpectralNoiseModel.html">SpectralNoiseModel</a></p>
+<h1><span class="kind">method</span> SpectralNoiseModel.add_noise_correlated</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def SpectralNoiseModel.add_noise_correlated(self, S, kx, ky, n, inc_m)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/radar_model.py#L992"><code>stereoid/instrument/radar_model.py</code></a>, line 992</p>
+<section class="docstring">
+<p># S: SAR spectrum # kx,ky: across-track and along-track wave numbers # n: number of independent looks # inc_m: radians</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>run_spectra_SWB</code></a> → <a href="stereoid.instrument.radar_model.SpectralNoiseModel.add_noise_correlated.html"><code>add_noise_correlated</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.func_spectrum.html"><code>stereoid.oceans.forward_models.SAR_spectra.func_spectrum</code></a><span class="sum">Simulate SAR co- and cross-spectra for one bistatic companion.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB</code></a><span class="sum">Parameters ---------- obsgeo: ObsGeo inc_m: float Incidence angle in rad long_waves: dict Long wave spectrum dictionnary with S, k_x, k_y S has the same size as the SAR spectrum short_waves: dict short-wave Kudryavtsev spectrum with S(2D), k_x(2D), k_y(2D) or S(1D), k(1D), phi(1D) u10: float this is a non-local mean wind direction (maybe a 20 km x 20 km average) phi_w: float this is a non-local mean wind direction num_looks: int number of looks k_r: float radar wavenumber (rad/m) k_p: float spectral peak wavenumber (rad/m) cross = True: bool compute cross-spectra or not (1, 0) noise = True: bool add noise to the spectra or not (1, 0) polbase = [&#x27;m&#x27;, &#x27;M&#x27;]: list[bool] polarisation label for companions nord = 5: int Number of order fetch = 100e3: float Fetch length in m</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def add_noise_correlated(self, S, kx, ky, n, inc_m ):
+        &quot;&quot;&quot;
+        # S: SAR spectrum
+        # kx,ky: across-track and along-track wave numbers
+        # n: number of independent looks
+        # inc_m: radians
+        &quot;&quot;&quot;
+
+        # some values
+        dkx = kx[ 0, 1 ] - kx[ 0, 0 ]
+        dky = ky[ 1, 0 ] - ky[ 0, 0 ]
+        A = 2 * np.pi / dkx * 2 * np.pi / dky  # surface area
+        shp = S.shape
+
+        # DC is removed, but would be by definition 1 * surface area
+        I2 = 1 ** 2
+        DC = I2 * A / (2 * np.pi) ** 2
+
+        # we add back DC to the spectrum
+        S[ 0, 0 ] = DC
+
+        # spectral mask
+        bsgeo = self.obs_geo_bist
+        specmask = bsgeo.spectral_mask(
+            inc_m, 
+            self.az_res, 
+            drg=self.grg_res,
+            baseband=False, 
+            ascending=True,
+            Nx=shp[1], 
+            Ny=shp[0])
+
+        # the pyramid should be convoluted with the spectrum S
+        # FIXME: carefully check this normalization and the ifft vs fft order
+        # in case of uncorrelated samples the pyramid becomes flat and has the value 1
+        pyramid = np.real(np.fft.fft2(np.fft.ifft2(specmask[&quot;mask&quot;])**2)) / shp[1] / shp[0]
+        #from matplotlib import pyplot as plt
+        #plt.imshow(np.fft.fftshift(pyramid))
+        #plt.colorbar()
+        #plt.show()
+
+        # to scale it properly for uncorrelated samples, as in Goldfinger, we need again the division &#x27;/ shp[1] / shp[0]&#x27;
+        # we have to take the convolution of the pyramid with the spectrum (can actually be done in one step)
+        S_bar = np.fft.fft2(np.fft.ifft2(S)*np.fft.ifft2(pyramid)) / shp[ 0 ] / shp[ 1 ]
+        Sc = S + S_bar / n
+        Sc[0,0]=0
+
+        # the uncertainty on the co-spectra (for I and Q of the cross-spectra use sqrt(2)*sigma_Sc)
+        sigma_Sc = Sc / np.sqrt( n )
+
+        return Sc, sigma_Sc</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mask_invalid_retrieval · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.inversion.retrieval_tools">stereoid.oceans.inversion.retrieval_tools</a></p>
+<h1><span class="kind">function</span> mask_invalid_retrieval</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def mask_invalid_retrieval(w_u, w_v, wave_dop, j1a, j1b, j1d0, threshold_j)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/inversion/retrieval_tools.py#L541"><code>stereoid/oceans/inversion/retrieval_tools.py</code></a>, line 541</p>
+<section class="docstring">
+<p>Set retrievals with excessive observation or prior costs to NaN.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">w_u, w_v, wave_dop</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Retrieved wind components and modeled wave Doppler to mask in place.</p></dd>
+<dt><span class="pname">j1a, j1b, j1d0</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>NRCS, MACS, and prior cost arrays.</p></dd>
+<dt><span class="pname">threshold_j</span> <span class="type">float</span></dt>
+<dd><p>Maximum allowed cost for retaining a retrieval.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]</span></dt>
+<dd><p>The masked wind components and wave-Doppler array.</p></dd>
+</dl>
+<p>A pixel is invalidated if any of the supplied costs exceeds the threshold.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>retrieve_wind</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.mask_invalid_retrieval.html"><code>mask_invalid_retrieval</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieve_wind</code></a><span class="sum">Retrieve wind vectors and wave Doppler from L1 observations and a GMF.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def mask_invalid_retrieval(
+    w_u, 
+    w_v,
+    wave_dop, 
+    j1a,
+    j1b,
+    j1d0, 
+    threshold_j,
+):
+    &quot;&quot;&quot;Set retrievals with excessive observation or prior costs to NaN.
+
+    Parameters
+    ----------
+    w_u, w_v, wave_dop : numpy.ndarray
+        Retrieved wind components and modeled wave Doppler to mask in place.
+    j1a, j1b, j1d0 : numpy.ndarray
+        NRCS, MACS, and prior cost arrays.
+    threshold_j : float
+        Maximum allowed cost for retaining a retrieval.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        The masked wind components and wave-Doppler array.
+
+    A pixel is invalidated if any of the supplied costs exceeds the threshold.
+    &quot;&quot;&quot;
+        
+    w_u[np.where(j1a &gt; threshold_j)] = np.nan
+    w_v[np.where(j1a &gt; threshold_j)] = np.nan
+    wave_dop[np.where(j1a &gt; threshold_j)] = np.nan
+    
+    w_u[np.where(j1b &gt; threshold_j)] = np.nan
+    w_v[np.where(j1b &gt; threshold_j)] = np.nan
+    wave_dop[np.where(j1b &gt; threshold_j)] = np.nan
+    
+    w_u[np.where(j1d0 &gt; threshold_j)] = np.nan
+    w_v[np.where(j1d0 &gt; threshold_j)] = np.nan
+    wave_dop[np.where(j1d0 &gt; threshold_j)] = np.nan
+    
+    return w_u, w_v, wave_dop</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

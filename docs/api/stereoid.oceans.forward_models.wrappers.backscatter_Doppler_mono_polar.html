@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>backscatter_Doppler_mono_polar · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.wrappers">stereoid.oceans.forward_models.wrappers</a></p>
+<h1><span class="kind">function</span> backscatter_Doppler_mono_polar</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, degrees=True, u10_local=0, pol=&#x27;V&#x27;, S_q=None)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/wrappers.py#L77"><code>stereoid/oceans/forward_models/wrappers.py</code></a>, line 77</p>
+<section class="docstring">
+<p>Evaluate monostatic backscatter and Doppler for a polar wave spectrum.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">S</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Elevation spectrum on the polar grid.</p></dd>
+<dt><span class="pname">k</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Radial wavenumber samples.</p></dd>
+<dt><span class="pname">phi</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wave direction samples in radians.</p></dd>
+<dt><span class="pname">phi_w</span> <span class="type">float</span></dt>
+<dd><p>Wind direction in radians.</p></dd>
+<dt><span class="pname">obs_geo</span> <span class="type">ObsGeoAngles</span></dt>
+<dd><p>Monostatic observation angles.</p></dd>
+<dt><span class="pname">U_mean</span> <span class="type">float</span></dt>
+<dd><p>Wind speed used by the scattering model.</p></dd>
+<dt><span class="pname">fetch</span> <span class="type">float</span></dt>
+<dd><p>Fetch length in metres.</p></dd>
+<dt><span class="pname">k_r</span> <span class="type">float</span></dt>
+<dd><p>Radar wavenumber in radians per metre.</p></dd>
+<dt><span class="pname">degrees</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether input angles are expressed in degrees.</p></dd>
+<dt><span class="pname">u10_local</span> <span class="type">float, default=0</span></dt>
+<dd><p>Optional local wind speed used by the Doppler model.</p></dd>
+<dt><span class="pname">pol</span> <span class="type">str, default=&#x27;V&#x27;</span></dt>
+<dd><p>Transmit polarization, <code>V</code> or <code>H</code>.</p></dd>
+<dt><span class="pname">S_q</span> <span class="type">numpy.ndarray, optional</span></dt>
+<dd><p>Alternate spectrum for the wave-breaking fraction calculation.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[dict, dict, float]</span></dt>
+<dd><p>Backscatter components, Doppler components, and wave-breaking fraction.</p></dd>
+</dl>
+<p>The wrapper combines the selected polarimetric backscatter and DopRIM models into component dictionaries for one monostatic observation.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>backscatter_Doppler_mono_polar</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.Doppler.DopRIM2023_DP_polar.html"><code>stereoid.oceans.forward_models.Doppler.DopRIM2023_DP_polar</code></a><span class="sum">Compute dual-polarization DopRIM components for a polar wave spectrum.</span></li><li><a href="stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar.html"><code>stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar</code></a><span class="sum">Compute Kudryavtsev-2023 monostatic-equivalent NRCS in polar coordinates.</span></li><li><a href="stereoid.oceans.forward_models.backscatter.backscatter_crosspol_polar.html"><code>stereoid.oceans.forward_models.backscatter.backscatter_crosspol_polar</code></a><span class="sum">Compute cross-polarized Bragg and breaking-wave NRCS components.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB</code></a><span class="sum">Parameters ---------- obsgeo: ObsGeo inc_m: float Incidence angle in rad long_waves: dict Long wave spectrum dictionnary with S, k_x, k_y S has the same size as the SAR spectrum short_waves: dict short-wave Kudryavtsev spectrum with S(2D), k_x(2D), k_y(2D) or S(1D), k(1D), phi(1D) u10: float this is a non-local mean wind direction (maybe a 20 km x 20 km average) phi_w: float this is a non-local mean wind direction num_looks: int number of looks k_r: float radar wavenumber (rad/m) k_p: float spectral peak wavenumber (rad/m) cross = True: bool compute cross-spectra or not (1, 0) noise = True: bool add noise to the spectra or not (1, 0) polbase = [&#x27;m&#x27;, &#x27;M&#x27;]: list[bool] polarisation label for companions nord = 5: int Number of order fetch = 100e3: float Fetch length in m</span></li><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler</code></a><span class="sum">Simulate polarimetric bistatic backscatter, covariance, and Doppler.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, degrees=True, u10_local=0, pol=&quot;V&quot;, S_q=None):
+    &quot;&quot;&quot;Evaluate monostatic backscatter and Doppler for a polar wave spectrum.
+
+    Parameters
+    ----------
+    S : numpy.ndarray
+        Elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave direction samples in radians.
+    phi_w : float
+        Wind direction in radians.
+    obs_geo : ObsGeoAngles
+        Monostatic observation angles.
+    U_mean : float
+        Wind speed used by the scattering model.
+    fetch : float
+        Fetch length in metres.
+    k_r : float
+        Radar wavenumber in radians per metre.
+    degrees : bool, default=True
+        Whether input angles are expressed in degrees.
+    u10_local : float, default=0
+        Optional local wind speed used by the Doppler model.
+    pol : str, default=&#x27;V&#x27;
+        Transmit polarization, ``V`` or ``H``.
+    S_q : numpy.ndarray, optional
+        Alternate spectrum for the wave-breaking fraction calculation.
+
+    Returns
+    -------
+    tuple[dict, dict, float]
+        Backscatter components, Doppler components, and wave-breaking
+        fraction.
+
+    The wrapper combines the selected polarimetric backscatter and DopRIM
+    models into component dictionaries for one monostatic observation.
+    &quot;&quot;&quot;
+
+    # monostatic backscatter (RIM)
+    # Radar Imaging Model (RIM)
+    sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean, k_r=k_r, S_q=S_q)
+    s_brcr, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=obs_geo.inc_m, u_10=U_mean)
+
+    s_sp=sigma_los[0]
+    s_br=sigma_los[1] if pol.upper() == &quot;V&quot; else sigma_los[2]
+    s_wb=sigma_los[3]
+
+    # PC: added cross-pol bragg, which was not being returned for some reason
+    s_mono = {
+        &#x27;Bragg&#x27;: s_br, 
+        &#x27;specular&#x27;: sigma_los[0], 
+        &#x27;wave_breaking&#x27;: sigma_los[3],
+        &#x27;Bragg_cross&#x27;: s_brcr, 
+        &#x27;wave_breaking_cross&#x27;: s_wbcr
+    }
+
+    
+    #s_wbcr = sigma_los[3]
+
+    rat = (np.array([s_sp * (1 - qt), s_br * (1 - qt), s_wb * qt]) / (s_sp * (1 - qt) + s_br * (1 - qt) + s_wb * qt))
+
+    # monostatic Doppler RIM (DopRIM)
+    c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP_polar(
+        S, 
+        k, 
+        phi,
+        obs_geo.inc_m, 
+        U_mean,
+        k_r,
+        dsigmadth
+    )
+
+    # monostatic Doppler components (specular, Bragg, wave breaking)
+    # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
+    c_br_pol    = c_br_vv if pol.upper() == &quot;V&quot; else c_br_hh
+    d_sp        = rat[ 0 ] * (c_sp_bar + c_sp)
+    d_br        = rat[ 1 ] * (c_br_bar + c_br_pol)
+    d_wb        = rat[ 2 ] * (c_wb_bar + c_wb)
+    d_wbcr      = (c_wb_bar + c_wb)
+    d_brcr      = 0.0
+    d_mono      = {
+        &#x27;Bragg&#x27;: d_br, 
+        &#x27;specular&#x27;: d_sp, 
+        &#x27;wave_breaking&#x27;: d_wb,
+        &#x27;wave_breaking_cross&#x27;: d_wbcr,
+        &#x27;Bragg_cross&#x27;: d_brcr
+    }
+    
+    return s_mono, d_mono, qt</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

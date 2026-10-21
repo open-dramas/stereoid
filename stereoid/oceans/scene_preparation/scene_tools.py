@@ -6,6 +6,7 @@ import numpy as np
 import scipy
 import xarray as xr
 from scipy.ndimage import rotate
+from datetime import datetime
 
 from drama import constants as cnst
 import stereoid.oceans.scene_preparation.read_scenario_California as read_scenario_California
@@ -25,30 +26,21 @@ logger = logging.getLogger(__name__)
 
 
 def read_scene(par):
-    """Read california data and SWAN data
-    For now set the rotation angle to zero, so that the input grids can be
-    aligned properly
-    Otherwise, make sure that you run SWAN on the according, rotated gridi
-    as well
-    Parameters:
-    ----------
-    scn_file: str
-        scn_file path
-    size_cut: list
-        min and max of the area to be processed
-    read_function: function
-        read function for the model
-    rot_angle: float
-        angle to rotate the grid (in degrees)
+    """Read, align, and derive fields for the configured input scene.
 
-    Returns:
-    --------
-    dict
-        model dictionnary (wnd_u, wnd_v, tsc_u, tsc_v, wnd_norm, wnd_dir
-                           ic_u, ic_v, dx, dy, dudy, dudx, dvdy, dvdx,
-                           dicudy, dicudx, dicvdy, dicvdx,...)
-    dict
-        model mean dictionnary with sst and wnd_norm mean
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Forward-model configuration describing the input reader, scene,
+        crop, rotation, resolution, and output settings.
+
+    Returns
+    -------
+    tuple[dict, dict]
+        The prepared model fields and a dictionary of their scene means.
+
+    The function computes norms of wind and current fields, computes gradients and
+    anomalies, and optionally writes the input scene to the run directory.
     """
 
     size_az         = getattr(par,'sizeaz')
@@ -87,15 +79,27 @@ def read_scene(par):
             del model[key]
 
     
-    model["wnd_norm"] = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
-    model["wnd_dir"] = np.arctan2(model["wnd_v"], model["wnd_u"])
+    model["wnd_norm"]   = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
+    model["wnd_dir"]    = np.arctan2(model["wnd_v"], model["wnd_u"])
+    
+    # Filter land areas
+    tsc         = np.sqrt(model['tsc_u']**2 + model['tsc_v']**2)
+    tsc_mask    = tsc < 1e-6
+    model["wnd_u"][tsc_mask]    = np.nan
+    model["wnd_v"][tsc_mask]    = np.nan
+    model["wnd_norm"][tsc_mask] = np.nan
+    model["wnd_dir"][tsc_mask]  = np.nan
+    model["tsc_u"][tsc_mask]    = np.nan
+    model["tsc_v"][tsc_mask]    = np.nan
     
     # Mask values with wind speed less than 2
-    wnd_mask = model["wnd_norm"] < 2
-    model["wnd_u"][wnd_mask] = np.nan
-    model["wnd_v"][wnd_mask] = np.nan
+    wnd_mask                    = model["wnd_norm"] < 2
+    model["wnd_u"][wnd_mask]    = np.nan
+    model["wnd_v"][wnd_mask]    = np.nan
     model["wnd_norm"][wnd_mask] = np.nan
-    model["wnd_dir"][wnd_mask] = np.nan
+    model["wnd_dir"][wnd_mask]  = np.nan
+    model["tsc_u"][wnd_mask]    = np.nan
+    model["tsc_v"][wnd_mask]    = np.nan
 
     # Project current to estimate roughly interior currents:
     model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
@@ -134,7 +138,7 @@ def read_scene(par):
     if getattr(par,'model_reader') == 'swath':
         phi_r = -model['rot_angle']
     else:
-        phi_r = -model['rot_angle'] * np.pi/180 
+        phi_r = -rot_angle * np.pi/180 * np.ones_like(model['wnd_u'])
         
     phi_r = (phi_r+np.pi) % (2*np.pi) - np.pi
     model['phi_r'] = phi_r
@@ -173,6 +177,10 @@ def read_scene(par):
         scene_dir = os.path.join(run_dir,'input_scene')
         os.makedirs(scene_dir, exist_ok=True)
         model_out.to_netcdf(os.path.join(scene_dir,'input_scene.nc'))
+        
+        # Plot scene (for debugging)
+        # from stereoid.oceans.visualization import geo_plot
+        # geo_plot.plot_scene(model_out,'u10s',vmax=10)
         
 
     return model, mean_model
@@ -261,21 +269,27 @@ def read_scene_xr(
 
 
 def cut_scene(dic_model: dict, dx: float, sizeaz: list, sizer: list):
-    """Cut scene from Ocean dynamics model to IWS range
-    Parameters:
-    -----------
-    dic_model: dict
-        Model data dictionnary
-    dx: float
-        Resolution in x direction
-    sizeaz: list(min, max)
-        Cut domain in azimuthal direction
-    sizer: list(min, max)
-        Cut domain in range direction
+    """Crop model fields to the configured azimuth and range extent.
 
-    Returns:
-        dict
-        Input dictionnary on the new domain size
+    Parameters
+    ----------
+    dic_model : dict
+        Scene fields whose first two dimensions are azimuth and range.
+    dx : float
+        Source grid spacing in metres.
+    sizeaz : sequence[float] or None
+        Lower and upper crop bounds in azimuth metres.
+    sizer : sequence[float] or None
+        Lower and upper crop bounds in range metres.
+
+    Returns
+    -------
+    dict
+        Scene fields sliced to the requested extent; fields with unsupported
+        dimensionality are omitted.
+
+    This helper converts the physical crop bounds to grid indices and applies
+    the resulting slices to each supported scene field.
     """
     # Cut size to IWS range
     dy = dx * 1.0
@@ -340,6 +354,75 @@ def construct_swan_filepath(
         filename = os.path.join(swan_dir, input_file_name + "_" + xy + ".nc")
     return filename
 
+def read_wave_spectra(par, model=None, rot_angle=None):
+    """
+    Reads an input directional wave spectra file from either SWAN or WW3, 
+    converts to m^2 Hz^-1 degree^-1 and Nautical convetion.
+    """
+    
+    if getattr(par,'spec_model') == 'SWAN':
+        sizeaz      = getattr(par,'sizeaz')
+        sizer       = getattr(par,'sizer')
+        rot_angle   = getattr(par,'rot_angle')
+        
+        if getattr(par,'read_from_netcdf'):
+            swan_nc_file = construct_swan_filepath(getattr(par,'spec_file'), getattr(par,'swan_dir'), sizeaz, sizer)
+            print(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
+            ws = xr.open_dataset(swan_nc_file)
+            
+            import matplotlib.pyplot as plt
+            plt.imshow(ws.efth.isel(station=1,time=0).values)
+        else:
+            print(f"Read SWAN spectra from {getattr(par,'spec_file')}")
+            ws = read_swan_spectra(getattr(par,'spec_file'), sizeaz, sizer,getattr(par,'swan_as_nc'), rot_angle)
+            ind = np.isnan(ws['efth'][0, :, 0, 0].values)
+            ws['efth'][0, ind, :, :] = ws['efth'][0, 0, :, :]
+            # find the index of the first element that is not nan
+            not_nan_index = (~ind).nonzero()[0][0]
+            # nonzero returns a tuple of an array so index twice
+            ws['efth'][0, ind, :, :] = ws['efth'][0, not_nan_index, :, :]
+
+    elif getattr(par,'spec_model') == 'WW3': 
+        print(f"Reading WWIII long-wave spectra from {getattr(par,'spec_file')}")
+        ws = xr.open_dataset(getattr(par,'spec_file'))
+    
+        # Select time
+        if 'time' in ws.coords and ws.time.size > 1:
+            time = datetime.strptime(getattr(par,'time'),'%Y-%m-%dT%H:%M')
+            ws = ws.sel(time=time).squeeze()
+    
+        # Change order of dimensions to match those of SWAN.
+        if 'lat' in ws.dims and 'lon' in ws.dims:
+            ws = ws.transpose("lat", "lon", "freq", "dir")
+        elif 'lat' in ws.coords and 'lon' in ws.coords:
+            ws = ws.transpose("station", "freq", "dir")
+
+        # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
+        ws["efth"] = ws.efth * np.pi / 180
+
+        # Convert from the oceanographic convention to the nautical to
+        # match our saved SWAN data.
+        ws = ws.assign_coords({"dir": (ws.dir + 180) % 360})
+        ws = ws.sortby("dir")
+        
+        # Apply rotation angle to wave spectrum
+        if rot_angle == None:
+            if getattr(par,'model_reader') == 'swath':
+                # Rotation is approximately constant in azimuth, only varies a little in range
+                rot_angle = np.nanmean(model['rot_angle'] * 180/np.pi)
+            else:
+                rot_angle = getattr(par,'rot_angle')
+
+        ws = ws.assign_coords({"dir": (ws.dir - rot_angle) % 360})
+        ws = ws.sortby("dir")
+        
+        # Visulize the spectrum (for debugging)
+        # wsplt.plot_polar_efth(ws,lat=48.8,lon=-5.25,figsize=(8,6), rad_lims=(0,0.6), db=True, vmin=-40, vmax=-20, style='nautical')
+        
+    else:
+        ws = None   
+
+    return ws
 
 def partition_swan_spectra(
     swan_path: str, swan_dir: str, sizeaz: Sequence, sizer: Sequence
@@ -454,22 +537,29 @@ def resample_ww3_spectra(ws,rot_angle,sizeaz,sizer):
 def read_swan_spectra(
     swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True, rot_angle: float = 0
 ):  # -> wavespectra.specdataset.SpecDataset:
-    """Read the SWAN data and crop we read it in a one-dimensional way, because
-    alpha=-obsgeo.bist_ang[0][j] wavespectra does weird things.
-    Parameters:
+    """Read a SWAN spectrum and select the model area used by the scene.
+
+    Parameters
     ----------
-    swan_path: str
-        swan data path
-    size_az: list(min, max)
-        Azimutal size of the scene (lat_min, lat_max)
-    sizer: list(min, max)
-        Range size of the scene (lon_min, lon_max)
-    rot_angle: float
-        Angle to rotate the scene (degrees) (Default value = 0)
+    swan_path : str
+        Path to the SWAN spectrum file.
+    sizeaz : list[float]
+        Lower and upper azimuth bounds used to crop the scene.
+    sizer : list[float]
+        Lower and upper range bounds used to crop the scene.
+    netcdf : bool, default=True
+        Read the input as NetCDF; when false, read SWAN ASCII via wavespectra.
+    rot_angle : float, default=0
+        Scene rotation angle in degrees.
 
     Returns
     -------
-    ws wavespectra object
+    xarray.Dataset
+        Cropped spectrum dataset, with its spatial sampling rotated when
+        ``rot_angle`` is nonzero.
+
+    The function loads the SWAN data, crops it to the requested scene, and
+    maps rotated spectra onto the SAR-aligned grid when needed.
     """
     if netcdf:
         logger.debug(f"Reading SWAN model from netcdf at {swan_path}.")
@@ -542,23 +632,22 @@ def read_swan_spectra(
 
 
 def project_deep_currents(tsc_u: np.ndarray, tsc_v: np.ndarray):
-    """
-    currents at a bit of depth (a ratio of 1/100 depth vs horizontal scales
-    is assumed)
+    """Estimate interior currents by smoothing the surface-current fields.
 
-    Parameters:
-    -----------
-    tsc_u: array
-        Eastward current
-    tsc_v: array
-        Northward current
+    Parameters
+    ----------
+    tsc_u : numpy.ndarray
+        Eastward surface-current component.
+    tsc_v : numpy.ndarray
+        Northward surface-current component.
 
-    Returns:
-    -----------
-    array
-        eastward internal current
-    array
-        northward internal current
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray]
+        Smoothed eastward and northward interior-current components.
+
+    The estimate uses a 3-by-3 mean filter as a simple approximation of
+    current attenuation with depth.
     """
     ic_u = np.zeros(tsc_u.shape)
     ic_v = np.zeros(tsc_v.shape)

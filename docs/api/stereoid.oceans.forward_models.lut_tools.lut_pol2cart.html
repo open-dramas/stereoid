@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lut_pol2cart · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.lut_tools">stereoid.oceans.forward_models.lut_tools</a></p>
+<h1><span class="kind">function</span> lut_pol2cart</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def lut_pol2cart(lut_in, wind_dir, wind_speed, incidence, iwa, uv_step=0.25, inc_step=0.5, iwa_step=0.5, method=&#x27;linear&#x27;, fill_value=np.nan)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/lut_tools.py#L119"><code>stereoid/oceans/forward_models/lut_tools.py</code></a>, line 119</p>
+<section class="docstring">
+<p>Transform a polar wind LUT to Cartesian coordinates and resample its axes.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">lut_in</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Lookup values whose trailing dimensions are wind direction and speed.</p></dd>
+<dt><span class="pname">wind_dir</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wind-direction grid in degrees.</p></dd>
+<dt><span class="pname">wind_speed</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wind-speed grid in metres per second.</p></dd>
+<dt><span class="pname">incidence</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Incidence-angle grid in degrees.</p></dd>
+<dt><span class="pname">iwa</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Inverse-wave-age grid.</p></dd>
+<dt><span class="pname">uv_step</span> <span class="type">float, default=0.25</span></dt>
+<dd><p>Cartesian wind-component grid spacing in metres per second.</p></dd>
+<dt><span class="pname">inc_step</span> <span class="type">float, default=0.5</span></dt>
+<dd><p>Output incidence-angle spacing in degrees when refining the grid.</p></dd>
+<dt><span class="pname">iwa_step</span> <span class="type">float, default=0.5</span></dt>
+<dd><p>Output inverse-wave-age spacing when refining the grid.</p></dd>
+<dt><span class="pname">method</span> <span class="type">str, default=&#x27;linear&#x27;</span></dt>
+<dd><p>Interpolation method used for the polar-to-Cartesian transform.</p></dd>
+<dt><span class="pname">fill_value</span> <span class="type">float, default=numpy.nan</span></dt>
+<dd><p>Value assigned outside the source grid.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]</span></dt>
+<dd><p>Resampled lookup values, Cartesian wind-u and wind-v coordinates, and the resulting incidence and inverse-wave-age grids.</p></dd>
+</dl>
+<p>The function wraps the periodic direction axis, interpolates each table onto Cartesian wind coordinates, and optionally refines incidence and IWA.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.forward_models.lut_tools.prepare_lut.html"><code>prepare_lut</code></a> → <a href="stereoid.oceans.forward_models.lut_tools.lut_pol2cart.html"><code>lut_pol2cart</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.lut_tools.prepare_lut.html"><code>stereoid.oceans.forward_models.lut_tools.prepare_lut</code></a><span class="sum">Interpolate a polar wind GMF onto a Cartesian wind-vector grid.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def lut_pol2cart(
+    lut_in,
+    wind_dir,
+    wind_speed,
+    incidence,
+    iwa,
+    uv_step=0.25,
+    inc_step=0.5,
+    iwa_step=0.5,
+    method=&quot;linear&quot;,
+    fill_value=np.nan,
+):
+    &quot;&quot;&quot;Transform a polar wind LUT to Cartesian coordinates and resample its axes.
+
+    Parameters
+    ----------
+    lut_in : numpy.ndarray
+        Lookup values whose trailing dimensions are wind direction and speed.
+    wind_dir : numpy.ndarray
+        Wind-direction grid in degrees.
+    wind_speed : numpy.ndarray
+        Wind-speed grid in metres per second.
+    incidence : numpy.ndarray
+        Incidence-angle grid in degrees.
+    iwa : numpy.ndarray
+        Inverse-wave-age grid.
+    uv_step : float, default=0.25
+        Cartesian wind-component grid spacing in metres per second.
+    inc_step : float, default=0.5
+        Output incidence-angle spacing in degrees when refining the grid.
+    iwa_step : float, default=0.5
+        Output inverse-wave-age spacing when refining the grid.
+    method : str, default=&#x27;linear&#x27;
+        Interpolation method used for the polar-to-Cartesian transform.
+    fill_value : float, default=numpy.nan
+        Value assigned outside the source grid.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        Resampled lookup values, Cartesian wind-u and wind-v coordinates, and
+        the resulting incidence and inverse-wave-age grids.
+
+    The function wraps the periodic direction axis, interpolates each table
+    onto Cartesian wind coordinates, and optionally refines incidence and IWA.
+    &quot;&quot;&quot;
+
+    # Make Cartesian grid
+    umax            = wind_speed.max()
+    n               = int(2 * np.ceil(umax / uv_step)) + 1
+    u               = np.linspace(-umax, umax, n)
+    v               = np.linspace(-umax, umax, n)
+    ug, vg          = np.meshgrid(u, v, indexing=&quot;xy&quot;)
+
+    # Cartesian to polar
+    wspd            = np.sqrt(ug**2 + vg**2)
+    wdir            = np.degrees(np.arctan2(vg, ug))
+    wdir            = np.mod(wdir, 360)
+
+    # Wrap periodic dimension
+    wind_dir        = np.asarray(wind_dir)
+
+    # Remove duplicate periodic endpoint if present
+    if np.isclose(wind_dir[0], 0) and np.isclose(wind_dir[-1], 360):
+        wind_dir    = wind_dir[:-1]
+        lut_in      = lut_in[..., :-1, :]
+
+    # Periodic extension
+    wind_dir_ext    = np.concatenate([[wind_dir[-1] - 360], wind_dir, [wind_dir[0] + 360]])
+    data_ext        = np.concatenate([lut_in[..., -1:, :], lut_in, lut_in[..., :1, :]], axis=-2)
+
+    # Interpolation points
+    pts             = np.stack([wdir.ravel(), wspd.ravel()], axis=-1)
+
+    # Flatten leading dims
+    leading_shape   = lut_in.shape[:-2]
+    data_flat       = data_ext.reshape(-1, data_ext.shape[-2], data_ext.shape[-1])
+    lut_out         = np.empty((data_flat.shape[0], v.size, u.size), dtype=lut_in.dtype)
+
+    # Interpolate
+    for i in range(data_flat.shape[0]):
+        interp = RegularGridInterpolator(
+            (wind_dir_ext, wind_speed),
+            data_flat[i],
+            method=method,
+            bounds_error=False,
+            fill_value=fill_value,
+        )
+        lut_out[i] = interp(pts).reshape(v.size, u.size)
+
+    # Restore dimensions
+    lut_out = lut_out.reshape(*leading_shape, v.size, u.size)
+
+    # IWA interpolation
+    if iwa_step &lt; np.abs(iwa[1]-iwa[0]):
+        iwa_new = np.arange(iwa.min(), iwa.max() + iwa_step, iwa_step)
+
+        f = interp1d(
+            iwa,
+            lut_out,
+            axis=-4,          # iwa axis after conversion
+            kind=&quot;linear&quot;,
+            bounds_error=False,
+            fill_value=np.nan,
+        )
+        lut_out = f(iwa_new)
+    else:
+        iwa_new = iwa
+    
+    # Incidence angle interpolation
+    if inc_step &lt; np.abs(incidence[1]-incidence[0]):
+        inc_new = np.arange(incidence.min(), incidence.max() + inc_step, inc_step)
+
+        f = interp1d(
+            incidence,
+            lut_out,
+            axis=-3,          # incidence axis after conversion
+            kind=&quot;linear&quot;,
+            bounds_error=False,
+            fill_value=np.nan,
+        )
+        lut_out = f(inc_new)
+    else:
+        inc_new = incidence
+
+    return lut_out, u, v, inc_new, iwa_new</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

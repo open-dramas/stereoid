@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wave_number_grids_sar · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.spectrum_tools">stereoid.oceans.forward_models.spectrum_tools</a></p>
+<h1><span class="kind">function</span> wave_number_grids_sar</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def wave_number_grids_sar(scene_size, dx=5, dy=5)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/spectrum_tools.py#L181"><code>stereoid/oceans/forward_models/spectrum_tools.py</code></a>, line 181</p>
+<section class="docstring">
+<p>Wave numbers for SAR spectra in a Cartesian grids (kx=cross,ky=along)</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">scene_size</span></dt>
+<dd><p>int Number of points in the x and y direction</p></dd>
+<dt><span class="pname">dx = 5</span> <span class="type">float</span></dt>
+<dd><p>Range resolution</p></dd>
+<dt><span class="pname">dy = 15: float</span></dt>
+<dd><p>Azimuthal resolution</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">dict</span></dt>
+<dd><p>Dictionary with k_x, k_y, k, omega, phi, dks</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.wave_number_grids_sar.html"><code>wave_number_grids_sar</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def wave_number_grids_sar(scene_size, dx=5, dy=5):
+    &quot;&quot;&quot;
+    Wave numbers for SAR spectra in a Cartesian grids (kx=cross,ky=along)
+    Parameters:
+    -----------
+    scene_size: int
+        Number of points in the x and y direction
+    dx = 5 : float
+        Range resolution
+    dy = 15: float
+        Azimuthal resolution
+    Returns
+    -------
+    dict
+       Dictionary with k_x, k_y, k, omega, phi, dks
+    &quot;&quot;&quot;
+    Nx = int(scene_size / dx)
+    Ny = int(scene_size / dy)
+    dkx = 2 * np.pi / scene_size  # (Nx*dx)  # deviates slightly from scene size
+    dky = 2 * np.pi / scene_size  # (Ny*dy)
+    
+    kx = 2 * np.pi * np.fft.fftfreq(Nx, dx)
+    ky = 2 * np.pi * np.fft.fftfreq(Ny, dy)
+    
+    if Nx % 2 == 0:
+        idx = np.argmin(kx)
+        kx = np.delete(kx,idx)
+        Nx = len(kx)
+    if Ny % 2 == 0:
+        idx = np.argmin(ky)
+        ky = np.delete(ky,idx)
+        Ny = len(ky)
+    
+    # reshape kx for broadcasting
+    kx = kx.reshape((1, Nx))
+    # create a meshgrid from kx
+    kx = np.dot(np.ones((Ny, 1)), kx)
+    
+    
+    ky = ky.reshape((Ny, 1))
+    ky = np.dot(ky, np.ones((1, Nx)))
+    k = np.sqrt(kx ** 2 + ky ** 2)
+    omega = np.sqrt(G * k)  # angular velocity
+
+    # 0 is cross-track direction waves, 90 along-track
+    phi = np.arctan2(ky, kx)
+
+    # 0 is cross-track direction waves, 90 along-track
+    dks = dkx * dky * np.ones(kx.shape)
+    return {&quot;k_x&quot;: kx, &quot;k_y&quot;: ky, &quot;k&quot;: k,
+            &quot;omega&quot;: omega, &quot;phi&quot;: phi, &quot;dks&quot;: dks}</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

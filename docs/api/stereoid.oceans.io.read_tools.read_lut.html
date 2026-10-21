@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_lut · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.io.read_tools">stereoid.oceans.io.read_tools</a></p>
+<h1><span class="kind">function</span> read_lut</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_lut(par)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/read_tools.py#L45"><code>stereoid/oceans/io/read_tools.py</code></a>, line 45</p>
+<section class="docstring">
+<p>Load the geophysical model function lookup table.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Inversion settings specifying the LUT directory, filename, and polarization mode.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset</span></dt>
+<dd><p>Lookup table with normalized incidence, wind-direction, wind-speed, inverse-wave-age, satellite, and polarization dimensions.</p></dd>
+</dl>
+<p>The function removes unused polarization fields and renames coordinates and variables to the conventions used by the retrieval. Currently, the implementation opens a hard-coded LUT path rather than the configured path attributes.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.io.read_tools.read_lut.html"><code>read_lut</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_lut(par):
+    &quot;&quot;&quot;Load the geophysical model function lookup table.
+
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Inversion settings specifying the LUT directory, filename, and
+        polarization mode.
+
+    Returns
+    -------
+    xarray.Dataset
+        Lookup table with normalized incidence, wind-direction, wind-speed,
+        inverse-wave-age, satellite, and polarization dimensions.
+
+    The function removes unused polarization fields and renames coordinates
+    and variables to the conventions used by the retrieval. Currently, the
+    implementation opens a hard-coded LUT path rather than the configured
+    path attributes.
+    &quot;&quot;&quot;
+    lut_directory   = getattr(par,&#x27;lut_directory&#x27;)
+    lut_pattern     = getattr(par,&#x27;lut_pattern&#x27;)
+    lut_path        = os.path.join(lut_directory, lut_pattern)
+    lut             = xr.open_dataset(lut_path)
+    
+    if &#x27;nrcs&#x27; in lut:
+        if getattr(par,&#x27;pol&#x27;) == &#x27;dual&#x27;:
+            lut = lut.drop_vars(&#x27;cov_i&#x27;)
+        else:
+            lut = lut.drop_vars(&#x27;cov_r&#x27;)
+            lut = lut.drop_vars(&#x27;cov_i&#x27;)
+            lut = lut.drop_vars(&#x27;nrcs_bragg&#x27;)
+    
+    if &#x27;inc&#x27; in lut:
+        lut[&#x27;inc&#x27;] = lut[&#x27;inc&#x27;]*180/np.pi
+        lut = lut.rename_dims({&#x27;inc&#x27;:&#x27;incidence&#x27;})
+        lut = lut.rename_vars({&#x27;inc&#x27;:&#x27;incidence&#x27;})
+        
+    if &#x27;wnd_dir&#x27; in lut:
+        lut[&#x27;wnd_dir&#x27;] = lut[&#x27;wnd_dir&#x27;]*180/np.pi
+        lut = lut.rename_dims({&#x27;wnd_dir&#x27;:&#x27;wind_direction&#x27;})
+        lut = lut.rename_vars({&#x27;wnd_dir&#x27;:&#x27;wind_direction&#x27;})
+        
+    if &#x27;wnd_speed&#x27; in lut:
+        lut = lut.rename_dims({&#x27;wnd_speed&#x27;:&#x27;wind_norm&#x27;})
+        lut = lut.rename_vars({&#x27;wnd_speed&#x27;:&#x27;wind_norm&#x27;})
+        
+    if &#x27;cutoff&#x27; in lut:
+        lut = lut.rename_vars({&#x27;cutoff&#x27;:&#x27;cut_off&#x27;})
+        
+    if &#x27;rmacs&#x27; in lut and &#x27;imacs&#x27; in lut:
+        lut[&#x27;macs_ratio&#x27;] = lut[&#x27;imacs&#x27;]/lut[&#x27;rmacs&#x27;]
+        lut = lut.drop_vars(&#x27;rmacs&#x27;)
+        lut = lut.drop_vars(&#x27;imacs&#x27;)
+    else:
+        lut[&#x27;macs_ratio&#x27;] = np.imag(lut[&#x27;macs&#x27;])/np.real(lut[&#x27;macs&#x27;])
+    
+    order = [&#x27;incidence&#x27;, &#x27;wind_direction&#x27;, &#x27;wind_norm&#x27;, &#x27;iwa&#x27;, &#x27;sat&#x27;, &#x27;pol&#x27;]
+    lut = lut.transpose(*order)
+                    
+    return lut</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

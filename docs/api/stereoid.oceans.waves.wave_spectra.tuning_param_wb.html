@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tuning_param_wb · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.waves.wave_spectra">stereoid.oceans.waves.wave_spectra</a></p>
+<h1><span class="kind">function</span> tuning_param_wb</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def tuning_param_wb(u_star, C, k)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/waves/wave_spectra.py#L672"><code>stereoid/oceans/waves/wave_spectra.py</code></a>, line 672</p>
+<section class="docstring">
+<p>Return the tuning parameters of the Kudryavtsev short-wave spectrum.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">u_star</span> <span class="type">float</span></dt>
+<dd><p>Friction velocity in metres per second.</p></dd>
+<dt><span class="pname">C</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Phase speed.</p></dd>
+<dt><span class="pname">k</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wavenumber in rad/m.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">alpha</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Saturation-level parameter.</p></dd>
+<dt><span class="pname">n</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Exponent of the spectral balance, blended between 1 and <code>n_g</code> around the wavenumber <code>k_gamma / 4</code>.</p></dd>
+<dt><span class="pname">C_b</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wind-growth parameter (Kudryavtsev et al., 2003, eq. 19; 2005, eq. 17).</p></dd>
+</dl>
+<p>Values are zero where <code>k = 0</code>. Constants follow Yurovskaya et al. (2013).</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>backscatter_Doppler_mono_polar</code></a> → <a href="stereoid.oceans.forward_models.Doppler.DopRIM2023_DP_polar.html"><code>DopRIM2023_DP_polar</code></a> → <a href="stereoid.oceans.waves.wave_spectra.tuning_param_wb.html"><code>tuning_param_wb</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.RIM_constants.constants.html"><code>stereoid.oceans.forward_models.RIM_constants.constants</code></a><span class="sum">Physical and empirical constants for the Kudryavtsev spectrum and RIM model.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.phi_func.html"><code>stereoid.oceans.waves.wave_spectra.phi_func</code></a><span class="sum">Return the smooth step `<code>x**4 / (1 + x**4)</code>`.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.Doppler.DopRIM2023_DP_polar.html"><code>stereoid.oceans.forward_models.Doppler.DopRIM2023_DP_polar</code></a><span class="sum">Compute dual-polarization DopRIM components for a polar wave spectrum.</span></li><li><a href="stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar.html"><code>stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar</code></a><span class="sum">Compute Kudryavtsev-2023 monostatic-equivalent NRCS in polar coordinates.</span></li><li><a href="stereoid.oceans.waves.high_resolution_var.Rascle2014_currents.html"><code>stereoid.oceans.waves.high_resolution_var.Rascle2014_currents</code></a><span class="sum">Compute short-wave modulation transfer functions for current gradients.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.Kudry_spec_polar.html"><code>stereoid.oceans.waves.wave_spectra.Kudry_spec_polar</code></a><span class="sum">Compute the polar Kudryavtsev short-wave saturation spectrum.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def tuning_param_wb(u_star, C, k):
+    &quot;&quot;&quot;Return the tuning parameters of the Kudryavtsev short-wave spectrum.
+
+    Parameters
+    ----------
+    u_star : float
+        Friction velocity in metres per second.
+    C : numpy.ndarray
+        Phase speed.
+    k : numpy.ndarray
+        Wavenumber in rad/m.
+
+    Returns
+    -------
+    alpha : numpy.ndarray
+        Saturation-level parameter.
+    n : numpy.ndarray
+        Exponent of the spectral balance, blended between 1 and ``n_g`` around
+        the wavenumber ``k_gamma / 4``.
+    C_b : numpy.ndarray
+        Wind-growth parameter (Kudryavtsev et al., 2003, eq. 19; 2005, eq. 17).
+
+    Values are zero where ``k = 0``. Constants follow Yurovskaya et al. (2013).
+    &quot;&quot;&quot;
+    # inverse k
+    I = k &gt; 0
+    k_inv = np.where(I, 1 / k, 0)
+
+    # filter function
+    k_gamma = np.sqrt(g * co.rho_w / co.gamma)  # wave number of minimum phase velocity (from Elfouhaily et al. 1997)
+    k_b = 1 / 4 * k_gamma
+    f = np.zeros(k.shape)
+    #f[I] = (1 + np.tanh(2 * (np.log(k[I]) - np.log(k_b)))) / 2
+    f[I] = phi_func(k[I]/k_b)
+
+    # tuning parameter n
+    n = np.zeros(k.shape)
+    n[I] = 1 / ((1 - 1 / co.n_g) * f[I] + 1 / co.n_g)
+
+    # roughness scale Kudry et al. (2003) eq. 21
+    z0 = co.a_star * u_star ** 2 / g + co.a_v * co.nu_a / u_star
+
+    # growth parameter (below eq. 17, Kydry et al. 2005 and eq. 19 in 2003)
+    C_b = np.zeros(k.shape)
+    C_b[I] = 1.5 * co.rho_a / co.rho_w * (1 / co.Kappa * np.log(np.pi * k_inv[I] / z0) - C[I] / u_star)
+    # C_b[ C_b &lt; 0 ] = 0
+
+    # tuning parameter alpha
+    alpha = np.zeros(k.shape)
+    alpha[I] = np.exp(np.log(co.a) - np.log(co.Cm_b) / n[I])
+
+    return alpha, n, C_b</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

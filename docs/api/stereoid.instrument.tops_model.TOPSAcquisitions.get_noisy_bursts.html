@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOPSAcquisitions.get_noisy_bursts · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a> / <a href="stereoid.instrument.tops_model.TOPSAcquisitions.html">TOPSAcquisitions</a></p>
+<h1><span class="kind">method</span> TOPSAcquisitions.get_noisy_bursts</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def TOPSAcquisitions.get_noisy_bursts(self, subswath, fstr_s1=None, fstr_dual=None, fstr_ati=None, aasr=None, obs_geo_normal=None, par=None)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L272"><code>stereoid/instrument/tops_model.py</code></a>, line 272</p>
+<section class="docstring">
+<p>Apply the TOPS radar noise model to every burst of a subswath.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">subswath</span> <span class="type">int</span></dt>
+<dd><p>Subswath number to process.</p></dd>
+<dt><span class="pname">fstr_s1</span> <span class="type">dict, optional</span></dt>
+<dd><p>Sentinel-1 performance files, as returned by <a class="sym" href="stereoid.oceans.tools.observation_tools.build_performance_file.html"><code>build_performance_file</code></a>.</p></dd>
+<dt><span class="pname">fstr_dual</span> <span class="type">dict, optional</span></dt>
+<dd><p>Companion dual-antenna performance files.</p></dd>
+<dt><span class="pname">fstr_ati</span> <span class="type">dict, optional</span></dt>
+<dd><p>Companion ATI (single phase centre) performance files.</p></dd>
+<dt><span class="pname">aasr</span> <span class="type">object, optional</span></dt>
+<dd><p>Azimuth-ambiguity data with <code>inc_v</code> and <code>aasr_par</code> attributes. Defaults to the value stored on the instance.</p></dd>
+<dt><span class="pname">obs_geo_normal</span> <span class="type">ObsGeoTrio, optional</span></dt>
+<dd><p>Observation geometries of the full swath. Defaults to the value stored on the instance.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile, optional</span></dt>
+<dd><p>Forward-model settings providing <code>az_res</code>, <code>l1_resolution</code> and <code>b_ati</code>. Defaults to the value stored on the instance.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">list of xarray.Dataset</span></dt>
+<dd><p>One dataset per burst with noisy <code>nrcs</code> and <code>dop</code> fields and their standard deviations <code>std_nrcs</code> and <code>std_dop</code>, plus the ATI time lag <code>tau_ati</code>.</p></dd>
+</dl>
+<p>A <a class="sym" href="stereoid.instrument.tops_model.TopsModel.html"><code>TopsModel</code></a> is created on the first burst and updated with the geometry of each subsequent burst. NRCS noise is drawn from the burst-dependent NESZ and Doppler noise from the DCA (Sentinel-1) or ATI (companions) performance.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts.html"><code>get_noisy_bursts</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.html"><code>stereoid.instrument.radar_model.ObsGeo</code></a><span class="sum"><a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> holds variables that relate to the observation geometry of a bistatic radar.</span></li><li><a href="stereoid.instrument.radar_model.ObsGeo.__init__.html"><code>stereoid.instrument.radar_model.ObsGeo.__init__</code></a><span class="sum"><a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> holds variables that relate to the observation geometry of a bistatic radar.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_all_bursts.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.get_all_bursts</code></a><span class="sum">Finds all the bursts contained in a scene for a given subswath.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_burst.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.get_burst</code></a><span class="sum">Retrieve a specific burst from the given subswath dataset.</span></li><li><a href="stereoid.instrument.tops_model.TopsModel.html"><code>stereoid.instrument.tops_model.TopsModel</code></a><span class="sum">Implements a Terrain Observation by Progressive Scans (TOPS) multistatic radar model.</span></li><li><a href="stereoid.instrument.tops_model.TopsModel.__init__.html"><code>stereoid.instrument.tops_model.TopsModel.__init__</code></a><span class="sum">Implements a Terrain Observation by Progressive Scans (TOPS) multistatic radar model.</span></li><li><a href="stereoid.instrument.tops_model.TopsModel.tops_dop_error.html"><code>stereoid.instrument.tops_model.TopsModel.tops_dop_error</code></a><span class="sum">Estimate Doppler uncertainty for a TOPS burst.</span></li><li><a href="stereoid.instrument.tops_model.TopsModel.update_burst_geometry.html"><code>stereoid.instrument.tops_model.TopsModel.update_burst_geometry</code></a><span class="sum">Update the model for a new burst without rebuilding it.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def get_noisy_bursts(
+            self,
+            subswath, 
+            fstr_s1=None,
+            fstr_dual=None,
+            fstr_ati=None,
+            aasr=None,
+            obs_geo_normal=None, 
+            par=None):
+        &quot;&quot;&quot;Apply the TOPS radar noise model to every burst of a subswath.
+
+        Parameters
+        ----------
+        subswath : int
+            Subswath number to process.
+        fstr_s1 : dict, optional
+            Sentinel-1 performance files, as returned by ``build_performance_file``.
+        fstr_dual : dict, optional
+            Companion dual-antenna performance files.
+        fstr_ati : dict, optional
+            Companion ATI (single phase centre) performance files.
+        aasr : object, optional
+            Azimuth-ambiguity data with ``inc_v`` and ``aasr_par`` attributes.
+            Defaults to the value stored on the instance.
+        obs_geo_normal : ObsGeoTrio, optional
+            Observation geometries of the full swath. Defaults to the value stored
+            on the instance.
+        par : drama.io.cfg.ConfigFile, optional
+            Forward-model settings providing ``az_res``, ``l1_resolution`` and
+            ``b_ati``. Defaults to the value stored on the instance.
+
+        Returns
+        -------
+        list of xarray.Dataset
+            One dataset per burst with noisy ``nrcs`` and ``dop`` fields and their
+            standard deviations ``std_nrcs`` and ``std_dop``, plus the ATI time lag
+            ``tau_ati``.
+
+        A ``TopsModel`` is created on the first burst and updated with the geometry
+        of each subsequent burst. NRCS noise is drawn from the burst-dependent NESZ
+        and Doppler noise from the DCA (Sentinel-1) or ATI (companions) performance.
+        &quot;&quot;&quot;
+
+        # FIXME: there are two different obs_geo classes and I dont know what the difference is!
+
+        aasr = self.aasr if aasr is None else aasr
+        obs_geo_normal = self.obs_geo_normal if obs_geo_normal is None else obs_geo_normal
+        par = self.par if par is None else par
+        az_res      = getattr(par,&#x27;az_res&#x27;)
+        prod_res    = getattr(par,&#x27;l1_resolution&#x27;)
+        b_ati       = getattr(par,&#x27;b_ati&#x27;)
+        bursts      = []
+        radarm      = self.radarm
+
+        # Iteratively find number of bursts in scene
+        _, nr_of_bursts = self.get_all_bursts(subswath, demarc=True, data_var_name=&#x27;nrcs&#x27;)
+        
+        for i in range(1, nr_of_bursts + 1):
+            burst = self.get_burst(subswath, i)
+            b_drop_nan = burst.where(~burst.mask_demarc, drop=True)
+            posting  = (burst.az[1]-burst.az[0]).to_numpy()
+            
+            obs_geo = ObsGeo(
+                b_drop_nan[&#x27;inc&#x27;].sel(sat=&quot;S1&quot;).values,
+                b_drop_nan[&#x27;inc&#x27;].sel(sat=&quot;HA&quot;).values,
+                b_drop_nan[&#x27;bist_ang&#x27;].sel(sat=&quot;HA&quot;).values,
+            )
+
+            zero_doppler_time = b_drop_nan.azimuth_time - np.median(b_drop_nan.azimuth_time)
+            if radarm is None:
+                radarm = TopsModel(
+                    zero_doppler_time,
+                    posting,
+                    obs_geo,
+                    fstr_s1,
+                    fstr_dual,
+                    fstr_ati,
+                    par=par,
+                    az_res=az_res,
+                    prod_res=posting,
+                    b_ati=b_ati,
+                )
+                self.radarm = radarm
+            else:
+                radarm.update_burst_geometry(zero_doppler_time, posting, obs_geo)
+            # Apply noise model to burst
+            # sigma_nrcs, nesz = radarm.sigma_nrcs(b_drop_nan.nrcs)
+            # b_nrcs = b_drop_nan.nrcs + np.random.randn(*b_drop_nan.nrcs.shape) * sigma_nrcs
+            # burst[&quot;nrcs&quot;][~burst.mask_demarc] = b_nrcs
+
+            sigma_nrcs, nesz, nrcs_noisy = radarm.sigma_nrcs(b_drop_nan.nrcs)
+            nesz = np.squeeze(nesz)
+            burst[&quot;nrcs&quot;][~burst.mask_demarc] = nrcs_noisy
+
+            # Save the nrcs error
+            burst = burst.assign({&#x27;std_nrcs&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.nan*np.ones_like(burst[&#x27;nrcs&#x27;])) })
+            burst[&#x27;std_nrcs&#x27;][~burst.mask_demarc] = sigma_nrcs
+
+            # Estimate DCA/ATI performance
+            coh, std_dop, tau_ati = radarm.tops_dop_error(b_drop_nan, aasr, nesz, obs_geo_normal.concordia, par)
+            b_dop = b_drop_nan.dop + np.random.randn(*b_drop_nan.dop.shape) * std_dop
+            burst[&#x27;dop&#x27;][~burst.mask_demarc] = b_dop
+
+            burst = burst.assign({&#x27;tau_ati&#x27;: ((&#x27;grg&#x27;,&#x27;sat&#x27;), tau_ati) })
+            b_drop_nan = b_drop_nan.assign({&#x27;tau_ati&#x27;: ((&#x27;grg&#x27;,&#x27;sat&#x27;), tau_ati) })
+
+            # Save the doppler error
+            burst = burst.assign({&#x27;std_dop&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.nan*np.ones_like(burst[&#x27;dop&#x27;])) })
+            burst[&#x27;std_dop&#x27;][~burst.mask_demarc] = std_dop
+
+            bursts.append(burst)
+        
+        # bursts.reverse()
+
+        return bursts</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

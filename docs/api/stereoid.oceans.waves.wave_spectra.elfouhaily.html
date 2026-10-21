@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>elfouhaily · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.waves.wave_spectra">stereoid.oceans.waves.wave_spectra</a></p>
+<h1><span class="kind">function</span> elfouhaily</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def elfouhaily(k, U_10, fetch)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/waves/wave_spectra.py#L123"><code>stereoid/oceans/waves/wave_spectra.py</code></a>, line 123</p>
+<section class="docstring">
+<p>Compute the omnidirectional Elfouhaily et al. (1997) wave spectrum.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">k</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wavenumber in rad/m.</p></dd>
+<dt><span class="pname">U_10</span> <span class="type">float</span></dt>
+<dd><p>Wind speed at 10 m in metres per second.</p></dd>
+<dt><span class="pname">fetch</span> <span class="type">float</span></dt>
+<dd><p>Fetch in metres.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">numpy.ndarray</span></dt>
+<dd><p>Elevation spectrum <code>(B_l + B_h) / k**3</code>.</p></dd>
+</dl>
+<p>The long-wave curvature <code>B_l</code> and short-wave curvature <code>B_h</code> follow the equation numbers in the paper. As in McDaniel (2001), the Pierson-Moskowitz factor <code>L_pm</code> is applied to both.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.waves.wave_spectra.elfouhaily.html"><code>elfouhaily</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.waves.wave_spectra.__alpha_m_function.html"><code>stereoid.oceans.waves.wave_spectra.__alpha_m_function</code></a><span class="sum">Return the generalized Phillips-Kitaigorodskii equilibrium parameter.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.__gamma_function.html"><code>stereoid.oceans.waves.wave_spectra.__gamma_function</code></a><span class="sum">Return the peak-enhancement factor of the Elfouhaily spectrum.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.spectrum_tools._elfouhaily_long_wave_curvature.html"><code>stereoid.oceans.forward_models.spectrum_tools._elfouhaily_long_wave_curvature</code></a><span class="sum">Parametric Elfouhaily long-wave curvature spectrum.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.Kudry_spec_polar.html"><code>stereoid.oceans.waves.wave_spectra.Kudry_spec_polar</code></a><span class="sum">Compute the polar Kudryavtsev short-wave saturation spectrum.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def elfouhaily(k, U_10, fetch):
+    &quot;&quot;&quot;Compute the omnidirectional Elfouhaily et al. (1997) wave spectrum.
+
+    Parameters
+    ----------
+    k : numpy.ndarray
+        Wavenumber in rad/m.
+    U_10 : float
+        Wind speed at 10 m in metres per second.
+    fetch : float
+        Fetch in metres.
+
+    Returns
+    -------
+    numpy.ndarray
+        Elevation spectrum ``(B_l + B_h) / k**3``.
+
+    The long-wave curvature ``B_l`` and short-wave curvature ``B_h`` follow the
+    equation numbers in the paper. As in McDaniel (2001), the Pierson-Moskowitz
+    factor ``L_pm`` is applied to both.
+    &quot;&quot;&quot;
+    # Calculated variables
+    k_m = 2 * np.pi / 0.017
+    # Eq. 3 (below)
+    k_0 = g / U_10 ** 2
+    # Eq. 4 (below)
+    X = k_0 * fetch
+    # Eq. 37: Inverse wave age
+    Omega_c = 0.84 * np.tanh((X / X_0) ** (0.4)) ** (-0.75)
+    # Wave phase speed (assumes deep water)
+    c = np.sqrt(g / k + S / rho * k)
+
+    # B_l: Long-wave curvature spectrum
+    # Note that in contrast to Elfouhaily&#x27;s paper, the L_pm factor
+    # is applied to the both B_l and B_h.
+
+    # Eq. 3 (below)
+    k_p = k_0 * Omega_c ** 2
+    # Phase speed at the spectral peak
+    c_p = np.sqrt(g / k_p + S / rho * k_p)
+    # Eq. 32 (above): Inverse wave age parameter (dimensionless)
+    Omega = U_10 / c_p
+    # Eq. 34
+    alpha_p = 6e-3 * np.sqrt(Omega)
+
+    # Eq. 3 (below)
+    sigma = 0.08 * (1. + 4. * Omega_c ** (-3.))
+    Gamma = np.exp(-(np.sqrt(k / k_p) - 1.) ** 2 / (2. * sigma ** 2))
+    # Eq. 3
+    J_p = __gamma_function(Omega_c) ** Gamma
+    # Eq. 2
+    L_pm = np.exp(-5. / 4. * (k_p / k) ** 2)
+    # Eq. 32
+    F_p = L_pm * J_p * np.exp(-Omega / np.sqrt(10.) * (np.sqrt(k / k_p) - 1.))
+    # Eq. 32
+    B_l = 0.5 * alpha_p * c_p / c * F_p
+
+    # B_s: Short-wave curvature spectrum
+    # (McDaniel, 2001, above Equation 3.9)
+    C_10 = (0.8 + 0.065 * U_10) * 1e-3
+    # Eq. 61: Friction velocity
+    ustar = np.sqrt(C_10) * U_10
+
+    # Eq. 41 (above)
+    c_m = np.sqrt(g / k_m + S / rho * k_m)
+    # Eq. 41 (above)
+    alpha_m = __alpha_m_function(ustar, c_m)
+    # Eq. 41 with L_pm according to McDaniel, 2001 (in text below Equation 3.9)
+    F_m = L_pm * np.exp(-0.25 * (k / k_m - 1.) ** 2)
+    # Eq. 40
+    B_h = 0.5 * alpha_m * c_m / c * F_m
+
+    # Eq. 30 (Final spectrum)
+    return (B_l + B_h) / k ** 3</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

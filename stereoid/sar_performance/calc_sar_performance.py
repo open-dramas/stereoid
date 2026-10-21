@@ -12,8 +12,9 @@ import stereoid.oceans as strocs
 import stereoid.utils.config as st_config
 
 
-def calc_sar_perf(conf, rxname, savedir, txname = 'sentinel', mode = "IWS",
-                  is_bistatic = True, do_aasrs=True, do_neszs = True, do_rasrs = False):
+def calc_sar_perf(conf, rxname, txname = 'sentinel', mode = "IWS",
+                  is_bistatic = True, do_aasrs=True, do_neszs = True, do_rasrs = False,
+                  az_sampling=200, n_az_pts=11,Namb_az=3):
     """Computes NESZ, AASR and (eventually) RASR.
 
     Parameters
@@ -61,13 +62,19 @@ def calc_sar_perf(conf, rxname, savedir, txname = 'sentinel', mode = "IWS",
 
     if rxcnf.SCORE:
         sysid = sysid + "_SCORE"
-    savedirr = os.path.join(savedir, sysid)
-    savedirr = os.path.join(savedirr, dau_str)
-    n_az_pts = 11
+
+    if conf.sync_errors.rx_steering_error:
+        timesinc_error = conf.sync_errors.coarse_time_sync_error
+    else:
+        timesinc_error = 0
+    timesinc_error_str = "dt%ims" % int(timesinc_error*1e3)
+    paths = st_config.parse(section="Paths")
+
+    savedirr = os.path.join(paths["results"], "SARPERF", sysid, dau_str, timesinc_error_str)
     inc_range=[10,48]
     (incs, PRFs, proc_bw,
      steering_rates,
-     burst_lengths, short_name, proc_tap, tau_p, bw_p) = mode_from_conf(conf, mode)
+     burst_lengths, short_name, proc_tap, tau_p, bw_p, squint0) = mode_from_conf(conf, mode)
     Nswth = incs.shape[0]
 
     # Azimuth ambiguities
@@ -79,7 +86,7 @@ def calc_sar_perf(conf, rxname, savedir, txname = 'sentinel', mode = "IWS",
             modedir = os.path.join(savedirr, modeandswth)
             aasr_files.append(os.path.join(modedir,'aasr.p'))
             aasr_ = calc_aasr(conf, mode, swth,
-                              txname='sentinel',
+                              txname=txname,
                               rxname=rxname,
                               savedirr=savedirr,
                               t_in_bs=None,
@@ -87,7 +94,7 @@ def calc_sar_perf(conf, rxname, savedir, txname = 'sentinel', mode = "IWS",
                               view_patterns=False,
                               Tanalysis=20,
                               # vmin=-25.0, vmax=-15.0,
-                              az_sampling=200, Namb=3,
+                              az_sampling=az_sampling, Namb=Namb_az,
                               bistatic=is_bistatic)
             aasr_.save(os.path.join(modedir,'aasr.p'))
             aasrs.append(aasr_)
@@ -103,14 +110,14 @@ def calc_sar_perf(conf, rxname, savedir, txname = 'sentinel', mode = "IWS",
             modeandswth = ("%s_sw%i" % (short_name, swth + 1))
             modedir = os.path.join(savedirr, modeandswth)
             nesz_files.append(os.path.join(modedir,'nesz.p'))
-            nesz_ = calc_nesz(conf, mode, swth, txname='sentinel',
+            nesz_ = calc_nesz(conf, mode, swth, txname=txname,
                               rxname=rxname,
                               savedirr=savedirr,
                               t_in_bs=None,
                               n_az_pts=n_az_pts,
                               extra_losses=rxcnf.L,
                               Tanalysis=10,
-                              az_sampling=200, bistatic=is_bistatic)
+                              az_sampling=az_sampling, bistatic=is_bistatic)
             nesz_.save(os.path.join(modedir,'nesz.p'))
             neszs.append(nesz_)
 
@@ -127,13 +134,13 @@ def calc_sar_perf(conf, rxname, savedir, txname = 'sentinel', mode = "IWS",
             modedir = os.path.join(savedirr, modeandswth)
             rasr_files.append(os.path.join(modedir,'rasr.p'))
 
-            rasr_ = RASR(conf, mode, swth, txname='sentinel',
+            rasr_ = RASR(conf, mode, swth, txname=txname,
                          rxname=rxname,
                          savedirr=savedirr,
                          t_in_bs=None,
                          Namb=1,
-                         n_az_pts=n_az_pts, n_amb_az=5, Tanalysis=10,
-                         az_sampling=100, bistatic=is_bistatic, verbosity=2)
+                         n_az_pts=n_az_pts, n_amb_az=Namb_az, Tanalysis=10,
+                         az_sampling=az_sampling, bistatic=is_bistatic, verbosity=2)
             rasr_.save(os.path.join(modedir,'rasr.p'))
             rasrs.append(rasr_)
 

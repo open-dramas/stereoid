@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_L1_xr · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.io.read_tools">stereoid.oceans.io.read_tools</a></p>
+<h1><span class="kind">function</span> read_L1_xr</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_L1_xr(par)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/read_tools.py#L157"><code>stereoid/oceans/io/read_tools.py</code></a>, line 157</p>
+<section class="docstring">
+<p>Load L1b observations and resample L1c fields onto their grid.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">l1_dir</span> <span class="type">str</span></dt>
+<dd><p>Run directory containing the <code>L1b</code> and <code>L1c</code> product folders.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Inversion settings for polarization selection and optional L1c filtering.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset</span></dt>
+<dd><p>Merged NRCS/covariance, Doppler, MACS, cutoff, and coordinate data on the L1b azimuth/range grid.</p></dd>
+</dl>
+<p>The function selects products by filename prefix, applies configured filtering, resamples L1c fields to the L1b resolution, and sorts the result.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.io.read_tools.read_L1_xr.html"><code>read_L1_xr</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.utils.tools.nan_gaussian_filter.html"><code>stereoid.utils.tools.nan_gaussian_filter</code></a><span class="sum">Apply Gaussian smoothing without treating missing values as zeros.</span></li><li><a href="stereoid.utils.tools.sort_dataset.html"><code>stereoid.utils.tools.sort_dataset</code></a><span class="sum">Put the satellite and polarization dimensions in canonical order.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_L1_xr(par):
+    &quot;&quot;&quot;Load L1b observations and resample L1c fields onto their grid.
+
+    Parameters
+    ----------
+    l1_dir : str
+        Run directory containing the ``L1b`` and ``L1c`` product folders.
+    par : drama.io.cfg.ConfigFile
+        Inversion settings for polarization selection and optional L1c
+        filtering.
+
+    Returns
+    -------
+    xarray.Dataset
+        Merged NRCS/covariance, Doppler, MACS, cutoff, and coordinate data on
+        the L1b azimuth/range grid.
+
+    The function selects products by filename prefix, applies configured
+    filtering, resamples L1c fields to the L1b resolution, and sorts the result.
+    &quot;&quot;&quot;
+    
+    run_dir     = getattr(par,&#x27;run_dir&#x27;)
+    filt_cutoff = getattr(par,&#x27;filt_cutoff&#x27;)
+    filt_macs   = getattr(par,&#x27;filt_macs&#x27;)
+    
+    l1 = xr.Dataset()
+    # -- Read dirs
+    l1b_dir     = os.path.join(run_dir,&#x27;L1b&#x27;)
+    l1c_dir     = os.path.join(run_dir,&#x27;L1c&#x27;)
+    contents    = os.listdir(l1b_dir)
+
+    # -- NRCS/COV
+    if getattr(par,&#x27;pol&#x27;) == &#x27;dual&#x27;:
+        idx     = next(i for i, s in enumerate(contents) if s.startswith(&#x27;COV&#x27;))
+    else:
+        idx     = next(i for i, s in enumerate(contents) if s.startswith(&#x27;NRCS&#x27;))
+    nrcs_file   = contents[idx]
+    l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,nrcs_file))],compat=&#x27;override&#x27;,combine_attrs=&#x27;override&#x27;)
+    shape_l1b   = [l1.sizes[&#x27;az&#x27;],l1.sizes[&#x27;grg&#x27;]]
+
+    # -- Doppler
+    idx         = next(i for i, s in enumerate(contents) if s.startswith(&#x27;GDC&#x27;))
+    dop_file    = contents[idx]
+    l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,dop_file))],compat=&#x27;override&#x27;,combine_attrs=&#x27;override&#x27;)
+    
+    # -- Cutoff
+    contents    = os.listdir(l1c_dir)
+    idx         = next(i for i, s in enumerate(contents) if s.startswith(&#x27;cut_off&#x27;))
+    cutoff_file = contents[idx]
+    cutoff_data = xr.open_dataset(os.path.join(l1c_dir,cutoff_file))       
+    l1          = l1.assign({&quot;cut_off&quot;: ((&quot;az&quot;,&quot;grg&quot;,&quot;sat&quot;,&quot;pol&quot;), np.nan*np.ones_like(l1[&#x27;nrcs&#x27;].values) )})
+
+    # Filter and resample cutoff
+    for sat in cutoff_data[&#x27;sat&#x27;]:
+        for pol in cutoff_data[&#x27;pol&#x27;]:
+            if &#x27;cut_off&#x27; in cutoff_data:
+                cutoff = cutoff_data[&#x27;cut_off&#x27;].sel(dict(sat=sat,pol=pol)).values
+            else:
+                cutoff = cutoff_data[&#x27;cutoff&#x27;].sel(dict(sat=sat,pol=pol)).values
+            if getattr(par,&#x27;filter_l1c&#x27;):
+                cutoff = tools.nan_gaussian_filter(cutoff,sigma=filt_cutoff)
+            
+            l1[&#x27;cut_off&#x27;].loc[dict(sat=sat,pol=pol)] = dr_resample.lincongrid2d(cutoff, shape_l1b)
+            
+            # this removes the iwa dependence, so that cut_off is not used in the minimization
+            if getattr(par,&#x27;no_iwa&#x27;) == 1:
+                l1[&#x27;cut_off&#x27;].loc[dict(sat=sat,pol=pol)]=0
+                print(&#x27;Warning! No iwa considered. Only for retrieval type 2.&#x27;)
+    
+    # -- MACS
+    idx         = next(i for i, s in enumerate(contents) if s.startswith(&#x27;MACS&#x27;))
+    imacs_file  = contents[idx]
+    macs_data   = xr.open_dataset(os.path.join(l1c_dir,imacs_file))
+    l1          = l1.assign({&quot;macs&quot;: ((&quot;az&quot;,&quot;grg&quot;,&quot;sat&quot;,&quot;pol&quot;),    np.nan*np.ones_like(l1[&#x27;nrcs&#x27;].values) 
+                                                              + 1j*np.nan*np.ones_like(l1[&#x27;nrcs&#x27;].values) )})
+
+    # Filter and resample MACS
+    for sat in macs_data[&#x27;sat&#x27;]:
+        for pol in macs_data[&#x27;pol&#x27;]:
+
+            if &#x27;macs&#x27; in macs_data.data_vars:
+                macs_data = macs_data.assign({&#x27;rmacs&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), macs_data.macs.values[&#x27;r&#x27;])})
+                macs_data = macs_data.assign({&#x27;imacs&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), macs_data.macs.values[&#x27;i&#x27;])})
+
+            rmacs = macs_data[&#x27;rmacs&#x27;].sel(dict(sat=sat,pol=pol)).values
+            imacs = macs_data[&#x27;imacs&#x27;].sel(dict(sat=sat,pol=pol)).values
+            
+            # Think this is allowed because real and imag components are orthogonal
+            if getattr(par,&#x27;filter_l1c&#x27;):
+                rmacs = tools.nan_gaussian_filter(rmacs, sigma=filt_macs)
+                imacs = tools.nan_gaussian_filter(imacs, sigma=filt_macs)
+            
+            rmacs_resamp = dr_resample.lincongrid2d(rmacs, shape_l1b)
+            imacs_resamp = dr_resample.lincongrid2d(imacs, shape_l1b)
+            macs = rmacs_resamp + 1j*imacs_resamp
+            l1[&#x27;macs&#x27;].loc[dict(sat=sat,pol=pol)] = macs
+
+    # Make sure everything is sorted correctly
+    l1      = tools.sort_dataset(l1)
+    order   = [&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;]
+    l1      = l1.transpose(*order)
+    
+    if &#x27;longitude&#x27; in l1:
+        l1 = l1.rename({&#x27;longitude&#x27;:&#x27;lon&#x27;})
+    if &#x27;latitude&#x27; in l1:
+        l1 = l1.rename({&#x27;latitude&#x27;:&#x27;lat&#x27;})
+
+    return l1</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

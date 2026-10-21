@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOPSAcquisitions.__init__ · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a> / <a href="stereoid.instrument.tops_model.TOPSAcquisitions.html">TOPSAcquisitions</a></p>
+<h1><span class="kind">method</span> TOPSAcquisitions.__init__</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def TOPSAcquisitions.__init__(self, parameters: TOPSParameters, az_offset: float, az_sampling: float = SLC_AZ_SAMPLING, nr_demarc_lines: int = SLC_NR_DEMARC_LINES, fstr_s1=None, fstr_dual=None, fstr_ati=None, aasr=None, obs_geo_normal=None, par=None)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L68"><code>stereoid/instrument/tops_model.py</code></a>, line 68</p>
+<section class="docstring">
+<p>A class to implement functionality related to extracting and mosaicing TOPS bursts.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.__init__.html"><code>__init__</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.html"><code>stereoid.instrument.radar_model.ObsGeo</code></a><span class="sum"><a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> holds variables that relate to the observation geometry of a bistatic radar.</span></li><li><a href="stereoid.instrument.radar_model.ObsGeo.__init__.html"><code>stereoid.instrument.radar_model.ObsGeo.__init__</code></a><span class="sum"><a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> holds variables that relate to the observation geometry of a bistatic radar.</span></li><li><a href="stereoid.instrument.tops_model.TopsModel.html"><code>stereoid.instrument.tops_model.TopsModel</code></a><span class="sum">Implements a Terrain Observation by Progressive Scans (TOPS) multistatic radar model.</span></li><li><a href="stereoid.instrument.tops_model.TopsModel.__init__.html"><code>stereoid.instrument.tops_model.TopsModel.__init__</code></a><span class="sum">Implements a Terrain Observation by Progressive Scans (TOPS) multistatic radar model.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def __init__(
+        self,
+        parameters: TOPSParameters,
+        az_offset: float,
+        az_sampling: float = SLC_AZ_SAMPLING,
+        nr_demarc_lines: int = SLC_NR_DEMARC_LINES,
+        fstr_s1=None,
+        fstr_dual=None,
+        fstr_ati=None,
+        aasr=None,
+        obs_geo_normal=None,
+        par=None,
+    ):
+        self.parameters = parameters
+        self.az_offset = az_offset
+        self.az_sampling = az_sampling
+        self.nr_demarc_lines = nr_demarc_lines
+        self.aasr = aasr
+        self.obs_geo_normal = obs_geo_normal
+        self.par = par
+        self.radarm = None
+        if (
+            fstr_s1 is not None
+            and fstr_dual is not None
+            and fstr_ati is not None
+            and par is not None
+        ):
+            self.radarm = TopsModel(
+                np.array([0.0]),
+                getattr(par, &quot;l1_resolution&quot;),
+                ObsGeo(0.0, 0.0, 0.0),
+                fstr_s1,
+                fstr_dual,
+                fstr_ati,
+                par=par,
+                az_res=getattr(par, &quot;az_res&quot;),
+                prod_res=getattr(par, &quot;l1_resolution&quot;),
+                b_ati=getattr(par, &quot;b_ati&quot;),
+            )</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

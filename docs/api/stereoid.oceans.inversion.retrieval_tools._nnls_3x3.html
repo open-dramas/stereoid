@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>_nnls_3x3 · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.inversion.retrieval_tools">stereoid.oceans.inversion.retrieval_tools</a></p>
+<h1><span class="kind">function</span> _nnls_3x3</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def _nnls_3x3(matrix, values)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/inversion/retrieval_tools.py#L973"><code>stereoid/oceans/inversion/retrieval_tools.py</code></a>, line 973</p>
+<section class="docstring">
+<p>Solve independent 3-by-3 least-squares systems with x &gt;= 1e-4. This thing prevents the NRCS decomposition from coming up with negative solutions</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>retrieve_wind</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>retrieval_3</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.pol_decomposition_nrcs.html"><code>pol_decomposition_nrcs</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools._nnls_3x3.html"><code>_nnls_3x3</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.pol_decomposition_nrcs.html"><code>stereoid.oceans.inversion.retrieval_tools.pol_decomposition_nrcs</code></a><span class="sum">Decompose companion NRCS into Bragg, scalar and cross-polar components.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def _nnls_3x3(matrix, values):
+    &quot;&quot;&quot;Solve independent 3-by-3 least-squares systems with x &gt;= 1e-4.
+    This thing prevents the NRCS decomposition from coming up with negative solutions
+    &quot;&quot;&quot;
+    minimum = 1e-4 #-40 dB
+    matrix = np.asarray(matrix)
+    values = np.asarray(values)
+    original_shape = np.broadcast_shapes(matrix.shape[:-2], values.shape[:-1])
+    matrix = np.broadcast_to(matrix, original_shape + (3, 3)).reshape(-1, 3, 3)
+    values = np.broadcast_to(values, original_shape + (3,)).reshape(-1, 3)
+    minimum_solution = np.full_like(values, minimum, dtype=np.result_type(matrix, values, float))
+    shifted_values = values - np.einsum(&#x27;nij,nj-&gt;ni&#x27;, matrix, minimum_solution)
+    solution = np.zeros_like(values, dtype=np.result_type(matrix, values, float))
+    best_residual = np.full(values.shape[0], np.inf, dtype=solution.dtype)
+
+    for active in ((), (0,), (1,), (2,), (0, 1), (0, 2), (1, 2), (0, 1, 2)):
+        candidate = np.zeros_like(solution)
+        if active:
+            columns = np.array(active)
+            active_matrix = matrix[:, :, columns]
+            gram = np.einsum(&#x27;nki,nkj-&gt;nij&#x27;, active_matrix, active_matrix)
+            rhs = np.einsum(&#x27;nki,nk-&gt;ni&#x27;, active_matrix, shifted_values)
+            if len(active) == 1:
+                active_solution = rhs / gram[:, 0, 0, None]
+            else:
+                active_solution = np.linalg.solve(gram, rhs[..., None])[..., 0]
+            feasible = np.all(active_solution &gt;= 0, axis=1)
+            candidate[:, columns] = np.maximum(active_solution, 0.0)
+        else:
+            feasible = np.ones(values.shape[0], dtype=bool)
+
+        candidate += minimum_solution
+        residual = np.sum((np.einsum(&#x27;nij,nj-&gt;ni&#x27;, matrix, candidate) - values) ** 2, axis=1)
+        update = feasible &amp; (residual &lt; best_residual)
+        solution[update] = candidate[update]
+        best_residual[update] = residual[update]
+
+    invalid = ~np.isfinite(best_residual)
+    solution[invalid] = np.nan
+    return solution.reshape(original_shape + (3,))</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>geoplot · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.visualization.geo_plot">stereoid.oceans.visualization.geo_plot</a></p>
+<h1><span class="kind">function</span> geoplot</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def geoplot(xrdata, varname, basedata=None, bvarname=None, sat=None, pol=None, figsize=(3.25, 10), vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, cmap=None, pproj=ccrs.Mercator(), txt=None, draw_labels=True, db=False, cblabelcolor=None, cblabeltxt=&#x27;&#x27;, lon_range=None, lat_range=None, ascending=True, xlabels_top=False, xlabels_bottom=True, ylabels_left=False, ylabels_right=True)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/visualization/geo_plot.py#L252"><code>stereoid/oceans/visualization/geo_plot.py</code></a>, line 252</p>
+<section class="docstring">
+<p>Plot one variable of a swath dataset on a map.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">xrdata</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>Dataset with <code>latitude</code>/<code>longitude</code> (or <code>lat</code>/<code>lon</code>) coordinates.</p></dd>
+<dt><span class="pname">varname</span> <span class="type">str</span></dt>
+<dd><p>Variable to plot.</p></dd>
+<dt><span class="pname">basedata</span> <span class="type">xarray.Dataset, optional</span></dt>
+<dd><p>Dataset drawn underneath, for example SST.</p></dd>
+<dt><span class="pname">bvarname</span> <span class="type">str, optional</span></dt>
+<dd><p>Variable of <code>basedata</code> to draw.</p></dd>
+<dt><span class="pname">sat, pol</span> <span class="type">str, optional</span></dt>
+<dd><p>Satellite and polarization to select. <code>&#x27;V&#x27;</code> and <code>&#x27;H&#x27;</code> are mapped to <code>&#x27;M&#x27;</code> and <code>&#x27;m&#x27;</code> for Sentinel-1.</p></dd>
+<dt><span class="pname">figsize</span> <span class="type">tuple, default=(3.25, 10)</span></dt>
+<dd><p>Figure size in inches.</p></dd>
+<dt><span class="pname">vmin, vmax</span> <span class="type">float, optional</span></dt>
+<dd><p>Colour limits; default to the data range.</p></dd>
+<dt><span class="pname">bmin, bmax</span> <span class="type">float, optional</span></dt>
+<dd><p>Colour limits of the base layer.</p></dd>
+<dt><span class="pname">bcmap, cmap</span> <span class="type">str, optional</span></dt>
+<dd><p>Colour maps; chosen with <a class="sym" href="stereoid.oceans.visualization.geo_plot.guess_cmap.html"><code>guess_cmap</code></a> when not given.</p></dd>
+<dt><span class="pname">alpha</span> <span class="type">float, default=1</span></dt>
+<dd><p>Opacity of the data layer.</p></dd>
+<dt><span class="pname">pproj</span> <span class="type">cartopy.crs.Projection, default=Mercator</span></dt>
+<dd><p>Map projection.</p></dd>
+<dt><span class="pname">txt</span> <span class="type">str or list of str, optional</span></dt>
+<dd><p>Annotation text.</p></dd>
+<dt><span class="pname">draw_labels</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Draw gridline labels.</p></dd>
+<dt><span class="pname">db</span> <span class="type">bool, default=False</span></dt>
+<dd><p>Plot <code>10*log10</code> of the data.</p></dd>
+<dt><span class="pname">cblabelcolor</span> <span class="type">str, optional</span></dt>
+<dd><p>Colour of the colour-bar label.</p></dd>
+<dt><span class="pname">cblabeltxt</span> <span class="type">str, default=&#x27;&#x27;</span></dt>
+<dd><p>Colour-bar label.</p></dd>
+<dt><span class="pname">lon_range, lat_range</span> <span class="type">tuple of float, optional</span></dt>
+<dd><p>Map extent; defaults to the data extent.</p></dd>
+<dt><span class="pname">ascending</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether the pass is ascending.</p></dd>
+<dt><span class="pname">xlabels_top, xlabels_bottom, ylabels_left, ylabels_right</span> <span class="type">bool</span></dt>
+<dd><p>Which gridline labels to draw.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">matplotlib.figure.Figure</span></dt>
+<dd><p>The figure with land, ocean and data layers.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>write_report_fwd</code></a> → <a href="stereoid.oceans.visualization.geo_plot.geoplot.html"><code>geoplot</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>write_report_inv</code></a> → <a href="stereoid.oceans.visualization.geo_plot.geoplot.html"><code>geoplot</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.visualization.geo_plot.guess_cmap.html"><code>stereoid.oceans.visualization.geo_plot.guess_cmap</code></a><span class="sum">Choose a colour map from the data range.</span></li><li><a href="stereoid.oceans.visualization.geo_plot.txt2txt.html"><code>stereoid.oceans.visualization.geo_plot.txt2txt</code></a><span class="sum">Convert annotation text to a single string.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>stereoid.oceans.postprocessing.write_report_fwd</code></a><span class="sum">Create a PDF summary report for a completed forward-model run.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def geoplot(
+    xrdata, varname,
+    basedata=None, bvarname=None,
+    sat=None, pol=None,
+    figsize=(3.25, 10),
+    vmin=None, vmax=None,
+    bmin=None, bmax=None,
+    bcmap=None,
+    alpha=1,
+    cmap=None,
+    pproj=ccrs.Mercator(),
+    txt=None,
+    draw_labels=True,
+    db=False,
+    cblabelcolor=None,
+    cblabeltxt=&#x27;&#x27;,
+    lon_range=None,
+    lat_range=None,
+    ascending=True,
+    xlabels_top=False,
+    xlabels_bottom=True,
+    ylabels_left=False,
+    ylabels_right=True
+):
+    &quot;&quot;&quot;Plot one variable of a swath dataset on a map.
+
+    Parameters
+    ----------
+    xrdata : xarray.Dataset
+        Dataset with ``latitude``/``longitude`` (or ``lat``/``lon``) coordinates.
+    varname : str
+        Variable to plot.
+    basedata : xarray.Dataset, optional
+        Dataset drawn underneath, for example SST.
+    bvarname : str, optional
+        Variable of ``basedata`` to draw.
+    sat, pol : str, optional
+        Satellite and polarization to select. ``&#x27;V&#x27;`` and ``&#x27;H&#x27;`` are mapped to
+        ``&#x27;M&#x27;`` and ``&#x27;m&#x27;`` for Sentinel-1.
+    figsize : tuple, default=(3.25, 10)
+        Figure size in inches.
+    vmin, vmax : float, optional
+        Colour limits; default to the data range.
+    bmin, bmax : float, optional
+        Colour limits of the base layer.
+    bcmap, cmap : str, optional
+        Colour maps; chosen with ``guess_cmap`` when not given.
+    alpha : float, default=1
+        Opacity of the data layer.
+    pproj : cartopy.crs.Projection, default=Mercator
+        Map projection.
+    txt : str or list of str, optional
+        Annotation text.
+    draw_labels : bool, default=True
+        Draw gridline labels.
+    db : bool, default=False
+        Plot ``10*log10`` of the data.
+    cblabelcolor : str, optional
+        Colour of the colour-bar label.
+    cblabeltxt : str, default=&#x27;&#x27;
+        Colour-bar label.
+    lon_range, lat_range : tuple of float, optional
+        Map extent; defaults to the data extent.
+    ascending : bool, default=True
+        Whether the pass is ascending.
+    xlabels_top, xlabels_bottom, ylabels_left, ylabels_right : bool
+        Which gridline labels to draw.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure with land, ocean and data layers.
+    &quot;&quot;&quot;
+
+    # -------------------------
+    # Data selection
+    # -------------------------
+    xrdata = xrdata[varname]
+
+    if sat == &#x27;S1&#x27; and pol == &#x27;V&#x27;:
+        pol = &#x27;M&#x27;
+    if sat == &#x27;S1&#x27; and pol == &#x27;H&#x27;:
+        pol = &#x27;m&#x27;
+
+    if sat is not None:
+        xrdata = xrdata.sel(sat=sat)
+    if pol is not None:
+        xrdata = xrdata.sel(pol=pol)
+
+    d = xrdata.values[2:-2]
+
+    if db:
+        d = 10 * np.log10(d)
+
+    if vmin is None:
+        vmin = np.nanmin(d)
+    if vmax is None:
+        vmax = np.nanmax(d)
+
+    if cmap is None:
+        cmap = guess_cmap(vmin, vmax)
+
+    txt = txt2txt(txt)
+
+    # -------------------------
+    # FIGURE + AXES (CRITICAL FIX)
+    # -------------------------
+    fig = plt.figure(figsize=figsize, dpi=100)
+    fig.patch.set_facecolor(&quot;white&quot;)
+
+    # Manual axes box avoids BOTH clipping and shrink issues
+    ax = fig.add_axes([0.14, 0.08, 0.78, 0.88], projection=pproj)
+    ax.set_facecolor(&quot;white&quot;)
+
+    # -------------------------
+    # Data coordinates
+    # -------------------------
+    try:
+        lat = xrdata.latitude.values[2:-2]
+        lon = xrdata.longitude.values[2:-2]
+    except AttributeError:
+        lat = xrdata.lat.values[2:-2]
+        lon = xrdata.lon.values[2:-2]
+
+    img_extent = [lon.min(), lon.max(), lat.min(), lat.max()]
+
+    if lon_range is not None:
+        img_extent[0], img_extent[1] = lon_range
+    if lat_range is not None:
+        img_extent[2], img_extent[3] = lat_range
+
+    ax.set_extent(img_extent, crs=ccrs.PlateCarree())
+
+    # -------------------------
+    # Gridlines (Cartopy-safe)
+    # -------------------------
+    gl = ax.gridlines(
+        crs=ccrs.PlateCarree(),
+        draw_labels=draw_labels,
+        linewidth=0.5,
+        color=&#x27;gray&#x27;
+    )
+
+    gl.top_labels = xlabels_top
+    gl.bottom_labels = xlabels_bottom
+    gl.left_labels = ylabels_left
+    gl.right_labels = ylabels_right
+
+    gl.xlabel_style = {&#x27;size&#x27;: 12}
+    gl.ylabel_style = {&#x27;size&#x27;: 12}
+
+    # NOTE: no padding hacks (Cartopy 0.25 instability)
+
+    # -------------------------
+    # Base map
+    # -------------------------
+    land = cartopy.feature.NaturalEarthFeature(
+        &#x27;physical&#x27;, &#x27;land&#x27;, &#x27;10m&#x27;,
+        facecolor=cartopy.feature.COLORS[&#x27;land&#x27;]
+    )
+
+    ocean = cartopy.feature.NaturalEarthFeature(
+        &#x27;physical&#x27;, &#x27;ocean&#x27;, &#x27;10m&#x27;,
+        facecolor=cartopy.feature.COLORS[&#x27;water&#x27;]
+    )
+
+    ax.add_feature(ocean, zorder=1)
+    ax.add_feature(land, zorder=2)
+
+    # -------------------------
+    # Optional base layer
+    # -------------------------
+    if basedata is not None:
+        based = basedata[bvarname]
+
+        if bmin is None:
+            bmin = np.nanmin(based)
+        if bmax is None:
+            bmax = np.nanmax(based)
+
+        if bcmap is None:
+            bcmap = guess_cmap(bmin, bmax)
+
+        bim = ax.pcolormesh(
+            basedata.longitude.values,
+            basedata.latitude.values,
+            based,
+            transform=ccrs.PlateCarree(),
+            shading=&#x27;auto&#x27;,
+            vmin=bmin,
+            vmax=bmax,
+            zorder=3
+        )
+        bim.set_cmap(bcmap)
+
+    # -------------------------
+    # Main data
+    # -------------------------
+    im = ax.pcolormesh(
+        lon, lat, d,
+        transform=ccrs.PlateCarree(),
+        shading=&#x27;auto&#x27;,
+        vmin=vmin, vmax=vmax,
+        alpha=alpha,
+        zorder=4
+    )
+    im.set_cmap(cmap)
+
+    # -------------------------
+    # Inset colorbar (UNCHANGED, stable)
+    # -------------------------
+
+    if ascending:
+        cbaxes = inset_axes(ax, width=&quot;7%&quot;, height=&quot;20%&quot;, loc=&#x27;upper right&#x27;)
+    else:
+        cbaxes = inset_axes(ax, width=&quot;7%&quot;, height=&quot;20%&quot;, loc=&#x27;lower right&#x27;)
+
+    cb = fig.colorbar(im, cax=cbaxes, ticks=[vmin, vmax])
+    cbaxes.yaxis.set_ticks_position(&#x27;left&#x27;)
+
+    if cblabelcolor is not None:
+        cb.ax.tick_params(labelcolor=cblabelcolor)
+
+    # -------------------------
+    # Text annotation
+    # -------------------------
+    if txt is not None:
+        props = dict(boxstyle=&#x27;round&#x27;, facecolor=&#x27;white&#x27;, alpha=0.75)
+
+        ax.text(
+            0.05, 0.05 if ascending else 0.95,
+            txt,
+            transform=ax.transAxes,
+            fontsize=14,
+            verticalalignment=&#x27;bottom&#x27; if ascending else &#x27;top&#x27;,
+            bbox=props,
+            zorder=6
+        )
+
+    return fig</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

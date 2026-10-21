@@ -5,6 +5,7 @@ import numpy as np
 from typing import Optional
 import xarray as xr
 from scipy.interpolate import griddata
+from scipy.ndimage import gaussian_filter
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -33,6 +34,23 @@ def load_python_file(file_path: str):
 
 def progress(n0: int, n1: int, step: Optional[int]=1,
              progress_bar: Optional[bool]=True):
+    """Return an iterable over a range, with a progress bar if requested.
+
+    Parameters
+    ----------
+    n0, n1 : int
+        Start and end of the range.
+    step : int, default=1
+        Step size.
+    progress_bar : bool, default=True
+        Wrap the range in ``tqdm``. Falls back to a plain range when ``tqdm`` is
+        not installed.
+
+    Returns
+    -------
+    iterable of int
+        ``range(n0, n1, step)``, optionally wrapped in ``tqdm``.
+    """
     try:
         from tqdm import tqdm
     except ImportError:
@@ -51,10 +69,25 @@ def initialize_parameters(p):
 
 
 def print_info_spec(spec_type: str):
+    """Log which spectral components are used for a spectrum type.
+
+    Parameters
+    ----------
+    spec_type : str
+        ``'SWAN_noneq'``, ``'WW3'``, ``'Elf_noneq'`` or ``'LUT'``. Other values
+        log nothing.
+    """
     if spec_type == "SWAN_noneq":
         logger.info(
             "Non_equilibrium spectrum from SWAN \n"
             "Local wind used for Kudryavtsev spectrum \n"
+            "Transfer functions to alter short waves by currents"
+        )
+    if spec_type == "WW3":
+        logger.info(
+            "Non_equilibrium spectrum from WWIII \n"
+            "Local wind used for Kudryavtsev spectrum \n"
+            "Elfouhaily non-equilibrium spectrum used for wave-breaking fraction"
             "Transfer functions to alter short waves by currents"
         )
     if spec_type == "Elf_noneq":
@@ -169,6 +202,19 @@ def fill_nans_nearest(arr):
     return out
 
 def sort_dataset(ds):
+    """Put the satellite and polarization dimensions in canonical order.
+
+    Parameters
+    ----------
+    ds : xarray.Dataset
+        Dataset with ``sat`` and ``pol`` coordinates.
+
+    Returns
+    -------
+    xarray.Dataset
+        Dataset ordered as ``sat = ['S1', 'HA', 'HB']`` and
+        ``pol = ['m', 'M']``.
+    """
         
     # sat
     order = ['S1','HA','HB']
@@ -209,3 +255,35 @@ def haversine_distances(coords):
     cumulative_distances = np.insert(np.cumsum(distance), 0, 0.0)
     
     return cumulative_distances
+
+def nan_gaussian_filter(data, sigma, axes=(0,1)):
+    """Apply Gaussian smoothing without treating missing values as zeros.
+
+    Parameters
+    ----------
+    data : numpy.ndarray
+        Input array that may contain NaNs.
+    sigma : float or sequence[float]
+        Gaussian standard deviation supplied to SciPy's filter.
+    axes : tuple[int, ...], default=(0, 1)
+        Axes along which to apply the filter.
+
+    Returns
+    -------
+    numpy.ndarray
+        Smoothed array with NaNs retained where no finite samples contribute.
+
+    The function filters zero-filled data and a finite-value mask separately,
+    then divides the filtered values by their local valid-sample weights.
+    """
+    mask = np.isfinite(data).astype(float)
+    data_filled = np.nan_to_num(data, nan=0.0)
+
+    num = gaussian_filter(data_filled, sigma=sigma, mode='nearest', axes=axes)
+    den = gaussian_filter(mask,        sigma=sigma, mode='nearest', axes=axes)
+
+    with np.errstate(invalid='ignore', divide='ignore'):
+        result = num / den
+        result[den == 0] = np.nan
+
+    return result

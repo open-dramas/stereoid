@@ -3,6 +3,15 @@ import scipy.constants
 
 ## constants for the Kudry spectrum and RIM model
 class constants:
+    """Physical and empirical constants for the Kudryavtsev spectrum and RIM model.
+
+    Attributes are class-level constants, for example ``g`` (gravity),
+    ``gamma`` (surface tension), ``eps_w`` (dielectric constant of sea water),
+    ``c`` (speed of light), ``f_c`` and ``la_r`` (radar carrier frequency and
+    wavelength), and the breaking-wave and saturation parameters of
+    Kudryavtsev et al. (2003, 2005, 2014, 2019, 2023). Each attribute is
+    commented with its source in the class body.
+    """
     # some constants
     g = 9.81 # gravitational constant
     gamma = 0.07275  # surface tension

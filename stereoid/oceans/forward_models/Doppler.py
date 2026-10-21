@@ -3,40 +3,49 @@ __email__ = "M.Kleinherenbrink@tudelft.nl"
 
 import numpy as np
 from stereoid.oceans.waves.wave_spectra import tuning_param_wb
-from stereoid.oceans.waves.wave_spectra import Kudry_spec
 from stereoid.oceans.forward_models.backscatter import Fresnel_coeff_normal
 from stereoid.oceans.forward_models.backscatter import scattering_coeff
 from stereoid.oceans.forward_models.RIM_constants import constants as co
 from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023
 from stereoid.oceans.forward_models.backscatter import backscatter_Kudry2023_polar
-from stereoid.oceans.waves.wave_spectra import Kudry_spec_polar
 
 
 # this is the dual-pol polar version (used in backscatter_doppler_tools for bistatic polarimetry) of the Kudry2023' DopRIM
 # it is a simplified version of the DopRIM and excludes specular scattering from regular surfaces
 # note, to be consistent with Hansen2012, c_B and c_np in eq. 30 are used here as c_br_bar and c_wb_bar
 # the latter makes it a bit confusing, but they are treated consistently later on
-def DopRIM2023_DP_polar(S, k, phi, theta, u_10, phi_w, k_r, u_10_local=0):
-    """
+def DopRIM2023_DP_polar(S, k, phi, theta, u_10, k_r, dsigmadth):
+    """Compute dual-polarization DopRIM components for a polar wave spectrum.
 
     Parameters
     ----------
-    S
-    k
-    phi
-    theta
-    u_10
-    phi_w
-    k_r
-    u_10_local
+    S : numpy.ndarray
+        Elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave direction samples in radians.
+    theta : float
+        Radar incidence angle in radians.
+    u_10 : float
+        Wind speed in metres per second.
+    k_r : float
+        Radar wavenumber in radians per metre.
+    dsigmadth : array
+        Array of MTF scalar values computed by backscatter_Kudry2023.
 
     Returns
     -------
+    tuple[float, float, float, float, float, float, float]
+        Specular, breaking, and Bragg mean velocities, followed by specular,
+        breaking, vertical-Bragg, and horizontal-Bragg Doppler components.
 
+    The function combines wave-breaking and Bragg Doppler contributions for
+    vertical and horizontal polarization using the 2023 dual-pol DopRIM model.
     """
 
-    # call backscatter
-    sigma_los, dsigmadth, q = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=theta, u_10=u_10, k_r=k_r)
+    # PC: call to backscatter unneccedssary, pass dsigmadth directly
+    # sigma_los, dsigmadth, q = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=theta, u_10=u_10, k_r=k_r)
 
     # gradients and grids
     dk = np.gradient(k)
@@ -682,214 +691,3 @@ def tilt_transfer_func(S, kx, ky, dks, theta, k_r, phi_w):
     Mt_wb = 1 / sigma_0wb * dsigma_0wb / dtheta  # scalar
 
     return Mt_sp, Mt_br_vv, Mt_br_hh, Mt_wb
-
-
-if __name__ == '__main__':
-    import numpy as np
-    from matplotlib import pyplot as plt
-    from pylab import *
-
-    # import stereoid.oceans.forward_models.backscatter as backscatter
-
-    g = 9.81
-    n_k = 100
-    lambda_min = 0.005
-    lambda_max = 1000
-    k_min = 2 * np.pi / lambda_max  # minimum wave number
-    k_max = 2 * np.pi / lambda_min  # should at least pass the Bragg wave
-    k = 10 ** np.linspace(np.log10(k_min), np.log10(k_max), n_k)
-    nphi = 72
-    phi = np.linspace(-np.pi, np.pi, nphi)
-    omega = np.where(k > 0, np.sqrt(g * k), 0)
-    dk = np.gradient(k)
-    dphi = 2 * np.pi / nphi * np.ones(len(phi))
-
-
-    # wave spectrum using Elfouhaily et al. (1997)
-    u_10 = 10
-    fetch = 500E3
-    phi_w = 0
-    B, B_neq, B_w, B_pc = Kudry_spec_polar(k, phi, u_10, fetch, phi_w, S=0)
-    kv, phiv = np.meshgrid(k, phi)
-    # dk, dphi = np.meshgrid(dk, dphi)
-    S = np.where(kv > 0, B * kv ** -4, 0)
-    '''
-    cmap = cm.get_cmap('gist_ncar_r', 15)
-    fig, ax = plt.subplots(subplot_kw=dict(projection='polar'))
-    con = ax.pcolormesh(phiv, kv, np.log10(S), cmap=cmap, vmin=-15, vmax=0)
-    ax.set_rscale('log')
-    fig.colorbar(con, ax=ax)
-    plt.show()
-    plt.figure()
-    plt.plot(k, np.sum(B * dphi[0], axis=0))
-    plt.xscale('log')
-    plt.yscale('log')
-    plt.ylim(5E-4, 2E-2)
-    plt.xlim(1E-2, 1E4)
-    plt.grid('on')
-    plt.show()
-    '''
-
-    # RIM
-    plt.figure(figsize=(15, 5))
-    for j in range(0, 3):
-        phi_w = j * 90.0
-
-        # wave spectrum using Elfouhaily et al. (1997)
-        u_10 = 17
-        fetch = 500E3
-        B, B_neq, B_w, B_pc = Kudry_spec_polar(k, phi, u_10, fetch, np.deg2rad(phi_w), S=0)
-        S = np.where(kv > 0, B * kv ** -4, 0)
-
-        plt.subplot(1, 3, j + 1)
-        plt.grid('on')
-        theta_i = np.arange(31, 46, 1)
-        for i in range(0, len(theta_i)):
-            sigma_los, dsigmadth, q = backscatter_Kudry2023_polar(S, k, phi, phi_w=np.deg2rad(phi_w),
-                                                                  theta=np.deg2rad(theta_i[i]), u_10=u_10, k_r=0)
-            s_spec = sigma_los[0]
-            s_bragg_vv = sigma_los[1]
-            s_bragg_hh = sigma_los[2]
-            s_break = sigma_los[3]
-            rat = np.array([s_spec * (1 - q), s_bragg_vv * (1 - q), s_break * q]) / (
-                    s_spec * (1 - q) + s_bragg_vv * (1 - q) + s_break * q)
-
-            c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP_polar(S, k, phi,
-                                                                                             np.deg2rad(theta_i[i]),
-                                                                                             u_10, np.deg2rad(phi_w),
-                                                                                             k_r=0)
-            #print(c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh)
-            print(s_bragg_vv,s_break)
-            if i == 0:
-                # plt.plot( theta_i[ i ], rat[ 0 ],'.b', label='specular' )
-                # plt.plot( theta_i[ i ], rat[ 2 ],'.r', label='wave breaking' )
-                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*', label = 'bar{c}_{sp}' )
-                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*', label = 'bar{c}_{wb}' )
-                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*', label = 'bar{c}_{br}' )
-                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.', label = 'c_{sp}' )
-                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.', label = 'c_{wb}' )
-                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.', label = 'c_{br}' )
-                # plt.plot( theta_i[ i ], V, 'k.', label = 'total' )
-                plt.plot(theta_i[i], rat[0] * (c_sp + c_sp_bar), 'b.', label='specular')
-                plt.plot(theta_i[i], rat[2] * (c_wb + c_wb_bar), 'g.', label='breakers')
-                plt.plot(theta_i[i], rat[1] * (c_br_bar + c_br_vv), 'r.', label='Bragg')
-            if i != 0:
-                # plt.plot( theta_i[i], rat[ 0 ],'.b')
-                # plt.plot( theta_i[ i ], rat[ 2 ],'.r')
-                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*' )
-                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*' )
-                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*' )
-                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.' )
-                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.' )
-                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.' )
-                # plt.plot(theta_i[i], V, 'k.')
-                plt.plot(theta_i[i], rat[0] * (c_sp + c_sp_bar), 'b.')
-                plt.plot(theta_i[i], rat[2] * (c_wb + c_wb_bar), 'g.')
-                plt.plot(theta_i[i], rat[1] * (c_br_bar + c_br_vv), 'r.')
-
-        plt.ylim(-2, 2)
-        plt.legend()
-    plt.show()
-
-    #'''
-    # wavelengths and wave numbers
-    g = 9.81
-    n_k = 200  # number of frequencies single side (total 2*n_k - 1)
-    lambda_min = 0.01  # minimum wave length
-    lambda_max = 2000  # maximum wave length
-    k_min = 2 * np.pi / lambda_max  # minimum wave number
-    k_max = 2 * np.pi / lambda_min  # should at least pass the Bragg wave number
-    # k_x = k_min * np.arange( 1, n_k + 1 )  # vector of wave numbers (single side)
-    k_x = np.reshape(10 ** np.linspace(np.log10(k_min), np.log10(k_max), n_k), (1, n_k))
-    # k_x[ 20: ] = k_x[ 20: ] * 1.015 ** np.arange( 1, n_k - 20 )  # extend domain (distance increase higher wave noms)
-    k_x = np.append(np.append(-np.flip(k_x), 0), k_x)  # double sided spectrum
-    dk = np.gradient(k_x, 1)
-    k_x = np.dot(np.ones((n_k * 2 + 1, 1)), k_x.reshape(1, n_k * 2 + 1))  # two dimensional
-    k_y = np.transpose(k_x)
-    k = np.sqrt(k_x ** 2 + k_y ** 2)
-    omega = np.where(k > 0, np.sqrt(g * k), 0)
-    phi = np.arctan2(k_y, k_x)  # 0 is cross-track direction waves, 90 along-track
-    dks = np.outer(dk, dk)  # patch size
-
-    # DopRIM
-    theta_i = np.arange(31, 46, 1)
-    alpha = 0
-    v_c = 0
-    phi_c = 0
-    k_sw = 0.02
-    phi_sw = 0
-    A_sw = 0.01
-    plt.figure(figsize=(15, 5))
-    print('Cartesian')
-    for j in range(0, 3):
-        phi_w = j * 90.0
-
-        # wave spectrum using Elfouhaily et al. (1997)
-        u_10 = 10
-        fetch = 500E3
-        B, _, _, _ = Kudry_spec(k_x, k_y, u_10, fetch, np.deg2rad(phi_w), dks)
-        S = np.where(k > 0, B * k ** -4, 0)
-        # print(phi_w)
-
-        plt.subplot(1, 3, j + 1)
-        for i in range(0, len(theta_i)):
-
-            # s_spec, s_bragg_vv, s_break, q = backscatter.backscatter_Kudry2005(S, k_x, k_y, dks, phi_w, theta=theta_i[i],
-            #                                                                pol='V',
-            #                                                                u_10=u_10, k_r=0)
-            sigma_los, dsigmadth, q = backscatter_Kudry2023(S, k_x, k_y, dks, phi_w=phi_w, theta=theta_i[i],
-                                                            u_10=u_10, k_r=0, degrees=True)
-            s_spec = sigma_los[0]
-            s_bragg_vv = sigma_los[1]
-            s_bragg_hh = sigma_los[2]
-            s_break = sigma_los[3]
-            rat = np.array([s_spec * (1 - q), s_bragg_vv * (1 - q), s_break * q]) / (
-                    s_spec * (1 - q) + s_bragg_vv * (1 - q) + s_break * q)
-            #print(rat)
-
-            # V, c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br = DopRIM(S, k_x, k_y, dks, theta_i[i], alpha, v_c, phi_c,
-            #                                                           k_sw,
-            #                                                           phi_sw, A_sw, phi_w, u_10, pol='V', rat=rat,
-            #                                                           degrees='True')
-            c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP(S, k_x, k_y, dks,
-                                                                                       np.deg2rad(theta_i[i]), u_10,
-                                                                                       np.deg2rad(phi_w), k_r=0)
-            #print(c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh)
-
-            # plt.plot(theta_i[i],V,'k.')
-
-            if i == 0:
-                # plt.plot( theta_i[ i ], rat[ 0 ],'.b', label='specular' )
-                # plt.plot( theta_i[ i ], rat[ 2 ],'.r', label='wave breaking' )
-                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*', label = 'bar{c}_{sp}' )
-                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*', label = 'bar{c}_{wb}' )
-                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*', label = 'bar{c}_{br}' )
-                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.', label = 'c_{sp}' )
-                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.', label = 'c_{wb}' )
-                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.', label = 'c_{br}' )
-                # plt.plot( theta_i[ i ], V, 'k.', label = 'total' )
-                plt.plot(theta_i[i], rat[0] * (c_sp + c_sp_bar), 'b.', label='specular')
-                plt.plot(theta_i[i], rat[2] * (c_wb + c_wb_bar), 'g.', label='breakers')
-                plt.plot(theta_i[i], rat[1] * (c_br_bar + c_br_vv), 'r.', label='Bragg')
-            if i != 0:
-                # plt.plot( theta_i[i], rat[ 0 ],'.b')
-                # plt.plot( theta_i[ i ], rat[ 2 ],'.r')
-                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp_bar, 'b*' )
-                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb_bar, 'r*' )
-                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br_bar, 'g*' )
-                # plt.plot( theta_i[ i ], rat[ 0 ] * c_sp, 'b.' )
-                # plt.plot( theta_i[ i ], rat[ 2 ] * c_wb, 'r.' )
-                # plt.plot( theta_i[ i ], rat[ 1 ] * c_br, 'g.' )
-                # plt.plot(theta_i[i], V, 'k.')
-                plt.plot(theta_i[i], rat[0] * (c_sp + c_sp_bar), 'b.')
-                plt.plot(theta_i[i], rat[2] * (c_wb + c_wb_bar), 'g.')
-                plt.plot(theta_i[i], rat[1] * (c_br_bar + c_br_vv), 'r.')
-
-        plt.xlabel('incident angle [deg]')
-        plt.ylabel('relative contribution [m/s]')
-        tit = 'wind direction: ' + str(phi_w) + r'$^\circ$'
-        plt.title(tit)
-        plt.ylim(-2, 2)
-    plt.legend()
-    plt.show()
-    #'''

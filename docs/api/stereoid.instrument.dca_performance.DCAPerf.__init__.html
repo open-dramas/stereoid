@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DCAPerf.__init__ · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.dca_performance">stereoid.instrument.dca_performance</a> / <a href="stereoid.instrument.dca_performance.DCAPerf.html">DCAPerf</a></p>
+<h1><span class="kind">method</span> DCAPerf.__init__</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def DCAPerf.__init__(self, nesz_data, b_ati, prod_res, tx_name=&#x27;sentinel&#x27;, rx_name=&#x27;airbus_dual_rx&#x27;, f0=None, sys_coh=0.99, az_res=20, grg_res=5, tx_ant=None, rx_ant=None)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/dca_performance.py#L80"><code>stereoid/instrument/dca_performance.py</code></a>, line 80</p>
+<section class="docstring">
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">nesz_data</span></dt>
+<dd><p>NESZData object</p></dd>
+<dt><span class="pname">b_ati</span></dt>
+<dd><p>physical along-track baseline</p></dd>
+<dt><span class="pname">prod_res</span></dt>
+<dd><p>product resolution</p></dd>
+<dt><span class="pname">f0</span></dt>
+<dd><p>radar frequency</p></dd>
+<dt><span class="pname">sys_coh</span></dt>
+<dd><p>maximum coherence</p></dd>
+<dt><span class="pname">tx_name</span></dt>
+<dd><p>name of tx system, as un config file</p></dd>
+<dt><span class="pname">rx_name</span></dt>
+<dd><p>name of rx system, as un config file</p></dd>
+<dt><span class="pname">az_res</span></dt>
+<dd><p>...</p></dd>
+<dt><span class="pname">grg_res</span></dt>
+<dd><p>...</p></dd>
+<dt><span class="pname">tx_ant</span></dt>
+<dd><p>tx antenna object. If None then it is constructed (default)</p></dd>
+<dt><span class="pname">rx_ant</span></dt>
+<dd><p>rx antenna object. If None then it is constructed (default)</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts.html"><code>get_noisy_bursts</code></a> → <a href="stereoid.instrument.tops_model.TopsModel.tops_dop_error.html"><code>tops_dop_error</code></a> → <a href="stereoid.instrument.dca_performance.DCAPerf.__init__.html"><code>__init__</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TopsModel.tops_dop_error.html"><code>stereoid.instrument.tops_model.TopsModel.tops_dop_error</code></a><span class="sum">Estimate Doppler uncertainty for a TOPS burst.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def __init__(self, nesz_data, b_ati, prod_res,
+                 tx_name=&#x27;sentinel&#x27;, rx_name=&#x27;airbus_dual_rx&#x27;,
+                 f0=None, sys_coh=0.99, az_res=20, grg_res=5,
+                 tx_ant=None, rx_ant=None):
+        &quot;&quot;&quot;
+
+        :param nesz_data: NESZData object
+        :param b_ati: physical along-track baseline
+        :param prod_res: product resolution
+        :param f0: radar frequency
+        :param sys_coh: maximum coherence
+        :param tx_name: name of tx system, as un config file
+        :param rx_name: name of rx system, as un config file
+        :param az_res: ...
+        :param grg_res: ...
+        :param tx_ant: tx antenna object. If None then it is constructed (default)
+        :param rx_ant: rx antenna object. If None then it is constructed (default)
+        &quot;&quot;&quot;
+        self.nesz_data = nesz_data
+        self.b_ati = b_ati
+        self.prod_res = prod_res
+        self.f0 = f0
+        self.sys_coh = sys_coh
+        self.inc2nesz = interp.interp1d(nesz_data.inc_v, nesz_data.nesz)
+        self.naz = nesz_data.nesz.shape[0]
+        self.caz = int(self.naz/2)
+        self.az_res = az_res
+        self.grg_res = grg_res
+        # SAR modes
+        self.sar_modes = sar.SARModeFromCfg(self.nesz_data.conf, self.nesz_data.modename)
+        # Azimuth pattern
+        txcnf = getattr(self.nesz_data.conf, tx_name)
+        rxcnf = getattr(self.nesz_data.conf, rx_name)
+        if hasattr(txcnf, &#x27;wa_tx&#x27;):
+            wa_tx = txcnf.wa_tx
+        else:
+            wa_tx = 1
+        if hasattr(rxcnf, &#x27;we_tx&#x27;):
+            we_tx = rxcnf.we_tx
+        else:
+            we_tx = 1
+        if tx_ant is None:
+            tx_ant = sar.pattern(self.f0,
+                                 type_a=txcnf.type_a, type_e=txcnf.type_e,
+                                 La=txcnf.La, Le=txcnf.Le,
+                                 el0=(np.degrees(np.mean(self.nesz_data.la_v)) - txcnf.tilt),
+                                 Nel_a=txcnf.Na, Nel_e=txcnf.Ne,
+                                 wa=wa_tx, we=we_tx)
+        if rx_ant is None:
+            if hasattr(rxcnf, &#x27;wa_rx&#x27;):
+                if type(rxcnf.wa_rx) is np.ndarray:
+                    wa_rx = rxcnf.wa_rx
+                else:
+                    c0 = rxcnf.wa_rx
+                    Na = rxcnf.Na
+                    wa_rx = (c0 -
+                             (1 - c0) * np.cos(2 * np.pi * np.arange(Na) / (Na - 1)))
+            else:
+                wa_rx = 1
+            if hasattr(rxcnf, &#x27;we_rx&#x27;):
+                if type(rxcnf.we_rx) is np.ndarray:
+                    we_rx = rxcnf.we_rx
+                else:
+                    c0 = rxcnf.we_rx
+                    Ne = rxcnf.Ne
+                    we_rx = (c0 -
+                             (1 - c0) * np.cos(2 * np.pi * np.arange(Ne) / (Ne - 1)))
+            else:
+                we_rx = 1
+
+            if hasattr(rxcnf, &#x27;azimuth_spacing&#x27;):
+                azimuth_spacing = rxcnf.azimuth_spacing
+            else:
+                azimuth_spacing = 1
+            if hasattr(rxcnf, &#x27;elevation_spacing&#x27;):
+                elevation_spacing = rxcnf.elevation_spacing
+            else:
+                elevation_spacing = 1
+            rx_ant = sar.pattern(self.f0,
+                                 type_a=rxcnf.type_a, type_e=rxcnf.type_e,
+                                 La=rxcnf.La, Le=rxcnf.Le,
+                                 Nel_a=rxcnf.Na, Nel_e=rxcnf.Ne,
+                                 wa=wa_rx, we=we_rx,
+                                 spacing_a=azimuth_spacing, spacing_e=elevation_spacing)
+            self.tx_pat = tx_ant   # .azimuth
+            self.rx_pat = rx_ant   # .azimuth</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

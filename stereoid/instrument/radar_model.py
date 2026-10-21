@@ -9,7 +9,7 @@ import scipy.interpolate as interp
 import xarray as xr
 
 import drama.utils as drtls
-from drama.performance.sar import NESZdata
+from drama.performance.sar import AASRdata, NESZdata, RASRdata
 import drama.geo as geo
 from drama.geo import QuickRadarGeometry
 from drama.geo.derived_geo import BistaticRadarGeometry
@@ -76,6 +76,21 @@ class ObsGeo(object):
         self.degrees = degrees
 
     def get_angles_at_index(self, key):
+        """Return the observation angles at an array index.
+
+        Parameters
+        ----------
+        key : sequence of int
+            Index into the angle arrays, for example ``(i_az, i_grg)``.
+
+        Returns
+        -------
+        ObsGeoAngles
+            Named tuple of ``inc_m``, ``inc_b`` and ``bist_ang`` at ``key``.
+
+        Angles stored as scalars are returned unchanged; only array-valued angles
+        are indexed.
+        """
         # fields of ObsGeoAngles are: inc_m, inc_b, bist_ang
         angles = (self.inc_m, self.inc_b, self.bist_ang)
         indexed_angles = []
@@ -109,6 +124,30 @@ class ObsGeo(object):
         ascending: bool = True,
         degrees: bool = False,
     ) -> T:
+        """Construct an observation geometry from a companion-polarization geometry.
+
+        Parameters
+        ----------
+        inc_m : float or array_like
+            Incidence angle of the transmitting (main) satellite.
+        companion_pol : BistaticRadarGeometry
+            Bistatic geometry, typically a ``drama`` ``CompanionPolarizations``
+            instance, used to derive the companion incidence and bistatic angles.
+        ascending : bool, default=True
+            Whether the pass is ascending.
+        degrees : bool, default=False
+            Whether ``inc_m`` is given, and the derived angles are returned, in
+            degrees instead of radians.
+
+        Returns
+        -------
+        ObsGeo
+            Observation geometry with ``companion_pol`` stored as ``swth_geo``.
+
+        The companion incidence angle and the azimuthal bistatic angle are computed
+        from ``inc_m`` with the geometry's ``inc2slave_inc`` and
+        ``inc2bistatic_angle_az`` methods.
+        """
         if degrees:
             inc_m_r = np.radians(inc_m)
             inc_b = np.degrees(
@@ -223,6 +262,7 @@ class RadarModel(object):
         dual_name="tud_2020_dual6m",
         ati_name="tud_2020_half",
         degrees=False,
+        par = None
     ):
         """
         Implements the STEREOID/Harmomy multistatic radar model.
@@ -243,6 +283,7 @@ class RadarModel(object):
             Supersedes NESZ in dual_fls.
         ati_nesz : NESZdata or None, optional
             Supersedes NESZ in ati_fls.
+        par : ConfigFile instance
         az_res : float
             Azimuth resolution, (Defaults to 20 m (IWS)).
         grg_res : float
@@ -279,7 +320,55 @@ class RadarModel(object):
             self.rx_ati_name = ati_fls["rxname"]
         else:
             self.rx_ati_name = ati_name
-        # TODO read ambiguities, etc.
+
+        # Initialized correction errors
+        self.s1_gain_err_fact_tx = 1 
+        self.s1_gain_err_fact_rx = 1 
+        self.hrmny_a_gain_err_fact_rx = 1
+        self.hrmny_b_gain_err_fact_rx = 1 
+        if not par is None:
+            gain_error_factors = getattr(par, "_radar_model_gain_error_factors", None)
+            if gain_error_factors is None:
+                if par.tx.gain_err_random:
+                    gain_err_tx = (np.random.rand()-0.5)*2*par.tx.gain_err_tx
+                    gain_err_rx = (np.random.rand()-0.5)*2*par.tx.gain_err_rx
+                else:
+                    gain_err_tx = par.tx.gain_err_tx
+                    gain_err_rx = par.tx.gain_err_rx
+                if par.rx_cpc.gain_err_random:
+                    gain_cpc_rx_a = (np.random.rand()-0.5)*2*par.rx_cpc.gain_err_rx
+                    gain_cpc_rx_b = (np.random.rand()-0.5)*2*par.rx_cpc.gain_err_rx
+                else:
+                    gain_cpc_rx_a = par.rx_cpc.gain_err_rx
+                    gain_cpc_rx_b = - par.rx_cpc.gain_err_rx
+                gain_error_factors = (
+                    10 ** (gain_err_tx / 10),
+                    10 ** (gain_err_rx / 10),
+                    10 ** (gain_cpc_rx_a / 10),
+                    10 ** (gain_cpc_rx_b / 10),
+                )
+                par._radar_model_gain_error_factors = gain_error_factors
+            else:
+                gain_error_factors = tuple(gain_error_factors)
+            (
+                self.s1_gain_err_fact_tx,
+                self.s1_gain_err_fact_rx,
+                self.hrmny_a_gain_err_fact_rx,
+                self.hrmny_b_gain_err_fact_rx,
+            ) = gain_error_factors
+
+        def read_ambiguity_data(files):
+            if not isinstance(files, dict):
+                return None, None
+            aasr_file = files.get("aasr")
+            rasr_file = files.get("rasr")
+            aasr = AASRdata.from_file(aasr_file) if aasr_file and os.path.exists(aasr_file) else None
+            rasr = RASRdata.from_file(rasr_file) if rasr_file and os.path.exists(rasr_file) else None
+            return aasr, rasr
+
+        self.s1_aasr, self.s1_rasr = read_ambiguity_data(sentinel_fls)
+        self.dual_aasr, self.dual_rasr = read_ambiguity_data(dual_fls)
+        self.ati_aasr, self.ati_rasr = read_ambiguity_data(ati_fls)
 
         # if provided use provided NESZ data
         if isinstance(sentinel_nesz, NESZdata):
@@ -303,9 +392,93 @@ class RadarModel(object):
                 bounds_error=False,
                 fill_value=None,
             )
-            self.inc2ati_nesz = interp.interp1d(
+            self.inc2s1_nesz_tap = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_nesz_tap = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise = interp.interp1d(
                 np.radians(self.ati_nesz.inc_v),
-                self.ati_nesz.nesz,
+                self.ati_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise_tap = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise_tap = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise_tap = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow_tap = interp.interp1d(
+                np.radians(self.s1_nesz.inc_v),
+                self.s1_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow_tap = interp.interp1d(
+                np.radians(self.dual_nesz.inc_v),
+                self.dual_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow_tap = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_nesz_tap = interp.interp1d(
+                np.radians(self.ati_nesz.inc_v),
+                self.ati_nesz.nesz_tap,
                 bounds_error=False,
                 fill_value=None,
             )
@@ -325,6 +498,96 @@ class RadarModel(object):
             self.inc2ati_nesz = interp.interp1d(
                 self.ati_nesz.inc_v,
                 self.ati_nesz.nesz,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_nesz_tap = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_nesz_tap = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_nesz_tap = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.nesz_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.noise,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_noise_tap = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_noise_tap = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_noise_tap = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.noise_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.sigma02pow,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2s1_sigma02pow_tap = interp.interp1d(
+                self.s1_nesz.inc_v,
+                self.s1_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2dual_sigma02pow_tap = interp.interp1d(
+                self.dual_nesz.inc_v,
+                self.dual_nesz.sigma02pow_tap,
+                bounds_error=False,
+                fill_value=None,
+            )
+            self.inc2ati_sigma02pow_tap = interp.interp1d(
+                self.ati_nesz.inc_v,
+                self.ati_nesz.sigma02pow_tap,
                 bounds_error=False,
                 fill_value=None,
             )
@@ -375,9 +638,32 @@ class RadarModel(object):
             rx_name=self.txname,
         )
 
-    def add_errors(self, nrcs, dop, f0, noise=True):
+    def add_errors(self, nrcs, dop, f0, noise=True, go_to_pow=False):
         """
         Add instrument errors to input data.
+
+        Parameters
+        ----------
+        nrcs : xarray.DataArray
+            Noise-free NRCS data with azimuth, range, satellite, and optional
+            polarization dimensions.
+        dop : xarray.DataArray
+            Noise-free Doppler data on matching observation coordinates.
+        f0 : float
+            Radar carrier frequency in hertz.
+        noise : bool, default=True
+            Whether to draw and apply random measurement errors.
+        go_to_pow : bool, default=False
+            Simulate NRCS measurement noise in received-power space.
+
+        Returns
+        -------
+        tuple[xarray.Dataset, xarray.Dataset]
+            NRCS and Doppler datasets containing simulated values and their
+            uncertainty fields.
+
+        The method derives the configured instrument uncertainties and adds
+        random errors to each satellite's observations when enabled.
         """
         
         if self.obs_geo.degrees:
@@ -429,7 +715,9 @@ class RadarModel(object):
                     dop_out['std_dop'].loc[{'sat':sat}] = sigma_dop
                     dop_out['dop'].loc[{'sat':sat}] = dop.sel(sat=sat) + sigma_dop * np.random.randn(*nshp)
             
-            nrcs_noisy, sigma_nrcs = self.sigma_nrcs(nrcs)
+            nrcs_noisy, sigma_nrcs = self.sigma_nrcs(
+                nrcs, go_to_pow=go_to_pow
+            )
             nrcs_out['nrcs'] = (('az','grg','sat','pol'), nrcs_noisy.values)
             nrcs_out['std_nrcs'] = (('az','grg','sat','pol'), sigma_nrcs.values)
         
@@ -439,7 +727,7 @@ class RadarModel(object):
         return nrcs_out, dop_out
 
 
-    def sigma_nrcs(self, nrcs_v):
+    def sigma_nrcs(self, nrcs_v, go_to_pow=False):
         """
         Compute SNR driven NRCS uncertainty.
 
@@ -481,11 +769,52 @@ class RadarModel(object):
         # sigma_nrcs = overall uncertainty in the NRCS measurement
         # Does not include uncertainty in NESZ determination
         sigma_nrcs  = (nrcs_v + neszs)/np.sqrt(n_looks)
-        nrcs_noisy  = nrcs_v + neszs + sigma_nrcs * np.random.normal(0,1,nrcs_v.shape)
+        if go_to_pow:
+            noise_hrmny = self.inc2dual_noise(self.obs_geo.inc_m)[cind]
+            noise_S1 = self.inc2s1_noise(self.obs_geo.inc_m)[cind]
+            sigma02pow_hrmny = self.inc2dual_sigma02pow(
+                self.obs_geo.inc_m
+            )[cind]
+            sigma02pow_S1 = self.inc2s1_sigma02pow(self.obs_geo.inc_m)[cind]
 
-        # "Denoising": in real life you would need to estimate the noise levels
-        nrcs_noisy  = nrcs_noisy - neszs
-        
+            if nrcs_v.ndim == 4:
+                noises = np.stack(
+                    (noise_S1, noise_hrmny, noise_hrmny), axis=-1
+                )[..., np.newaxis]
+                sigma02pows = np.stack(
+                    (sigma02pow_S1, sigma02pow_hrmny, sigma02pow_hrmny),
+                    axis=-1,
+                )[..., np.newaxis]
+            elif (nrcs_v.shape[-1] == 2) and (nrcs_v.ndim <= 3):
+                noises = np.stack((noise_S1, noise_hrmny), axis=-1)
+                sigma02pows = np.stack(
+                    (sigma02pow_S1, sigma02pow_hrmny), axis=-1
+                )
+            else:
+                noises = np.stack(
+                    (noise_S1, noise_hrmny, noise_hrmny), axis=-1
+                )
+                sigma02pows = np.stack(
+                    (sigma02pow_S1, sigma02pow_hrmny, sigma02pow_hrmny),
+                    axis=-1,
+                )
+
+            power = nrcs_v.values * sigma02pows + noises
+            sigma_power = power / np.sqrt(n_looks)
+            noisy_power = power + sigma_power * np.random.normal(
+                0, 1, nrcs_v.shape
+            )
+            nrcs_noisy = nrcs_v.copy(
+                data=(noisy_power - noises) / sigma02pows
+            )
+        else:
+            nrcs_noisy = nrcs_v + neszs + sigma_nrcs * np.random.normal(
+                0, 1, nrcs_v.shape
+            )
+
+            # "Denoising": in real life you would need to estimate the noise levels
+            nrcs_noisy = nrcs_noisy - neszs
+
         return nrcs_noisy, sigma_nrcs
 
     def sigma_nrcs_single(
@@ -611,13 +940,19 @@ class SpectralNoiseModel(object):
         grg_res=5,
         degrees=False,
     ):
-        """
+        """Noise model for simulated SAR image spectra.
+
         Parameters
         ----------
-        obs_geo:
-        az_res:
-        grg_res:
-        degrees:
+        obs_geo_bist : BistaticRadarGeometry
+            Swath geometry of the bistatic observation, used to compute the
+            spectral support mask of the acquisition.
+        az_res : float, default=20
+            Azimuth resolution in metres.
+        grg_res : float, default=5
+            Ground-range resolution in metres.
+        degrees : bool, default=False
+            Whether incidence angles passed to the noise methods are in degrees.
         """
         self.obs_geo_bist = obs_geo_bist
         self.az_res = az_res

@@ -1,11 +1,13 @@
 import os
 import re
+import shutil
 import sys
 import datetime
 import logging
 import netCDF4
 import numpy as np
 import xarray as xr
+import glob
 import stereoid.utils.tools as tools
 
 DIM_DIRECTION = 'wind_direction'
@@ -146,7 +148,7 @@ def save_lut(data_out, filename, var_out, par):
     description     = "Look up tables for Harmony project build using stereoid tools"
     
     if 'NRCS' in var_out:
-        vars_to_keep = ["nrcs","nrcs_bragg"]
+        vars_to_keep = ["nrcs", "nrcs_bragg", "cov_r", "cov_i"]
         list_to_keep = [v for v in vars_to_keep if v in data_out]
         nrcs_out = data_out[list_to_keep]
         nrcs_out.attrs = dict(
@@ -159,7 +161,8 @@ def save_lut(data_out, filename, var_out, par):
             spec_type_l1c='LUT',
             created_time=created_time,
             description=description)
-        nrcs_out.to_netcdf(f'nrcs_{filename}')
+        nrcs_out = nrcs_out.drop_vars({'longitude','latitude','phi_r'})
+        nrcs_out.to_netcdf(f'{filename}_nrcs.nc')
         
     if 'GDC' in var_out:
         vars_to_keep = ["dop"]
@@ -175,10 +178,10 @@ def save_lut(data_out, filename, var_out, par):
             spec_type_l1c='LUT',
             created_time=created_time,
             description=description)
-        dop_out.to_netcdf(f'gdc_{filename}')
+        dop_out.to_netcdf(f'{filename}_gdc.nc')
         
     if 'MACS' in var_out:
-        vars_to_keep = ["MACS"]
+        vars_to_keep = ['rmacs','imacs']
         list_to_keep = [v for v in vars_to_keep if v in data_out]
         macs_out = data_out[list_to_keep]
         macs_out.attrs = dict(
@@ -191,7 +194,7 @@ def save_lut(data_out, filename, var_out, par):
             spec_type_l1c='LUT',
             created_time=created_time,
             description=description)
-        macs_out.to_netcdf(f'macs_{filename}')
+        macs_out.to_netcdf(f'{filename}_macs.nc')
         
     if 'cutoff' in var_out:
         vars_to_keep = ["cutoff"]
@@ -207,7 +210,7 @@ def save_lut(data_out, filename, var_out, par):
             spec_type_l1c='LUT',
             created_time=created_time,
             description=description)
-        cutoff_out.to_netcdf(f'cutoff_{filename}')
+        cutoff_out.to_netcdf(f'{filename}_cutoff.nc')
 
 
 def search_file(pattern: str, path: str, key: str):
@@ -231,110 +234,87 @@ def search_file(pattern: str, path: str, key: str):
     return listfile, listwind, listkey
 
 
-def aggregate_luts_iwa(_pat: str, pattern, path: str, global_attr = None):
-    _file = _pat.rstrip('_')
-    ofile = os.path.join(path, f'{_file}.nc')
-    try:
-        os.remove(ofile)
-    except OSError:
-        pass
-    pattern = _pat + pattern
-    listfile, listwind, listiwa = search_file(pattern, path, 'iwa')
-    print(ofile, listfile)
-    _tmpdic = {}
-    dicdim = {}
-    listdim = ['incidence','wind_direction','wind_norm','wave_age']
-    setlistwind = sorted(list(set(listwind)))
-    setlistiwa = sorted(list(set(listiwa)))
+def aggregate_luts(prod_list: list, path: str, datestr: str, dau: int):
+    
+    datasets = []
+    for prod in prod_list:
+        files       = glob.glob(os.path.join(path,f"lut_{datestr}_companion{dau}km_wind_*_iwa_*_{prod}.nc"))
+        pattern     = re.compile(r"lut_(?P<datestr>.+?)_companion(?P<dau>\d+)km_wind_(?P<wnd>\d+)_iwa_(?P<iwa>\d+)_(?P<prod>[\w-]+)\.nc")
 
-    for i, wind in enumerate(setlistwind):
-        for j, iwa in enumerate(setlistiwa):
-            _ind = np.where((listwind == wind) & (listiwa == iwa))
-            filename = listfile[_ind][0]
-            handler = netCDF4.Dataset(os.path.join(path, filename), 'r')
-            if i == 0 and j == 0:
-                metadata = {}
-                listkey = list(handler.variables.keys())
-                for attrname in handler.ncattrs():
-                    metadata[attrname] = getattr(handler, attrname)
-                for ndim in listdim:
-                    _var = np.ma.array(handler[ndim][:])
-                    dicdim[ndim] = _var
-                _shape = ((len(setlistwind), len(dicdim['wind_direction']),
-                           len(dicdim['incidence']), len(setlistiwa)))
-            for key in handler.variables.keys():
-                _var = np.ma.array(handler[key][:])
-                if i == 0 and j == 0:
-                    _tmpdic[key] = {}
-                    if key in listdim:
-                        if _var.shape[0] > 1:
-                            _tmpdic[key]['array'] = _var
-                            _tmpdic[key]['mask'] = np.full(_var.shape, False)
-                        else:
-                            _tmpdic[key]['array'] = []
-                            _tmpdic[key]['mask'] = []
-                    if len(_var.shape) == 2:
-                        _tmpdic[key]['array'] = np.full(_shape, np.nan)
-                        _tmpdic[key]['mask'] = np.full(_shape, False)
-
-                    for attrname in handler[key].ncattrs():
-                        _tmpdic[key][attrname] = getattr(handler[key], attrname)
-                _mask = np.ma.getmaskarray(_var)
-                _var = np.ma.masked_where((_mask | np.isnan(_var)), _var)
-                if any(item in key for item in ('dop','nrcs','macs','cut_off')):
-                    _tmpdic[key]['array'][i, :, :, j] = _var
-                    _tmpdic[key]['mask'][i, :, :, j] = _mask
-                else:
-                    if (key == 'wind_norm' and j == 0) or (key == 'wave_age' and i == 0):
-                        _tmpdic[key]['array'].append(_var)
-                        _tmpdic[key]['mask'].append(_mask)
-            handler.close()
-    # _tmpdic['wind_norm']['array'] = np.array(setlistwind, dtype='float')
-    # _tmpdic['wave_age']['array'] = np.array(setlistiwa, dtype='float')
-    ddict = {}
-    for key in listkey:
-        if key == 'fetch':
-            continue
-        ddict[key] = {}
-        ddict[key]['_FillValue'] = FILL_VALUE
-        if key in listdim:
-            if key in ('incidence', 'wind_direction'):
-                ddict[key]['array'] = _tmpdic[key]["array"]
-            else:
-                ddict[key]['array'] = np.stack(_tmpdic[key]["array"])
-        else:
-            ddict[key]['array'] = _tmpdic[key]["array"]
-            ddict[key]['array'][np.isnan(ddict[key]['array'])] = FILL_VALUE
-        for attrname in _tmpdic[key].keys():
-            if attrname == 'array' or attrname == 'mask':
+        for f in files:
+            match = pattern.search(f)
+            if not match:
                 continue
-            ddict[key][attrname] = _tmpdic[key][attrname]
-    ofid = netCDF4.Dataset(ofile, 'w')
-    for key in listdim:
-        _tmp = ofid.createDimension(key, len(ddict[key]['array']))
-    for key, value in metadata.items():
-        setattr(ofid, key, value)
-    for key in ddict.keys():
-        _var = ddict[key]['array']
-        _shape = _var.shape
-        if key in listdim:
-            odim = (key, )
-        else:
-            odim = ('wind_norm','wind_direction','incidence','wave_age')
-        if '_FillValue' in ddict[key].keys():
-            fv = ddict[key]['_FillValue']
-        else:
-            fv = False
-        _tmp = ofid.createVariable(key, _var.dtype, odim, fill_value=fv)
-        for k, v in ddict[key].items():
-            if k != 'array' and k != '_FillValue':
-                setattr(_tmp, k, v)
-        _tmp[:] = _var
-    if global_attr is not None:
-        set_global_attributes(ofid, list_params_lut, global_attr)
-    ofid.close()
+
+            wnd = float(match.group("wnd"))/10
+            iwa = float(match.group("iwa"))/100
+            ds  = xr.open_dataset(f)
+
+            # expand dims so we can concatenate later
+            ds = ds.expand_dims({
+                "wnd_speed": [wnd],
+                "iwa": [iwa]
+            })
+            
+            if 'grg' in ds:
+                if ds['inc'].ndim > 1:
+                    ds['inc'] = np.round(ds['inc'].sel(sat='S1').squeeze(), 4)
+                else:
+                    ds['inc'] = np.round(ds['inc'].values, 4)
+                ds = ds.swap_dims({'grg':'inc'})
+                ds = ds.drop_vars('grg')
+            else:
+                ds['inc'] = np.round(ds['inc'].values, 4)
+        
+            if 'bist_ang' in ds:
+                ds = ds.drop_vars('bist_ang')
+
+            if 'phi_s_me' in ds:
+                ds = ds.drop_vars('phi_s_me')
+                
+            if 'latitude' in ds:
+                ds = ds.drop_vars('latitude')
+            
+            if 'longitude' in ds:
+                ds = ds.drop_vars('longitude')
+            
+            if 'phi_r' in ds:
+                ds = ds.drop_vars('phi_r')
+                
+            if 'phi_s' in ds:
+                ds = ds.drop_vars('phi_s')
+        
+            datasets.append(ds)
+    
+    combined = xr.combine_by_coords(datasets, combine_attrs="drop_conflicts", join="outer")
+    
+    # Fix cutoff at 4 m/s
+    if 'cutoff' in combined:
+        slope = combined['cutoff'].sel(wnd_speed=6.0)-combined['cutoff'].sel(wnd_speed=5.0)
+        combined['cutoff'].loc[{'wnd_speed': 4.0}] = combined['cutoff'].sel(wnd_speed=5.0) - slope
+        
+    combined.to_netcdf(os.path.join(path,f"lut_{datestr}_companion{dau}km.nc"))
 
 def save_l1b(l1b, par, noise):
+    """Write selected L1b variables to the configured run directory.
+
+    Parameters
+    ----------
+    l1b : xarray.Dataset
+        Dataset containing simulated L1b variables and coordinates.
+    par : drama.io.cfg.ConfigFile
+        Configuration specifying variables, metadata, and output paths.
+    noise : int or bool
+        ``0`` writes noise-free products/intermediate data; ``1`` writes
+        products with simulated noise.
+
+    Returns
+    -------
+    None
+
+    The function selects requested L1b products, applies output metadata and
+    encoding, and writes NetCDF files.
+    """
     
     # -- Attributes
     l1_variables    = getattr(par,'l1_variables')
@@ -405,7 +385,7 @@ def save_l1b(l1b, par, noise):
     
     # Dop dataset
     if 'GDC' in l1_variables:        
-        vars_to_keep = ["dop", "std_dop", "wave_dop", "tsc_dop", "q", "fetch"]
+        vars_to_keep = ["dop", "xdop","std_dop", "wave_dop", "tsc_dop", "q", "fetch"]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         dop_out = l1b[list_to_keep]
         encoding = {
@@ -482,6 +462,23 @@ def save_l1b(l1b, par, noise):
         
 
 def save_l1c(l1c, par):
+    """Write selected L1c SAR-spectrum products to the run directory.
+
+    Parameters
+    ----------
+    l1c : xarray.Dataset
+        Dataset containing simulated co-spectra, cross-spectra, MACS, and
+        cutoff fields.
+    par : drama.io.cfg.ConfigFile
+        Configuration specifying requested products, metadata, and output paths.
+
+    Returns
+    -------
+    None
+
+    The function selects requested L1c products, adds run metadata, and writes
+    their NetCDF files.
+    """
     
     # -- Attributes
     l1_variables    = getattr(par,'l1_variables')
@@ -654,6 +651,23 @@ def save_l1c(l1c, par):
 
 
 def save_L2(data_out: dict, par):
+    """Write retrieved wind/current fields and optional residuals as L2 NetCDF.
+
+    Parameters
+    ----------
+    data_out : dict
+        L2 retrieval arrays, geolocation, run metadata, and any residual or
+        polarization-decomposition fields.
+    par : drama.io.cfg.ConfigFile
+        Inversion configuration containing output directory and save options.
+
+    Returns
+    -------
+    None
+
+    The function assembles the retrieval dictionary into an xarray dataset and
+    writes the run's L2 product under its ``L2`` directory.
+    """
     
     # -- Set the output path
     run_dir = getattr(par,'run_dir')
@@ -684,10 +698,11 @@ def save_L2(data_out: dict, par):
             'wnd_v': (('az','grg'),data_out['wnd_v']),
             'tsc_u': (('az','grg'),data_out['tsc_u']),
             'tsc_v': (('az','grg'),data_out['tsc_v']),
-            'tsc_u_no_wnd': (('az','grg'),data_out['tsc_u_no_wnd']),
-            'tsc_v_no_wnd': (('az','grg'),data_out['tsc_v_no_wnd']),
+            # 'tsc_u_no_wnd': (('az','grg'),data_out['tsc_u_no_wnd']),
+            # 'tsc_v_no_wnd': (('az','grg'),data_out['tsc_v_no_wnd']),
             'j1a': (('az','grg'),data_out['j1a']),
             'j1b': (('az','grg'),data_out['j1b']),
+            'j1c': (('az','grg'),data_out['j1c']),
             'j1d0': (('az','grg'),data_out['j1d0']),
         },
         coords={
@@ -705,8 +720,8 @@ def save_L2(data_out: dict, par):
         )
     )
     
-    if getattr(par,'pol') == 'dual':
-        l2_out['err_flag'] = (('az','grg'), data_out['err_flag'])
+    # if getattr(par,'pol') == 'dual':
+    #     l2_out['err_flag'] = (('az','grg'), data_out['err_flag'])
         
     if getattr(par,'save_residuals'):
         l2_res = xr.Dataset(  
@@ -714,8 +729,10 @@ def save_L2(data_out: dict, par):
                 'u0_err': (('az','grg'), data_out['u0_err']),
                 'v0_err': (('az','grg'), data_out['v0_err']),
                 'nrcs_err': (('az','grg','sat'), data_out['nrcs_err']),
+                'dop_err': (('az','grg','sat'), data_out['dop_err']),
                 'macs_err': (('az','grg','sat'), data_out['macs_err']),
                 'coff_err': (('az','grg','sat'), data_out['coff_err']),
+                'wave_dop': (('az','grg','sat'), data_out['wave_dop'])
             },
             coords={
                 "az": az, 
@@ -727,8 +744,29 @@ def save_L2(data_out: dict, par):
         l2_out['u0_err']    = l2_res['u0_err']
         l2_out['v0_err']    = l2_res['v0_err']
         l2_out['nrcs_err']  = l2_res['nrcs_err']
+        l2_out['dop_err']   = l2_res['dop_err']
         l2_out['macs_err']  = l2_res['macs_err']
         l2_out['coff_err']  = l2_res['coff_err']
+        l2_out['wave_dop']  = l2_res['wave_dop']
+
+    if getattr(par,'pol') == 'dual':
+        decomp = xr.Dataset(
+            data_vars={
+                'nrcs_bragg': (('az', 'grg', 'sat'), data_out['nrcs_MM_r']),
+                'nrcs_s': (('az', 'grg', 'sat'), data_out['nrcs_s']),
+                'nrcs_Mm': (('az', 'grg', 'sat'), data_out['nrcs_Mm']),
+                'wave_dop_dp': (('az', 'grg', 'sat'), data_out['wave_dop_dp']),
+            },
+            coords={
+                "az": az, 
+                "grg": grg, 
+                "sat": ['S1','HA','HB']
+            }
+        )
+        l2_out['nrcs_bragg']    = decomp['nrcs_bragg']
+        l2_out['nrcs_s']        = decomp['nrcs_s']
+        l2_out['nrcs_Mm']       = decomp['nrcs_Mm']
+        l2_out['wave_dop_dp']   = decomp['wave_dop_dp']
 
     # Filename pattern for output generated by this run
     pattern = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
@@ -739,6 +777,20 @@ def save_L2(data_out: dict, par):
     return
 
 def make_compressed_icsm(icsm):
+    """Reduce the storage size of an ICSM (SAR spectra) dataset.
+
+    Parameters
+    ----------
+    icsm : xarray.Dataset
+        SAR co- and cross-spectra on ``(az, grg, sat, pol, kx, ky)``.
+
+    Returns
+    -------
+    xarray.Dataset
+        Dataset restricted to ``kx >= 0``, which loses no information because
+        the spectra are conjugate-symmetric, with spectral variables rounded to
+        three significant digits.
+    """
 
     # Reduce the size of the ICSM product
     
@@ -770,3 +822,131 @@ def quantize_significant(x, sig=3):
         out[nonzero] = sign[nonzero] * np.round(mag[nonzero] * factor) / factor
 
     return out
+
+def _format_cfg_value(value, name):
+    """Format a value as text that ``drama.io.cfg.ConfigFile`` can read back.
+
+    Parameters
+    ----------
+    value : object
+        Value to format: None, bool, number, string, path, or a 1-D or two-row
+        list, tuple or array.
+    name : str
+        Parameter name, used in error messages.
+
+    Returns
+    -------
+    str
+        Text representation of ``value``.
+
+    Raises
+    ------
+    TypeError
+        If the type, or the element type of an array, is not supported.
+    ValueError
+        If a string contains unsupported characters or an array is empty or has
+        an unsupported shape.
+    """
+    if isinstance(value, os.PathLike):
+        value = os.fspath(value)
+    if isinstance(value, np.generic):
+        value = value.item()
+    if isinstance(value, np.ndarray):
+        if value.ndim > 2:
+            raise TypeError(
+                f"Cannot write {name}: arrays with more than 2 dimensions are unsupported."
+            )
+        value = value.tolist()
+
+    if value is None:
+        return "None"
+    if isinstance(value, bool):
+        return "True" if value else "False"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, str):
+        if not re.fullmatch(r"[ \w\s\\:.,/'\-\[\]]+", value):
+            raise ValueError(
+                f"Cannot write {name}: string contains characters unsupported by ConfigFile."
+            )
+        return value
+    if isinstance(value, (list, tuple)):
+        if not value:
+            raise ValueError(f"Cannot write {name}: empty arrays are unsupported by ConfigFile.")
+        if all(isinstance(item, str) for item in value):
+            for item in value:
+                if (
+                    not re.fullmatch(r"[ \w\s\\:.,/'\-\[\]]+", item)
+                    or "," in item
+                    or "'" in item
+                ):
+                    raise ValueError(f"Cannot write {name}: unsupported character in string array value.")
+            return "[" + ",".join(f"'{item}'" for item in value) + "]"
+        if all(isinstance(item, (list, tuple)) for item in value):
+            if len(value) != 2 or any(not row for row in value):
+                raise ValueError(
+                    f"Cannot write {name}: ConfigFile only supports 2-row numeric arrays."
+                )
+            if any(
+                not all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in row)
+                for row in value
+            ):
+                raise TypeError(f"Cannot write {name}: 2D arrays must contain numeric values.")
+            return "[" + ",".join(
+                "[" + ",".join(repr(item) for item in row) + "]" for row in value
+            ) + "]"
+        if all(isinstance(item, bool) for item in value):
+            return "[" + ",".join("True" if item else "False" for item in value) + "]"
+        if all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in value):
+            return "[" + ",".join(repr(item) for item in value) + "]"
+
+    raise TypeError(
+        f"Cannot write {name}: unsupported config value type {type(value).__name__}."
+    )
+
+
+def save_config(par, filename=None):
+    """Save a forward-model configuration alongside its run outputs.
+
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Configuration used for the forward-model run.
+    filename : str or os.PathLike, optional
+        Destination path. Defaults to ``<par.run_dir>/cfg/fwd_params.cfg``.
+
+    The configured mission file is copied to the same directory using its
+    original filename.
+    """
+    if filename is None:
+        run_dir = getattr(par, "run_dir", None)
+        if run_dir is None:
+            raise ValueError("par.run_dir must be set when filename is not provided.")
+        filename = os.path.join(run_dir, "cfg", "fwd_params.cfg")
+
+    filename = os.fspath(filename)
+    config_dir = os.path.dirname(os.path.abspath(filename))
+    mission_config = getattr(par, "mission_config_file", None)
+    if mission_config is None:
+        raise ValueError("par.mission_config_file must be set to save the mission config.")
+    mission_config = os.fspath(mission_config)
+    mission_copy = os.path.join(config_dir, 'mission_config.cfg')
+    if os.path.realpath(mission_copy) == os.path.realpath(filename):
+        raise ValueError("Mission config and forward config would have the same output path.")
+
+    os.makedirs(config_dir, exist_ok=True)
+    if os.path.realpath(mission_config) != os.path.realpath(mission_copy):
+        shutil.copy2(mission_config, mission_copy)
+
+    with open(filename, "w") as config_file:
+        for section in par.sections:
+            if section is par:
+                section_config = par
+            else:
+                config_file.write(f"[{section}]\n")
+                section_config = getattr(par, section)
+
+            for name in section_config.elements:
+                value = getattr(section_config, name)
+                config_file.write(f"{name} = {_format_cfg_value(value, name)}\n")
+            config_file.write("\n")

@@ -1,10 +1,11 @@
 import logging
 from collections import namedtuple
-from typing import Tuple, Optional
 import numpy as np
+from scipy.integrate import trapezoid
 from scipy.signal import convolve2d
-import numpy.typing as npt
 import xarray as xr
+from scipy.spatial import cKDTree
+import gc
 
 import stereoid.oceans.waves.wave_spectra as swave_spectra
 import stereoid.oceans.waves.spectral_conversions as spectral_conv
@@ -17,7 +18,15 @@ from stereoid.oceans.forward_models.wrappers import (
     interp_weights as griddata_step1,
     interpolate as griddata_step2,
 )
+from stereoid.oceans.scene_preparation import scene_tools
 import stereoid.oceans.visualization.wave_spectra_plot as wsplt
+
+import psutil
+import os
+import ctypes
+# libc = ctypes.CDLL("libc.so.6")
+
+process = psutil.Process(os.getpid())
 
 # Define logger level for debug purposes
 logger = logging.getLogger(__name__)
@@ -25,8 +34,51 @@ ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 G = 9.81
 
 
+def _trapezoid_weights(coordinates: np.ndarray) -> np.ndarray:
+    coordinates = np.asarray(coordinates)
+    if coordinates.ndim != 1 or coordinates.size < 2:
+        raise ValueError("at least two one-dimensional coordinates are required")
+
+    weights = np.empty_like(coordinates, dtype=float)
+    weights[0] = 0.5 * (coordinates[1] - coordinates[0])
+    weights[-1] = 0.5 * (coordinates[-1] - coordinates[-2])
+    weights[1:-1] = 0.5 * (coordinates[2:] - coordinates[:-2])
+    return weights
+
+
 def conv2(x, y, mode='same'):
     return np.rot90(convolve2d(np.rot90(x, 2), np.rot90(y, 2), mode=mode), 2)
+
+
+def _cap_merge_wavenumber(k_l, ws, margin: float = 0.9):
+    """Cap the long/short-wave merge wavenumber to the model's resolved range.
+
+    Beyond the highest wavenumber resolved by the WW3/SWAN frequency grid, the
+    long-wave spectrum collapses to zero (see SWAN2Polar), so merging there
+    would blend against spurious zero energy instead of real long-wave energy.
+    """
+    if ws is None or not hasattr(ws, "freq"):
+        return k_l
+    k_resolved_max = (2 * np.pi * np.max(ws.freq.values)) ** 2 / G
+    return np.minimum(k_l, margin * k_resolved_max)
+
+
+def _elfouhaily_long_wave_curvature(k, phi, u_10, phi_w, fetch):
+    """Parametric Elfouhaily long-wave curvature spectrum.
+
+    Used as a stable substitute for the WW3 long-wave spectrum, solely for
+    computing the wave-breaking fraction q, which is far more sensitive to
+    local discontinuities/noise in the long-wave spectrum than the rest of
+    the SAR spectrum computation.
+    """
+    kgrid, phigrid = np.meshgrid(k, phi)
+    deltaphi = np.angle(np.exp(1j * (phigrid - phi_w)))
+    S_elf = np.where(
+        kgrid > 0,
+        swave_spectra.DandP_spread(kgrid, deltaphi, u_10, fetch) * swave_spectra.elfouhaily(kgrid, u_10, fetch) / kgrid,
+        0,
+    )
+    return kgrid ** 4 * S_elf
 
 def run_partition_swan(par, partition: bool):
     if partition:
@@ -46,19 +98,24 @@ def run_partition_swan(par, partition: bool):
         logger.info('Finished reading SWAN spectra')
 
 def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> dict:
-    """Wavelengths and wave number on grids
-    Parameters:
-    -----------
-    lambda_min: float
-        Min wavelength value
-    lambda_max: float
-        Max wavelength value
-    n_k: int
-        Number of wavelength in the grid
+    """Create a logarithmic polar wavenumber grid from wavelength limits.
+
+    Parameters
+    ----------
+    lambda_min : float
+        Minimum wavelength in metres.
+    lambda_max : float
+        Maximum wavelength in metres.
+    n_k : int
+        Number of radial wavenumber samples.
+
     Returns
     -------
     dict
-       Dictionaryy with k_x, k_y, k, omega, phi, dks
+        Grid arrays with keys ``k``, ``omega``, ``phi``, ``dk``, and ``dphi``.
+
+    The grid spans the requested wavelength range and uses 72 evenly spaced
+    directions over a full circle.
     """
     k_min = 2 * np.pi / lambda_max  # minimum wave number
     k_max = 2 * np.pi / lambda_min  # should at least pass the Bragg wave
@@ -78,8 +135,7 @@ def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -> d
     dk = np.gradient(k)
     dphi = 2 * np.pi / nphi * np.ones(len(phi))
 
-    return {"k": k,
-            "omega": omega, "phi": phi, "dk": dk, "dphi": dphi}
+    return {"k": k, "omega": omega, "phi": phi, "dk": dk, "dphi": dphi}
 
 
 def wave_number_grids(lambda_min, lambda_max, n_k) -> dict:
@@ -108,7 +164,7 @@ def wave_number_grids(lambda_min, lambda_max, n_k) -> dict:
     # k_x[20:] = k_x[20:] * 1.015 ** np.arange(2, n_k - 20)
     # double sided spectrum
     k_x = np.append(np.append(-np.flip(k_x), 0), k_x)
-    dk = np.gradient(k_x, 1)
+    dk = _trapezoid_weights(k_x.ravel())
     # two-dimensionnal
     k_x = np.dot(np.ones((n_k * 2 + 1, 1)), k_x.reshape(1, n_k * 2 + 1))
     k_y = np.transpose(k_x)
@@ -122,8 +178,7 @@ def wave_number_grids(lambda_min, lambda_max, n_k) -> dict:
             "omega": omega, "phi": phi, "dks": dks}
 
 
-def wave_number_grids_sar(scene_size: int, dx: Optional[float] = 5,
-                          dy: Optional[float] = 5):
+def wave_number_grids_sar(scene_size, dx=5, dy=5):
     """
     Wave numbers for SAR spectra in a Cartesian grids (kx=cross,ky=along)
     Parameters:
@@ -147,11 +202,11 @@ def wave_number_grids_sar(scene_size: int, dx: Optional[float] = 5,
     kx = 2 * np.pi * np.fft.fftfreq(Nx, dx)
     ky = 2 * np.pi * np.fft.fftfreq(Ny, dy)
     
-    if np.min(kx) != np.max(kx):
+    if Nx % 2 == 0:
         idx = np.argmin(kx)
         kx = np.delete(kx,idx)
         Nx = len(kx)
-    if np.min(ky) != np.max(ky):
+    if Ny % 2 == 0:
         idx = np.argmin(ky)
         ky = np.delete(ky,idx)
         Ny = len(ky)
@@ -176,12 +231,32 @@ def wave_number_grids_sar(scene_size: int, dx: Optional[float] = 5,
             "omega": omega, "phi": phi, "dks": dks}
 
 
-def rotation_cutoff(HX_angles, wn_grid: dict
-                    ) -> Tuple[np.ndarray, np.ndarray]:
-    alpha_rot = np.arctan2(np.sin(HX_angles.bist_ang) * np.sin(HX_angles.inc_b),
-                              np.sin(HX_angles.inc_m) + np.cos(HX_angles.bist_ang) * np.sin(HX_angles.inc_b))
-    xy, uv = obs_tools.compute_rotation(alpha_rot, wn_grid)
-    vtx, wts = griddata_step1(xy, uv)
+def rotation_cutoff(HX_angles, wn_grid):
+    """Precompute interpolation weights for rotating a spectrum into the bistatic frame.
+
+    Parameters
+    ----------
+    HX_angles : ObsGeoAngles
+        Companion observation angles (``inc_m``, ``inc_b``, ``bist_ang``) in
+        radians.
+    wn_grid : dict
+        Cartesian wavenumber grid with ``k_x`` and ``k_y``.
+
+    Returns
+    -------
+    vtx : numpy.ndarray
+        Vertex indices of the enclosing Delaunay triangles.
+    wts : numpy.ndarray
+        Barycentric interpolation weights.
+
+    The rotation angle is that of the monostatic-equivalent frame of the
+    bistatic geometry. Use the outputs with ``wrappers.interpolate``.
+    """
+    alpha_rot   = np.arctan2(np.sin(HX_angles.bist_ang) * np.sin(HX_angles.inc_b),
+                             np.sin(HX_angles.inc_m) + np.cos(HX_angles.bist_ang) * np.sin(HX_angles.inc_b))
+    
+    xy, uv      = obs_tools.compute_rotation(alpha_rot, wn_grid)
+    vtx, wts    = griddata_step1(xy, uv)
     return vtx, wts
 
 
@@ -189,7 +264,7 @@ def compute_swh(grid_wn: dict) -> float:
     
     # FIXME: i think this grid is the SAR wn grid, not the wave spectrum
     dkx = grid_wn["k_x"][0, 1] - grid_wn["k_x"][0, 0]
-    dky = grid_wn["k_y"][1, 0] - grid_wn["k_x"][0, 0]
+    dky = grid_wn["k_y"][1, 0] - grid_wn["k_y"][0, 0]
     
     # PC: chamged Hs to m0
     m0 = np.sum(np.sum(grid_wn["S"] * dkx, axis=1) * dky, axis=0)
@@ -208,409 +283,343 @@ def compute_spec(
     SHP: list, 
     spec_type: str, 
     spec_model: str,
-    mod_transfer: dict, 
     ind: tuple, 
-    fetch: Optional[float] = 100e3,
-    swell: Optional[bool] = False,
-    short_wave_spec_type: Optional[str] = 'polar',
-    k_l: Optional[float] = None
+    fetch=0.0,
+    k_l=None
 ):
-    """
-    Compute spectrum
-    Parameters:
+    """Combine the local long- and short-wave contributions into a spectrum.
+
+    Parameters
     ----------
-    ws: wavespectrum
-        Wavespectrum from model or None 
-    wn: dict
-        Wave number grid for the SAR computation
-    model: dict
-        Input OGCM model (wnd_norm, wnd_dir, wnd_anomaly, dudx, dvdx, dudy,
-                          dvdy)
-    SHP: list
-        model shape
-    spec_type: str
-       spec_type (SWAN_noneq or Elf_noneq or LUT)
-    mod_transfer: dict
-        Transfer function (ux, vx, uy, vy)
-    ind: list
-        indice i, j in the model 
-    fetch = 100e3: float
-        fetch distance in m
-    swell = False: bool
-        Set if Swell should be computed
-    k_l = None: float
-        Separating wave number for merging the long and short wave spectra.
-    Returns:
+    ws : xarray.Dataset or None
+        Long-wave spectrum dataset, or ``None`` for spectrum models that do
+        not use external wave spectra.
+    wn : dict
+        Wavenumber grid and associated coordinates.
+    model : dict
+        Scene fields, including local wind and current gradients.
+    SHP : sequence[int]
+        Two-dimensional scene shape.
+    spec_type : str
+        Spectral model selection, such as ``SWAN_noneq`` or ``LUT``.
+    spec_model : str
+        Source of the long-wave spectrum (for example, SWAN or WW3).
+    mod_transfer : dict
+        Short-wave modulation transfer functions.
+    ind : tuple[int, int]
+        Azimuth and range index of the local scene pixel.
+    fetch : float, optional
+        Local fetch length in metres.
+    swell : bool, optional
+        Whether to include a separately modelled swell contribution.
+    short_wave_spec_type : str, optional
+        Short-wave spectral coordinate representation.
+    k_l : float, optional
+        Wavenumber separating long- and short-wave spectra.
+
+    Returns
     -------
-    [float, float]
-        B, S
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray or None, float]
+        Saturation spectrum, elevation spectrum, optional alternate spectrum
+        used to estimate the wave-breaking fraction, and peak wavenumber.
+
+    The function converts the selected long-wave input, builds the short-wave
+    component, and merges them according to the chosen spectral model.
     """
     
     # Local wind
-    # nwnd_mean = np.mean(model["wnd_norm"])
-    # wnd_dir_mean = np.mean(model["wnd_dir_mean"])
-    i, j = ind
-    nwnd_local = model["wnd_norm"][i, j]
-    rwnd_dir = model["wnd_dir"][i, j]
-    
-    # long-wave spectrum
-    # I think this should work, but be careful
-    # TO DO check
-    
-    Kudry = swave_spectra.Kudry_spec
-    Kudry_polar = swave_spectra.Kudry_spec_polar
-    if spec_type == "SWAN_noneq" or spec_type == "Elf_noneq" or spec_type == "WW3":
+    i, j        = ind
+    nwnd_local  = model["wnd_norm"][i, j]
+    rwnd_dir    = model["wnd_dir"][i, j]
+    B_q         = None  # alternate merged spectrum, used only for the wave-breaking fraction q for WW3
+    S_lw        = 0.0
+    B_lw        = 0.0
+
+    if spec_type in ("SWAN_noneq", "Elf_noneq", "WW3"):
         if ws is None:
             S_lw = 0  # this is going to screw us
             print("SWAN wave spectrum not found!")
+
         elif spec_model == "WW3":
-            # ws_dir = 90 - (ws.dir - 180)
-            # ws_dir = (270 - ws.dir) % 360
             ws = ws.assign_coords({"dir": (270 - ws.dir) % 360})
             ws = ws.sortby("dir")
             ws_dir = ws.dir
             if 'lat' in ws.dims:
                 E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
             elif 'lat' in ws.coords:
-                E = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
+                interp = SpectralInterpolator(ws, k=3)
+                E = interp(model['lat'][i, j].item(),model['lon'][i, j].item())
             else:
                 raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
-            
+
             # wsplt.plot_polar_efth(ws,lat=model['lat'][i, j],lon=model['lon'][i, j],figsize=(8,6), rad_lims=(0,0.9), plotVec=rwnd_dir)
-            
+
             if np.any(np.isnan(E)):
                 S_lw = np.nan * np.ones((len(wn["phi"]),len(wn["k"])))
-                # B_lw = np.nan * np.ones((len(wn["phi"]),len(wn["k"])))
+
             else:
-                if short_wave_spec_type == 'polar':
-                    S_lw = spectral_conv.SWAN2Polar(E, ws.freq.values, ws_dir.values, wn["k"], wn["phi"])
-                else:
-                    S_lw = spectral_conv.SWAN2Cartesian(E, ws.freq.values, ws_dir.values, wn["k_x"], wn["k_y"], wn["dks"])
+                S_lw = spectral_conv.SWAN2Polar(E, ws.freq.values, ws_dir.values, wn["k"], wn["phi"])
         else:
-            ws_dir = 90 - (ws.dir - 180)
+            ws_dir = (90 - (ws.dir - 180)) % 360
             E = ws.efth[0, j + i * SHP[1], :, :]
             E = np.array(E.values)
-            if short_wave_spec_type == 'polar':
-                S_lw = spectral_conv.SWAN2Polar(
-                    E, ws.freq.values, ws_dir.values, wn["k"], wn["phi"]
-                )
-            else:
-                S_lw = spectral_conv.SWAN2Cartesian(
-                    E, ws.freq.values, ws_dir.values, wn["k_x"], wn["k_y"], wn["dks"]
-                )
+            S_lw = spectral_conv.SWAN2Polar(E, ws.freq.values, ws_dir.values, wn["k"], wn["phi"])
+        
         B_lw = wn["k"] ** 4 * S_lw
-    
-    
 
-    if swell is True:
-        logger.info("Warning swell currently not added to wave " "spectrum!")
+    # short-wave spectrum
+    if spec_type in ("SWAN_noneq", "WW3"):
+        # here we create a local short-wave spectrum
+        # it requies local wind speed and direction the non-equilibrium part for the energy balance comes from long waves
+        
+        # Wind-sea partition by wave age: a component is local (wind sea) if its
+        # phase speed is below 1.3 * the local wind speed, regardless of direction,
+        # so seas generated under a recently shifted wind are kept. Only fast,
+        # non-local swell is excluded.
+        # Based on Hansson & Phillips 2001 with directional requirement relaxed.
+        k_temp, _   = np.meshgrid(wn["k"], wn["phi"])
+        c_phase     = np.sqrt(9.81 / k_temp)
+        wind_sea    = c_phase < 1.3 * nwnd_local
+        S_ws        = np.where(wind_sea & np.isfinite(S_lw), S_lw, 0.0)
+        
+        if np.any(S_ws > 0):
+            # This finds the peak in the directional spectrum
+            k_p_0 = k_temp.ravel()[np.argmax(S_ws)]
+            
+            # This finds the peak in the integrated spectrum
+            # Sk_ws = trapezoid(S_ws, wn['phi'], axis=0)
+            # I_kp = np.argmax(Sk_ws)
+            # k_p_0 = wn['k'][I_kp]
+            
+        else:
+            # no wind sea found (e.g. very low wind): fall back to the full spectrum
+            k_p_0 = k_temp.ravel()[np.nanargmax(S_lw)] 
+            if not np.any(np.isfinite(S_lw)):
+                print('Warning: no k_p could not be found. Using Elfouhaily spectrum.')
+                Omega_c     = 0.84
+                k_0         = 9.81 / model['wnd_norm'][i,j] ** 2
+                k_p_elf     = k_0 * Omega_c ** 2
+                k_p_0       = k_p_elf
+        
+        # Do not allow peak wavelength < 10 m
+        k_p     = np.min((k_p_0, 2*np.pi/10 )) 
+        
+        Bm, B_neq, B_w, B_pc = swave_spectra.Kudry_spec_polar(
+            wn["k"], 
+            wn["phi"], 
+            nwnd_local, 
+            0, # Make sure fetch is not used
+            rwnd_dir, 
+            S=S_lw, # type:ignore
+            k_cut=k_l,
+            k_p=k_p
+        )
 
-    # if np.any(np.isnan(S_lw)):
-    #     B = np.nan * np.ones((len(wn["phi"]),len(wn["k"])))
-    #     S = np.nan * np.ones((len(wn["phi"]),len(wn["k"])))
-    
-    else:
-        # short-wave spectrum
-        if spec_type == "SWAN_noneq" or spec_type == "WW3":
-            # here we create a local short-wave spectrum which is not altered by
-            # currents
-            # it requies local wind speed and direction
-            # the non-equilibrium part for the energy balance comes from SWAN's
-            # long waves
-            if short_wave_spec_type == 'polar':
-                Bm, B_neq, B_w, B_pc = Kudry_polar(
-                    wn["k"], wn["phi"], nwnd_local, 0, rwnd_dir, S=S_lw, k_cut=k_l
-                )
-            else:
-                Bm, B_neq, B_eq, I_swpc = Kudry(
-                    wn["k_x"], wn["k_y"], nwnd_local, 0, rwnd_dir, wn["dks"], S=S_lw, k_cut=k_l
-            )   
+        Sm = np.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
+        Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
+            Sm, 
+            wn["k"], 
+            wn["phi"], 
+            nwnd_local, 
+            k_p, 
+            m_star=0.9
+        )
+        Tw = 0
+        mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
 
-            # FIXME: we simply override the transfer functions for now
-            # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
-            Sm = np.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
-            if np.mean(mod_transfer["ux"]) != 0: # not sure why we needed this
-                if short_wave_spec_type == 'polar':
-                    Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
-                        Sm, wn["k"], wn["phi"], nwnd_local, fetch, m_star=0.9
-                    )
-                    # FIXME: wind transfer functions set to zero (not used anyway)
-                    Tw = 0
+        # the effects of currents on the short waves are captured using
+        # transfer functions
+        # the transfer functions do not consider relaxation,
+        # so only apply this to short waves
+        Nm = np.where(wn["k"] > 0, wn["omega"] / wn["k"] * Sm, 0)
+        dN = (
+              mod_transfer["ux"] * model["dudx"][i, j]
+            + mod_transfer["vx"] * model["dvdx"][i, j]
+            + mod_transfer["uy"] * model["dudy"][i, j]
+            + mod_transfer["vy"] * model["dvdy"][i, j]
+        )
+        # wave action after current
+        N = Nm + dN
+        # curvature after current
+        B_sw = np.where(wn["k"] > 0, N / wn["omega"] * wn["k"] * wn["k"] ** 4, 0)
+        B_sw[B_sw < 0] = 0
 
-                else:
-                    Tux, Tvx, Tuy, Tvy = hr_var.Rascle2017_currents(
-                    Sm, wn["k_x"], wn["k_y"], nwnd_local, fetch, m_star = 0.9
-                    )
-                    Tw = hr_var.Johannessen2005_wind(
-                    wn["k_x"], wn["k_y"], nwnd_local, rwnd_dir, m_star = 0.9
-                    )
+        # Merge long and short wave spectra
+        # k_l is the locus of the spectral merge
+        if k_l is None: 
+            k_l = 10*k_p
+            if spec_type == 'WW3':
+                margin = 0.9
+                k_l = _cap_merge_wavenumber(k_l, ws, margin=margin)
+        
+        B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
 
-                mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
+        # for WW3 q only: swap the WW3 long-wave spectrum for a parametric
+        # Elfouhaily one, since q is far more sensitive to noise/artifacts
+        # in the long-wave spectrum than the rest of the pipeline
+        if spec_model == "WW3":
+            fetch       = swave_spectra.fetch_from_kp(k_p,nwnd_local)
+            B_lw_elf    = _elfouhaily_long_wave_curvature(wn["k"], wn["phi"], nwnd_local, rwnd_dir, fetch)
+            B_q         = swave_spectra.merge_spectra_polar(B_lw_elf, B_sw, wn["k"], wn["phi"], k_l)
 
-            # the effects of currents on the short waves are captured using
-            # transfer functions
-            # the transfer functions do not consider relaxation,
-            # so only apply this to short waves
-            Nm = np.where(wn["k"] > 0, wn["omega"] / wn["k"] * Sm, 0)
-            dN = (
-                  mod_transfer["ux"] * model["dudx"][i, j]
+    elif spec_type == 'Elf_noneq':
+        # FIXME we don't need these two variables if we are not going to use dB
+        # wnd_anomaly = model["wnd_anomaly"][i, j]
+        # wnd_transfer = mod_transfer["wnd"]
+
+        # this creates a mean Kudry spectrum using local wind speed
+        # and direction
+        # the non-equilibrium part of the spectrum comes from a mean
+        # Elfouhaily spectrum
+
+        # Compute k_p based on non-directional (1D) spectrum
+        # Prevents peak from swell being identified as max
+        Sk_lw = trapezoid(S_lw, wn['phi'], axis=0)
+        I_kp = np.argmax(Sk_lw)
+        k_p_0 = wn['k'][I_kp]
+
+        # Compute kp based on Elfouhaily fully developed spectrum.
+        # Inverse wave age (fully developed)
+        Omega_c = 0.84
+        k_0 = 9.81 / model['wnd_norm'][i,j] ** 2
+        # Wave phase speed (assumes deep water)
+        k_p_elf = k_0 * Omega_c ** 2
+
+        # If kp_elf > k_p_0, swell is likely present
+        # If kp_elf < k_p_0, sea state is not fully developed
+        k_p = np.max([k_p_0,k_p_elf])
+        # do not allow peak wavelength to drop below 10 m
+        k_p = np.min((k_p, 2*np.pi/10 ))
+        
+        Bm, B_neq, B_w, B_pc = swave_spectra.Kudry_spec_polar(
+            wn["k"], 
+            wn["phi"], 
+            nwnd_local, 
+            fetch, 
+            rwnd_dir, 
+            k_cut=k_l
+        )
+
+        Sm = np.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
+        Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
+            Sm, 
+            wn["k"], 
+            wn["phi"], 
+            nwnd_local, 
+            k_p, 
+            m_star=0.9
+        )
+        Tw = 0
+        mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
+
+        # the effects of currents and wind anomalies on the short waves
+        # are captured using transfer functions
+        # the transfer functions do not consider relaxation,
+        # so only apply this to short waves
+        Nm = np.where(wn["k"] > 0, wn["omega"] / wn["k"] * Sm, 0)
+        dN = (
+                mod_transfer["ux"] * model["dudx"][i, j]
                 + mod_transfer["vx"] * model["dvdx"][i, j]
                 + mod_transfer["uy"] * model["dudy"][i, j]
                 + mod_transfer["vy"] * model["dvdy"][i, j]
-            )
-            # wave action after current
-            N = Nm + dN
-            # curvature after current
-            B_sw = np.where(wn["k"] > 0, N / wn["omega"] * wn["k"] * wn["k"] ** 4, 0)
-            B_sw[B_sw < 0] = 0
+        )
+        # alternations from the wind
+        # this is a strange, because it has no direction,
+        # but it appears to work (Kudry2005)
+        # FIXME currently we have dB off
+        # dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
+        N = Nm + dN  # wave action after current
+        # curvature after current + wind
+        # FIXME Wind transfer function off. To be consistent use 20km * 20km
+        # average wind speed and direction in line 225 and turn wind transfer
+        # function on.
+        B_sw = np.where(wn["k"] > 0, N / wn["omega"] * wn["k"] * wn["k"] ** 4, 0)  # + dB
+        B_sw[B_sw < 0] = 0
 
-            # the long waves of SWAN are merged with the short waves
-            # FIXME: these if-statements are a bit excessive, shorten
-            # I_kp = np.argmax(S_lw)
-            if short_wave_spec_type == 'polar':
-                # # this is a bit ugly
-                # k_temp, phi_temp = np.meshgrid(wn["k"], wn["phi"])
-                # k_p=k_temp.ravel()[I_kp]
-                
-                # Compute k_p based on non-directional (1D) spectrum
-                # Prevents peak from swell being identified as max
-                Sk_lw = np.trapz(S_lw, wn['phi'], axis=0)
-                I_kp = np.argmax(Sk_lw)
-                k_p_0 = wn['k'][I_kp]
-                
-                # Compute kp based on Elfouhaily fully developed spectrum. 
-                # Inverse wave age (fully developed)
-                Omega_c = 0.84
-                k_0 = 9.81 / model['wnd_norm'][i,j] ** 2
-                # Wave phase speed (assumes deep water)
-                k_p_elf = k_0 * Omega_c ** 2
-                
-                # If kp_elf > k_p_0, swell is likely present
-                # If kp_elf < k_p_0, sea state is not fully developed
-                k_p = np.max([k_p_0,k_p_elf])
-                
-                # if k_p < 2*np.pi/60:
-                #     print('Warning: Peak wavelength is over 60m, likely caused by swell. Trying again in sub-60m regime.')
-                #     # Make everything longer than 60 m zero to be safe
-                #     Sk_lw = np.where(wn["k"] > 2*np.pi/60, Sk_lw, 0.0)
-                #     I_kp = np.argmax(Sk_lw)
-                #     k_p = wn['k'][I_kp]
-                
-                # do not allow peak wavelength to drop below 10 m
-                k_p=np.min((k_p, 2*np.pi/10 ))
-                
-                k_l = 10*k_p # default
-                # k_l = 4*k_p
-                
-                # if 2*np.pi/k_p < 50:
-                #     # k_l = 10 * k_p
-                #      k_l = 5 * k_p
-                # else:
-                #     k_l = 5 * k_p
-                    
-                B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"],k_l)
-                
-            else:
-                # not really sure why we are still computing this, 'k' is available
-                k_p = np.sqrt(
-                    wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
-                )
-                k_p=np.min((k_p, 2*np.pi/10 )) # do not allow peak wavelength to drop below 10 m
-                
-                if 2*np.pi/k_p < 50:
-                    k_l = 10 * k_p
-                else:
-                    k_l = 5 * k_p
-                
-                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"],k_l)
+        if k_l is None:
+            k_l = 10 * k_p
+            k_l = _cap_merge_wavenumber(k_l, ws)
 
-        elif spec_type == 'Elf_noneq':
-            # FIXME we don't need these two variables if we are not going to use dB
-            # wnd_anomaly = model["wnd_anomaly"][i, j]
-            # wnd_transfer = mod_transfer["wnd"]
+        B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
 
-            # this creates a mean Kudry spectrum using local wind speed
-            # and direction
-            # the non-equilibrium part of the spectrum comes from a mean
-            # Elfouhaily spectrum
-            if short_wave_spec_type == 'polar':
-                Bm, B_neq, B_w, B_pc = Kudry_polar(
-                    wn["k"], wn["phi"], nwnd_local, fetch, rwnd_dir, k_cut=k_l
-                )
-            else:
-                Bm, B_neq, B_eq, I_swpc = Kudry(
-                    wn["k_x"], wn["k_y"], nwnd_local, fetch, rwnd_dir, wn["dks"], k_cut=k_l
-                )
 
-            # FIXME: we simply override the transfer functions for now
-            # the if-statement ensures the mod-transfers are not overriden for the wave spectra, which we forced to be zero
-            Sm = np.where(wn["k"] > 0, Bm * wn["k"] ** -4, 0)
-            if np.mean(mod_transfer["ux"]) != 0:
-                if short_wave_spec_type == 'polar':
-                    Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
-                        Sm, wn["k"], wn["phi"], nwnd_local, fetch, m_star=0.9
-                    )
-                    # FIXME: wind transfer functions set to zero (not used anyway)
-                    Tw = 0
+    else:
+        # this creates a Kudry spectrum using LUT wind speed, direction
+        # and fetch
+        # the non-equilibrium part of the spectrum comes from an Elfouhaily
+        # spectrum
 
-                else:
-                    Tux, Tvx, Tuy, Tvy = hr_var.Rascle2017_currents(
-                        Sm, wn["k_x"], wn["k_y"], nwnd_local, fetch, m_star=0.9
-                    )
-                    Tw = hr_var.Johannessen2005_wind(
-                        wn["k_x"], wn["k_y"], nwnd_local, rwnd_dir, m_star=0.9
-                    )
-                mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
+        Bm, B_neq, B_w, B_pc = swave_spectra.Kudry_spec_polar(
+            wn["k"], 
+            wn["phi"], 
+            nwnd_local, 
+            fetch, 
+            rwnd_dir, 
+            k_cut=k_l
+        )
 
-            # the effects of currents and wind anomalies on the short waves
-            # are captured using transfer functions
-            # the transfer functions do not consider relaxation,
-            # so only apply this to short waves
-            Nm = np.where(wn["k"] > 0, wn["omega"] / wn["k"] * Sm, 0)
-            dN = (
-                    mod_transfer["ux"] * model["dudx"][i, j]
-                    + mod_transfer["vx"] * model["dvdx"][i, j]
-                    + mod_transfer["uy"] * model["dudy"][i, j]
-                    + mod_transfer["vy"] * model["dvdy"][i, j]
-            )
-            # alternations from the wind
-            # this is a strange, because it has no direction,
-            # but it appears to work (Kudry2005)
-            # FIXME currently we have dB off
-            # dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
-            N = Nm + dN  # wave action after current
-            # curvature after current + wind
-            # FIXME Wind transfer function off. To be consistent use 20km * 20km
-            # average wind speed and direction in line 225 and turn wind transfer
-            # function on.
-            B_sw = np.where(wn["k"] > 0, N / wn["omega"] * wn["k"] * wn["k"] ** 4, 0)  # + dB
-            B_sw[B_sw < 0] = 0
+        B = Bm * 1.0
+        k_p = swave_spectra.spec_peak(nwnd_local, fetch)
 
-            # the long waves of SWAN are merged with the short waves
-            # I_kp = np.argmax(S_lw)
-            if short_wave_spec_type == 'polar':
-                # this is a bit ugly
-                # k_temp, phi_temp = np.meshgrid(wn["k"], wn["phi"])
-                # k_p = k_temp.ravel()[I_kp]
-                
-                # Compute k_p based on non-directional (1D) spectrum
-                # Prevents peak from swell being identified as max
-                Sk_lw = np.trapz(S_lw, wn['phi'], axis=0)
-                I_kp = np.argmax(Sk_lw)
-                k_p_0 = wn['k'][I_kp]
-                
-                # Compute kp based on Elfouhaily fully developed spectrum. 
-                # Inverse wave age (fully developed)
-                Omega_c = 0.84
-                k_0 = 9.81 / model['wnd_norm'][i,j] ** 2
-                # Wave phase speed (assumes deep water)
-                k_p_elf = k_0 * Omega_c ** 2
-                
-                # If kp_elf > k_p_0, swell is likely present
-                # If kp_elf < k_p_0, sea state is not fully developed
-                k_p = np.max([k_p_0,k_p_elf])
-                
-                k_p=np.min((k_p, 2*np.pi/10 )) # do not allow peak wavelength to drop below 10 m
-                
-                if 2*np.pi/k_p < 50:
-                    k_l = 10 * k_p
-                else:
-                    k_l = 5 * k_p
-                    
-                B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
-            
-            else:
-                # not really sure why we are still computing this, 'k' is available
-                k_p = np.sqrt(
-                    wn["k_x"].ravel()[I_kp] ** 2 + wn["k_y"].ravel()[I_kp] ** 2
-                )
-                k_p=np.min((k_p, 2*np.pi/10 )) # do not allow peak wavelength to drop below 10 m
-                 
-                if 2*np.pi/k_p < 50:
-                    k_l = 10 * k_p
-                else:
-                    k_l = 5 * k_p
-                    
-                B = swave_spectra.merge_spectra(B_lw, B_sw, wn["k_x"], wn["k_y"], k_l)
-        else:
-            # this creates a Kudry spectrum using LUT wind speed, direction
-            # and fetch
-            # the non-equilibrium part of the spectrum comes from an Elfouhaily
-            # spectrum
+    S = np.where(B > 0, wn["k"] ** -4 * B, 0)
 
-            if short_wave_spec_type == 'polar':
-                Bm, B_neq, B_w, B_pc = Kudry_polar(
-                    wn["k"], wn["phi"], nwnd_local, fetch, rwnd_dir, k_cut=k_l
-                )
-            else:
-                Bm, B_neq, B_eq, I_swpc = Kudry(
-                    wn["k_x"], wn["k_y"], nwnd_local, fetch, rwnd_dir, wn["dks"], k_cut=k_l
-                )
-            B = Bm * 1.0
+    # S_q is only set (non-None) for the WW3 branch; callers should fall back
+    # to S when S_q is None (i.e. q is computed the regular way)
+    S_q = np.where(B_q > 0, wn["k"] ** -4 * B_q, 0) if B_q is not None else None
 
-        S = np.where(B > 0, wn["k"] ** -4 * B, 0)
-        
     # wsplt.plot_polar_spec(B_lw, wn['k'], wn['phi'], rad_lims=(0,2), vmin=0, vmax=0.0035, k_l=k_p, style=None, title='long-wave curvature spectrum (wavenumber, trig)')
     # wsplt.plot_polar_spec(B_sw, wn['k'], wn['phi'], rad_lims=(0,1250), vmin=0, vmax=0.01, style=None, title='short-wave curvature spectrum (wavenumber, trig)')
     # wsplt.plot_polar_spec(B, wn['k'], wn['phi'], rad_lims=(0,1250), vmin=0, vmax=0.01, style=None, title='merged curvature spectrum (wavenumber, trig)')
     # wsplt.plot_polar_spec(np.log10(S), wn['k'], wn['phi'], title='merged wave spectrum (wavenumber, trig)')
     # wsplt.plot_wavenumber_spectra(S, wn['k'], wn['phi'],k_p=k_p)
-    # wsplt.plot_wave_breaking(S, k[0,:], phi[:,0], nwnd_local)
-    
-    return B, S
+    # wsplt.plot_wave_breaking(S,  wn['k'], wn['phi'], nwnd_local)
+    # wsplt.plot_merged_spec(B,B_lw,B_sw,k_p,wn['k'], wn['phi'])
+
+    return B, S, S_q, k_p
 
 
 def make_SAR_spectra(
     ws,
     model,
     obs_geo_trio,
-    mod_transfer,
     wn,
     par,
-    k_r, 
+    k_r,
+    fetch = None, 
     progress_bar = True,
 ):
-    """
-    Compute co-spectrum and cross spectrum, imacs and cut-off
-    Parameters:
+    """Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.
+
+    Parameters
     ----------
-    ws: wavespectrum
-        Wavespectrum from model or None 
-    model: dict
-        Input OGCM model (wnd_norm, wnd_dir, wnd_anomaly, dudx, dvdx, dudy,
-                          dvdy)
-    obs_geo_trio: ObsGeoTrio
-        Geometry angles
-    mod_transfer: dict
-        Transfer function (ux, vx, uy, vy)
-    wn: dict
-        Wave number grid for the SAR computation
-    spec_samp: list
-        Sub sampling for spectrum computation (int, int)
-    lambda_max: float
-        Max wavelength for SAR spectrum computation
-    n: int
-        Number of wavelength for the SAr spectrum
-    pol = 'V': str
-        Polarization labeling for Sentinel
-    rxpol = "mM": str
-        Polarization for companion
-    spec_type = "SWAN_noneq": str
-       spec_type (SWAN_noneq or LUT)
-    fetch = 100e3: float
-        fetch distance in m
-    noise = True: bool
-        Computation of noise
-    k_l = None: float
-        Separating wave number for merging the long and short wave spectra.
-    swell = False: bool
-        Set if Swell should be computed
-    progress_bar = True: bool
-        Activate or deactivate progress bar
-    Returns:
+    ws : xarray.Dataset or None
+        Long-wave spectrum dataset, or ``None`` for parameterized models.
+    model : dict
+        Prepared scene fields, including winds, currents, and gradients.
+    obs_geo_trio : ObsGeoTrio
+        Sentinel-1 and companion observation geometries.
+    mod_transfer : dict
+        Short-wave modulation transfer functions.
+    wn : dict
+        Wavenumber grid for the SAR spectrum calculation.
+    par : drama.io.cfg.ConfigFile
+        Configuration containing sampling, polarization, spectral, and noise
+        settings.
+    k_r : float
+        Radar wavenumber in radians per metre.
+    fetch : float, optional
+        Fetch length override; defaults to the value in ``par``.
+    progress_bar : bool, default=True
+        Whether to show progress during the scene calculation.
+
+    Returns
     -------
-    [dict, dict, dict, dict, array]
-        Cospectra, Cross-spectra, imacs, cut-off, incidence
+    xarray.Dataset
+        Dataset containing the requested complex co-/cross-spectra, MACS,
+        cutoff, and associated coordinates.
+
+    The function samples the scene, evaluates local wave spectra and radar
+    transfer functions, and assembles the L1c outputs.
     """
     
     spec_samp   = getattr(par,'spec_samp')
@@ -618,45 +627,25 @@ def make_SAR_spectra(
     n           = getattr(par,'SAR_spectra_looks')
     pol         = getattr(par,'txpol')
     rxpol       = getattr(par,'rxpolbase')
-    swell       = getattr(par,'swell')
     spec_type   = getattr(par,'spec_type_imacs_cutoff')
     spec_model  = getattr(par,'spec_model')
-    fetch       = getattr(par,'fetch')
     k_l         = getattr(par,'k_l')
     noise       = getattr(par,'SAR_spectra_noise')
-    sizeaz      = getattr(par,'sizeaz')
-    sizer       = getattr(par,'sizer')
+    model_shp   = model["wnd_norm"].shape
     
-    # FIXME: add to param file
-    short_wave_spec_type = 'polar'
-
-    model_shp = model["wnd_norm"].shape
-    
-    # we will take low-pass filtered input grids to compute the spectra
-    # FIXME: we assume that for real scenes spec_samp is never 1, but for the LUT it is. You do not want any filtering applied for the LUT.
-    if spec_samp[0] != 1: # this lives under the assumption that both directions it is not 1
-        # FIXME: if spec_samp is even, we have 1 row/column overlap between successive spectra
-        L0 = spec_samp[0]
-        L1 = spec_samp[1]
-        if np.mod(spec_samp[0],2) == 0:
-            L0=L0+1
-        if np.mod(spec_samp[1],2) == 0:
-            L1=L1+1
-        fi = np.ones((L0, L1)) / L0 / L1
-        w_x = np.cos(model["wnd_dir"]) * model["wnd_norm"]
-        w_y = np.sin(model["wnd_dir"]) * model["wnd_norm"]
-        w_x = conv2(w_x, fi, 'same')
-        w_y = conv2(w_y, fi, 'same')
-
-        # filter wind
-        model["wnd_norm"] = np.sqrt(w_x ** 2 + w_y ** 2)
-        model["wnd_dir"] = np.arctan2(w_y, w_x)
+    # Low-pass filter the input grids to compute the spectra (NaN-aware, so masked
+    # pixels neither spread NaNs nor get filled). Not applied for the LUT (spec_samp = 1).
+    valid_scene = np.isfinite(model["wnd_norm"])
+    if spec_samp[0] != 1 or spec_samp[1] != 1:
+        sigma = (spec_samp[0] / 3, spec_samp[1] / 3)
+        w_x = tools.nan_gaussian_filter(model["wnd_norm"] * np.cos(model["wnd_dir"]), sigma=sigma, axes=(0, 1))
+        w_y = tools.nan_gaussian_filter(model["wnd_norm"] * np.sin(model["wnd_dir"]), sigma=sigma, axes=(0, 1))
+        model["wnd_norm"] = np.where(valid_scene, np.sqrt(w_x ** 2 + w_y ** 2), np.nan)
+        model["wnd_dir"] = np.where(valid_scene, np.arctan2(w_y, w_x), np.nan)
 
         # filter current gradients
-        model["dudy"]=conv2(model["dudy"], fi, 'same')
-        model["dudx"]=conv2(model["dudx"], fi, 'same')
-        model["dvdy"]=conv2(model["dvdy"], fi, 'same')
-        model["dvdx"]=conv2(model["dvdx"], fi, 'same')
+        for key in ("dudy", "dudx", "dvdy", "dvdx"):
+            model[key] = tools.nan_gaussian_filter(model[key], sigma=sigma, axes=(0, 1))
 
     # set modulation transfer functions to zero
     # effectively we ignore the effect of currents on the transfer functions
@@ -669,7 +658,14 @@ def make_SAR_spectra(
     rxpol, polbase = obs_tools.set_polarization(rxpol)
     
     # compute one SAR spectrum per [spec_samp] km x [spec_samp] km
-    wn_grid = wave_number_grids_sar(lambda_max)
+    mode = getattr(par, 'mode')
+    if mode in ('WV', 'WM'):
+        dx, dy = 5, 5
+    elif mode == 'IWS':
+        dx, dy = 5, 20
+    else:
+        raise ValueError(f"Unsupported SAR mode: {mode}")
+    wn_grid = wave_number_grids_sar(lambda_max, dx=dx, dy=dy)
     kshp = wn_grid["k"].shape
     
     # az and grg grid for averaged spectra
@@ -677,14 +673,12 @@ def make_SAR_spectra(
     grg     = model['grg']
     daz     = az[1]-az[0]
     dgrg    = grg[1]-grg[0]
-    # az_ds   = np.arange(sizeaz[0], sizeaz[1], spec_samp[0]*daz) + spec_samp[0]*daz/2
-    # grg_ds  = np.arange(sizer[0], sizer[1], spec_samp[1]*dgrg) + spec_samp[1]*dgrg/2
     az_ds   = az[::spec_samp[0]] + spec_samp[0]*daz/2
     grg_ds  = grg[::spec_samp[1]] + spec_samp[1]*dgrg/2
     mshp    = (az_ds.shape[0], grg_ds.shape[0])
     
     incidence = np.stack((
-        obs_geo_trio.concordia.inc_m[0][::int(spec_samp[1])],
+        obs_geo_trio.sentinel1.inc_m[0][::int(spec_samp[1])],
         obs_geo_trio.concordia.inc_b[0][::int(spec_samp[1])],
         obs_geo_trio.discordia.inc_b[0][::int(spec_samp[1])]), axis=-1)
     
@@ -698,15 +692,15 @@ def make_SAR_spectra(
     phi_r = model['phi_r'][::int(spec_samp[0]),::int(spec_samp[1])]
     
     # This is the squint angle of the monstatic equivalent
-    u = np.sin(obs_geo_trio.concordia.inc_m) + np.cos(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b)
-    me_ang_ha = np.arctan2(np.sin(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b), u)
-    u = np.sin(obs_geo_trio.discordia.inc_m) + np.cos(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b)
-    me_ang_hb = np.arctan2(np.sin(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b), u)
-    me_ang = np.stack((
-        np.zeros_like(me_ang_ha), 
-        me_ang_ha,
-        me_ang_hb), axis=-1).squeeze()
-    me_ang = me_ang[::int(spec_samp[1]),:]
+    u           = np.sin(obs_geo_trio.concordia.inc_m) + np.cos(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b)
+    me_ang_ha   = np.arctan2(np.sin(obs_geo_trio.concordia.bist_ang) * np.sin(obs_geo_trio.concordia.inc_b), u)
+    u           = np.sin(obs_geo_trio.discordia.inc_m) + np.cos(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b)
+    me_ang_hb   = np.arctan2(np.sin(obs_geo_trio.discordia.bist_ang) * np.sin(obs_geo_trio.discordia.inc_b), u)
+    me_ang      = np.stack((
+                    np.zeros_like(me_ang_ha), 
+                    me_ang_ha,
+                    me_ang_hb), axis=-1).squeeze()
+    me_ang      = me_ang[::int(spec_samp[1]),:]
     
     # For debugging
     # print('az: ',az.shape)
@@ -724,39 +718,26 @@ def make_SAR_spectra(
     wn_grid['ky_vec'] = ky
     pg = progress_bar
 
-    # co-spectra and cross=spectra
     listsat = ("S1", "HA", "HB")
-    co_spec = {}
-    cr_spec = {}
-    macs = {}
-    cutoff = {}
-    swh = {}
-
-    for key in listsat:
-        co_spec[key] = {}
-        cr_spec[key] = {}
-        macs[key] = {}
-        cutoff[key] = {}
-
-    # some dictionaries for the output of spectra and derived parameters
-    # shp = kx.shape
-    SHPshp = (mshp[0], mshp[1], kshp[0], kshp[1])
-    
-    swh = np.zeros(mshp)
+    # centre pixel of each output cell
+    ci = np.minimum(np.arange(0, model_shp[0], spec_samp[0]) + spec_samp[0] // 2, model_shp[0] - 1)
+    cj = np.minimum(np.arange(0, model_shp[1], spec_samp[1]) + spec_samp[1] // 2, model_shp[1] - 1)
     lon = np.zeros(mshp)
     lat = np.zeros(mshp)
+    if 'longitude' in model.keys():
+        lon = np.asarray(model['longitude'])[np.ix_(ci, cj)].copy()
+    if 'latitude' in model.keys():
+        lat = np.asarray(model['latitude'])[np.ix_(ci, cj)].copy()
     
     spec_out = xr.Dataset(
         data_vars={
-            'cospec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'cospec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'crspec_r': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'crspec_i': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'cospec_std': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'crspec_std': (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]))),
-            'rmacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
-            'imacs': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
-            'cutoff': (('az','grg','sat','pol'), np.zeros((mshp[0],mshp[1],3,2))),
+            'cospec_r': (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32)),
+            'cospec_i': (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32)),
+            'crspec_r': (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32)),
+            'crspec_i': (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32)),
+            'rmacs': (('az','grg','sat','pol'), np.full((mshp[0],mshp[1],3,2), np.nan, dtype=np.float32)),
+            'imacs': (('az','grg','sat','pol'), np.full((mshp[0],mshp[1],3,2), np.nan, dtype=np.float32)),
+            'cutoff': (('az','grg','sat','pol'), np.full((mshp[0],mshp[1],3,2), np.nan, dtype=np.float32)),
             # 'Hs': (('az','grg'),  np.zeros((mshp[0],mshp[1])))
         },
         coords={
@@ -775,55 +756,30 @@ def make_SAR_spectra(
         }
     )
     
+    if noise:
+        spec_out['cospec_std']  = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
+        spec_out['crspec_std']  = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
+    
     if getattr(par,'save_noise_free_icsm',False):
-        spec_out['cospec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
-        spec_out['cospec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
-        spec_out['crspec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
-        spec_out['crspec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.zeros((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0])))
-
-    for key in listsat:
-        if key == "S1":
-            # Here for now I chose to use H/V for S1, but we could also just stay with I (=H) and O (=V)
-            co_spec[key] = {
-                "H": np.zeros(SHPshp), 
-                "V": np.zeros(SHPshp)}
-            
-            cr_spec[key] = {
-                "H": np.zeros(SHPshp, dtype='complex'),
-                "V": np.zeros(SHPshp, dtype='complex')}
-            
-            macs[key] = {
-                "H": np.zeros(mshp, dtype='complex'),
-                "V": np.zeros(mshp, dtype='complex')}
-            
-            cutoff[key] = {
-                "H": np.zeros(mshp), 
-                "V": np.zeros(mshp)}
-            
-        else:
-            co_spec[key] = {
-                polbase[0]: np.zeros(SHPshp),
-                polbase[1]: np.zeros(SHPshp)}
-        
-            cr_spec[key] = {
-                polbase[0]: np.zeros(SHPshp, dtype='complex'),
-                polbase[1]: np.zeros(SHPshp, dtype='complex')}
-        
-            macs[key] = {
-                polbase[0]: np.zeros(mshp, dtype='complex'),
-                polbase[1]: np.zeros(mshp, dtype='complex')}
-        
-            cutoff[key] = {
-                polbase[0]: np.zeros(mshp),
-                polbase[1]: np.zeros(mshp)}
+        spec_out['cospec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
+        spec_out['cospec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
+        spec_out['crspec_r_nf'] = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
+        spec_out['crspec_i_nf'] = (('az','grg','sat','pol','kx','ky'), np.full((mshp[0],mshp[1],3,2,kx.shape[0],ky.shape[0]), np.nan, dtype=np.float32))
 
     tools.print_info_spec(spec_type)
+
+    if spec_model == 'WW3' and 'lat' not in ws.dims and 'lat' in ws.coords:
+        interp = SpectralInterpolator(ws, k=3)
+    
     # look in two directions through the scene
     for j in tools.progress(0, model_shp[1], step=spec_samp[1], progress_bar=pg): # this goes through the 'x-direction' (range)
 
+        # centre pixel of the cell in range
+        jc = min(j + spec_samp[1] // 2, model_shp[1] - 1)
+
         # observation geometry
-        obs_geo_c_angles_j = obs_geo_trio.concordia.get_angles_at_index([0, j]) 
-        obs_geo_d_angles_j = obs_geo_trio.discordia.get_angles_at_index([0, j])
+        obs_geo_c_angles_j = obs_geo_trio.concordia.get_angles_at_index([0, jc]) 
+        obs_geo_d_angles_j = obs_geo_trio.discordia.get_angles_at_index([0, jc])
         
         inc_tx      = obs_geo_c_angles_j.inc_m
         inc_rxc     = obs_geo_c_angles_j.inc_b
@@ -842,83 +798,110 @@ def make_SAR_spectra(
 
         for i in range(0, model_shp[0], spec_samp[0]):  # this goes through the 'y-direction' (azimuth)
 
-            #print('Az spectrum ' + str(i+1) + ' of ' + str(model_shp[0]))
+            # centre pixel of the cell in azimuth
+            ic = min(i + spec_samp[0] // 2, model_shp[0] - 1)
+
+            # Skip cells whose centre pixel is masked in the input scene (outputs stay NaN)
+            if not valid_scene[ic, jc]:
+                continue
+
+            rwnd_dir    = model["wnd_dir"][ic, jc]
+            nwnd_local  = model["wnd_norm"][ic, jc]
 
             # This computes a local wind-wave spectrum for SAR transfer function
-            # The wind-wave spectrum S_ku is computed on a logaritmic wave number grid
-            B, S_ku = compute_spec(
+            # The wind-wave spectrum S_ku is computed on a logarithmic wave number grid
+            _, S_ku, _, k_p = compute_spec(
                 ws, 
                 wn, 
                 model, 
                 model_shp, 
                 spec_type, 
-                spec_model,
-                mod_transfer, 
-                (i, j), 
+                spec_model, 
+                (ic, jc), 
                 fetch=fetch, 
-                swell=swell, 
-                short_wave_spec_type=short_wave_spec_type, 
                 k_l=k_l)
             
-            rwnd_dir = model["wnd_dir"][i, j]
-            nwnd_local = model["wnd_norm"][i, j]
-
             # This computes the 'resolved' wave spectrum on a Cartesian grid
             # To this wave spectrum the SAR spectral transfer functions will be applied
             if (spec_type == "SWAN_noneq" or spec_type == "Elf_noneq") and spec_model != "WW3":
-                ws_dir = 90 - (ws.dir - 180)
+                ws_dir = (90 - (ws.dir - 180)) % 360
                 # # on this grid the SAR spectrum is computed
                 # get long-wave spectrum as the average of
                 spec_count = 0
-                E = np.zeros(ws.efth[0, j + i * model_shp[1], :, :].shape)
+                E = np.zeros(ws.efth[0, jc + ic * model_shp[1], :, :].shape)
                 # These loops add up the spectra over the region designated by spec_samp and averages them
                 # This can probably be done more efficiently
                 # FIXME: we make the odd/even spec_samp to odd filter length (so creates overlap)
-                for jj in range(j - int(spec_samp[1] / 2), j + int(spec_samp[1] / 2) + 1):
-                    for ii in range(i - int(spec_samp[0] / 2), i + int(spec_samp[0] / 2) + 1):
-                        if np.logical_and(jj > -1, jj < model_shp[1]):
-                            if np.logical_and(ii > -1, ii < model_shp[0]):
-                                E_temp = ws.efth[0, j + i * model_shp[1], :, :]
+                for ja in range(jc - int(spec_samp[1] / 2), jc + int(spec_samp[1] / 2) + 1):
+                    for ia in range(ic - int(spec_samp[0] / 2), ic + int(spec_samp[0] / 2) + 1):
+                        if np.logical_and(ja > -1, ja < model_shp[1]):
+                            if np.logical_and(ia > -1, ia < model_shp[0]):
+                                # masked pixels do not contribute to the cell average
+                                if not valid_scene[ia, ja]:
+                                    continue
+                                E_temp = ws.efth[0, ja + ia * model_shp[1], :, :]
                                 E_temp = np.array(E_temp.values)
+                                if not np.all(np.isfinite(E_temp)):
+                                    continue
                                 E = E + E_temp
                                 spec_count = spec_count + 1
+                if spec_count == 0:
+                    continue
                 E = E / spec_count
                 S = spectral_conv.SWAN2Cartesian(
-                    E, ws.freq.values, ws_dir.values, wn_grid["k_x"],
-                    wn_grid["k_y"], wn_grid["dks"])
+                    E, 
+                    ws.freq.values, 
+                    ws_dir.values, 
+                    wn_grid["k_x"],
+                    wn_grid["k_y"], 
+                    wn_grid["dks"]
+                )
                 S[0, 0] = 0
+            
             elif spec_type == "WW3" or spec_type == "Elf_noneq":
                 # # on this grid the SAR spectrum is computed
                 # get long-wave spectrum as the average of
                 spec_count = 0
-                ws_dir = 90 - (ws.dir - 180)
+                ws_dir = (90 - (ws.dir - 180)) % 360
+                
                 E = np.zeros((ws.freq.values.shape[0],ws.dir.values.shape[0]))
                 # These loops add up the spectra over the region designated by spec_samp and averages them
                 # This can probably be done more efficiently
                 # FIXME: we make the odd/even spec_samp to odd filter length (so creates overlap)
-                for jj in range(j - int(spec_samp[1] / 2), j + int(spec_samp[1] / 2) + 1):
-                    for ii in range(i - int(spec_samp[0] / 2), i + int(spec_samp[0] / 2) + 1):
-                        if np.logical_and(jj > -1, jj < model_shp[1]):
-                            if np.logical_and(ii > -1, ii < model_shp[0]):
+                for ja in range(jc - int(spec_samp[1] / 2), jc + int(spec_samp[1] / 2) + 1):
+                    for ia in range(ic - int(spec_samp[0] / 2), ic + int(spec_samp[0] / 2) + 1):
+                        if np.logical_and(ja > -1, ja < model_shp[1]):
+                            if np.logical_and(ia > -1, ia < model_shp[0]):
+                                # masked pixels do not contribute to the cell average
+                                if not valid_scene[ia, ja]:
+                                    continue
                                 if 'lat' in ws.dims:
-                                    E_temp = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
+                                    E_temp = ws.efth.sel(lat=model['lat'][ia,ja], lon=model['lon'][ia,ja], method='nearest').values
                                 elif 'lat' in ws.coords:
-                                    E_temp = ws.efth.isel(station=((ws.lat - model['lat'][i,j])**2 + (ws.lon - model['lon'][i,j])**2).argmin().item()).values
+                                    E_temp = interp(model['lat'][ia, ja].item(),model['lon'][ia, ja].item())
                                 else:
                                     raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")
+                                if not np.all(np.isfinite(E_temp)):
+                                    continue
                                 E = E + E_temp
                                 spec_count = spec_count + 1
+                if spec_count == 0:
+                    continue
                 E = E / spec_count
                 S = spectral_conv.SWAN2Cartesian(
-                    E, ws.freq.values, ws_dir.values, wn_grid["k_x"],
-                    wn_grid["k_y"], wn_grid["dks"])
+                    E, 
+                    ws.freq.values, 
+                    ws_dir.values, 
+                    wn_grid["k_x"],
+                    wn_grid["k_y"], 
+                    wn_grid["dks"]
+                )
                 S[0, 0] = 0
             else:
-                dphi = np.angle(np.exp(1j * (wn_grid["phi"] - rwnd_dir)))
-                k = wn_grid["k"]
-                elf = (swave_spectra.DandP_spread(k, dphi, nwnd_local, fetch)
-                       * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
-                S = np.where(k > 0, elf, 0)
+                dphi    = np.angle(np.exp(1j * (wn_grid["phi"] - rwnd_dir)))
+                k       = wn_grid["k"]
+                elf     = (swave_spectra.DandP_spread(k, dphi, nwnd_local, fetch) * swave_spectra.elfouhaily(k, nwnd_local, fetch) / k)
+                S       = np.where(k > 0, elf, 0)
 
 
             # scaling to work with Fourier transforms
@@ -926,9 +909,9 @@ def make_SAR_spectra(
             S = S * wn_grid["dks"] * kshp[0] * kshp[1]
             # dks is already the two-dimensional cell size
 
-            ii = int(i / spec_samp[0])
-            jj = int(j / spec_samp[1])
-            incidence[jj] = inc_tx
+            # Output cell indices
+            ii = i // spec_samp[0]
+            jj = j // spec_samp[1]
 
             # Resolved wave spectrum
             wn_grid["S"] = S
@@ -943,17 +926,18 @@ def make_SAR_spectra(
                 nwnd_local,
                 rwnd_dir, 
                 n,
-                k_r=k_r,
+                k_r,
+                k_p,
                 cross=True,
                 noise=noise,
                 nord=4,
                 pol=pol,
                 polbase=rxpol,
-                fetch=fetch,
                 short_wave_spec_type='polar')
+            
+            # print(f"Memory usage line 935 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
 
             # store co-spectra and cross-spectra
-            # PC: added fft shift to the spectra
             for sat in cospec_tmp.keys():
                 for pol in cospec_tmp[sat].keys():
                     
@@ -968,13 +952,15 @@ def make_SAR_spectra(
                     # co_spec[sat][pol][ii, jj, :, :] = cospec_tmp[sat][pol][:, :]
                     spec_out['cospec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp[sat][pol])).T
                     spec_out['cospec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(cospec_tmp[sat][pol])).T
-                    spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol]).T
+                    if noise:
+                        spec_out['cospec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(cospec_tmp_std[sat][pol]).T
                     
                     # cr-spectra
                     # cr_spec[sat][pol][ii, jj, :, :] = crspec_tmp[sat][pol][:, :]
                     spec_out['crspec_r'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(crspec_tmp[sat][pol])).T
                     spec_out['crspec_i'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(np.fft.fftshift(crspec_tmp[sat][pol])).T
-                    spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol]).T
+                    if noise:
+                        spec_out['crspec_std'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.fft.fftshift(crspec_tmp_std[sat][pol]).T
                     
                     if getattr(par,'save_noise_free_icsm',False):
                         spec_out['cospec_r_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(np.fft.fftshift(cospec_tmp_nf[sat][pol])).T
@@ -1023,12 +1009,9 @@ def make_SAR_spectra(
                     spec_out['rmacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.real(_res[1])
                     spec_out['imacs'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = np.imag(_res[1])
                     spec_out['cutoff'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] = _res[0]
-                    spec_out['cutoff'] = spec_out['cutoff'].where(spec_out['rmacs'].notnull())
-                    
-                    
                     
                     # Mask the ICSM
-                    if getattr(par,'compress_icsm'):
+                    if getattr(par,'compress_icsm',False):
                         # Mask for removing values beyond 3x cutoff wn
                         mask = np.fft.fftshift(_res[2]).T
                         
@@ -1046,9 +1029,22 @@ def make_SAR_spectra(
                             spec_out['crspec_i_nf'].isel(az=ii,grg=jj).loc[{'sat':sat, 'pol':pol_}] *= mask
                     
             if 'longitude' in model.keys():
-                lon[ii, jj] = model['longitude'][i, j]
+                lon[ii, jj] = model['longitude'][ic, jc]
             if 'latitude' in model.keys():
-                lat[ii, jj] = model['latitude'][i, j]
+                lat[ii, jj] = model['latitude'][ic, jc]
+            
+            # Free up memory    
+            wn_grid.pop("S", None)
+            wn.pop("S", None)
+            del cospec_tmp
+            del crspec_tmp
+            del cospec_tmp_std
+            del crspec_tmp_std
+            del cospec_tmp_nf
+            del crspec_tmp_nf
+            gc.collect()
+            # libc.malloc_trim(0)
+            
             # swh[ii, jj] = compute_swh(wn_grid)
 
             # For debugging
@@ -1065,22 +1061,25 @@ def make_SAR_spectra(
     spec_out["latitude"]  = (('az','grg'), lat)
     spec_out["longitude"] = (('az','grg'), lon)
     
+    # print(f"Memory usage line 1059 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
+    
     return spec_out
 
-
-def spectrum_short_waves(
-    model: dict,
+def spectrum_short_waves_local(
+    wnd_norm: float,
+    phi_w: float,
     lambda_min: float,
     lambda_max: float,
     n_k: int,
-    fetch: Optional[float] = 100e3,
-    short_wave_spec_type: Optional[str] = 'polar',
+    fetch = 100e3,
 ):
     """Get reference spectrum from SWAN or other implemented model
     Parameters:
     -----------
-    model: dict
-        model dictionary ('wnd_v', 'wnd_u', 'wnd_norm', 'wnd_dir')
+    wnd_norm: float
+        local wind speed
+    phi_w: float
+        local wind dir (radians)
     lambda_min: float
         minimal wavelength value
     lambda_max: float
@@ -1092,14 +1091,65 @@ def spectrum_short_waves(
 
 
     """
-    # neq_spec = 'SWAN'
+    
+    wave_number = wave_number_grids_polar(lambda_min, lambda_max, n_k)
+
+    wave_number["phi_w"] = phi_w
+    # (short-wave) spectrum from Kudry1999, Kudry2003, Kudry2005 based on
+    # appendices from Yuroyskaya2013, KCM2014
+    # we use one reference spectrum here for short waves, maybe it is better
+    # to directly put the long waves into Kudry_spec to get right equilibrium
+    
+    Bm, B_neq, B_eq, I_swpc = swave_spectra.Kudry_spec_polar(
+        wave_number["k"], wave_number["phi"], wnd_norm, fetch, phi_w
+    )
+    Sm = np.where(wave_number["k"] > 0, Bm * wave_number["k"] ** -4, 0)
+    
+    # - Compute spatial transfer function for short-wave variations
+    # These current modulation transfer functions should be applied to the
+    # action spectrum 'Nm'
+    Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
+        Sm, wave_number["k"], wave_number["phi"], wnd_norm, fetch, m_star=0.9
+    )
+    Tw=0
+
+    mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
+    return mod_transfer, wave_number
+
+def spectrum_short_waves(
+    model: dict,
+    lambda_min: float,
+    lambda_max: float,
+    n_k: int,
+    fetch: float = 100e3,
+):
+    """Build the mean-wind short-wave spectrum and its modulation functions.
+
+    Parameters
+    ----------
+    model : dict
+        Scene fields containing horizontal wind components and wind speed.
+    lambda_min : float
+        Minimum wavelength in metres for the spectral grid.
+    lambda_max : float
+        Maximum wavelength in metres for the spectral grid.
+    n_k : int
+        Number of wavenumber samples on one side of the polar grid.
+    fetch : float, default=100000
+        Fetch length in metres used by the short-wave model.
+
+    Returns
+    -------
+    tuple[dict, dict]
+        Short-wave modulation transfer functions and the wavenumber grid.
+
+    The function evaluates a reference short-wave spectrum at mean scene wind
+    and derives current-modulation transfer functions for later pixel runs.
+    """
 
     # mean wind direction
     # scene size cannot be too big
-    if short_wave_spec_type == 'polar':
-        wave_number = wave_number_grids_polar(lambda_min, lambda_max, n_k)
-    else:
-        wave_number = wave_number_grids(lambda_min, lambda_max, n_k)
+    wave_number = wave_number_grids_polar(lambda_min, lambda_max, n_k)
     phi_w = np.arctan2(np.mean(model["wnd_v"]), np.mean(model["wnd_u"]))
 
     wave_number["phi_w"] = phi_w
@@ -1108,14 +1158,9 @@ def spectrum_short_waves(
     # we use one reference spectrum here for short waves, maybe it is better
     # to directly put the long waves into Kudry_spec to get right equilibrium
     U_mean = np.nanmean(model["wnd_norm"])
-    if short_wave_spec_type == 'polar':
-        Bm, B_neq, B_eq, I_swpc = swave_spectra.Kudry_spec_polar(
-            wave_number["k"], wave_number["phi"], U_mean, fetch, phi_w
-        )
-    else:
-        Bm, B_neq, B_eq, I_swpc = swave_spectra.Kudry_spec(
-            wave_number["k_x"], wave_number["k_y"], U_mean, fetch, phi_w, wave_number["dks"]
-        )
+    Bm, B_neq, B_eq, I_swpc = swave_spectra.Kudry_spec_polar(
+        wave_number["k"], wave_number["phi"], U_mean, fetch, phi_w
+    )
     Sm = np.where(wave_number["k"] > 0, Bm * wave_number["k"] ** -4, 0)
     # Nm = np.where(wave_number['k'] > 0,
     #                  wave_number['omega'] / wave_number['k'] * Bm, 0)
@@ -1126,21 +1171,15 @@ def spectrum_short_waves(
     # - Compute spatial transfer function for short-wave variations
     # These current modulation transfer functions should be applied to the
     # action spectrum 'Nm'
-    if short_wave_spec_type == 'polar':
-        Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
-            Sm, wave_number["k"], wave_number["phi"], U_mean, fetch, m_star=0.9
-        )
-        # FIXME: wind transfer function set to zero (not used anyway)
-        Tw=0
-    else:
-        Tux, Tvx, Tuy, Tvy = hr_var.Rascle2017_currents(
-            Sm, wave_number["k_x"], wave_number["k_y"], U_mean, fetch, m_star=0.9
-        )
-        # This wind modulation transfer function should be applied to the
-        # curvature spectrum 'Bm'
-        Tw = hr_var.Johannessen2005_wind(
-            wave_number["k_x"], wave_number["k_y"], U_mean, phi_w, m_star=0.9
-        )
+    Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
+        Sm, 
+        wave_number["k"], 
+        wave_number["phi"], 
+        U_mean, 
+        k_p, 
+        m_star=0.9
+    )
+    Tw=0
 
     mod_transfer = {"ux": Tux, "vx": Tvx, "uy": Tuy, "vy": Tvy, "wnd": Tw}
     return mod_transfer, wave_number
@@ -1179,8 +1218,8 @@ def hs_fetch_from_spec(ws,lat,lon,wind):
     # Significant wave height
     E  = ws_test.efth.values * 10
     # int r * dtheta
-    ef = np.trapz(freq[np.newaxis,:] * E,theta,axis=0)
-    m0 = np.trapz(ef,freq)
+    ef = trapezoid(freq[:, np.newaxis] * E, theta, axis=1)
+    m0 = trapezoid(ef, freq)
     Hs = 4 * np.sqrt(m0)
 
     print("Significant wave height: ", Hs)
@@ -1188,24 +1227,60 @@ def hs_fetch_from_spec(ws,lat,lon,wind):
     
     return Hs, fetch
 
-def interpolate_ws(ws, lat, lon):
-    # Interplate irregularily sampled wave spectra at a given lat/lon
-    from scipy.interpolate import griddata
-    
-    # Known sample coordinates
-    points = np.column_stack((ws['lat'].values, ws['lon'].values))  # shape (N, 2)
-    values = ws['efth'].values  # shape (N_stations,N_freqs,N_dirs)
+# This interpolates ungridded WW3 wave spectra
+class SpectralInterpolator:
+    def __init__(self, ws, k=4):
+        """
+        Parameters
+        ----------
+        ws : xarray.Dataset
+            Dataset containing:
+                - ws.lat
+                - ws.lon
+                - ws.efth(station, ...)
+        k : int
+            Number of nearest neighbors to use.
+        """
+        self.ws = ws
+        self.k = k
 
-    # Interpolate
-    ws_interp = np.empty((ws.freq.size, ws.dir.size))
-    for i in range(ws.freq.size):
-        for j in range(ws.dir.size):
-            # Extract scalar values at all stations for this mag/dir
-            vals_2d = values[:, i, j]
+        coords = np.column_stack([
+            ws.lat.values,
+            ws.lon.values
+        ])
 
-            # Interpolate at the query point
-            interp_val = griddata(points, vals_2d, (lat, lon), method='linear')
+        self.tree = cKDTree(coords)
 
-            ws_interp[i, j] = interp_val
-            
-    return ws_interp
+    def __call__(self, lat, lon):
+        """
+        Interpolate efth at (lat, lon).
+
+        Returns
+        -------
+        np.ndarray
+            Interpolated spectrum.
+        """
+        d, idx = self.tree.query([lat, lon], k=self.k)
+
+        # Handle k=1 case
+        d = np.atleast_1d(d)
+        idx = np.atleast_1d(idx)
+
+        # Exact station match
+        if np.any(d < 1e-12):
+            return self.ws.efth.isel(
+                station=idx[np.argmin(d)]
+            ).values
+
+        # Inverse-distance weights
+        w = 1.0 / d
+        w /= w.sum()
+
+        efth = self.ws.efth.isel(station=idx)
+
+        # Broadcast weights across all non-station dimensions
+        weight_shape = (len(w),) + (1,) * (efth.ndim - 1)
+
+        return (efth * w.reshape(weight_shape)).sum(
+            dim="station"
+        ).values

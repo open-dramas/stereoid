@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_scenario_xarray · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenarios">stereoid.oceans.scene_preparation.read_scenarios</a></p>
+<h1><span class="kind">function</span> read_scenario_xarray</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_scenario_xarray(ncfile, smp_out, rot_angle) -&gt; Tuple[dict, float]</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios.py#L358"><code>stereoid/oceans/scene_preparation/read_scenarios.py</code></a>, line 358</p>
+<section class="docstring">
+<p>Read the inputs from generic model and return a dictionary variables in the form that the workbench expects.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">ncfile</span> <span class="type">tuple of Path</span></dt>
+<dd><p>File path to generic scene NetCDF file(s) from an xarray formatted dataset with wind and surface current values supplied.</p></dd>
+<dt><span class="pname">smp_out</span> <span class="type">float</span></dt>
+<dd><p>The desired spatial sampling period of the output.</p></dd>
+<dt><span class="pname">rot_angle</span> <span class="type">float</span></dt>
+<dd><p>Rotation angle in degrees.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[Dict[str, npt.NDArray], float]</span></dt>
+<dd><p>A dictionary containing cleaned input variables in the format expected by the workbench and the spatial sampling period of the output.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_xarray.html"><code>read_scenario_xarray</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_xarray.html"><code>read_scenario_xarray</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_scenario_xarray(ncfile, smp_out, rot_angle) -&gt; Tuple[dict, float]:
+    &quot;&quot;&quot;Read the inputs from generic model and return a dictionary variables in the form
+    that the workbench expects.
+
+    Parameters
+    ----------
+    ncfile : tuple of Path
+        File path to generic scene NetCDF file(s) from an xarray formatted
+        dataset with wind and surface current values supplied. 
+
+    smp_out : float
+        The desired spatial sampling period of the output.
+
+    rot_angle : float
+        Rotation angle in degrees.
+
+    Returns
+    -------
+    tuple[Dict[str, npt.NDArray], float]
+        A dictionary containing cleaned input variables in the format
+        expected by the workbench and the spatial sampling period of
+        the output.
+    &quot;&quot;&quot;
+    data_in = xr.open_dataset(ncfile)
+
+    tsc_v   = data_in[&#x27;v&#x27;].values
+    tsc_u   = data_in[&#x27;u&#x27;].values
+    wnd_v   = data_in[&#x27;vwnd&#x27;].values
+    wnd_u   = data_in[&#x27;uwnd&#x27;].values
+    lat     = data_in[&#x27;lat&#x27;].values
+    lon     = data_in[&#x27;lon&#x27;].values
+    az      = data_in[&#x27;az&#x27;].values
+    grg     = data_in[&#x27;grg&#x27;].values
+    dx      = az[1]-az[0]
+    if &#x27;sst&#x27; in data_in:
+        sst     = data_in[&#x27;sst&#x27;].values
+
+    dic_out = {
+        &#x27;tsc_u&#x27;: tsc_u,
+        &#x27;tsc_v&#x27;: tsc_v, 
+        &#x27;wnd_u&#x27;: wnd_u,
+        &#x27;wnd_v&#x27;: wnd_v,  
+        &#x27;lon&#x27;: lon, 
+        &#x27;lat&#x27;: lat,
+        &#x27;az&#x27;: az,
+        &#x27;grg&#x27;: grg, 
+        &#x27;grid_spacing&#x27;: dx
+    }
+    
+    return dic_out, dx</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

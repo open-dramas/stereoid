@@ -7,23 +7,36 @@ import stereoid.oceans.waves.wave_spectra as wave_spectra
 import numpy as np
 
 # This in an implementation of Rascle et al. (2014), eq. 3
-def Rascle2014_currents( S, k, phi, u_10, fetch, m_star = 1.0, mtf_type='reduced' ):
-    '''
+def Rascle2014_currents( S, k, phi, u_10, k_p, m_star = 1.0, mtf_type='reduced'):
+    """Compute short-wave modulation transfer functions for current gradients.
 
     Parameters
     ----------
-    S
-    k
-    phi
-    u_10
-    fetch
-    m_star
-    mtf_type: 'full' includes m_k and m_phi terms (don't use at the moment, issue with derivative wrapping)
-              'reduced' only m_k terms, consistent with Cartesian version below
+    S : numpy.ndarray
+        Reference elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Direction samples in radians.
+    u_10 : float
+        Reference wind speed in metres per second.
+    k_p : float
+        Peak wavenumber of long wave spectrum (rad/m).
+    m_star : float, default=1.0
+        Scaling parameter for the wave-action relaxation time.
+    mtf_type : {'full', 'reduced'}, default='reduced'
+        Include both radial and directional derivatives, or only radial
+        derivatives. The reduced form avoids the directional-wrap derivative.
+
     Returns
     -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        Transfer functions for eastward-current x/y modulation and
+        northward-current x/y modulation, in that order.
 
-    '''
+    The function applies the Rascle et al. current-modulation formulation to
+    the reference wave-action spectrum.
+    """
 
     # k and phi matrices
     dk = np.gradient(k)
@@ -35,9 +48,6 @@ def Rascle2014_currents( S, k, phi, u_10, fetch, m_star = 1.0, mtf_type='reduced
     omega=np.where( k > 0, np.sqrt( co.g * k + co.gamma * k ** 3 / co.rho_w ), 0)
     C = np.where( k > 0, np.sqrt( co.g / k + co.gamma * k / co.rho_w ), 0 )  # phase speed
 
-    # peak phase velocity and group velocity (deep water)
-    kp = wave_spectra.spec_peak( u_10, fetch )
-
     # curvature spectrum
     k_lim=0
     N = np.where( k > k_lim, omega * k ** -1 * S, 0 )
@@ -46,12 +56,21 @@ def Rascle2014_currents( S, k, phi, u_10, fetch, m_star = 1.0, mtf_type='reduced
     u_star = u_10 * np.sqrt( (0.8 + 0.065 * u_10) * 1e-3 )
     #C_b=0.03 # FIXME: should be consistent with the wave spectra
     alpha, n, C_b = wave_spectra.tuning_param_wb( u_star, C, k )
+    
     beta_0 = C_b * (u_star / C) ** 2  # Kudry2005, eq. 17
-    tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
-
+    # tau = np.minimum(m_star/(2*C_b)*(u_star/C)**-2,1/beta_0) # Kudry et al. (2012) below equation 1
+    
+    # PC: C_b and beta_0 have a zero crossing near k_p causing tau to explode 
+    # Floor the (dimensionless) relaxation rate so tau stays finite and positive
+    # where C_b crosses zero (not from the paper; see Kudry2005 eq. 39-40)
+    # This happens in the regime where this model isnt valid anymore anyways
+    rate_min = 1e-4
+    rate = np.maximum(np.maximum(2 * beta_0 / m_star, beta_0), rate_min)
+    tau = np.where(k > 0, 1 / rate, 0)
+    
     # derivative of the wave action spectrum
     # this limit doesn't really matter, we override this anyway
-    k_lim = kp*1.0
+    k_lim = k_p*1.0
     dN_k = np.gradient( N, axis = 1 )
     dN_phi = np.gradient( N, axis = 0 )
     m_k=k/N*dN_k/dk
