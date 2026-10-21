@@ -469,10 +469,13 @@ def retrieval_3(
                 if np.mean(cutoff_tv) == 0:
                     coff_ind = 0
 
+        # Estimate the wave-Doppler
+        wave_dop[pix] = dop_lut[v_ind,u_ind]
+        wave_dop[pix][wave_dop[pix] > 100] = np.nan # keeps wave dop from exploding if solution clips into NaN/1e3 region
+
         # Save outputs and residuals
         wnd_u[pix]          = lut_np["w_u"][u_ind]
         wnd_v[pix]          = lut_np["w_v"][v_ind]
-        wave_dop[pix]       = dop_lut[v_ind,u_ind]
         j1amat[pix]         = j1a[v_ind, u_ind]
         j1bmat[pix]         = j1b[v_ind, u_ind]
         j1cmat[pix]         = j1c[v_ind, u_ind]
