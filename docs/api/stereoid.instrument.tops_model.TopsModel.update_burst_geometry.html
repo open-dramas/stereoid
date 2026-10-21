@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TopsModel.update_burst_geometry · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a> / <a href="stereoid.instrument.tops_model.TopsModel.html">TopsModel</a></p>
+<h1><span class="kind">method</span> TopsModel.update_burst_geometry</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def TopsModel.update_burst_geometry(self, t_in_bs: Union[float, npt.ArrayLike], posting: float, obs_geo: ObsGeo)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L867"><code>stereoid/instrument/tops_model.py</code></a>, line 867</p>
+<section class="docstring">
+<p>Update the model for a new burst without rebuilding it.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">t_in_bs</span> <span class="type">float or array_like</span></dt>
+<dd><p>Zero-Doppler time within the burst in seconds.</p></dd>
+<dt><span class="pname">posting</span> <span class="type">float</span></dt>
+<dd><p>Sample posting of the burst in metres.</p></dd>
+<dt><span class="pname">obs_geo</span> <span class="type">ObsGeo</span></dt>
+<dd><p>Observation geometry of the burst.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts.html"><code>get_noisy_bursts</code></a> → <a href="stereoid.instrument.tops_model.TopsModel.update_burst_geometry.html"><code>update_burst_geometry</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts</code></a><span class="sum">Apply the TOPS radar noise model to every burst of a subswath.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def update_burst_geometry(
+        self,
+        t_in_bs: Union[float, npt.ArrayLike],
+        posting: float,
+        obs_geo: ObsGeo,
+    ):
+        &quot;&quot;&quot;Update the model for a new burst without rebuilding it.
+
+        Parameters
+        ----------
+        t_in_bs : float or array_like
+            Zero-Doppler time within the burst in seconds.
+        posting : float
+            Sample posting of the burst in metres.
+        obs_geo : ObsGeo
+            Observation geometry of the burst.
+        &quot;&quot;&quot;
+        self.t_in_bs = t_in_bs
+        self.posting = posting
+        self.obs_geo = obs_geo</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

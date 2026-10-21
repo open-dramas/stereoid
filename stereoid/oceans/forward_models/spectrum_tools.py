@@ -232,6 +232,26 @@ def wave_number_grids_sar(scene_size, dx=5, dy=5):
 
 
 def rotation_cutoff(HX_angles, wn_grid):
+    """Precompute interpolation weights for rotating a spectrum into the bistatic frame.
+
+    Parameters
+    ----------
+    HX_angles : ObsGeoAngles
+        Companion observation angles (``inc_m``, ``inc_b``, ``bist_ang``) in
+        radians.
+    wn_grid : dict
+        Cartesian wavenumber grid with ``k_x`` and ``k_y``.
+
+    Returns
+    -------
+    vtx : numpy.ndarray
+        Vertex indices of the enclosing Delaunay triangles.
+    wts : numpy.ndarray
+        Barycentric interpolation weights.
+
+    The rotation angle is that of the monostatic-equivalent frame of the
+    bistatic geometry. Use the outputs with ``wrappers.interpolate``.
+    """
     alpha_rot   = np.arctan2(np.sin(HX_angles.bist_ang) * np.sin(HX_angles.inc_b),
                              np.sin(HX_angles.inc_m) + np.cos(HX_angles.bist_ang) * np.sin(HX_angles.inc_b))
     

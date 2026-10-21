@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>backscatter_crosspol_polar · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.backscatter">stereoid.oceans.forward_models.backscatter</a></p>
+<h1><span class="kind">function</span> backscatter_crosspol_polar</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=35, u_10=20)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/backscatter.py#L473"><code>stereoid/oceans/forward_models/backscatter.py</code></a>, line 473</p>
+<section class="docstring">
+<p>Compute cross-polarized Bragg and breaking-wave NRCS components.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">S</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Elevation spectrum on the polar grid.</p></dd>
+<dt><span class="pname">k</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Radial wavenumber samples.</p></dd>
+<dt><span class="pname">phi</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wave direction samples in radians.</p></dd>
+<dt><span class="pname">k_r</span> <span class="type">float</span></dt>
+<dd><p>Radar wavenumber in radians per metre.</p></dd>
+<dt><span class="pname">theta</span> <span class="type">float, default=35</span></dt>
+<dd><p>Incidence angle in degrees, as expected by this model.</p></dd>
+<dt><span class="pname">u_10</span> <span class="type">float, default=20</span></dt>
+<dd><p>Wind speed in metres per second.</p></dd>
+<dt><span class="pname">fetch</span> <span class="type">float, default=500000</span></dt>
+<dd><p>Fetch length in metres.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[numpy.ndarray, numpy.ndarray]</span></dt>
+<dd><p>Cross-polarized Bragg and breaking-wave NRCS components.</p></dd>
+</dl>
+<p>The function applies the Kudryavtsev et al. cross-polarization model to the supplied wave spectrum.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>backscatter_Doppler_mono_polar</code></a> → <a href="stereoid.oceans.forward_models.backscatter.backscatter_crosspol_polar.html"><code>backscatter_crosspol_polar</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.RIM_constants.constants.html"><code>stereoid.oceans.forward_models.RIM_constants.constants</code></a><span class="sum">Physical and empirical constants for the Kudryavtsev spectrum and RIM model.</span></li><li><a href="stereoid.oceans.forward_models.backscatter.scattering_coeff_Kudry2019.html"><code>stereoid.oceans.forward_models.backscatter.scattering_coeff_Kudry2019</code></a><span class="sum">Return the complex Bragg scattering coefficient of Kudryavtsev et al. (2019).</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar</code></a><span class="sum">Evaluate monostatic backscatter and Doppler for a polar wave spectrum.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_monoeq_polar.html"><code>stereoid.oceans.forward_models.wrappers.backscatter_Doppler_monoeq_polar</code></a><span class="sum">Evaluate monostatic-equivalent backscatter and Doppler for a polar spectrum.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=35, u_10=20):
+    &quot;&quot;&quot;Compute cross-polarized Bragg and breaking-wave NRCS components.
+
+    Parameters
+    ----------
+    S : numpy.ndarray
+        Elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave direction samples in radians.
+    k_r : float
+        Radar wavenumber in radians per metre.
+    theta : float, default=35
+        Incidence angle in degrees, as expected by this model.
+    u_10 : float, default=20
+        Wind speed in metres per second.
+    fetch : float, default=500000
+        Fetch length in metres.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray]
+        Cross-polarized Bragg and breaking-wave NRCS components.
+
+    The function applies the Kudryavtsev et al. cross-polarization model to
+    the supplied wave spectrum.
+    &quot;&quot;&quot;
+
+    # gradients and grids
+    #dk = np.gradient(k)
+    #dphi = (phi[1] - phi[0]) * np.ones(len(phi))
+    k, phi = np.meshgrid(k, phi)
+    #dk, dphi = np.meshgrid(dk, dphi)
+
+    # angular frequency and some conversions
+    k_inv = 1 / k
+    k_inv[0, 0] = 0
+    C = np.sqrt(co.g / k + co.gamma * k / co.rho_w)
+    C[0, 0] = 0  # phase velocity
+
+    #### Bragg scattering
+    # we have to check the &#x27;absolute of Gpp-Gqq&#x27;, in our function we already take G already absolute
+    k_b = 2 * k_r * np.sin(theta)
+    k_d = co.d * k_b  # this is for the Kudryavtsev 2019 equation for s_n
+    # FIXME: I use the scattering coefficients from Kudry et al. (2019) here, this gives different results as 2003 or Plant
+    Gvv = scattering_coeff_Kudry2019(theta, &#x27;V&#x27;)
+    Ghh = scattering_coeff_Kudry2019(theta, &#x27;H&#x27;)
+    
+    # PC: I take k_p directly from compute_spec
+    # spec_peak(u_10, fetch) is done there for LUT mode
+    # k_p = spec_peak(u_10, fetch)
+    
+    Omega = u_10 * np.sqrt(k_p / co.g)
+    s_n = np.sqrt(0.5 * co.c_sn * np.log(Omega ** -2 * k_d * u_10 ** 2 / co.g))  # take half of A4
+    # FIXME: check this, in Kudry et al. (2005) double sided in (2019) not?
+    I = np.argmin(np.absolute(phi[:, 0]))
+    Ipi = 0
+    Sr_temp = 0.5 * S[I, :] + 0.5 * S[Ipi, :]
+    Sr_bragg = np.interp(k_b, k[I, :], Sr_temp)
+    B_r = Sr_bragg * k_r ** 4
+    # eq. A1c, Kudry et al. (2019)
+    s_bragg = np.pi * np.tan(theta) ** -4 * np.absolute(Gvv - Ghh) ** 2 * s_n ** 2 / np.sin(theta) ** 2 * B_r
+    #### wave breaking
+    # eq. 11, Kudry et al. (2019)
+    s_break = np.pi * np.absolute(Gvv - Ghh) ** 2 / np.tan(theta) ** 4 * co.s_wb ** 2 / (
+            2 * np.sin(theta) ** 2) * co.B_wb
+
+    return s_bragg, s_break</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

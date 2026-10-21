@@ -918,6 +918,25 @@ def add_noise(l1b_in, par, dic_geom: dict):
     return l1b_out
 
 def resample_l1(data,osr):
+    """Upsample an L1 field in azimuth and ground range.
+
+    Parameters
+    ----------
+    data : xarray.DataArray
+        Field on ``(az, grg, sat, pol)``.
+    osr : int
+        Oversampling ratio applied to both spatial dimensions.
+
+    Returns
+    -------
+    da_resampled : xarray.DataArray
+        Linearly interpolated field on the finer grid, with ``resolution`` and
+        ``posting`` attributes in metres.
+    d_grg_new : float
+        New ground-range posting in metres.
+    d_az_new : float
+        New azimuth posting in metres.
+    """
     grg             = data.grg.to_numpy()
     az              = data.az.to_numpy()
     d_grg_new       = (grg[1] - grg[0]) / osr

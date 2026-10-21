@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_inv_config · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.run_scenario">stereoid.oceans.run_scenario</a></p>
+<h1><span class="kind">function</span> read_inv_config</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_inv_config(inv_config, overrides=None)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/run_scenario.py#L640"><code>stereoid/oceans/run_scenario.py</code></a>, line 640</p>
+<section class="docstring">
+<p>Load inversion settings and derive their run and mission parameters.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">inv_config</span> <span class="type">str or os.PathLike</span></dt>
+<dd><p>Path to the inversion configuration file.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Inversion configuration populated with formation separation, radar frequency, azimuth direction, and run directory.</p></dd>
+</dl>
+<p>The function reads the linked forward configuration to obtain mission context, then resolves the inversion output directory.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.run_scenario.read_inv_config.html"><code>read_inv_config</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_inv_config(inv_config, overrides=None):
+    &quot;&quot;&quot;Load inversion settings and derive their run and mission parameters.
+
+    Parameters
+    ----------
+    inv_config : str or os.PathLike
+        Path to the inversion configuration file.
+
+    Returns
+    -------
+    drama.io.cfg.ConfigFile
+        Inversion configuration populated with formation separation, radar
+        frequency, azimuth direction, and run directory.
+
+    The function reads the linked forward configuration to obtain mission
+    context, then resolves the inversion output directory.
+    &quot;&quot;&quot;
+    params_inv = cfg.ConfigFile(inv_config)
+    
+    # -- Check for parameter overrides (for modifying params in batch scripts)
+    if overrides is not None:
+        for key, value in overrides.items():
+            setattr(params_inv, key, value)
+            print(f&#x27;Overriding config option {key}: {value}&#x27;)
+    
+            if key == &#x27;run_name&#x27;:
+                run_dir = os.path.join(getattr(params_inv,&#x27;fwd_model_dir&#x27;),value)
+                setattr(params_inv,&#x27;run_dir&#x27;,run_dir)
+    
+                if not os.path.exists(run_dir):
+                    os.makedirs(run_dir)
+
+    else:
+        run_dir = os.path.join(getattr(params_inv,&#x27;fwd_model_dir&#x27;),getattr(params_inv,&#x27;run_name&#x27;))
+        setattr(params_inv,&#x27;run_dir&#x27;,run_dir)
+
+    # -- Fwd model params
+    param_file_fwd  = getattr(params_inv,&#x27;fwd_config_file&#x27;)
+    if param_file_fwd is None:
+        param_file_fwd = os.path.join(run_dir,&#x27;cfg&#x27;,&#x27;fwd_params.cfg&#x27;)
+        setattr(params_inv,&#x27;fwd_config_file&#x27;,param_file_fwd)
+    params_fwd      = cfg.ConfigFile(param_file_fwd)
+    ascending       = getattr(params_fwd,&#x27;ascending&#x27;,True)
+    setattr(params_inv,&#x27;ascending&#x27;,ascending)
+
+    # -- Mission config
+    mission_cfg_file = getattr(params_inv,&#x27;mission_config_file&#x27;)
+    if mission_cfg_file is None:
+        mission_cfg_file = os.path.join(run_dir,&#x27;cfg&#x27;,&#x27;mission_config.cfg&#x27;)
+        setattr(params_inv,&#x27;mission_config_file&#x27;,mission_cfg_file)
+    mission_config = cfg.ConfigFile(mission_cfg_file)
+    rx_cpc_name = getattr(params_fwd,&#x27;rx_cpc_name&#x27;)
+    dau = getattr(getattr(mission_config,&#x27;formation_primary&#x27;),&#x27;dau&#x27;)[0]
+    setattr(params_inv,&#x27;dau&#x27;,dau)
+    b_ati = getattr(getattr(mission_config,rx_cpc_name),&#x27;azimuth_spacing&#x27;) * 2
+    setattr(params_inv,&#x27;b_ati&#x27;,b_ati)
+    f0 = getattr(getattr(mission_config,&#x27;sentinel&#x27;),&#x27;f0&#x27;)
+    setattr(params_inv,&#x27;f0&#x27;,f0)
+
+    return params_inv, params_fwd</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

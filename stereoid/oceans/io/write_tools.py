@@ -777,6 +777,20 @@ def save_L2(data_out: dict, par):
     return
 
 def make_compressed_icsm(icsm):
+    """Reduce the storage size of an ICSM (SAR spectra) dataset.
+
+    Parameters
+    ----------
+    icsm : xarray.Dataset
+        SAR co- and cross-spectra on ``(az, grg, sat, pol, kx, ky)``.
+
+    Returns
+    -------
+    xarray.Dataset
+        Dataset restricted to ``kx >= 0``, which loses no information because
+        the spectra are conjugate-symmetric, with spectral variables rounded to
+        three significant digits.
+    """
 
     # Reduce the size of the ICSM product
     
@@ -810,6 +824,29 @@ def quantize_significant(x, sig=3):
     return out
 
 def _format_cfg_value(value, name):
+    """Format a value as text that ``drama.io.cfg.ConfigFile`` can read back.
+
+    Parameters
+    ----------
+    value : object
+        Value to format: None, bool, number, string, path, or a 1-D or two-row
+        list, tuple or array.
+    name : str
+        Parameter name, used in error messages.
+
+    Returns
+    -------
+    str
+        Text representation of ``value``.
+
+    Raises
+    ------
+    TypeError
+        If the type, or the element type of an array, is not supported.
+    ValueError
+        If a string contains unsupported characters or an array is empty or has
+        an unsupported shape.
+    """
     if isinstance(value, os.PathLike):
         value = os.fspath(value)
     if isinstance(value, np.generic):

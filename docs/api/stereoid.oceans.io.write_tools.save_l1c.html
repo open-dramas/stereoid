@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>save_l1c · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.io.write_tools">stereoid.oceans.io.write_tools</a></p>
+<h1><span class="kind">function</span> save_l1c</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def save_l1c(l1c, par)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/write_tools.py#L464"><code>stereoid/oceans/io/write_tools.py</code></a>, line 464</p>
+<section class="docstring">
+<p>Write selected L1c SAR-spectrum products to the run directory.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">l1c</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>Dataset containing simulated co-spectra, cross-spectra, MACS, and cutoff fields.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Configuration specifying requested products, metadata, and output paths.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">None</span></dt>
+<dd></dd>
+</dl>
+<p>The function selects requested L1c products, adds run metadata, and writes their NetCDF files.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.io.write_tools.save_l1c.html"><code>save_l1c</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.io.write_tools.make_compressed_icsm.html"><code>stereoid.oceans.io.write_tools.make_compressed_icsm</code></a><span class="sum">Reduce the storage size of an ICSM (SAR spectra) dataset.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def save_l1c(l1c, par):
+    &quot;&quot;&quot;Write selected L1c SAR-spectrum products to the run directory.
+
+    Parameters
+    ----------
+    l1c : xarray.Dataset
+        Dataset containing simulated co-spectra, cross-spectra, MACS, and
+        cutoff fields.
+    par : drama.io.cfg.ConfigFile
+        Configuration specifying requested products, metadata, and output paths.
+
+    Returns
+    -------
+    None
+
+    The function selects requested L1c products, adds run metadata, and writes
+    their NetCDF files.
+    &quot;&quot;&quot;
+    
+    # -- Attributes
+    l1_variables    = getattr(par,&#x27;l1_variables&#x27;)
+    dau             = getattr(par,&#x27;dau&#x27;)
+    spec_run        = getattr(par,&#x27;spec_run&#x27;)
+    run_name        = getattr(par,&#x27;run_name&#x27;)
+    scenario        = getattr(par,&#x27;scenario&#x27;)
+    spec_samp       = getattr(par,&#x27;spec_samp&#x27;)
+    txpol           = getattr(par,&#x27;txpol&#x27;)
+    swell           = int(getattr(par,&#x27;swell&#x27;))
+    spec_type_l1b   = getattr(par,&#x27;spec_type_doppler_backscatter&#x27;),
+    spec_type_l1c   = getattr(par,&#x27;spec_type_imacs_cutoff&#x27;),
+    k_l             = getattr(par,&#x27;k_l&#x27;),
+    created_time    = datetime.datetime.today().strftime(&#x27;%Y-%m-%dT%H:%M:%SZ&#x27;)
+    description     = &quot;Simulated L1 Harmony product based on stereoid tools&quot;
+
+    # -- Set the output path
+    run_dir = getattr(par,&#x27;run_dir&#x27;)
+    
+    # Make folder for l1b products
+    l1c_path = os.path.join(run_dir,&#x27;L1c&#x27;)
+    if not os.path.exists(l1c_path):
+        os.makedirs(l1c_path)
+
+    # Filename pattern for output generated by this run
+    pattern = f&#x27;{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}&#x27;
+    
+    # -- Prepare datasets
+    # ICSM dataset
+    if &#x27;ICSM&#x27; in l1_variables:
+        vars_to_keep = [&quot;cospec_r&quot;, &quot;crspec_r&quot;, &quot;crspec_i&quot;, &quot;Hs&quot;]
+        list_to_keep = [v for v in vars_to_keep if v in l1c]
+        icsm_out = l1c[list_to_keep]
+        
+        compress_icsm = getattr(par,&#x27;compress_icsm&#x27;,True)
+        if compress_icsm == True:
+            icsm_out = make_compressed_icsm(icsm_out)
+            
+            # Compute scale_factor and add_offset for integer packing
+            encoding={}
+            for var in [&quot;cospec_r&quot;, &quot;crspec_r&quot;, &quot;crspec_i&quot;]:
+                data = icsm_out[var].values
+                data_min = np.nanmin(data)
+                data_max = np.nanmax(data)
+                scale_factor = (data_max - data_min) / (2**16 - 1)
+                add_offset = data_min + (data_max - data_min) / 2
+                encoding[var] = {
+                    &quot;dtype&quot;: &quot;int16&quot;,
+                    &quot;scale_factor&quot;: scale_factor,
+                    &quot;add_offset&quot;: add_offset,
+                    &quot;_FillValue&quot;: -32768,
+                    &quot;compression&quot;: &quot;gzip&quot;,
+                    &quot;compression_opts&quot;: 6,
+                    &quot;shuffle&quot;: True
+                }
+                
+        else:
+            encoding = {
+                v: {&quot;dtype&quot;: &quot;float16&quot;, &quot;zlib&quot;: True, &quot;complevel&quot;: 6}
+                for v in list_to_keep
+            }
+        
+        icsm_out.attrs = dict(
+            dau=dau,
+            spec_run=spec_run,
+            spec_samp=spec_samp,
+            txpol=txpol,
+            swell=swell,
+            spec_type_l1b=spec_type_l1b,
+            spec_type_l1c=spec_type_l1c,
+            run_name=run_name,
+            scenario=scenario,
+            created_time=created_time,
+            description=description,
+            noise=1)
+        icsm_out.to_netcdf(os.path.join(l1c_path,f&#x27;ICSM_{pattern}.nc&#x27;), encoding=encoding, engine=&quot;h5netcdf&quot;)
+        
+        if getattr(par,&#x27;save_noise_free_icsm&#x27;,False):
+            vars_to_keep = [&quot;cospec_r_nf&quot;, &quot;crspec_r_nf&quot;, &quot;crspec_i_nf&quot;, &quot;Hs&quot;]
+            list_to_keep = [v for v in vars_to_keep if v in l1c]
+            icsm_nf_out = l1c[list_to_keep]
+            icsm_nf_out = make_compressed_icsm(icsm_nf_out)
+            
+            icsm_nf_out = icsm_nf_out.rename({&#x27;cospec_r_nf&#x27;:&#x27;cospec_r&#x27;})
+            icsm_nf_out = icsm_nf_out.rename({&#x27;crspec_r_nf&#x27;:&#x27;crspec_r&#x27;})
+            icsm_nf_out = icsm_nf_out.rename({&#x27;crspec_i_nf&#x27;:&#x27;crspec_i&#x27;})
+            
+            # Compute scale_factor and add_offset for integer packing
+            encoding={}
+            for var in [&quot;cospec_r&quot;, &quot;crspec_r&quot;, &quot;crspec_i&quot;]:
+                data = icsm_nf_out[var].values
+                data_min = np.nanmin(data)
+                data_max = np.nanmax(data)
+                scale_factor = (data_max - data_min) / (2**16 - 1)
+                add_offset = data_min + (data_max - data_min) / 2
+                encoding[var] = {
+                    &quot;dtype&quot;: &quot;int16&quot;,
+                    &quot;scale_factor&quot;: scale_factor,
+                    &quot;add_offset&quot;: add_offset,
+                    &quot;_FillValue&quot;: -32768,
+                    &quot;compression&quot;: &quot;gzip&quot;,
+                    &quot;compression_opts&quot;: 6,
+                    &quot;shuffle&quot;: True
+                }
+                
+            icsm_nf_out.attrs = dict(
+                dau=dau,
+                spec_run=spec_run,
+                spec_samp=spec_samp,
+                txpol=txpol,
+                swell=swell,
+                spec_type_l1b=spec_type_l1b,
+                spec_type_l1c=spec_type_l1c,
+                run_name=run_name,
+                scenario=scenario,
+                created_time=created_time,
+                description=description,
+                noise=1)
+            icsm_nf_out.to_netcdf(os.path.join(l1c_path,f&#x27;ICSM_noise_free_{pattern}.nc&#x27;), encoding=encoding, engine=&quot;h5netcdf&quot;)
+
+    # MACS dataset
+    if &#x27;MACS&#x27; in l1_variables:
+        vars_to_keep = [&quot;rmacs&quot;, &quot;imacs&quot;, &quot;Hs&quot;]
+        list_to_keep = [v for v in vars_to_keep if v in l1c]
+        macs_out = l1c[list_to_keep]
+        macs_out.attrs = dict(
+            dau=dau,
+            spec_run=spec_run,
+            spec_samp=spec_samp,
+            txpol=txpol,
+            swell=swell,
+            spec_type_l1b=spec_type_l1b,
+            spec_type_l1c=spec_type_l1c,
+            run_name=run_name,
+            scenario=scenario,
+            created_time=created_time,
+            description=description,
+            noise=1)
+        encoding = {
+            v: {&quot;dtype&quot;: &quot;float32&quot;, &quot;zlib&quot;: True, &quot;complevel&quot;: 6}
+            for v in list_to_keep
+        }
+        macs_out.to_netcdf(os.path.join(l1c_path,f&#x27;MACS_{pattern}.nc&#x27;), encoding=encoding, engine=&quot;h5netcdf&quot;)
+
+    # Cut-off dataset
+    if &#x27;cutoff&#x27; in l1_variables: 
+        vars_to_keep = [&quot;cutoff&quot;, &quot;Hs&quot;]
+        list_to_keep = [v for v in vars_to_keep if v in l1c]
+        cutoff_out = l1c[list_to_keep]
+        cutoff_out.attrs = dict(
+            dau=dau,
+            spec_run=spec_run,
+            spec_samp=spec_samp,
+            txpol=txpol,
+            swell=swell,
+            spec_type_l1b=spec_type_l1b,
+            spec_type_l1c=spec_type_l1c,
+            run_name=run_name,
+            scenario=scenario,
+            created_time=created_time,
+            description=description,
+            noise=1)
+        encoding = {
+            v: {&quot;dtype&quot;: &quot;float32&quot;, &quot;zlib&quot;: True, &quot;complevel&quot;: 6}
+            for v in list_to_keep
+        }        
+        cutoff_out.to_netcdf(os.path.join(l1c_path,f&#x27;cut_off_{pattern}.nc&#x27;), encoding=encoding, engine=&quot;h5netcdf&quot;)
+    
+    print(f&#x27;Saved L1c data to {l1c_path}&#x27;)</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DandP_spread · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.waves.wave_spectra">stereoid.oceans.waves.wave_spectra</a></p>
+<h1><span class="kind">function</span> DandP_spread</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def DandP_spread(k, theta, u_10, fetch)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/waves/wave_spectra.py#L312"><code>stereoid/oceans/waves/wave_spectra.py</code></a>, line 312</p>
+<section class="docstring">
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">k</span></dt>
+<dd><p>theta</p></dd>
+<dt><span class="pname">u_10</span></dt>
+<dd><p>fetch</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.waves.wave_spectra.DandP_spread.html"><code>DandP_spread</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.spec_peak.html"><code>stereoid.oceans.waves.wave_spectra.spec_peak</code></a><span class="sum">Return the peak wavenumber of a fetch-limited wind sea.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.spectrum_tools._elfouhaily_long_wave_curvature.html"><code>stereoid.oceans.forward_models.spectrum_tools._elfouhaily_long_wave_curvature</code></a><span class="sum">Parametric Elfouhaily long-wave curvature spectrum.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.Kudry_spec_polar.html"><code>stereoid.oceans.waves.wave_spectra.Kudry_spec_polar</code></a><span class="sum">Compute the polar Kudryavtsev short-wave saturation spectrum.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def DandP_spread(k, theta, u_10, fetch):
+    &quot;&quot;&quot;
+
+    Parameters
+    ----------
+    k
+    theta
+    u_10
+    fetch
+
+    Returns
+    -------
+
+    &quot;&quot;&quot;
+
+    # Based on chapter 6 in Holthuijsen (2007): Waves in oceanic and coastal waters
+    # Only use this function for deep-water waves
+
+    # some conversions
+    g = 9.81
+    omega = np.sqrt(g * k)
+    f = 2 * np.pi * omega
+    k_p = spec_peak(u_10, fetch)
+    omega_p = np.sqrt(g * k_p)
+    f_p = 2 * np.pi * omega_p
+
+    # angular spread
+    sigma = np.radians(26.9 * (f / f_p) ** -1.05)
+    sigma[f &gt;= f_p] = np.radians(26.9 * (f[f &gt;= f_p] / f_p) ** 0.68)
+    # FIXME: I set constraints on s and sigma to avoid blowing up and limit discontinuities, not sure this is correct
+    sigma[sigma &gt; np.radians(50)]=np.radians(50)
+
+    # width parameter
+    s = 2 / sigma ** 2 - 1
+
+    # normalization factor
+    A2 = sp.special.gamma(s + 1) / (sp.special.gamma(s + 0.5) * 2 * np.sqrt(np.pi))
+
+    # directional distribution
+    D = np.where(s &gt; 0.0, A2 * np.cos(0.5 * theta) ** (2 * s),0)
+
+    return D</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

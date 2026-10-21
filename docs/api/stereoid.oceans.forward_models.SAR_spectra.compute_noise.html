@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>compute_noise · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.SAR_spectra">stereoid.oceans.forward_models.SAR_spectra</a></p>
+<h1><span class="kind">function</span> compute_noise</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def compute_noise(sigma_n)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/SAR_spectra.py#L640"><code>stereoid/oceans/forward_models/SAR_spectra.py</code></a>, line 640</p>
+<section class="docstring">
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">sigma_n</span></dt>
+<dd><p>spectral grid of noise standard deviations from Spectral Noise Model</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">N</span></dt>
+<dd><p>realization of noise to be added to the spectra</p></dd>
+<dt><span class="pname">for cross-spectra divide by sqrt(2) and add to both real and imaginary values</span></dt>
+<dd></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>run_spectra_SWB</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.compute_noise.html"><code>compute_noise</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.func_spectrum.html"><code>stereoid.oceans.forward_models.SAR_spectra.func_spectrum</code></a><span class="sum">Simulate SAR co- and cross-spectra for one bistatic companion.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB</code></a><span class="sum">Parameters ---------- obsgeo: ObsGeo inc_m: float Incidence angle in rad long_waves: dict Long wave spectrum dictionnary with S, k_x, k_y S has the same size as the SAR spectrum short_waves: dict short-wave Kudryavtsev spectrum with S(2D), k_x(2D), k_y(2D) or S(1D), k(1D), phi(1D) u10: float this is a non-local mean wind direction (maybe a 20 km x 20 km average) phi_w: float this is a non-local mean wind direction num_looks: int number of looks k_r: float radar wavenumber (rad/m) k_p: float spectral peak wavenumber (rad/m) cross = True: bool compute cross-spectra or not (1, 0) noise = True: bool add noise to the spectra or not (1, 0) polbase = [&#x27;m&#x27;, &#x27;M&#x27;]: list[bool] polarisation label for companions nord = 5: int Number of order fetch = 100e3: float Fetch length in m</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def compute_noise(sigma_n):
+    &quot;&quot;&quot;
+
+    Parameters
+    ----------
+    sigma_n:
+    spectral grid of noise standard deviations from Spectral Noise Model
+
+    Returns
+    -------
+    N:
+    realization of noise to be added to the spectra
+    for cross-spectra divide by sqrt(2) and add to both real and imaginary values
+    &quot;&quot;&quot;
+    
+    epsilon = 1e-6
+
+    # realization of noise
+    shp=sigma_n.shape
+    
+    # If this looks backwards to you, that&#x27;s because it is! This has been fft-shifted, but the zero is at [0,0]. 
+    # So we deal with it like this
+    N_temp=np.fft.fftshift(sigma_n*(np.random.randn(shp[0], shp[1]) + 1j*np.random.randn(shp[0], shp[1]))/np.sqrt(2))
+    N=N_temp*0.0
+    
+    pos = N_temp[:,int(shp[1] / 2):] # include zero
+    neg = np.conj(np.flipud(np.fliplr(pos[:,1:]))) # exclude zero
+    
+    N[:,int(shp[1] / 2):] = pos
+    N[:,0:int(shp[1] / 2)] = neg
+    N[np.abs(N)&lt;epsilon] = 0.0
+    N = np.fft.ifftshift(N) # Apply the inverse shift again
+
+    # N_temp=np.random.randn(shp[0], shp[1])
+    # q1 = N_temp[1:int(shp[0] / 2), 1:int(shp[1] / 2)]
+    # q3 = np.conj(np.flipud(np.fliplr(q1)))
+    # q2 = N_temp[int(shp[0] / 2 + 1):, 1:int(shp[1] / 2)]
+    # q4 = np.conj(np.flipud(np.fliplr(q2)))
+    # N[-int(shp[0] / 2 - 1):, -int(shp[1] / 2 - 1):] = q3
+    # N[1:int(shp[0] / 2), -int(shp[1] / 2 - 1):] = q4
+
+    # # handle the &#x27;zero axis&#x27; (kx=0 or ky=0)
+    # N[0, -int(shp[1] / 2 - 1):] = np.flip(N_temp[0, 1:int(shp[1] / 2)])
+    # N[-int(shp[0] / 2 - 1):, 0] = np.flip(N_temp[1:int(shp[0] / 2), 0])
+
+    # # handle the &#x27;Nyquist axis&#x27; (kx=max(ky) or ky=max(ky))
+    # N[int(shp[0] / 2), -int(shp[1] / 2 - 1):] = np.flip(N_temp[int(shp[0] / 2), 1:int(shp[1] / 2)])
+    # N[-int(shp[0] / 2 - 1):, int(shp[1] / 2)] = np.flip(N_temp[1:int(shp[0] / 2), int(shp[1] / 2)])
+
+    return N</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>txt2txt · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.visualization.geo_plot">stereoid.oceans.visualization.geo_plot</a></p>
+<h1><span class="kind">function</span> txt2txt</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def txt2txt(txt)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/visualization/geo_plot.py#L43"><code>stereoid/oceans/visualization/geo_plot.py</code></a>, line 43</p>
+<section class="docstring">
+<p>Convert annotation text to a single string.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">txt</span> <span class="type">str, list or tuple of str, or None</span></dt>
+<dd><p>Annotation text.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">str or None</span></dt>
+<dd><p>Lines joined with newlines, <code>txt</code> itself if it is a string, or None.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>write_report_fwd</code></a> → <a href="stereoid.oceans.visualization.geo_plot.geoquiver.html"><code>geoquiver</code></a> → <a href="stereoid.oceans.visualization.geo_plot.txt2txt.html"><code>txt2txt</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>write_report_inv</code></a> → <a href="stereoid.oceans.visualization.geo_plot.geoquiver.html"><code>geoquiver</code></a> → <a href="stereoid.oceans.visualization.geo_plot.txt2txt.html"><code>txt2txt</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.visualization.geo_plot.geoplot.html"><code>stereoid.oceans.visualization.geo_plot.geoplot</code></a><span class="sum">Plot one variable of a swath dataset on a map.</span></li><li><a href="stereoid.oceans.visualization.geo_plot.geoquiver.html"><code>stereoid.oceans.visualization.geo_plot.geoquiver</code></a><span class="sum">:param d: :param geo: :param figsize: ... :param vmin: minimum value shown :param vmax: idem :param cmap: colormap, if None it chooses soemthing :param pproj: map projection used :return:</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def txt2txt(txt):
+    &quot;&quot;&quot;Convert annotation text to a single string.
+
+    Parameters
+    ----------
+    txt : str, list or tuple of str, or None
+        Annotation text.
+
+    Returns
+    -------
+    str or None
+        Lines joined with newlines, ``txt`` itself if it is a string, or None.
+    &quot;&quot;&quot;
+    if type(txt) in (list, tuple):
+        #out = &quot;&quot;
+        #for t in txt:
+        #    out = out + (&quot;%s\n&quot; % t)
+        out = &quot;\n&quot;.join(txt)
+        return out
+    elif type(txt) is str:
+        return txt
+    else:
+        return None</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

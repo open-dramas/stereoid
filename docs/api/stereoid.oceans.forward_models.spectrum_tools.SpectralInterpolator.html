@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpectralInterpolator · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.spectrum_tools">stereoid.oceans.forward_models.spectrum_tools</a></p>
+<h1><span class="kind">class</span> SpectralInterpolator</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>class SpectralInterpolator(ws, k=4)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/spectrum_tools.py#L1231"><code>stereoid/oceans/forward_models/spectrum_tools.py</code></a>, line 1231</p>
+<section class="docstring">
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">ws</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>Dataset containing: - ws.lat - ws.lon - ws.efth(station, ...)</p></dd>
+<dt><span class="pname">k</span> <span class="type">int</span></dt>
+<dd><p>Number of nearest neighbors to use.</p></dd>
+</dl>
+</section>
+<h2 id="methods">Methods used in these workflows</h2>
+<table class="api-table"><tbody><tr><td><a href="stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.__init__.html"><code>__init__</code></a></td><td>Parameters ---------- ws : xarray.Dataset Dataset containing: - ws.lat - ws.lon - ws.efth(station, ...) k : int Number of nearest neighbors to use.</td></tr></tbody></table>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.html"><code>SpectralInterpolator</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler</code></a><span class="sum">Simulate polarimetric bistatic backscatter, covariance, and Doppler.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>stereoid.oceans.forward_models.spectrum_tools.compute_spec</code></a><span class="sum">Combine the local long- and short-wave contributions into a spectrum.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>class SpectralInterpolator:
+    def __init__(self, ws, k=4):
+        &quot;&quot;&quot;
+        Parameters
+        ----------
+        ws : xarray.Dataset
+            Dataset containing:
+                - ws.lat
+                - ws.lon
+                - ws.efth(station, ...)
+        k : int
+            Number of nearest neighbors to use.
+        &quot;&quot;&quot;
+        self.ws = ws
+        self.k = k
+
+        coords = np.column_stack([
+            ws.lat.values,
+            ws.lon.values
+        ])
+
+        self.tree = cKDTree(coords)
+
+    def __call__(self, lat, lon):
+        &quot;&quot;&quot;
+        Interpolate efth at (lat, lon).
+
+        Returns
+        -------
+        np.ndarray
+            Interpolated spectrum.
+        &quot;&quot;&quot;
+        d, idx = self.tree.query([lat, lon], k=self.k)
+
+        # Handle k=1 case
+        d = np.atleast_1d(d)
+        idx = np.atleast_1d(idx)
+
+        # Exact station match
+        if np.any(d &lt; 1e-12):
+            return self.ws.efth.isel(
+                station=idx[np.argmin(d)]
+            ).values
+
+        # Inverse-distance weights
+        w = 1.0 / d
+        w /= w.sum()
+
+        efth = self.ws.efth.isel(station=idx)
+
+        # Broadcast weights across all non-station dimensions
+        weight_shape = (len(w),) + (1,) * (efth.ndim - 1)
+
+        return (efth * w.reshape(weight_shape)).sum(
+            dim=&quot;station&quot;
+        ).values</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#methods">Methods</a></li><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

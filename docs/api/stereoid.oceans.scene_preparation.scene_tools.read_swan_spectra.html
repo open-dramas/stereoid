@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_swan_spectra · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.scene_tools">stereoid.oceans.scene_preparation.scene_tools</a></p>
+<h1><span class="kind">function</span> read_swan_spectra</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def read_swan_spectra(swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True, rot_angle: float = 0)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/scene_tools.py#L537"><code>stereoid/oceans/scene_preparation/scene_tools.py</code></a>, line 537</p>
+<section class="docstring">
+<p>Read a SWAN spectrum and select the model area used by the scene.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">swan_path</span> <span class="type">str</span></dt>
+<dd><p>Path to the SWAN spectrum file.</p></dd>
+<dt><span class="pname">sizeaz</span> <span class="type">list[float]</span></dt>
+<dd><p>Lower and upper azimuth bounds used to crop the scene.</p></dd>
+<dt><span class="pname">sizer</span> <span class="type">list[float]</span></dt>
+<dd><p>Lower and upper range bounds used to crop the scene.</p></dd>
+<dt><span class="pname">netcdf</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Read the input as NetCDF; when false, read SWAN ASCII via wavespectra.</p></dd>
+<dt><span class="pname">rot_angle</span> <span class="type">float, default=0</span></dt>
+<dd><p>Scene rotation angle in degrees.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset</span></dt>
+<dd><p>Cropped spectrum dataset, with its spatial sampling rotated when <code>rot_angle</code> is nonzero.</p></dd>
+</dl>
+<p>The function loads the SWAN data, crops it to the requested scene, and maps rotated spectra onto the SAR-aligned grid when needed.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_swan_spectra.html"><code>read_swan_spectra</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_swan_spectra(
+    swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True, rot_angle: float = 0
+):  # -&gt; wavespectra.specdataset.SpecDataset:
+    &quot;&quot;&quot;Read a SWAN spectrum and select the model area used by the scene.
+
+    Parameters
+    ----------
+    swan_path : str
+        Path to the SWAN spectrum file.
+    sizeaz : list[float]
+        Lower and upper azimuth bounds used to crop the scene.
+    sizer : list[float]
+        Lower and upper range bounds used to crop the scene.
+    netcdf : bool, default=True
+        Read the input as NetCDF; when false, read SWAN ASCII via wavespectra.
+    rot_angle : float, default=0
+        Scene rotation angle in degrees.
+
+    Returns
+    -------
+    xarray.Dataset
+        Cropped spectrum dataset, with its spatial sampling rotated when
+        ``rot_angle`` is nonzero.
+
+    The function loads the SWAN data, crops it to the requested scene, and
+    maps rotated spectra onto the SAR-aligned grid when needed.
+    &quot;&quot;&quot;
+    if netcdf:
+        logger.debug(f&quot;Reading SWAN model from netcdf at {swan_path}.&quot;)
+        ws = xr.open_dataset(swan_path)
+    else:
+        if not has_wavespectra:
+            logger.error(
+                &quot;Reading the output of SWAN in ASCII requires the wavespectra package&quot;
+            )
+            raise ImportError
+        logger.debug(f&quot;Reading SWAN model in ASCII format at {swan_path}.&quot;)
+        ws = wavespectra.read_swan(swan_path, dirorder=True, as_site=True)
+        logger.debug(&quot;Finished reading SWAN model.&quot;)
+    if np.isclose(rot_angle, 0):
+        Iy = (ws.lat &gt;= sizeaz[0]) &amp; (ws.lat &lt; sizeaz[1])
+        Ix = (ws.lon &gt;= sizer[0]) &amp; (ws.lon &lt; sizer[1])
+        ws = ws.where(Ix &amp; Iy, drop=True)
+    else:
+        # indices for interpolation/rotation of wave spectra
+        x_loc = np.array(ws.lon.values)
+        y_loc = np.array(ws.lat.values)
+        shp = (np.unique(y_loc).shape[0], np.unique(x_loc).shape[0])
+        ix_loc = np.arange(0, shp[1])
+        iy_loc = np.arange(0, shp[0])
+        ix_temp = np.outer(ix_loc, np.ones(shp[0])).T
+        iy_temp = np.outer(iy_loc, np.ones(shp[1]))
+        ix_rot = rotate(ix_temp, rot_angle)
+        iy_rot = rotate(iy_temp, rot_angle)
+        i_rot = np.round(iy_rot) * shp[1] + np.round(ix_rot)
+        i_rot = i_rot.astype(dtype=&quot;int&quot;)
+        dx = x_loc[1] - x_loc[0]
+        # new x and y radar coordinates
+        SHP = i_rot.shape
+        x_rad = np.arange(SHP[1]) * dx
+        y_rad = np.arange(SHP[0]) * dx
+        Ix = (x_rad &gt;= sizer[0]) &amp; (x_rad &lt; sizer[1])
+        Iy = (y_rad &gt;= sizeaz[0]) &amp; (y_rad &lt; sizeaz[1])
+        x_rad = np.outer(x_rad, np.ones(SHP[0])).T
+        y_rad = np.outer(y_rad, np.ones(SHP[1]))
+        x_rad = x_rad[Iy, :]
+        y_rad = y_rad[Iy, :]
+        i_rad = i_rot[Iy, :]
+        x_rad = x_rad[:, Ix]
+        y_rad = y_rad[:, Ix]
+        i_rad = i_rad[:, Ix]
+        X_vec = x_rad.ravel()
+        Y_vec = y_rad.ravel()
+        I_vec = i_rad.ravel()
+        # create a new dataset
+        # FIXME: whether to add or subtract the rotation angle from the directions is very tricky, check this
+        ws = xr.Dataset(
+            {
+                &quot;efth&quot;: (
+                    (&quot;time&quot;, &quot;site&quot;, &quot;freq&quot;, &quot;dir&quot;),
+                    ws[&quot;efth&quot;].values[:, I_vec, :, :],
+                ),
+                &quot;lon&quot;: ((&quot;site&quot;), X_vec),
+                &quot;lat&quot;: ((&quot;site&quot;), Y_vec),
+            },
+            coords={
+                &quot;time&quot;: np.ones(1),
+                &quot;site&quot;: range(1, len(X_vec) + 1),
+                &quot;freq&quot;: ws[&quot;freq&quot;].values,
+                &quot;dir&quot;: np.mod(ws[&quot;dir&quot;].copy() + rot_angle, 360),
+            },
+        )
+        
+    ws = ws.sortby(&quot;dir&quot;)    
+    return ws</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

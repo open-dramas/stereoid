@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>_extrapolate_tail · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.waves.spectral_conversions">stereoid.oceans.waves.spectral_conversions</a></p>
+<h1><span class="kind">function</span> _extrapolate_tail</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def _extrapolate_tail(S, k, k_resolved_max, tail_decay=-5.0, k_max_factor=3.0, n_fit=5)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/waves/spectral_conversions.py#L77"><code>stereoid/oceans/waves/spectral_conversions.py</code></a>, line 77</p>
+<section class="docstring">
+<p>Extend a polar spectrum beyond its resolved wavenumbers with a power-law tail.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">S</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Spectrum with direction on the first axis and wavenumber on the second.</p></dd>
+<dt><span class="pname">k</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wavenumber of each sample, same shape as <code>S</code>.</p></dd>
+<dt><span class="pname">k_resolved_max</span> <span class="type">float</span></dt>
+<dd><p>Largest wavenumber resolved by the input spectrum.</p></dd>
+<dt><span class="pname">tail_decay</span> <span class="type">float, default=-5.0</span></dt>
+<dd><p>Maximum (least steep) log-log slope allowed for the tail.</p></dd>
+<dt><span class="pname">k_max_factor</span> <span class="type">float, default=3.0</span></dt>
+<dd><p>The tail extends up to <code>k_max_factor * k_resolved_max</code>.</p></dd>
+<dt><span class="pname">n_fit</span> <span class="type">int, default=5</span></dt>
+<dd><p>Number of last resolved samples used to fit the slope.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">numpy.ndarray</span></dt>
+<dd><p>Copy of <code>S</code> with the tail filled in for each direction.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>compute_spec</code></a> → <a href="stereoid.oceans.waves.spectral_conversions.SWAN2Polar.html"><code>SWAN2Polar</code></a> → <a href="stereoid.oceans.waves.spectral_conversions._extrapolate_tail.html"><code>_extrapolate_tail</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.waves.spectral_conversions.SWAN2Polar.html"><code>stereoid.oceans.waves.spectral_conversions.SWAN2Polar</code></a><span class="sum">Parameters ---------- E: SWAN wave spectrum read with the wavespectra package f_s: frequency vector (1D) of SWAN wave spectrum phi_s: direction vector (1D) of SWAN wave spectrum (converted from Nautical to Cartesian convention) k: wave number vector (1D) for interpolation phi: direction vector (1D) for interpolation (radians)</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def _extrapolate_tail( S, k, k_resolved_max, tail_decay=-5.0, k_max_factor=3.0, n_fit=5 ):
+    &quot;&quot;&quot;Extend a polar spectrum beyond its resolved wavenumbers with a power-law tail.
+
+    Parameters
+    ----------
+    S : numpy.ndarray
+        Spectrum with direction on the first axis and wavenumber on the second.
+    k : numpy.ndarray
+        Wavenumber of each sample, same shape as ``S``.
+    k_resolved_max : float
+        Largest wavenumber resolved by the input spectrum.
+    tail_decay : float, default=-5.0
+        Maximum (least steep) log-log slope allowed for the tail.
+    k_max_factor : float, default=3.0
+        The tail extends up to ``k_max_factor * k_resolved_max``.
+    n_fit : int, default=5
+        Number of last resolved samples used to fit the slope.
+
+    Returns
+    -------
+    numpy.ndarray
+        Copy of ``S`` with the tail filled in for each direction.
+    &quot;&quot;&quot;
+    S = S.copy()
+    k_cutoff = k_max_factor * k_resolved_max
+    for i in range(S.shape[0]):
+        row_k = k[i, :]
+        row_S = S[i, :]
+        valid = np.logical_and(row_S &gt; 0, row_k &lt;= k_resolved_max)
+        idx_valid = np.where(valid)[0]
+        if idx_valid.size &lt; 2:
+            continue
+        idx_fit = idx_valid[-n_fit:]
+        slope, _ = np.polyfit(np.log(row_k[idx_fit]), np.log(row_S[idx_fit]), 1)
+        slope = min(slope, tail_decay)  # never let a noisy fit grow the tail outward
+        k_last = row_k[idx_valid[-1]]
+        S_last = row_S[idx_valid[-1]]
+        beyond = np.logical_and(row_k &gt; k_last, row_k &lt;= k_cutoff)
+        row_S[beyond] = S_last * (row_k[beyond] / k_last) ** slope
+        S[i, :] = row_S
+    return S</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

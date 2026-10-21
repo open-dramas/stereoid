@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sarperf_files · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.sar_performance.filestructure">stereoid.sar_performance.filestructure</a></p>
+<h1><span class="kind">function</span> sarperf_files</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def sarperf_files(main_dir, rxname, mode=&#x27;IWS&#x27;, txname=&#x27;sentinel&#x27;, is_bistatic=True, parpath=None, runid=&#x27;2025&#x27;)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/sar_performance/filestructure.py#L9"><code>stereoid/sar_performance/filestructure.py</code></a>, line 9</p>
+<section class="docstring">
+<p>Construct path for SAR performance analyses Input: - main_dir</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.tools.observation_tools.build_performance_file.html"><code>build_performance_file</code></a> → <a href="stereoid.sar_performance.filestructure.sarperf_files.html"><code>sarperf_files</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.tools.observation_tools.build_performance_file.html"><code>stereoid.oceans.tools.observation_tools.build_performance_file</code></a><span class="sum">Load radar-performance file references for the forward-model sensors.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def sarperf_files(main_dir, rxname, mode=&quot;IWS&quot;,
+                  txname=&#x27;sentinel&#x27;, is_bistatic=True,
+                  parpath=None,runid=&#x27;2025&#x27;):
+    &#x27;&#x27;&#x27; Construct path for SAR performance analyses
+    Input: 
+    - main_dir
+    &#x27;&#x27;&#x27;
+    #patterdir = os.path.join(datadir, &#x27;PATTERNS&#x27;)
+    # Next two lines are for Sentinel-1 performance
+    # rxname = &#x27;sentinel&#x27;
+    # For companions, is_bistatic should be True
+    if parpath is None:
+        parpath = os.path.join(main_dir, &#x27;PAR&#x27;, f&#x27;Hrmny_{runid}.cfg&#x27;)
+    conf = cfg.ConfigFile(parpath)
+    # extract relevant info from conf
+    rxcnf = getattr(conf, rxname)
+    txcnf = getattr(conf, txname)
+    if is_bistatic:
+        dau_km = int(conf.formation_primary.dau[0] / 1e3)
+    else:
+        dau_km = int(0)
+    indstr = rxname
+    sysid = indstr  # (&quot;%s_%3.2fm&quot; % (indstr, b_at))
+    if rxcnf.DBF:
+        sysid = f&#x27;{sysid}_DBF&#x27;
+
+    if rxcnf.SCORE:
+        sysid = f&#x27;{sysid}_SCORE&#x27;
+
+    savedirr = os.path.join(main_dir, &#x27;RESULTS&#x27;, &#x27;SARPERF&#x27;, sysid)
+    savedirr = os.path.join(savedirr, f&#x27;{dau_km:03d}km&#x27;)
+    
+    mode_out = mode_from_conf(conf, mode)
+    PRFs = mode_out[1]
+    short_name = mode_out[5]
+    
+    n_swath = PRFs.size
+    aasr_files = []
+    rasr_files = []
+    nesz_files = []
+    mode_dirs = []
+    for swth in range(n_swath):
+        swth1 = swth + 1
+        modeandswth = (f&#x27;{short_name}_sw{swth1:03d}&#x27;)
+        modedir = os.path.join(savedirr, modeandswth)
+        mode_dirs.append(modedir)
+        aasr_files.append(os.path.join(modedir, &#x27;aasr.p&#x27;))
+        nesz_files.append(os.path.join(modedir, &#x27;nesz.p&#x27;))
+        rasr_files.append(os.path.join(modedir, &#x27;rasr.p&#x27;))
+    nesz_file = os.path.join(savedirr, f&#x27;{short_name}_NESZ.p&#x27;)
+    aasr_file = os.path.join(savedirr, f&#x27;{short_name}_AASR.p&#x27;)
+    rasr_file = os.path.join(savedirr, f&#x27;{short_name}_RASR.p&#x27;)
+
+    filedict = {&quot;root_dir&quot;: savedirr,
+                &quot;nesz&quot;: nesz_file,
+                &quot;aasr&quot;: aasr_file,
+                &quot;rasr&quot;: rasr_file,
+                &quot;neszs&quot;: nesz_files,
+                &quot;aasrs&quot;: aasr_files,
+                &quot;rasrs&quot;: rasr_files,
+                &quot;txname&quot;: txname,
+                &quot;rxname&quot;: rxname}
+    return filedict</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

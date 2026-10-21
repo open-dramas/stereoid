@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>quantize_significant · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.io.write_tools">stereoid.oceans.io.write_tools</a></p>
+<h1><span class="kind">function</span> quantize_significant</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def quantize_significant(x, sig=3)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/write_tools.py#L808"><code>stereoid/oceans/io/write_tools.py</code></a>, line 808</p>
+<section class="docstring">
+<p>Quantize array <code>x</code> to <code>sig</code> significant digits (relative precision).</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.io.write_tools.save_l1c.html"><code>save_l1c</code></a> → <a href="stereoid.oceans.io.write_tools.make_compressed_icsm.html"><code>make_compressed_icsm</code></a> → <a href="stereoid.oceans.io.write_tools.quantize_significant.html"><code>quantize_significant</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.io.write_tools.make_compressed_icsm.html"><code>stereoid.oceans.io.write_tools.make_compressed_icsm</code></a><span class="sum">Reduce the storage size of an ICSM (SAR spectra) dataset.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def quantize_significant(x, sig=3):
+    &quot;&quot;&quot;Quantize array `x` to `sig` significant digits (relative precision).&quot;&quot;&quot;
+    x = np.asarray(x)
+    out = np.zeros_like(x)
+
+    # Keep sign, work on magnitude
+    sign = np.sign(x)
+    mag = np.abs(x)
+
+    # Avoid log10(0) problems
+    nonzero = mag &gt; 0
+    if np.any(nonzero):
+        exp = np.floor(np.log10(mag[nonzero]))
+        factor = 10.0 ** (sig - 1 - exp)
+        out[nonzero] = sign[nonzero] * np.round(mag[nonzero] * factor) / factor
+
+    return out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

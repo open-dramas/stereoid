@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ObsGeo.from_companion_polarizations · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.radar_model">stereoid.instrument.radar_model</a> / <a href="stereoid.instrument.radar_model.ObsGeo.html">ObsGeo</a></p>
+<h1><span class="kind">method</span> ObsGeo.from_companion_polarizations</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def ObsGeo.from_companion_polarizations(cls: Type[T], inc_m: Union[float, npt.ArrayLike], companion_pol: BistaticRadarGeometry, ascending: bool = True, degrees: bool = False) -&gt; T</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/radar_model.py#L120"><code>stereoid/instrument/radar_model.py</code></a>, line 120</p>
+<section class="docstring">
+<p>Construct an observation geometry from a companion-polarization geometry.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">inc_m</span> <span class="type">float or array_like</span></dt>
+<dd><p>Incidence angle of the transmitting (main) satellite.</p></dd>
+<dt><span class="pname">companion_pol</span> <span class="type">BistaticRadarGeometry</span></dt>
+<dd><p>Bistatic geometry, typically a <code>drama</code> <code>CompanionPolarizations</code> instance, used to derive the companion incidence and bistatic angles.</p></dd>
+<dt><span class="pname">ascending</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether the pass is ascending.</p></dd>
+<dt><span class="pname">degrees</span> <span class="type">bool, default=False</span></dt>
+<dd><p>Whether <code>inc_m</code> is given, and the derived angles are returned, in degrees instead of radians.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">ObsGeo</span></dt>
+<dd><p>Observation geometry with <code>companion_pol</code> stored as <code>swth_geo</code>.</p></dd>
+</dl>
+<p>The companion incidence angle and the azimuthal bistatic angle are computed from <code>inc_m</code> with the geometry&#x27;s <code>inc2slave_inc</code> and <code>inc2bistatic_angle_az</code> methods.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>build_geometry</code></a> → <a href="stereoid.instrument.radar_model.ObsGeo.from_companion_polarizations.html"><code>from_companion_polarizations</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>build_geometry</code></a> → <a href="stereoid.instrument.radar_model.ObsGeo.from_companion_polarizations.html"><code>from_companion_polarizations</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>stereoid.oceans.tools.observation_tools.build_geometry</code></a><span class="sum">Build observation geometries for the two companions and Sentinel-1.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    @classmethod
+    def from_companion_polarizations(
+        cls: Type[T],
+        inc_m: Union[float, npt.ArrayLike],
+        companion_pol: BistaticRadarGeometry,
+        ascending: bool = True,
+        degrees: bool = False,
+    ) -&gt; T:
+        &quot;&quot;&quot;Construct an observation geometry from a companion-polarization geometry.
+
+        Parameters
+        ----------
+        inc_m : float or array_like
+            Incidence angle of the transmitting (main) satellite.
+        companion_pol : BistaticRadarGeometry
+            Bistatic geometry, typically a ``drama`` ``CompanionPolarizations``
+            instance, used to derive the companion incidence and bistatic angles.
+        ascending : bool, default=True
+            Whether the pass is ascending.
+        degrees : bool, default=False
+            Whether ``inc_m`` is given, and the derived angles are returned, in
+            degrees instead of radians.
+
+        Returns
+        -------
+        ObsGeo
+            Observation geometry with ``companion_pol`` stored as ``swth_geo``.
+
+        The companion incidence angle and the azimuthal bistatic angle are computed
+        from ``inc_m`` with the geometry&#x27;s ``inc2slave_inc`` and
+        ``inc2bistatic_angle_az`` methods.
+        &quot;&quot;&quot;
+        if degrees:
+            inc_m_r = np.radians(inc_m)
+            inc_b = np.degrees(
+                companion_pol.inc2slave_inc(inc_m_r, ascending=ascending)
+            )
+            bist_ang = np.degrees(
+                companion_pol.inc2bistatic_angle_az(inc_m_r, ascending)
+            )
+        else:
+            inc_b = companion_pol.inc2slave_inc(inc_m, ascending=ascending)
+            bist_ang = companion_pol.inc2bistatic_angle_az(inc_m, ascending)
+        return cls(inc_m, inc_b, bist_ang, companion_pol, ascending, degrees=degrees)</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

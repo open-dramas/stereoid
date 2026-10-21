@@ -559,6 +559,32 @@ def read_scenario_DALES_KNMI(
     rot_angle=0,
     add_margin=22e3,
 ):
+    """Read a KNMI DALES large-eddy-simulation wind scene.
+
+    Parameters
+    ----------
+    ncfile : str or os.PathLike
+        NetCDF file with ``U10``, ``V10``, ``w10``, ``latitude`` and
+        ``longitude`` on a cross-track grid.
+    smp_out : float, default=500
+        Target sampling in metres; data are smoothed and decimated to it.
+    wind_adjustment_func : callable, default=dummy_wind_adjustment
+        Function ``(u, v) -> (u, v)`` applied to the wind components.
+    SST0 : float, default=292
+        Uniform sea-surface temperature in kelvin.
+    rot_angle : float, default=0
+        Rotation of the scene in degrees.
+    add_margin : float, default=22e3
+        Margin in metres padded with the mean wind around the scene.
+
+    Returns
+    -------
+    dic_out : dict
+        Scene with ``tsc`` (zero currents), ``wnd``, ``sst``, ``lon``, ``lat``,
+        ``grid_spacing`` and ``rot_angle``.
+    smp_out : float
+        Actual output sampling in metres.
+    """
     swind = xr.open_dataset(ncfile)
     dx = 1e3 * (swind.cross_track.values[1] - swind.cross_track.values[0])
     u = np.flip(np.transpose(swind.U10.values), axis=1)

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_scenario_ifremer · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenarios">stereoid.oceans.scene_preparation.read_scenarios</a></p>
+<h1><span class="kind">function</span> read_scenario_ifremer</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_scenario_ifremer(ncfiles: Tuple[Path, Path, Path], smp_out=None, rot_angle=0) -&gt; tuple[Dict[str, npt.NDArray], float]</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios.py#L410"><code>stereoid/oceans/scene_preparation/read_scenarios.py</code></a>, line 410</p>
+<section class="docstring">
+<p>Read the inputs from the Ifremer scene on the west coast of France, clean them and return a dictionary variables in the form that the workbench expects.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">ncfiles</span> <span class="type">tuple of Path</span></dt>
+<dd><p>File path(s) to the Ifremer scene NetCDF file(s). The first entry of the tuple should be the path to the file with the outpus of the MARC forecasting system, which contains the sea-surface height anomaly. The second entry should be the outputs from the AROME model, containing the sea-surface temperature. The final entry should be the file containing the outputs of WaveWatch III.</p></dd>
+<dt><span class="pname">smp_out</span> <span class="type">float</span></dt>
+<dd><p>The desired spatial sampling period of the output.</p></dd>
+<dt><span class="pname">rot_angle</span> <span class="type">float</span></dt>
+<dd><p>Rotation angle in degrees.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[Dict[str, npt.NDArray], float]</span></dt>
+<dd><p>A dictionary containing cleaned input variables in the format expected by the workbench and the spatial sampling period of the output.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_ifremer.html"><code>read_scenario_ifremer</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_ifremer.html"><code>read_scenario_ifremer</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios._resample_model_data.html"><code>stereoid.oceans.scene_preparation.read_scenarios._resample_model_data</code></a><span class="sum">Linearly resample the observable using dramas resampling function. This is an internal function meant to be used when reading model inputs.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios.calculate_resampled_locations.html"><code>stereoid.oceans.scene_preparation.read_scenarios.calculate_resampled_locations</code></a><span class="sum">Calculate resampled locations for a given input shape and desired sampling period.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios.haversine.html"><code>stereoid.oceans.scene_preparation.read_scenarios.haversine</code></a><span class="sum">Calculate the great circle distance between two points on the earth (specified in decimal degrees)</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_scenario_ifremer(
+    ncfiles: Tuple[Path, Path, Path],
+    smp_out = None,
+    rot_angle = 0,
+) -&gt; tuple[Dict[str, npt.NDArray], float]:
+    &quot;&quot;&quot;Read the inputs from the Ifremer scene on the west coast of
+    France, clean them and return a dictionary variables in the form
+    that the workbench expects.
+
+    Parameters
+    ----------
+    ncfiles : tuple of Path
+        File path(s) to the Ifremer scene NetCDF file(s). The first
+        entry of the tuple should be the path to the file with the
+        outpus of the MARC forecasting system, which contains the
+        sea-surface height anomaly. The second entry should be the
+        outputs from the AROME model, containing the sea-surface
+        temperature. The final entry should be the file containing the
+        outputs of WaveWatch III.
+
+    smp_out : float
+        The desired spatial sampling period of the output.
+
+    rot_angle : float
+        Rotation angle in degrees.
+
+    Returns
+    -------
+    tuple[Dict[str, npt.NDArray], float]
+        A dictionary containing cleaned input variables in the format
+        expected by the workbench and the spatial sampling period of
+        the output.
+    &quot;&quot;&quot;
+    mars_ds, mars_3d_ds, ww3_ds = map(xr.open_dataset, ncfiles)
+    # Use the SSHA grid as the reference
+    lon, lat = mars_ds.longitude.to_numpy(), mars_ds.latitude.to_numpy()
+    time = mars_ds.time.isel(time=0).values
+    ssha_da = mars_ds.DELTA_XE.sel(time=time)
+    ssha = ssha_da.to_numpy()
+    tsc_u_component = mars_ds.U.sel(time=time).to_numpy()
+    tsc_v_component = mars_ds.V.sel(time=time).to_numpy()
+    # The MARS dataset has the NaN values over cells that correspond
+    # to land. Use that as a mask for the WW3 dataset.
+    ocean_mask = ~np.isnan(ssha)
+    hs = ww3_ds.hs.sel(time=time)
+    hs_mask = hs &gt; 0
+    lon_ww3 = ww3_ds.longitude.to_numpy()
+    lat_ww3 = ww3_ds.latitude.to_numpy()
+    # Construct the current vector
+    tsc_v = np.zeros(tsc_v_component.shape + (2,))
+    tsc_v[..., 0] = tsc_u_component
+    tsc_v[..., 1] = tsc_v_component
+    # Get the winds from WW3
+    wind_u_component = ww3_ds.uwnd.sel(time=time).where(hs_mask).to_numpy()
+    wind_v_component = ww3_ds.vwnd.sel(time=time).where(hs_mask).to_numpy()
+    # WW3 uses a triangular mesh. Put the winds on the same regular
+    # grid as the data from MARS.
+    wind_u_component = griddata(
+        (lon_ww3, lat_ww3), wind_u_component, (lon, lat), method=&quot;linear&quot;
+    )
+    wind_v_component = griddata(
+        (lon_ww3, lat_ww3), wind_v_component, (lon, lat), method=&quot;linear&quot;
+    )
+    # Construct the wind vector
+    wind_v = np.zeros_like(tsc_v)
+    wind_v[..., 0] = np.where(ocean_mask, wind_u_component, np.nan)
+    wind_v[..., 1] = np.where(ocean_mask, wind_v_component, np.nan)
+    hs = ww3_ds.hs.sel(time=time).where(hs_mask).to_numpy()
+    hs = griddata((lon_ww3, lat_ww3), hs, (lon, lat), method=&quot;linear&quot;)
+    # Get the SST from MARS-3D.
+    sst = mars_3d_ds.TEMP.sel(time=time, level=0, method=&quot;nearest&quot;).to_numpy()
+    # MARS-3D is on 2.5 km grid. Interploate the SST to the MARS-2D grid.
+    # Dims of SST are (lat, lon). Transpose to have the same order as
+    # the other variables.
+    sst_interpolator = RegularGridInterpolator(
+        (
+            mars_3d_ds.longitude.isel(nj=0).to_numpy(),
+            mars_3d_ds.latitude.isel(ni=0).to_numpy(),
+        ),
+        sst.T,
+    )
+    sst = sst_interpolator((lon, lat))
+    # From this point on, all inputs are on the MARS_2D grid.
+    # Calculate the azimuth sampling from the lat-lon grid of MARS.
+    dx = haversine(lon[0, 0], lat[0, 0], lon[0, 1], lat[0, 1])
+    dy = haversine(lon[0, 0], lat[0, 0], lon[1, 0], lat[1, 0])
+    if smp_out is None:
+        smp_out = dx
+    else:
+        data_to_resample = (wind_v, hs, tsc_v, sst, ssha, lon, lat)
+        xo, yo = calculate_resampled_locations(tsc_v.shape, dx, dy, smp_out)
+        # Resample.
+        wind_v, hs, tsc_v, sst, ssha, lon, lat = map(
+            lambda data: _resample_model_data(data, xo, yo),
+            data_to_resample,
+        )
+
+    if not math.isclose(rot_angle, 0):
+        tsc_v = np.nan_to_num(tsc_v)
+        hs = np.nan_to_num(hs)
+        wind_v = np.nan_to_num(wind_v)
+        sst = np.nan_to_num(sst)
+        ssha = np.nan_to_num(ssha)
+        wind_v = np.stack(
+            [
+                ndimage.rotate(wind_v[:, :, 0], rot_angle, cval=np.nan),
+                ndimage.rotate(wind_v[:, :, 1], rot_angle, cval=np.nan),
+            ],
+            axis=-1,
+        )
+        wind_v = ma.masked_invalid(wind_v)
+        tsc_v = np.stack([ndimage.rotate(tsc_v[:, :, 0], rot_angle, cval=np.nan),
+                          ndimage.rotate(tsc_v[:, :, 1], rot_angle, cval=np.nan)],axis=-1)
+        tsc_v = ma.masked_invalid(tsc_v)
+        rot_m = np.array([[np.cos(np.radians(rot_angle)), np.sin(np.radians(rot_angle))],
+                          [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
+        wind_v = np.einsum(&quot;lk,ijk-&gt;ijl&quot;, rot_m, wind_v)
+        tsc_v = np.einsum(&quot;lk,ijk-&gt;ijl&quot;, rot_m, tsc_v)
+        sst = ndimage.rotate(sst, rot_angle, cval=np.nan)
+        sst = ma.masked_invalid(sst)
+        ssha = ndimage.rotate(ssha, rot_angle, cval=np.nan)
+        ssha = ma.masked_invalid(ssha)
+        hs = ndimage.rotate(hs, rot_angle, cval=np.nan)
+        hs = ma.masked_invalid(hs)
+        lat = ndimage.rotate(lat, rot_angle, mode=&quot;nearest&quot;)
+        lon = ndimage.rotate(lon, rot_angle, mode=&quot;nearest&quot;)
+        
+    dic_out = {
+        &quot;tsc&quot;: tsc_v,
+        &quot;wnd&quot;: wind_v,
+        &quot;sst&quot;: sst,
+        &quot;ssha&quot;: ssha,
+        &quot;hs&quot;: hs,
+        &quot;lon&quot;: lon,
+        &quot;lat&quot;: lat,
+        &quot;grid_spacing&quot;: smp_out,
+    }
+    return dic_out, smp_out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

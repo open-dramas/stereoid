@@ -76,6 +76,21 @@ class ObsGeo(object):
         self.degrees = degrees
 
     def get_angles_at_index(self, key):
+        """Return the observation angles at an array index.
+
+        Parameters
+        ----------
+        key : sequence of int
+            Index into the angle arrays, for example ``(i_az, i_grg)``.
+
+        Returns
+        -------
+        ObsGeoAngles
+            Named tuple of ``inc_m``, ``inc_b`` and ``bist_ang`` at ``key``.
+
+        Angles stored as scalars are returned unchanged; only array-valued angles
+        are indexed.
+        """
         # fields of ObsGeoAngles are: inc_m, inc_b, bist_ang
         angles = (self.inc_m, self.inc_b, self.bist_ang)
         indexed_angles = []
@@ -109,6 +124,30 @@ class ObsGeo(object):
         ascending: bool = True,
         degrees: bool = False,
     ) -> T:
+        """Construct an observation geometry from a companion-polarization geometry.
+
+        Parameters
+        ----------
+        inc_m : float or array_like
+            Incidence angle of the transmitting (main) satellite.
+        companion_pol : BistaticRadarGeometry
+            Bistatic geometry, typically a ``drama`` ``CompanionPolarizations``
+            instance, used to derive the companion incidence and bistatic angles.
+        ascending : bool, default=True
+            Whether the pass is ascending.
+        degrees : bool, default=False
+            Whether ``inc_m`` is given, and the derived angles are returned, in
+            degrees instead of radians.
+
+        Returns
+        -------
+        ObsGeo
+            Observation geometry with ``companion_pol`` stored as ``swth_geo``.
+
+        The companion incidence angle and the azimuthal bistatic angle are computed
+        from ``inc_m`` with the geometry's ``inc2slave_inc`` and
+        ``inc2bistatic_angle_az`` methods.
+        """
         if degrees:
             inc_m_r = np.radians(inc_m)
             inc_b = np.degrees(
@@ -901,13 +940,19 @@ class SpectralNoiseModel(object):
         grg_res=5,
         degrees=False,
     ):
-        """
+        """Noise model for simulated SAR image spectra.
+
         Parameters
         ----------
-        obs_geo:
-        az_res:
-        grg_res:
-        degrees:
+        obs_geo_bist : BistaticRadarGeometry
+            Swath geometry of the bistatic observation, used to compute the
+            spectral support mask of the acquisition.
+        az_res : float, default=20
+            Azimuth resolution in metres.
+        grg_res : float, default=5
+            Ground-range resolution in metres.
+        degrees : bool, default=False
+            Whether incidence angles passed to the noise methods are in degrees.
         """
         self.obs_geo_bist = obs_geo_bist
         self.az_res = az_res

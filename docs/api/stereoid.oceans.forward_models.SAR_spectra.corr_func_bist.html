@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>corr_func_bist · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.SAR_spectra">stereoid.oceans.forward_models.SAR_spectra</a></p>
+<h1><span class="kind">function</span> corr_func_bist</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def corr_func_bist(waves: dict, T_I, theta_t, theta_r, alpha, R_t, R_r, V=7400, dT=0)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/SAR_spectra.py#L1013"><code>stereoid/oceans/forward_models/SAR_spectra.py</code></a>, line 1013</p>
+<section class="docstring">
+<p>this is the bistatic equivalent of corr_func (Kleinherenbrink et al(2022)) waves: dict[&quot;S&quot;, &quot;k_x&quot;, &quot;k_y&quot;] two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional) T_I: float RAR transfer function theta_t: float incidence angle theta_r: float incidence angle alpha: float angle R_t: float range R_r: float range V: float platform velocity dT: float effective time between looks</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>run_spectra_SWB</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.corr_func_bist.html"><code>corr_func_bist</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.func_spectrum.html"><code>stereoid.oceans.forward_models.SAR_spectra.func_spectrum</code></a><span class="sum">Simulate SAR co- and cross-spectra for one bistatic companion.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB</code></a><span class="sum">Parameters ---------- obsgeo: ObsGeo inc_m: float Incidence angle in rad long_waves: dict Long wave spectrum dictionnary with S, k_x, k_y S has the same size as the SAR spectrum short_waves: dict short-wave Kudryavtsev spectrum with S(2D), k_x(2D), k_y(2D) or S(1D), k(1D), phi(1D) u10: float this is a non-local mean wind direction (maybe a 20 km x 20 km average) phi_w: float this is a non-local mean wind direction num_looks: int number of looks k_r: float radar wavenumber (rad/m) k_p: float spectral peak wavenumber (rad/m) cross = True: bool compute cross-spectra or not (1, 0) noise = True: bool add noise to the spectra or not (1, 0) polbase = [&#x27;m&#x27;, &#x27;M&#x27;]: list[bool] polarisation label for companions nord = 5: int Number of order fetch = 100e3: float Fetch length in m</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def corr_func_bist(waves: dict, T_I, theta_t, theta_r, alpha, R_t, R_r,
+                   V=7400, dT=0):
+    &quot;&quot;&quot;
+    this is the bistatic equivalent of corr_func (Kleinherenbrink et al(2022))
+    waves: dict[&quot;S&quot;, &quot;k_x&quot;, &quot;k_y&quot;]
+        two-dimensional directional wave spectrum (Krogstad 1992: it is not
+        symmetrical, but directional)
+    T_I: float
+        RAR transfer function
+    theta_t: float
+        incidence angle
+    theta_r: float
+        incidence angle
+    alpha: float
+        angle
+    R_t: float
+        range
+    R_r: float
+        range
+    V: float
+        platform velocity
+    dT: float
+        effective time between looks
+    &quot;&quot;&quot;
+    # Swell parameters
+    S = copy.deepcopy(waves[&quot;S&quot;])
+    kx = copy.deepcopy(waves[&quot;k_x&quot;])
+    ky = copy.deepcopy(waves[&quot;k_y&quot;])
+    g = 9.81
+    k = np.sqrt(kx ** 2 + ky ** 2)
+    omega = np.sqrt(g * k)
+
+    # compute some additional angles
+    # alpha_p = np.arccos(R_t / R_r)
+    # if alpha &lt; 0:
+    #    alpha_p = -alpha_p
+
+    # some relevant vectors
+    U_t = np.array([0, V, 0])  # velocity vectors
+    U_r = np.array([0, V, 0])
+    xhat = np.array([1, 0, 0])  # x/y directions
+    yhat = np.array([0, 1, 0])
+    rhatt = np.array([np.sin(theta_t), 0, np.cos(theta_t)])
+    rhatr = np.array([np.sin(theta_r) * np.cos(alpha), np.sin(theta_r) * np.sin(alpha), np.cos(theta_r)])
+
+    # spatial derivatives of unit vectors
+    drhattdx = (xhat - np.sum(rhatt * xhat) * rhatt) / R_t
+    drhatrdx = (xhat - np.sum(rhatr * xhat) * rhatr) / R_r
+    drhattdy = (yhat - np.sum(rhatt * yhat) * rhatt) / R_t
+    drhatrdy = (yhat - np.sum(rhatr * yhat) * rhatr) / R_r
+
+    # ######### Transfer functions ###########
+    # auxiliary functions
+    # since I reversed order this might become messy (check this)
+    dxdy = np.sin(alpha) * np.sin(theta_r) / (np.sin(theta_t) + np.cos(alpha) * np.sin(theta_r))
+    dydx = 1 / dxdy
+    proj_x = kx / k * (np.sin(theta_t) + np.sin(theta_r) * np.cos(alpha))
+    proj_y = - ky / k * np.sin(theta_r) * np.sin(alpha)
+    proj_z = 1j * (np.cos(theta_t) + np.cos(theta_r))
+    aux = - omega * (proj_x + proj_y + proj_z)
+    aux_x = 1 / ((np.sum(U_t * drhattdx) + np.sum(U_r * drhatrdx)) + (np.sum(U_t * drhattdy) + np.sum(U_r * drhatrdy)) * dydx)
+    aux_y = 1 / ((np.sum(U_t * drhattdx) + np.sum(U_r * drhatrdx)) * dxdy + (np.sum(U_t * drhattdy) + np.sum(U_r * drhatrdy)))
+
+    # Deprecated
+    # aux = -R_t / V * omega * (1 / np.cos(alpha_p)**2 * (
+    #        (kx * np.cos(alpha_p) - ky * np.sin(alpha_p)) / k * np.sin(theta_r) + 1j * np.cos(theta_r))
+    #                          + (kx / k * np.sin(theta_t) + 1j * np.cos(theta_t)))
+    # aux_x = 1 / (dydx * (1 + np.cos(alpha_p)) + np.sin(alpha_p) * np.sin(theta_t))
+    # aux_y = 1 / (1 + np.cos(alpha_p) + dxdy * np.sin(alpha_p) * np.sin(theta_t))
+    #T_I=T_I*0
+
+    # &#x27;SAR&#x27; transfer functions
+    T_x = aux * aux_x
+    T_y = aux * aux_y
+    T_x[T_x != T_x] = 0
+    T_y[T_y != T_y] = 0
+
+    # ######### Cross-spectral functions ###########
+    # cross-spectral functions
+    N_II_pos = 0.5 * T_I * np.conj(T_I) * np.exp(-1j * omega * dT)
+    N_yy_pos = 0.5 * T_y * np.conj(T_y) * np.exp(-1j * omega * dT)
+    N_xx_pos = 0.5 * T_x * np.conj(T_x) * np.exp(-1j * omega * dT)
+    N_Iy_pos = 0.5 * T_I * np.conj(T_y) * np.exp(-1j * omega * dT)
+    N_yI_pos = 0.5 * T_y * np.conj(T_I) * np.exp(-1j * omega * dT)
+    N_Ix_pos = 0.5 * T_I * np.conj(T_x) * np.exp(-1j * omega * dT)
+    N_xI_pos = 0.5 * T_x * np.conj(T_I) * np.exp(-1j * omega * dT)
+    N_yx_pos = 0.5 * T_y * np.conj(T_x) * np.exp(-1j * omega * dT)
+    N_xy_pos = 0.5 * T_x * np.conj(T_y) * np.exp(-1j * omega * dT)
+
+    # we need conj(N_II(-k))*S(-k)
+    # this is under the assumption that we have a even number of samples
+    # the principle is as follows:
+    # 1. an FFT has outputs for wave numbers stored as [0 to N/2-1 and -N/2 to -1]*k_f
+    # 2. after the FFTSHIFT this is [-N/2 to N/2-1]*k_f
+    # 3. by flipping the output you get [N/2-1 running downwards to -N/2]
+    # 4. here we do the multiplication np.conj(N_xx(-k)) * S(-k)
+    # 5. because of the &#x27;odd beast&#x27; at N/2 we have to shift the whole set by 1 step using np.roll
+    # 5. The IFFTSHIFT ensures for outputs as [0 downwards to -N/2 and N/2-1 downwards to 1]
+    # we can speed this up, but this makes is easier to interpret
+    # Nk = len(k[:, 0])
+    S_neg = np.fft.fftshift(S)
+    S_neg = np.flipud(np.fliplr(S_neg))
+    N_II_neg = np.fft.fftshift(N_II_pos)
+    N_yy_neg = np.fft.fftshift(N_yy_pos)
+    N_xx_neg = np.fft.fftshift(N_xx_pos)
+    N_Iy_neg = np.fft.fftshift(N_Iy_pos)
+    N_yI_neg = np.fft.fftshift(N_yI_pos)
+    N_Ix_neg = np.fft.fftshift(N_Ix_pos)
+    N_xI_neg = np.fft.fftshift(N_xI_pos)
+    N_yx_neg = np.fft.fftshift(N_yx_pos)
+    N_xy_neg = np.fft.fftshift(N_xy_pos)
+    N_II_neg = np.flipud(np.fliplr(N_II_neg))
+    N_yy_neg = np.flipud(np.fliplr(N_yy_neg))
+    N_xx_neg = np.flipud(np.fliplr(N_xx_neg))
+    N_Iy_neg = np.flipud(np.fliplr(N_Iy_neg))
+    N_yI_neg = np.flipud(np.fliplr(N_yI_neg))
+    N_Ix_neg = np.flipud(np.fliplr(N_Ix_neg))
+    N_xI_neg = np.flipud(np.fliplr(N_xI_neg))
+    N_yx_neg = np.flipud(np.fliplr(N_yx_neg))
+    N_xy_neg = np.flipud(np.fliplr(N_xy_neg))
+    SN_II_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_II_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_yy_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_yy_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_xx_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_xx_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_yI_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_yI_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_Iy_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_Iy_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_xI_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_xI_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_Ix_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_Ix_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_yx_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_yx_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+    SN_xy_neg = np.fft.ifftshift(np.roll(np.roll(np.conj(N_xy_neg) * S_neg, 1,
+                                                 axis=0), 1, axis=1))
+
+    # ######### Correlation functions ###########
+    # correlation functions
+    rho_II = np.real(np.fft.ifft2(N_II_pos * S + SN_II_neg))  # / (2*np.pi)**2
+    rho_yy = np.real(np.fft.ifft2(N_yy_pos * S + SN_yy_neg))  # / (2*np.pi)**2
+    rho_xx = np.real(np.fft.ifft2(N_xx_pos * S + SN_xx_neg))  # / (2*np.pi)**2
+    rho_Iy = np.real(np.fft.ifft2(N_Iy_pos * S + SN_Iy_neg))  # / (2*np.pi)**2
+    rho_yI = np.real(np.fft.ifft2(N_yI_pos * S + SN_yI_neg))  # / (2*np.pi)**2
+    rho_Ix = np.real(np.fft.ifft2(N_Ix_pos * S + SN_Ix_neg))  # / (2*np.pi)**2
+    rho_xI = np.real(np.fft.ifft2(N_xI_pos * S + SN_xI_neg))  # / (2*np.pi)**2
+    rho_yx = np.real(np.fft.ifft2(N_yx_pos * S + SN_yx_neg))  # / (2*np.pi)**2
+    rho_xy = np.real(np.fft.ifft2(N_xy_pos * S + SN_xy_neg))  # / (2*np.pi)**2
+
+    # check scaling
+    &#x27;&#x27;&#x27;
+    S_neg= np.fft.ifftshift( np.roll( np.roll( S_neg, 1, axis = 0 ), 1, axis = 1 ) )
+    rho_ee=np.real( np.fft.ifft2( 0.5*S + 0.5*S_neg) )
+    print(np.sqrt(rho_ee[0,0])*4)
+
+    dk=kx[0,1]-kx[0,0]
+    shp=kx.shape
+    S_unsc=S/dk/dk/shp[0]/shp[1]
+    S_unsc_neg=S/dk/dk/shp[0]/shp[1]
+    rho_ee_check=np.sum((0.5*S_unsc+0.5*S_unsc_neg)*dk*dk)
+    print( np.sqrt( rho_ee_check ) * 4 )
+    &#x27;&#x27;&#x27;
+
+    return rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -97,6 +97,20 @@ def build_performance_file(par):
 
 
 def set_polarization(rxpol: str) -> Tuple[str, list]:
+    """Resolve the receive polarization basis.
+
+    Parameters
+    ----------
+    rxpol : str
+        ``'mM'`` or ``'IO'``. Any other value falls back to ``'mM'``.
+
+    Returns
+    -------
+    rxpol : str
+        The resolved polarization basis.
+    polbase : list of str
+        The two channel labels, ``['m', 'M']`` or ``['I', 'O']``.
+    """
     if rxpol == 'mM':
         polbase = ['m', 'M']
     elif rxpol == 'IO':
@@ -113,6 +127,25 @@ def set_polarization(rxpol: str) -> Tuple[str, list]:
 # (more-or-less) the same rotation and it is rather slow
 def compute_rotation(alpha_rot: float, ws: dict
                      ) -> Tuple[np.ndarray, np.ndarray]:
+    """Rotate a Cartesian wavenumber grid.
+
+    Parameters
+    ----------
+    alpha_rot : float
+        Rotation angle in radians.
+    ws : dict
+        Wavenumber grid with ``k_x`` and ``k_y`` arrays.
+
+    Returns
+    -------
+    xy : numpy.ndarray
+        Original grid points, shape ``(n, 2)``.
+    uv : numpy.ndarray
+        Rotated grid points, shape ``(n, 2)``.
+
+    The outputs are used with ``interp_weights`` to resample a spectrum onto
+    the rotated grid.
+    """
     # rotations with alpha_rot in radians
     kx_h = ws["k_x"] * np.cos(alpha_rot) + ws["k_y"] * np.sin(alpha_rot)
     ky_h = ws["k_y"] * np.cos(alpha_rot) - ws["k_x"] * np.sin(alpha_rot)
@@ -122,6 +155,23 @@ def compute_rotation(alpha_rot: float, ws: dict
 
 # this function does an actual rotation
 def compute_rotation_polar(alpha_rot: float, ws: dict):
+    """Rotate a polar spectrum in direction.
+
+    Parameters
+    ----------
+    alpha_rot : float
+        Rotation angle in radians.
+    ws : dict
+        Spectrum ``S`` on ``(phi, k)`` and direction axis ``phi`` in radians.
+
+    Returns
+    -------
+    numpy.ndarray
+        Spectrum interpolated at ``phi - alpha_rot``.
+
+    The spectrum is tiled over three periods before linear interpolation so
+    the rotation wraps around correctly in direction.
+    """
     # angles
     S=ws['S']
     phi=ws['phi']

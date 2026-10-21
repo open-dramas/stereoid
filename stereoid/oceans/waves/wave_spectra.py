@@ -71,6 +71,19 @@ cb = 1.2e-2
 
 
 def __gamma_function(Omega_c):
+    """Return the peak-enhancement factor of the Elfouhaily spectrum.
+
+    Parameters
+    ----------
+    Omega_c : float
+        Inverse wave age.
+
+    Returns
+    -------
+    float
+        ``gamma`` of Elfouhaily et al. (1997), eq. 3. Values outside
+        0.84 < Omega_c < 5 raise a warning and use the value for 5.
+    """
     # Eq. 3 (below)
     if (Omega_c > 0.84) and (Omega_c < 1.0):
         gamma = 1.7
@@ -84,6 +97,20 @@ def __gamma_function(Omega_c):
 
 
 def __alpha_m_function(ustar, c_m):
+    """Return the generalized Phillips-Kitaigorodskii equilibrium parameter.
+
+    Parameters
+    ----------
+    ustar : float
+        Friction velocity in metres per second.
+    c_m : float
+        Phase speed at the gravity-capillary peak in metres per second.
+
+    Returns
+    -------
+    float
+        ``alpha_m`` of Elfouhaily et al. (1997), eq. 44.
+    """
     # Eq. 44
     if ustar < c_m:
         alpha_m = 1e-2 * (1. + np.log(ustar / c_m))
@@ -94,6 +121,26 @@ def __alpha_m_function(ustar, c_m):
 
 
 def elfouhaily(k, U_10, fetch):
+    """Compute the omnidirectional Elfouhaily et al. (1997) wave spectrum.
+
+    Parameters
+    ----------
+    k : numpy.ndarray
+        Wavenumber in rad/m.
+    U_10 : float
+        Wind speed at 10 m in metres per second.
+    fetch : float
+        Fetch in metres.
+
+    Returns
+    -------
+    numpy.ndarray
+        Elevation spectrum ``(B_l + B_h) / k**3``.
+
+    The long-wave curvature ``B_l`` and short-wave curvature ``B_h`` follow the
+    equation numbers in the paper. As in McDaniel (2001), the Pierson-Moskowitz
+    factor ``L_pm`` is applied to both.
+    """
     # Calculated variables
     k_m = 2 * np.pi / 0.017
     # Eq. 3 (below)
@@ -208,6 +255,21 @@ def elfouhaily_spread(k, theta, U_10, fetch, dtheta=0):
     return G
 
 def fetch_from_kp(k_p,u_10):
+    """Estimate fetch from the spectral peak wavenumber.
+
+    Parameters
+    ----------
+    k_p : float or numpy.ndarray
+        Peak wavenumber in rad/m.
+    u_10 : float or numpy.ndarray
+        Wind speed at 10 m in metres per second.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Fetch in metres, from inverting the fetch-limited growth law for the
+        dimensionless peak frequency.
+    """
     omega_p     = np.sqrt(k_p*9.81)
     omega_n     = omega_p * u_10 / 9.81
     omega0      = 15
@@ -219,6 +281,21 @@ def fetch_from_kp(k_p,u_10):
     
 # Elfhouhaily et al. (1997)
 def spec_peak(u_10, fetch):
+    """Return the peak wavenumber of a fetch-limited wind sea.
+
+    Parameters
+    ----------
+    u_10 : float or numpy.ndarray
+        Wind speed at 10 m in metres per second.
+    fetch : float or numpy.ndarray
+        Fetch in metres.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Peak wavenumber in rad/m, following Elfouhaily et al. (1997), eqs. 3,
+        4 and 37.
+    """
     X_0 = 22e3  # Dimensionless fetch
     k_0 = g / u_10 ** 2
     # Eq. 4 (below)
@@ -516,6 +593,32 @@ def integral_wb(B, k_wb, C, beta, k_inv, dks, k):
 
 # this is based on Yuroskaya et al. (2013) and KCM14, and should resemble eq. 20 of Kudry2005
 def integral_wb_polar(B, k_wb, C, beta, k_inv, k, dk, dphi):
+    """Compute the wave-breaking energy term on a polar wavenumber grid.
+
+    Parameters
+    ----------
+    B : numpy.ndarray
+        Saturation spectrum.
+    k_wb : float
+        Upper wavenumber of the waves that contribute to breaking.
+    C : numpy.ndarray
+        Phase speed.
+    beta : numpy.ndarray
+        Wind-growth rate.
+    k_inv : numpy.ndarray
+        Inverse wavenumber (zero where ``k = 0``).
+    k, dk, dphi : numpy.ndarray
+        Wavenumber, wavenumber spacing and direction spacing of the grid.
+
+    Returns
+    -------
+    numpy.ndarray
+        Wave-breaking source term ``Q_wb``.
+
+    The integral of Kudryavtsev et al. (2003, eq. 16, A2) is evaluated for 20
+    upper limits, smoothed with a 5th-order polynomial, and evaluated at each
+    grid wavenumber. It is constant above ``10 * k_wb``.
+    """
     # let's evaluate the integral in the relevant range
     # in this interval the integral varies
     k_int = np.linspace(np.min(k[k > 0]) * 10, k_wb * 10, 20, endpoint=True)
@@ -550,11 +653,46 @@ def phi_func_old(x):
     return f
 
 def phi_func(x):
+    """Return the smooth step ``x**4 / (1 + x**4)``.
+
+    Parameters
+    ----------
+    x : float or numpy.ndarray
+        Normalized wavenumber.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        Filter value between 0 and 1.
+    """
     f = x ** 4 / (1 + x ** 4)
     return f
 
 # based on Kudry et al. (2003) eqs. 19-28
 def tuning_param_wb(u_star, C, k):
+    """Return the tuning parameters of the Kudryavtsev short-wave spectrum.
+
+    Parameters
+    ----------
+    u_star : float
+        Friction velocity in metres per second.
+    C : numpy.ndarray
+        Phase speed.
+    k : numpy.ndarray
+        Wavenumber in rad/m.
+
+    Returns
+    -------
+    alpha : numpy.ndarray
+        Saturation-level parameter.
+    n : numpy.ndarray
+        Exponent of the spectral balance, blended between 1 and ``n_g`` around
+        the wavenumber ``k_gamma / 4``.
+    C_b : numpy.ndarray
+        Wind-growth parameter (Kudryavtsev et al., 2003, eq. 19; 2005, eq. 17).
+
+    Values are zero where ``k = 0``. Constants follow Yurovskaya et al. (2013).
+    """
     # inverse k
     I = k > 0
     k_inv = np.where(I, 1 / k, 0)

@@ -389,6 +389,62 @@ def func_spectrum(
     pol: Optional[str] = 'V', 
     rxpol: Optional[list] = ['m', 'M'],
     short_wave_spec_type: Optional[str] = 'polar'):
+    """Simulate SAR co- and cross-spectra for one bistatic companion.
+
+    Parameters
+    ----------
+    obs_geo_x : ObsGeo
+        Companion observation geometry.
+    inc_m : float
+        Incidence angle of the transmitter in radians.
+    obsgeo_angles : ObsGeoAngles
+        Monostatic observation angles of the pixel.
+    long_waves : dict
+        Long-wave spectrum ``S`` on the Cartesian grid ``k_x``, ``k_y``.
+    short_waves : dict
+        Short-wave spectrum ``S``, on polar ``k``/``phi`` or Cartesian grids
+        depending on ``short_wave_spec_type``.
+    nwnd_local : float
+        Local wind speed in metres per second.
+    phi_w : float
+        Wind direction in radians.
+    n : int
+        Number of looks used for the spectral noise.
+    Rt : float
+        Transmitter slant range in metres.
+    k_r : float
+        Radar wavenumber in rad/m.
+    k_p : float
+        Peak wavenumber of the long-wave spectrum in rad/m.
+    cross : bool, default=True
+        Also compute cross-spectra.
+    noise : bool, default=True
+        Add simulated spectral noise.
+    nord : int, default=4
+        Expansion order passed to ``SAR_spec_bist``.
+    magic_num : float, default=100
+        Scaling between RAR transfer-function magnitude and the phase used in
+        the polarimetric combination.
+    pol : str, default='V'
+        Transmit polarization.
+    rxpol : list of str, default=['m', 'M']
+        Receive polarization basis.
+    short_wave_spec_type : str, default='polar'
+        ``'polar'`` or Cartesian short-wave spectrum.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        ``(Bm, BM, Bm_cr, BM_cr, sigma_m, sigma_M, Bm_nf, BM_nf, Bm_cr_nf,
+        BM_cr_nf)``: co-spectra and cross-spectra in the ``m`` and ``M``
+        receive channels, the spectral noise standard deviations (zeros when
+        ``noise`` is False), and the noise-free versions of each spectrum.
+
+    The short-wave spectrum is rotated into the monostatic-equivalent frame,
+    RAR transfer functions are combined polarimetrically into bistatic
+    transfer functions, and the spectra follow from the covariance functions
+    via ``SAR_spec_bist``.
+    """
     
     S = long_waves["S"]
     kx = long_waves["k_x"]
@@ -1126,6 +1182,35 @@ def corr_func_bist(waves: dict, T_I, theta_t, theta_r, alpha, R_t, R_r,
 def SAR_spec_bist(rho_II, rho_yy, rho_xx, rho_Iy, rho_yI, rho_Ix, rho_xI,
                   rho_xy, rho_yx, kx, ky, al=1, be=0,
                   we=1, ord=4):
+    """Compute a SAR image spectrum from the bistatic covariance functions.
+
+    Parameters
+    ----------
+    rho_II, rho_yy, rho_xx : numpy.ndarray
+        Auto-covariance functions of the RAR intensity and of the along-track
+        (y) and cross-track (x) velocity-bunching displacements.
+    rho_Iy, rho_yI, rho_Ix, rho_xI, rho_xy, rho_yx : numpy.ndarray
+        Cross-covariance functions between intensity and displacements.
+    kx, ky : numpy.ndarray
+        2-D cross- and along-track wavenumber grids in rad/m.
+    al : float, default=1
+        Inflation factor of the azimuth cut-off.
+    be : float, default=0
+        Additive term of the azimuth cut-off.
+    we : float, default=1
+        Weight of the RAR intensity term.
+    ord : int, default=4
+        Order of the series expansion of the non-linear mapping.
+
+    Returns
+    -------
+    numpy.ndarray
+        Complex SAR image spectrum on the ``kx``, ``ky`` grid.
+
+    The non-linear spectral mapping (Krogstad et al., 1994; Engen and Johnsen,
+    1995) is evaluated with a truncated Taylor expansion of the displacement
+    terms, so each term needs only one FFT.
+    """
     # rho_ab: (co)variance functions
     # kx, ky: 2D waveform grid (cross and along)
     # al: cut-off inflation parameter
@@ -1454,6 +1539,21 @@ def cutoff_and_macs(
 
 
 def fit_cut_off(y, *p):
+    """Gaussian model of a normalized correlation function for cut-off fitting.
+
+    Parameters
+    ----------
+    y : numpy.ndarray
+        Along-track lag in metres.
+    *p : float
+        Centre lag ``y0`` and cut-off wavelength ``la``.
+
+    Returns
+    -------
+    numpy.ndarray
+        ``exp(-pi**2 * (y - y0)**2 / la**2)``, for use with
+        ``scipy.optimize.curve_fit``.
+    """
     y0, la = p
     return np.exp(-np.pi ** 2 * (y - y0) ** 2 / (la ** 2))
 

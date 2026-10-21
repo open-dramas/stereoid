@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TopsModel.tops_dop_error · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a> / <a href="stereoid.instrument.tops_model.TopsModel.html">TopsModel</a></p>
+<h1><span class="kind">method</span> TopsModel.tops_dop_error</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def TopsModel.tops_dop_error(self, burst, aasr, nesz, obsgeo, par)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L1033"><code>stereoid/instrument/tops_model.py</code></a>, line 1033</p>
+<section class="docstring">
+<p>Estimate Doppler uncertainty for a TOPS burst.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">burst</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>Burst data with <code>nrcs</code> and <code>inc</code> on <code>(az, grg, sat, pol)</code>.</p></dd>
+<dt><span class="pname">aasr</span> <span class="type">object</span></dt>
+<dd><p>Azimuth-ambiguity data with <code>inc_v</code> and <code>aasr_par</code> attributes.</p></dd>
+<dt><span class="pname">nesz</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Noise-equivalent sigma zero on <code>(az, grg, sat)</code>.</p></dd>
+<dt><span class="pname">obsgeo</span> <span class="type">ObsGeo</span></dt>
+<dd><p>Companion observation geometry used to compute the ATI time lag.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Settings providing <code>b_ati</code>, <code>mode</code>, <code>f0</code>, <code>az_res</code>, <code>grg_res</code> and <code>mission_config_file</code>.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">coh</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>ATI coherence on <code>(az, grg, sat, pol)</code>; zero for Sentinel-1.</p></dd>
+<dt><span class="pname">std_dop</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Doppler standard deviation in hertz on <code>(az, grg, sat, pol)</code>.</p></dd>
+<dt><span class="pname">tau_ati</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>ATI time lag in seconds on <code>(grg, sat)</code>.</p></dd>
+</dl>
+<p>Sentinel-1 uses the Doppler-centroid-anomaly performance model. For the companions, coherence is the product of SNR, azimuth-ambiguity and system coherence, and is converted to an ATI phase and then a Doppler uncertainty.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts.html"><code>get_noisy_bursts</code></a> → <a href="stereoid.instrument.tops_model.TopsModel.tops_dop_error.html"><code>tops_dop_error</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.dca_performance.DCAPerf.html"><code>stereoid.instrument.dca_performance.DCAPerf</code></a><span class="sum">:param nesz_data: NESZData object :param b_ati: physical along-track baseline :param prod_res: product resolution :param f0: radar frequency :param sys_coh: maximum coherence :param tx_name: name of tx system, as un config file :param rx_name: name of rx system, as un config file :param az_res: ... :param grg_res: ... :param tx_ant: tx antenna object. If None then it is constructed (default) :param rx_ant: rx antenna object. If None then it is constructed (default)</span></li><li><a href="stereoid.instrument.dca_performance.DCAPerf.__init__.html"><code>stereoid.instrument.dca_performance.DCAPerf.__init__</code></a><span class="sum">:param nesz_data: NESZData object :param b_ati: physical along-track baseline :param prod_res: product resolution :param f0: radar frequency :param sys_coh: maximum coherence :param tx_name: name of tx system, as un config file :param rx_name: name of rx system, as un config file :param az_res: ... :param grg_res: ... :param tx_ant: tx antenna object. If None then it is constructed (default) :param rx_ant: rx antenna object. If None then it is constructed (default)</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts</code></a><span class="sum">Apply the TOPS radar noise model to every burst of a subswath.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def tops_dop_error(self, burst, aasr, nesz, obsgeo, par):
+        &quot;&quot;&quot;Estimate Doppler uncertainty for a TOPS burst.
+
+        Parameters
+        ----------
+        burst : xarray.Dataset
+            Burst data with ``nrcs`` and ``inc`` on ``(az, grg, sat, pol)``.
+        aasr : object
+            Azimuth-ambiguity data with ``inc_v`` and ``aasr_par`` attributes.
+        nesz : numpy.ndarray
+            Noise-equivalent sigma zero on ``(az, grg, sat)``.
+        obsgeo : ObsGeo
+            Companion observation geometry used to compute the ATI time lag.
+        par : drama.io.cfg.ConfigFile
+            Settings providing ``b_ati``, ``mode``, ``f0``, ``az_res``, ``grg_res``
+            and ``mission_config_file``.
+
+        Returns
+        -------
+        coh : numpy.ndarray
+            ATI coherence on ``(az, grg, sat, pol)``; zero for Sentinel-1.
+        std_dop : numpy.ndarray
+            Doppler standard deviation in hertz on ``(az, grg, sat, pol)``.
+        tau_ati : numpy.ndarray
+            ATI time lag in seconds on ``(grg, sat)``.
+
+        Sentinel-1 uses the Doppler-centroid-anomaly performance model. For the
+        companions, coherence is the product of SNR, azimuth-ambiguity and system
+        coherence, and is converted to an ATI phase and then a Doppler uncertainty.
+        &quot;&quot;&quot;
+        
+        ati_b           = getattr(par,&#x27;b_ati&#x27;)
+        mode            = getattr(par,&#x27;mode&#x27;)
+        f0              = getattr(par,&#x27;f0&#x27;)
+        az_res          = getattr(par,&#x27;az_res&#x27;)
+        grg_res         = getattr(par,&#x27;grg_res&#x27;)
+        sys_cfg_file    = getattr(par,&#x27;mission_config_file&#x27;)
+        sys_cfg         = cfg.ConfigFile(sys_cfg_file)
+        modecfg         = SARModeFromCfg(sys_cfg,mode)
+        posting         = (burst.az[1]-burst.az[0]).to_numpy()
+        sys_coh         = 0.98 #FIXME: this number should be justified
+    
+        modefromconf = mode_from_conf(sys_cfg, mode)
+        PRFs = modefromconf[1]
+
+        # Incidence angles
+        incidence = burst.inc
+
+        # Get ATI parameters
+        atipar  = obsgeo.swth_geo.bati2insarpar(incidence, f0=f0, ascending=obsgeo.ascending)
+        tau_ati = np.abs(ati_b * atipar[&quot;dtdb&quot;])
+    
+        # If the swath extends into Drama&#x27;s buggy nan region this can be incomplete
+        # This is okay because tau_ati is linear in grg
+        for i in range(0,len(burst.sat)):
+            if np.any(np.isnan(tau_ati[:,i])):
+                mask = ~np.isnan(tau_ati[:,i])
+                x = np.arange(len(tau_ati[:,i]))
+                f = interp1d(x[mask], tau_ati[mask,i], kind=&quot;linear&quot;, fill_value=&quot;extrapolate&quot;)
+                tau_ati[:,i] = f(x)
+                
+        # Determine (loss of) coherence over the swath and dca/ati performance
+        k_v     = np.array([-3,2,-1,1,2,3])
+        coh     = np.zeros_like(burst.nrcs)
+        std_dop = np.zeros_like(burst.nrcs)
+        sidx    = 0
+    
+        for sat in burst.sat:
+            incs = incidence.sel(sat=sat).to_numpy()
+            prfs = PRFs[modecfg.inc2swath(incs)-1]
+            pidx = 0
+
+            # Do DCA performance for S1
+            if sat == &#x27;S1&#x27;:
+
+                self.s1_dca_perf = DCAPerf(
+                    self.s1_nesz,
+                    self.b_ati,
+                    posting,
+                    f0=f0,
+                    az_res=self.az_res,
+                    grg_res=self.grg_res,
+                    tx_name=self.txname,
+                    rx_name=self.txname,
+                )
+            
+                for pol in burst.pol:
+                    nrcs_ = np.abs(burst.nrcs.sel(sat=sat,pol=pol).to_numpy())
+                    std_dop[:,:,sidx,pidx] = self.s1_dca_perf.sigma_dop(incs*180/np.pi, 10*np.log10(nrcs_))
+                    pidx += 1
+                    
+                sidx += 1
+
+            # Do ATI performance for HA/B
+            else:
+                for pol in burst.pol:
+                    nrcs_ = np.abs(burst.nrcs.sel(sat=sat,pol=pol).to_numpy())
+
+                    for iidx in range(incs.size):
+                        # Decorrelation due to azimuth ambiguities
+                        aasr_ind    = np.argmin(np.abs(aasr.inc_v-incs[iidx]))
+                        aasr_par    = aasr.aasr_par[5, aasr_ind]
+                        coh_a       = np.abs((1 + np.sum(aasr_par * np.exp(1j*k_v*2*np.pi*prfs[iidx]*tau_ati[iidx,sidx])))
+                                    / ( 1 + np.sum(aasr_par)))
+                
+                        # Decorrelation due to noise
+                        # REVIEW: SNR is increased by a factor of sqrt(n_looks) for thermal noise
+                        n_looks     = posting**2 / az_res / grg_res
+                        snr         = np.sqrt(n_looks) * nrcs_[:,iidx] / nesz[:,iidx,sidx].squeeze()
+                        coh_snr     = np.abs(1 / (1 + 1/snr))
+                
+                        # Overall coherence and ATI phase uncertainty
+                        # FIXME: include RASR
+                        coh[:,iidx,sidx,pidx]   = coh_snr * sys_coh * np.abs(coh_a)
+                        std_phi_ati             = np.sqrt((1. - coh[:,iidx,sidx,pidx] ** 2.) / (2. * n_looks * coh[:,iidx,sidx,pidx] ** 2.))
+
+                        # Overall Doppler uncertainty
+                        std_dop[:,iidx,sidx,pidx] =  std_phi_ati / (2 * np.pi * tau_ati[iidx,sidx])
+            
+                    pidx += 1
+                sidx += 1
+    
+        # Convert uncertainty in Doppler to velocity  
+        # stdv_d = stdv_dop*3e8/f0/2
+
+        return coh, std_dop, tau_ati</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

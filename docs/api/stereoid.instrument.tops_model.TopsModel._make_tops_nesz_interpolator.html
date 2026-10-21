@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TopsModel._make_tops_nesz_interpolator · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a> / <a href="stereoid.instrument.tops_model.TopsModel.html">TopsModel</a></p>
+<h1><span class="kind">method</span> TopsModel._make_tops_nesz_interpolator</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def TopsModel._make_tops_nesz_interpolator(self, nesz_data, inc_v, field_name)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L772"><code>stereoid/instrument/tops_model.py</code></a>, line 772</p>
+<section class="docstring">
+<p>Build a 2-D interpolator of an NESZ field over burst time and incidence.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">nesz_data</span> <span class="type">NESZdata</span></dt>
+<dd><p>Performance data with a <code>t_in_burst</code> axis.</p></dd>
+<dt><span class="pname">inc_v</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Incidence-angle axis of the performance data.</p></dd>
+<dt><span class="pname">field_name</span> <span class="type">str</span></dt>
+<dd><p>Name of the NESZ-data field to interpolate.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">scipy.interpolate.RegularGridInterpolator</span></dt>
+<dd><p>Linear interpolator that extrapolates outside the grid.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.__init__.html"><code>__init__</code></a> → <a href="stereoid.instrument.tops_model.TopsModel.__init__.html"><code>__init__</code></a> → <a href="stereoid.instrument.tops_model.TopsModel._set_tops_nesz_interpolators.html"><code>_set_tops_nesz_interpolators</code></a> → <a href="stereoid.instrument.tops_model.TopsModel._make_tops_nesz_interpolator.html"><code>_make_tops_nesz_interpolator</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TopsModel._nesz_field.html"><code>stereoid.instrument.tops_model.TopsModel._nesz_field</code></a><span class="sum">Return an NESZ-data field, accepting the legacy `<code>sigma02pow_tab</code>` name.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TopsModel._set_tops_nesz_interpolators.html"><code>stereoid.instrument.tops_model.TopsModel._set_tops_nesz_interpolators</code></a><span class="sum">Attach burst-time-dependent NESZ interpolators for one satellite.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def _make_tops_nesz_interpolator(self, nesz_data, inc_v, field_name):
+        &quot;&quot;&quot;Build a 2-D interpolator of an NESZ field over burst time and incidence.
+
+        Parameters
+        ----------
+        nesz_data : NESZdata
+            Performance data with a ``t_in_burst`` axis.
+        inc_v : numpy.ndarray
+            Incidence-angle axis of the performance data.
+        field_name : str
+            Name of the NESZ-data field to interpolate.
+
+        Returns
+        -------
+        scipy.interpolate.RegularGridInterpolator
+            Linear interpolator that extrapolates outside the grid.
+        &quot;&quot;&quot;
+        return RegularGridInterpolator(
+            (nesz_data.t_in_burst, inc_v),
+            self._nesz_field(nesz_data, field_name),
+            method=&quot;linear&quot;,
+            bounds_error=False,
+            fill_value=None,
+        )</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

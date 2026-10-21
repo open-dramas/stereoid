@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOPSAcquisitions.extract_subswath · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a> / <a href="stereoid.instrument.tops_model.TOPSAcquisitions.html">TOPSAcquisitions</a></p>
+<h1><span class="kind">method</span> TOPSAcquisitions.extract_subswath</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def TOPSAcquisitions.extract_subswath(self, data: xr.Dataset, subswath_nr: int, drop_invalid: Optional[bool] = False) -&gt; xr.Dataset</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L511"><code>stereoid/instrument/tops_model.py</code></a>, line 511</p>
+<section class="docstring">
+<p>Extract a specific subswath from the given dataset.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">data</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>The input dataset containing subswaths.</p></dd>
+<dt><span class="pname">subswath_nr</span> <span class="type">int</span></dt>
+<dd><p>The number indicating the subswath to be extracted starting from 1.</p></dd>
+<dt><span class="pname">drop_invalid</span> <span class="type">bool</span></dt>
+<dd><p>If True, the samples that correspond to switching time from the previous burst to the current one are dropped. If False, the samples at that location are replaced with NaN.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset</span></dt>
+<dd><p>Dataset representing the specified subswath.</p></dd>
+</dl>
+<h3 class="doc-section">Notes</h3>
+<p>This method extracts and returns a specific subswath from the provided xarray dataset. The subswath number (subswath_nr) is used to identify the desired subswath.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.extract_subswath.html"><code>extract_subswath</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TOPSParameters.mean_ground_rectilinear_v.html"><code>stereoid.instrument.tops_model.TOPSParameters.mean_ground_rectilinear_v</code></a><span class="sum">Return the mean ground velocity of the burst footprint.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def extract_subswath(
+        self, 
+        data: xr.Dataset, 
+        subswath_nr: int, 
+        drop_invalid: Optional[bool] = False
+    ) -&gt; xr.Dataset:
+        &quot;&quot;&quot;
+        Extract a specific subswath from the given dataset.
+
+        Parameters
+        ----------
+        data : xarray.Dataset
+            The input dataset containing subswaths.
+
+        subswath_nr : int
+            The number indicating the subswath to be extracted starting from 1.
+
+        drop_invalid : bool
+            If True, the samples that correspond to switching time from the
+            previous burst to the current one are dropped. If False, the samples
+            at that location are replaced with NaN.
+
+        Returns
+        -------
+        xarray.Dataset
+            Dataset representing the specified subswath.
+
+        Notes
+        -----
+        This method extracts and returns a specific subswath from the provided xarray dataset.
+        The subswath number (subswath_nr) is used to identify the desired subswath.
+        &quot;&quot;&quot;
+        subswath_nr -= 1
+        inc_near = self.parameters.inc_near[subswath_nr]
+        inc_far = self.parameters.inc_far[subswath_nr]
+        
+        if &quot;sat&quot; in data.dims:
+            subswath_mask = ((data.isel(sat=0).inc &gt;= inc_near) &amp; (data.isel(sat=0).inc &lt;= inc_far)).to_numpy()
+        else:
+            subswath_mask = ((data.inc &gt;= inc_near) &amp; (data.inc &lt;= inc_far)).to_numpy()
+
+        subswath_range_cut = data.isel(grg=subswath_mask)
+        subswath_switching_time = 0.9
+        mean_ground_rectilinear_v = self.parameters.mean_ground_rectilinear_v()
+        azimuth_switching_gap = (subswath_switching_time * mean_ground_rectilinear_v * subswath_nr)
+        starting_az = subswath_range_cut.az.min()
+        subswath_starting_az = starting_az + azimuth_switching_gap
+        subswath_range_cut = subswath_range_cut.assign_attrs(subswath_number=subswath_nr + 1)
+        
+        subswath = subswath_range_cut.where(subswath_range_cut.az &gt;= subswath_starting_az, np.nan, drop=drop_invalid)
+        subswath = subswath.assign_attrs({&#x27;starting_az&#x27;: subswath_starting_az.to_numpy()})
+
+        return subswath</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

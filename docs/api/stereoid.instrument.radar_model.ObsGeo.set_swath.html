@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ObsGeo.set_swath · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.radar_model">stereoid.instrument.radar_model</a> / <a href="stereoid.instrument.radar_model.ObsGeo.html">ObsGeo</a></p>
+<h1><span class="kind">method</span> ObsGeo.set_swath</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def ObsGeo.set_swath(self, inc_near, gr_v)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/radar_model.py#L223"><code>stereoid/instrument/radar_model.py</code></a>, line 223</p>
+<section class="docstring">
+<p>Sets the observation geometry for a set of ground range points with respect to the swath&#x27;s near-range incident angle.</p>
+<p>The method computes the array of incidence angles that is defined by <code>inc_near</code> and the ground range vector <code>gr_v</code> and sets <code>inc_m</code> to this array. Setting <code>inc_m</code> calls the property&#x27;s setter which recomputes <code>inc_b</code> and <code>bist_ang</code> to match the new main incidence angle.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">inc_near</span></dt>
+<dd><p>float incident angle at begin of swath</p></dd>
+<dt><span class="pname">gr_v</span></dt>
+<dd><p>ndarray matrix of ground ranges, with zero at <code>inc_near</code></p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.instrument.radar_model.ObsGeo.set_swath.html"><code>set_swath</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def set_swath(self, inc_near, gr_v):
+        &quot;&quot;&quot;
+        Sets the observation geometry for a set of ground range points with
+        respect to the swath&#x27;s near-range incident angle.
+
+        The method computes the array of incidence angles that is defined by
+        `inc_near` and the ground range vector `gr_v` and sets `inc_m` to this
+        array. Setting `inc_m` calls the property&#x27;s setter which recomputes
+        `inc_b` and `bist_ang` to match the new main incidence angle.
+
+        Parameters
+        ----------
+        inc_near: float
+            incident angle at begin of swath
+        gr_v: ndarray
+            matrix of ground ranges, with zero at `inc_near`
+        &quot;&quot;&quot;
+        qgeo = QuickRadarGeometry(self.h_orb, degrees=self.degrees)
+        gr0 = qgeo.inc_to_gr(inc_near)
+        self.gr = gr_v + gr0
+        inc = qgeo.gr_to_inc(self.gr)
+        dinc = inc_near - qgeo.gr_to_inc(gr0)  # To fix numerical errors
+        self.inc_m = inc + dinc</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

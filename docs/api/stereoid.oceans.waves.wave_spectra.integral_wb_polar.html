@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>integral_wb_polar · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.waves.wave_spectra">stereoid.oceans.waves.wave_spectra</a></p>
+<h1><span class="kind">function</span> integral_wb_polar</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def integral_wb_polar(B, k_wb, C, beta, k_inv, k, dk, dphi)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/waves/wave_spectra.py#L595"><code>stereoid/oceans/waves/wave_spectra.py</code></a>, line 595</p>
+<section class="docstring">
+<p>Compute the wave-breaking energy term on a polar wavenumber grid.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">B</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Saturation spectrum.</p></dd>
+<dt><span class="pname">k_wb</span> <span class="type">float</span></dt>
+<dd><p>Upper wavenumber of the waves that contribute to breaking.</p></dd>
+<dt><span class="pname">C</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Phase speed.</p></dd>
+<dt><span class="pname">beta</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wind-growth rate.</p></dd>
+<dt><span class="pname">k_inv</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Inverse wavenumber (zero where <code>k = 0</code>).</p></dd>
+<dt><span class="pname">k, dk, dphi</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wavenumber, wavenumber spacing and direction spacing of the grid.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">numpy.ndarray</span></dt>
+<dd><p>Wave-breaking source term <code>Q_wb</code>.</p></dd>
+</dl>
+<p>The integral of Kudryavtsev et al. (2003, eq. 16, A2) is evaluated for 20 upper limits, smoothed with a 5th-order polynomial, and evaluated at each grid wavenumber. It is constant above <code>10 * k_wb</code>.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>compute_spec</code></a> → <a href="stereoid.oceans.waves.wave_spectra.Kudry_spec_polar.html"><code>Kudry_spec_polar</code></a> → <a href="stereoid.oceans.waves.wave_spectra.integral_wb_polar.html"><code>integral_wb_polar</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.RIM_constants.constants.html"><code>stereoid.oceans.forward_models.RIM_constants.constants</code></a><span class="sum">Physical and empirical constants for the Kudryavtsev spectrum and RIM model.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.waves.wave_spectra.Kudry_spec_polar.html"><code>stereoid.oceans.waves.wave_spectra.Kudry_spec_polar</code></a><span class="sum">Compute the polar Kudryavtsev short-wave saturation spectrum.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def integral_wb_polar(B, k_wb, C, beta, k_inv, k, dk, dphi):
+    &quot;&quot;&quot;Compute the wave-breaking energy term on a polar wavenumber grid.
+
+    Parameters
+    ----------
+    B : numpy.ndarray
+        Saturation spectrum.
+    k_wb : float
+        Upper wavenumber of the waves that contribute to breaking.
+    C : numpy.ndarray
+        Phase speed.
+    beta : numpy.ndarray
+        Wind-growth rate.
+    k_inv : numpy.ndarray
+        Inverse wavenumber (zero where ``k = 0``).
+    k, dk, dphi : numpy.ndarray
+        Wavenumber, wavenumber spacing and direction spacing of the grid.
+
+    Returns
+    -------
+    numpy.ndarray
+        Wave-breaking source term ``Q_wb``.
+
+    The integral of Kudryavtsev et al. (2003, eq. 16, A2) is evaluated for 20
+    upper limits, smoothed with a 5th-order polynomial, and evaluated at each
+    grid wavenumber. It is constant above ``10 * k_wb``.
+    &quot;&quot;&quot;
+    # let&#x27;s evaluate the integral in the relevant range
+    # in this interval the integral varies
+    k_int = np.linspace(np.min(k[k &gt; 0]) * 10, k_wb * 10, 20, endpoint=True)
+    k_m = k_int / 10  # for each k_int a limit for the integral
+
+    # integrals for each k_int and fit it
+    integ = np.zeros(len(k_int))
+    for i in range(0, len(k_int)):
+        I = np.logical_and(k &gt; 0, k &lt; k_m[i])
+        # this function is a combination of eq. 16 and A2
+        # (replace Lambda by beta*B*k_inv, the alpha will be captured later in the c_b_w)
+        integ[i] = np.sum(C[I] * beta[I] * B[I] * k_inv[I] * dk[I] * dphi[I])
+    poly = np.polyfit(k_int, integ, 5) # to smooth the discrete nature
+
+    # for each k in the Cartesian system kx, ky, we need the integral
+    # above k_wb*10 the integral is constant
+    I = np.logical_and(k &gt; 0, k &lt; k_wb)
+    integ_2D = np.where(k &gt; k_wb * 10, np.sum(C[I] * beta[I] * B[I] * k_inv[I] * dk[I] * dphi[I]), 0)
+
+    # below k_wb*10 it varies
+    I = np.logical_and(k &gt; 0, k &lt;= k_wb * 10)
+    integ_2D[I] = np.polyval(poly, k[I])
+
+    # energy
+    Q_wb = np.where(k &gt; 0, co.c_b_w * C ** -1 * integ_2D, 0)
+
+    return Q_wb</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

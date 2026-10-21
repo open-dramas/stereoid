@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>run_spectra_SWB · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.SAR_spectra">stereoid.oceans.forward_models.SAR_spectra</a></p>
+<h1><span class="kind">function</span> run_spectra_SWB</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def run_spectra_SWB(obsgeo, inc_m: float, long_waves: dict, short_waves: dict, u10: float, phi_w: float, num_looks: int, k_r: float, k_p: float, cross: Optional[bool] = True, noise: Optional[bool] = True, pol: str = &#x27;V&#x27;, polbase=[&#x27;m&#x27;, &#x27;M&#x27;], nord: Optional[int] = 5, short_wave_spec_type: Optional[str] = &#x27;polar&#x27;)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/SAR_spectra.py#L46"><code>stereoid/oceans/forward_models/SAR_spectra.py</code></a>, line 46</p>
+<section class="docstring">
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">obsgeo</span></dt>
+<dd><p>ObsGeo</p></dd>
+<dt><span class="pname">inc_m</span></dt>
+<dd><p>float Incidence angle in rad</p></dd>
+<dt><span class="pname">long_waves</span></dt>
+<dd><p>dict Long wave spectrum dictionnary with S, k_x, k_y S has the same size as the SAR spectrum</p></dd>
+<dt><span class="pname">short_waves</span></dt>
+<dd><p>dict short-wave Kudryavtsev spectrum with S(2D), k_x(2D), k_y(2D) or S(1D), k(1D), phi(1D)</p></dd>
+<dt><span class="pname">u10</span></dt>
+<dd><p>float this is a non-local mean wind direction (maybe a 20 km x 20 km average)</p></dd>
+<dt><span class="pname">phi_w</span></dt>
+<dd><p>float this is a non-local mean wind direction</p></dd>
+<dt><span class="pname">num_looks</span></dt>
+<dd><p>int number of looks</p></dd>
+<dt><span class="pname">k_r</span></dt>
+<dd><p>float radar wavenumber (rad/m)</p></dd>
+<dt><span class="pname">k_p</span></dt>
+<dd><p>float spectral peak wavenumber (rad/m)</p></dd>
+<dt><span class="pname">cross = True: bool</span></dt>
+<dd><p>compute cross-spectra or not (1, 0)</p></dd>
+<dt><span class="pname">noise = True: bool</span></dt>
+<dd><p>add noise to the spectra or not (1, 0)</p></dd>
+<dt><span class="pname">polbase = [&#x27;m&#x27;, &#x27;M&#x27;]: list[bool]</span></dt>
+<dd><p>polarisation label for companions</p></dd>
+<dt><span class="pname">nord = 5: int</span></dt>
+<dd><p>Number of order</p></dd>
+<dt><span class="pname">fetch = 100e3: float</span></dt>
+<dd><p>Fetch length in m</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>run_spectra_SWB</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.SpectralNoiseModel.html"><code>stereoid.instrument.radar_model.SpectralNoiseModel</code></a><span class="sum">Noise model for simulated SAR image spectra.</span></li><li><a href="stereoid.instrument.radar_model.SpectralNoiseModel.__init__.html"><code>stereoid.instrument.radar_model.SpectralNoiseModel.__init__</code></a><span class="sum">Noise model for simulated SAR image spectra.</span></li><li><a href="stereoid.instrument.radar_model.SpectralNoiseModel.add_noise_correlated.html"><code>stereoid.instrument.radar_model.SpectralNoiseModel.add_noise_correlated</code></a><span class="sum"># S: SAR spectrum # kx,ky: across-track and along-track wave numbers # n: number of independent looks # inc_m: radians</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.SAR_spec_bist.html"><code>stereoid.oceans.forward_models.SAR_spectra.SAR_spec_bist</code></a><span class="sum">Compute a SAR image spectrum from the bistatic covariance functions.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.compute_noise.html"><code>stereoid.oceans.forward_models.SAR_spectra.compute_noise</code></a><span class="sum">Parameters ---------- sigma_n: spectral grid of noise standard deviations from Spectral Noise Model</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.corr_func_bist.html"><code>stereoid.oceans.forward_models.SAR_spectra.corr_func_bist</code></a><span class="sum">this is the bistatic equivalent of corr_func (Kleinherenbrink et al(2022)) waves: dict[&quot;S&quot;, &quot;k_x&quot;, &quot;k_y&quot;] two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional) T_I: float RAR transfer function theta_t: float incidence angle theta_r: float incidence angle alpha: float angle R_t: float range R_r: float range V: float platform velocity dT: float effective time between looks</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.func_spectrum.html"><code>stereoid.oceans.forward_models.SAR_spectra.func_spectrum</code></a><span class="sum">Simulate SAR co- and cross-spectra for one bistatic companion.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.transfer_func_RAR_bist_polar.html"><code>stereoid.oceans.forward_models.SAR_spectra.transfer_func_RAR_bist_polar</code></a><span class="sum">Transfer function for RAR bistatic kx: array Wave number in range ky: array Wave number in azimuth theta_t: float angle in rad theta_r: float angle in rad alpha: float rotation angle in rad mtf = &#x27;Schulz&#x27;: str MTF type choose between Schulz, RIM, Fresnel phi_w = 0: float Wind direction in rad u10 = 15: float Waves? S_ky = 0: float kx_ku = 0: float ky_ku = 0: float dks_ku = 0: float fetch = 100E3: float</span></li><li><a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar</code></a><span class="sum">Evaluate monostatic backscatter and Doppler for a polar wave spectrum.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def run_spectra_SWB(
+    obsgeo, 
+    inc_m: float, 
+    long_waves: dict, 
+    short_waves: dict,
+    u10: float, 
+    phi_w: float, 
+    num_looks: int,
+    k_r: float,
+    k_p: float, 
+    cross: Optional[bool] = True,
+    noise: Optional[bool] = True,
+    pol: str = &quot;V&quot;,
+    polbase = [&#x27;m&#x27;, &#x27;M&#x27;],
+    nord: Optional[int] = 5,
+    short_wave_spec_type: Optional[str] = &#x27;polar&#x27;):
+    &quot;&quot;&quot;
+
+    Parameters
+    ----------
+    obsgeo: ObsGeo
+    inc_m: float
+        Incidence angle in rad
+    long_waves: dict
+        Long wave spectrum dictionnary with S, k_x, k_y
+        S has the same size as the SAR spectrum
+    short_waves: dict
+        short-wave Kudryavtsev spectrum with S(2D), k_x(2D), k_y(2D) or S(1D), k(1D), phi(1D)
+    u10: float
+        this is a non-local mean wind direction
+        (maybe a 20 km x 20 km average)
+    phi_w: float
+        this is a non-local mean wind direction
+    num_looks: int
+        number of looks
+    k_r: float
+        radar wavenumber (rad/m)
+    k_p: float
+        spectral peak wavenumber (rad/m)
+    cross = True: bool
+        compute cross-spectra or not (1, 0)
+    noise = True: bool
+        add noise to the spectra or not (1, 0)
+    polbase = [&#x27;m&#x27;, &#x27;M&#x27;]: list[bool]
+        polarisation label for companions
+    nord = 5: int
+        Number of order
+    fetch = 100e3: float
+        Fetch length in m
+
+    Returns
+    -------
+
+    &quot;&quot;&quot;
+    SHP = long_waves[&quot;S&quot;].shape
+
+    # output SAR spectra
+    SAR_cospectra = {&quot;S1&quot;: {}, &quot;HA&quot;: {}, &quot;HB&quot;: {}}
+    SAR_crspectra = {&quot;S1&quot;: {}, &quot;HA&quot;: {}, &quot;HB&quot;: {}}
+    
+    # Output SAR spectra uncertainty
+    SAR_cospectra_std = {&quot;S1&quot;: {}, &quot;HA&quot;: {}, &quot;HB&quot;: {}}
+    SAR_crspectra_std = {&quot;S1&quot;: {}, &quot;HA&quot;: {}, &quot;HB&quot;: {}}
+    
+    # Output SAR spectra noise-free
+    SAR_cospectra_nf = {&quot;S1&quot;: {}, &quot;HA&quot;: {}, &quot;HB&quot;: {}}
+    SAR_crspectra_nf = {&quot;S1&quot;: {}, &quot;HA&quot;: {}, &quot;HB&quot;: {}}
+    
+    for key in SAR_cospectra.keys():
+        if key == &quot;S1&quot;:
+            # Here for now I chose to use H/V for S1, but we could also just
+            # stay with m (=H) and M (=V)
+            SAR_cospectra[key] = {&quot;H&quot;: np.zeros(SHP), &quot;V&quot;: np.zeros(SHP)}
+            SAR_crspectra[key] = {&quot;H&quot;: np.zeros(SHP), &quot;V&quot;: np.zeros(SHP)}
+        else:
+            SAR_cospectra[key] = {polbase[0]: np.zeros(SHP),
+                                  polbase[1]: np.zeros(SHP)}
+            SAR_crspectra[key] = {polbase[0]: np.zeros(SHP),
+                                  polbase[1]: np.zeros(SHP)}
+
+    # observation geometries
+    (obs_geo_concordia, obs_geo_discordia, obs_geo_sentinel1) = (
+        obsgeo.concordia,
+        obsgeo.discordia,
+        obsgeo.sentinel1,
+    )
+
+    # grid resolution for the Cartesian short-wave spectrum
+    if short_wave_spec_type != &#x27;polar&#x27;:
+        dk_ku = np.gradient(short_waves[&quot;k_x&quot;][0, :])
+        dks_ku = np.outer(dk_ku, dk_ku)
+
+    # ######### monostatic ##########
+    # ranges for the monostatic and the transmit bistatic
+    Rt = obs_geo_concordia.swth_geo.inc2r_t(inc_m)
+
+    # get the spectral content (wave spectrum/wave numbers and direction)
+    obsgeo_angles = ObsGeoAngles(inc_m, None, 0)
+    
+    # FIXME: this wrapper implicitely assumes &#x27;V&#x27; as transmit pol
+    if short_wave_spec_type == &#x27;polar&#x27;:
+        S_ku = short_waves[&quot;S&quot;]
+        k_ku = short_waves[&quot;k&quot;]
+        phi_ku = short_waves[&quot;phi&quot;]
+    else:
+        S_ku = short_waves[&quot;S&quot;]
+        kx_ku = short_waves[&quot;k_x&quot;]
+        ky_ku = short_waves[&quot;k_y&quot;]
+    S = long_waves[&quot;S&quot;]
+    kx = long_waves[&quot;k_x&quot;]
+    ky = long_waves[&quot;k_y&quot;]
+
+
+    # compute monostatic transfer functions and the scattering components (I think we can do this in the bistatic way)
+    # the scattering components are required to weight the RAR transfer functions
+    # scattering coefficients (and Doppler, not required)
+    # S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, degrees=True, u10_local=0, pol=&quot;V&quot;, S_q=None
+    
+    s_mono, d_mono, q = wrappers.backscatter_Doppler_mono_polar(
+        S_ku, 
+        k_ku, 
+        phi_ku,
+        phi_w,
+        obsgeo_angles, 
+        u10,
+        k_p,
+        pol=pol,
+        k_r=k_r,
+        degrees=False)
+
+    # compute RAR transfer functions
+    T_sp, T_br_hh, T_br_vv, T_wb = transfer_func_RAR_bist_polar(
+        kx, 
+        ky, 
+        theta_t=inc_m, 
+        theta_r=inc_m,
+        alpha=0., 
+        k_r=k_r,
+        mtf=&#x27;RIM2023&#x27;,
+        S_ku=S_ku,
+        k_ku=k_ku,
+        phi_ku=phi_ku,
+        phi_w=phi_w, 
+        u10=u10)
+
+
+
+    # monostatic scattering and scattering ratios
+    nrcs_co = (s_mono[&quot;Bragg&quot;] + s_mono[&quot;specular&quot;]) * (1 - q) + s_mono[&quot;wave_breaking&quot;] * q
+    rat = np.array([s_mono[&quot;specular&quot;] * (1 - q), s_mono[&quot;Bragg&quot;] * (1 - q), s_mono[&quot;wave_breaking&quot;] * q]) / nrcs_co
+
+    # compute monostatic co-col (VV) transfer functions and associated covariance (correlation) functions
+    TV_I = rat[0] * T_sp + rat[1] * T_br_vv + rat[2] * T_wb
+    _res = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt)
+    II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
+
+    # co-polar (VV) SAR spectrum
+    MV = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
+    MV = np.real(MV)
+    
+    # compute monostatic cross-col (VH) transfer functions and covariance functions
+    TH_I = T_wb * 1.0
+    _res = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt)
+    II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
+
+    # cross-polar (VH) SAR spectrum
+    MH = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
+    MH = np.real(MH)
+    
+    MV[0, 0] = 0
+    MH[0, 0] = 0
+
+    MV_nf = MV
+    MH_nf = MH
+
+    # add noise to the co-spectrum
+    if noise is True:
+        # spectral noise model
+        shp = S.shape
+        dy = long_waves[&quot;k_y&quot;][1, 0] - long_waves[&quot;k_y&quot;][0, 0]
+        dx = long_waves[&quot;k_x&quot;][0, 1] - long_waves[&quot;k_x&quot;][0, 0]
+        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy,grg_res=dx)
+
+        Sc, sigma_SV = SNM.add_noise_correlated(MV, kx, ky, num_looks, inc_m)
+        # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
+        sigma_SV = np.real(sigma_SV)
+        MV = MV + compute_noise(sigma_SV)
+        
+        Sc, sigma_SH = SNM.add_noise_correlated(MH, kx, ky, num_looks, inc_m)
+        sigma_SH = np.real(sigma_SH)
+        MH = MH + compute_noise(sigma_SH)
+
+        SAR_cospectra_std[&quot;S1&quot;][&quot;V&quot;] = sigma_SV
+        SAR_cospectra_std[&quot;S1&quot;][&quot;H&quot;] = sigma_SH
+
+        MH[0, 0] = 0
+        MV[0, 0] = 0
+
+    MV_nf[0, 0] = 0
+    MH_nf[0, 0] = 0
+    
+    # two mono-static cospectra get stored
+    SAR_cospectra[&quot;S1&quot;][&quot;V&quot;] = MV
+    SAR_cospectra[&quot;S1&quot;][&quot;H&quot;] = MH
+    SAR_cospectra_nf[&quot;S1&quot;][&quot;V&quot;] = MV_nf
+    SAR_cospectra_nf[&quot;S1&quot;][&quot;H&quot;] = MH_nf
+
+    # compute monostatic co-pol and cross-pol cross-spectra
+    if cross is True:
+        II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt, dT=0.075)
+        cr_spec_mono_V_nf = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
+        
+        II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt, dT=0.075)
+        cr_spec_mono_H_nf = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
+
+        cr_spec_mono_V = cr_spec_mono_V_nf
+        cr_spec_mono_H = cr_spec_mono_H_nf
+
+        cr_spec_mono_V_nf[0, 0] = 0
+        cr_spec_mono_H_nf[0, 0] = 0
+
+        # add noise to the cross-spectra
+        if noise is True:
+            cr_spec_mono_V = cr_spec_mono_V_nf + compute_noise(sigma_SV)
+            cr_spec_mono_H = cr_spec_mono_H_nf + compute_noise(sigma_SH)
+        
+            SAR_crspectra_std[&quot;S1&quot;][&quot;V&quot;] = sigma_SV
+            SAR_crspectra_std[&quot;S1&quot;][&quot;H&quot;] = sigma_SH
+        
+        cr_spec_mono_V[0, 0] = 0
+        cr_spec_mono_H[0, 0] = 0
+        cr_spec_mono_V_nf[0, 0] = 0
+        cr_spec_mono_H_nf[0, 0] = 0
+
+        # two mono-static cross-spectra get stored
+        SAR_crspectra[&quot;S1&quot;][&quot;V&quot;] = cr_spec_mono_V
+        SAR_crspectra[&quot;S1&quot;][&quot;H&quot;] = cr_spec_mono_H
+        SAR_crspectra_nf[&quot;S1&quot;][&quot;V&quot;] = cr_spec_mono_V_nf
+        SAR_crspectra_nf[&quot;S1&quot;][&quot;H&quot;] = cr_spec_mono_H_nf
+
+    # ######### bistatic leading Harmony ##########
+    # two mono-static cospectra
+    Cm, CM, Cm_cr, CM_cr, sigma_Cm, sigma_CM, Cm_nf, CM_nf, Cm_cr_nf, CM_cr_nf = func_spectrum(
+        obs_geo_concordia, 
+        inc_m,
+        obsgeo_angles,
+        long_waves, 
+        short_waves, 
+        u10, 
+        phi_w,
+        num_looks, 
+        Rt,
+        k_r,
+        k_p,
+        cross=cross, 
+        noise=noise, 
+        nord=nord,
+        magic_num=100,
+        pol=pol, 
+        rxpol=polbase)
+    
+    # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
+    sigma_Cm = np.real(sigma_Cm)
+    sigma_CM = np.real(sigma_CM)
+    
+    SAR_cospectra[&quot;HA&quot;][polbase[0]] = Cm
+    SAR_cospectra[&quot;HA&quot;][polbase[1]] = CM
+    SAR_cospectra_std[&quot;HA&quot;][polbase[0]] = sigma_Cm
+    SAR_cospectra_std[&quot;HA&quot;][polbase[1]] = sigma_CM
+    SAR_cospectra_nf[&quot;HA&quot;][polbase[0]] = Cm_nf
+    SAR_cospectra_nf[&quot;HA&quot;][polbase[1]] = CM_nf
+
+    # compute cross-spectrum
+    if cross is True:
+        SAR_crspectra[&quot;HA&quot;][polbase[0]] = Cm_cr
+        SAR_crspectra[&quot;HA&quot;][polbase[1]] = CM_cr
+        SAR_crspectra_std[&quot;HA&quot;][polbase[0]] = sigma_Cm
+        SAR_crspectra_std[&quot;HA&quot;][polbase[1]] = sigma_CM
+        SAR_crspectra_nf[&quot;HA&quot;][polbase[0]] = Cm_cr_nf
+        SAR_crspectra_nf[&quot;HA&quot;][polbase[1]] = CM_cr_nf
+
+    # ######### bistatic trailing Harmony ##########
+    Dm, DM, Dm_cr, DM_cr, sigma_Dm, sigma_DM, Dm_nf, DM_nf, Dm_cr_nf, DM_cr_nf = func_spectrum(
+        obs_geo_discordia, 
+        inc_m,
+        obsgeo_angles,
+        long_waves, 
+        short_waves, 
+        u10, 
+        phi_w,
+        num_looks, 
+        Rt,
+        k_r,
+        k_p,
+        cross=cross, 
+        noise=noise, 
+        nord=nord,
+        magic_num=100,
+        pol=pol, 
+        rxpol=polbase)
+    
+    # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
+    sigma_Dm = np.real(sigma_Dm)
+    sigma_DM = np.real(sigma_DM)
+    
+    SAR_cospectra[&quot;HB&quot;][polbase[0]] = Dm
+    SAR_cospectra[&quot;HB&quot;][polbase[1]] = DM
+    SAR_cospectra_std[&quot;HB&quot;][polbase[0]] = sigma_Dm
+    SAR_cospectra_std[&quot;HB&quot;][polbase[1]] = sigma_DM
+    SAR_cospectra_nf[&quot;HB&quot;][polbase[0]] = Dm_nf
+    SAR_cospectra_nf[&quot;HB&quot;][polbase[1]] = DM_nf
+
+    # compute cross-spectrum
+    if cross is True:
+        SAR_crspectra[&quot;HB&quot;][polbase[0]] = Dm_cr
+        SAR_crspectra[&quot;HB&quot;][polbase[1]] = DM_cr
+        SAR_crspectra_std[&quot;HB&quot;][polbase[0]] = sigma_Dm
+        SAR_crspectra_std[&quot;HB&quot;][polbase[1]] = sigma_DM
+        SAR_crspectra_nf[&quot;HB&quot;][polbase[0]] = Dm_cr_nf
+        SAR_crspectra_nf[&quot;HB&quot;][polbase[1]] = DM_cr_nf
+        
+    if cross is True:
+        return SAR_cospectra, SAR_crspectra, SAR_cospectra_std, SAR_crspectra_std, SAR_cospectra_nf, SAR_crspectra_nf
+    else:
+        return SAR_cospectra, SAR_cospectra_std, SAR_cospectra_nf</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

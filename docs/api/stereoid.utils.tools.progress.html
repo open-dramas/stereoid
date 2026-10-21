@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>progress · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.utils.tools">stereoid.utils.tools</a></p>
+<h1><span class="kind">function</span> progress</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def progress(n0: int, n1: int, step: Optional[int] = 1, progress_bar: Optional[bool] = True)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/utils/tools.py#L35"><code>stereoid/utils/tools.py</code></a>, line 35</p>
+<section class="docstring">
+<p>Return an iterable over a range, with a progress bar if requested.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">n0, n1</span> <span class="type">int</span></dt>
+<dd><p>Start and end of the range.</p></dd>
+<dt><span class="pname">step</span> <span class="type">int, default=1</span></dt>
+<dd><p>Step size.</p></dd>
+<dt><span class="pname">progress_bar</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Wrap the range in <code>tqdm</code>. Falls back to a plain range when <code>tqdm</code> is not installed.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">iterable of int</span></dt>
+<dd><p><code>range(n0, n1, step)</code>, optionally wrapped in <code>tqdm</code>.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.utils.tools.progress.html"><code>progress</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>retrieve_wind</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>retrieval_3</code></a> → <a href="stereoid.utils.tools.progress.html"><code>progress</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler</code></a><span class="sum">Simulate polarimetric bistatic backscatter, covariance, and Doppler.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieval_3</code></a><span class="sum">Find per-pixel wind and inverse wave age by minimizing GMF residuals.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def progress(n0: int, n1: int, step: Optional[int]=1,
+             progress_bar: Optional[bool]=True):
+    &quot;&quot;&quot;Return an iterable over a range, with a progress bar if requested.
+
+    Parameters
+    ----------
+    n0, n1 : int
+        Start and end of the range.
+    step : int, default=1
+        Step size.
+    progress_bar : bool, default=True
+        Wrap the range in ``tqdm``. Falls back to a plain range when ``tqdm`` is
+        not installed.
+
+    Returns
+    -------
+    iterable of int
+        ``range(n0, n1, step)``, optionally wrapped in ``tqdm``.
+    &quot;&quot;&quot;
+    try:
+        from tqdm import tqdm
+    except ImportError:
+        progress_bar = False
+        logger.error(&#x27;tqdm not available to display progress bar&#x27;)
+    if progress_bar is True:
+        progress = tqdm(range(n0, n1, step))
+    else:
+        progress = range(n0, n1, step)
+    return progress</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -14,6 +14,20 @@ land_10m = cartopy.feature.NaturalEarthFeature('physical', 'land', '10m', edgeco
 sea_10m = cartopy.feature.NaturalEarthFeature('physical', 'ocean', '10m', edgecolor='face', facecolor=cartopy.feature.COLORS['water'])
 
 def guess_cmap(vmin, vmax):
+    """Choose a colour map from the data range.
+
+    Parameters
+    ----------
+    vmin, vmax : float
+        Colour limits.
+
+    Returns
+    -------
+    str
+        ``'bone'`` for all-negative data (e.g. NRCS in dB), ``'inferno'`` for
+        non-negative data, ``'RdBu'`` for a symmetric range below one, and
+        ``'hsv'`` otherwise.
+    """
     if vmax < 0:
         cmap = 'bone'
     elif vmin >= 0:
@@ -27,6 +41,18 @@ def guess_cmap(vmin, vmax):
 
 
 def txt2txt(txt):
+    """Convert annotation text to a single string.
+
+    Parameters
+    ----------
+    txt : str, list or tuple of str, or None
+        Annotation text.
+
+    Returns
+    -------
+    str or None
+        Lines joined with newlines, ``txt`` itself if it is a string, or None.
+    """
     if type(txt) in (list, tuple):
         #out = ""
         #for t in txt:
@@ -40,6 +66,20 @@ def txt2txt(txt):
 
 
 def rot_vect(vecd, northing_rad=-np.radians(100)):
+    """Rotate 2-D vector components by the track heading for map display.
+
+    Parameters
+    ----------
+    vecd : numpy.ndarray
+        Vectors with components on the last axis, shape ``(n, m, 2)``.
+    northing_rad : float, default=-np.radians(100)
+        Track heading in radians.
+
+    Returns
+    -------
+    numpy.ndarray
+        Rotated vectors, same shape as ``vecd``.
+    """
     rot = northing_rad + np.pi/2
     rot_m = np.array([[np.cos(rot), np.sin(rot)], [-np.sin(rot), np.cos(rot)]])
     return np.einsum("km,nom->nok", rot_m, vecd)
@@ -233,6 +273,55 @@ def geoplot(
     ylabels_left=False,
     ylabels_right=True
 ):
+    """Plot one variable of a swath dataset on a map.
+
+    Parameters
+    ----------
+    xrdata : xarray.Dataset
+        Dataset with ``latitude``/``longitude`` (or ``lat``/``lon``) coordinates.
+    varname : str
+        Variable to plot.
+    basedata : xarray.Dataset, optional
+        Dataset drawn underneath, for example SST.
+    bvarname : str, optional
+        Variable of ``basedata`` to draw.
+    sat, pol : str, optional
+        Satellite and polarization to select. ``'V'`` and ``'H'`` are mapped to
+        ``'M'`` and ``'m'`` for Sentinel-1.
+    figsize : tuple, default=(3.25, 10)
+        Figure size in inches.
+    vmin, vmax : float, optional
+        Colour limits; default to the data range.
+    bmin, bmax : float, optional
+        Colour limits of the base layer.
+    bcmap, cmap : str, optional
+        Colour maps; chosen with ``guess_cmap`` when not given.
+    alpha : float, default=1
+        Opacity of the data layer.
+    pproj : cartopy.crs.Projection, default=Mercator
+        Map projection.
+    txt : str or list of str, optional
+        Annotation text.
+    draw_labels : bool, default=True
+        Draw gridline labels.
+    db : bool, default=False
+        Plot ``10*log10`` of the data.
+    cblabelcolor : str, optional
+        Colour of the colour-bar label.
+    cblabeltxt : str, default=''
+        Colour-bar label.
+    lon_range, lat_range : tuple of float, optional
+        Map extent; defaults to the data extent.
+    ascending : bool, default=True
+        Whether the pass is ascending.
+    xlabels_top, xlabels_bottom, ylabels_left, ylabels_right : bool
+        Which gridline labels to draw.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+        The figure with land, ocean and data layers.
+    """
 
     # -------------------------
     # Data selection

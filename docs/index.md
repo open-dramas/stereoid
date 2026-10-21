@@ -36,7 +36,3 @@ Start from the templates under [`PAR/`](../PAR/):
 - [`lut_params_template.cfg`](../PAR/lut_params_template.cfg)
 
 Copy a template to a project directory that is not version-controlled, then replace its placeholder paths and run-specific values. Do not store site-specific data paths in the checked-in templates.
-
-## Important status note
-
-The forward-model workflow is documented from the current implementation. The inversion template and code currently have configuration inconsistencies that can prevent a portable inversion run; see [Inversion: Current limitations](inversion.md#current-limitations) before attempting one.

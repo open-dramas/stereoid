@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>run_inversion · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.run_scenario">stereoid.oceans.run_scenario</a></p>
+<h1><span class="kind">function</span> run_inversion</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def run_inversion(inv_config_path, overrides=None)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/run_scenario.py#L446"><code>stereoid/oceans/run_scenario.py</code></a>, line 446</p>
+<section class="docstring">
+<p>Run the L2 wind and current retrieval.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">inv_config_path</span> <span class="type">str or os.PathLike</span></dt>
+<dd><p>Path to the inversion configuration file.</p></dd>
+<dt><span class="pname">overrides</span> <span class="type">dict, optional</span></dt>
+<dd><p>Configuration attributes to replace in both inversion and linked forward-model settings, used for batch workflows.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">None</span></dt>
+<dd><p>L2 NetCDF data and a PDF report are written to the configured run directory.</p></dd>
+</dl>
+<p>The function reads L1 products and a GMF LUT, obtains a wind prior from the coupled input scene, retrieves wind and surface currents, and saves L2 outputs and a report.</p>
+</section>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.lut_tools.prepare_lut.html"><code>stereoid.oceans.forward_models.lut_tools.prepare_lut</code></a><span class="sum">Interpolate a polar wind GMF onto a Cartesian wind-vector grid.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieve_tsc.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieve_tsc</code></a><span class="sum">Estimate surface currents from Doppler residuals.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieve_wind</code></a><span class="sum">Retrieve wind vectors and wave Doppler from L1 observations and a GMF.</span></li><li><a href="stereoid.oceans.io.read_tools.read_L1_xr.html"><code>stereoid.oceans.io.read_tools.read_L1_xr</code></a><span class="sum">Load L1b observations and resample L1c fields onto their grid.</span></li><li><a href="stereoid.oceans.io.read_tools.read_lut.html"><code>stereoid.oceans.io.read_tools.read_lut</code></a><span class="sum">Load the geophysical model function lookup table.</span></li><li><a href="stereoid.oceans.io.write_tools.save_L2.html"><code>stereoid.oceans.io.write_tools.save_L2</code></a><span class="sum">Write retrieved wind/current fields and optional residuals as L2 NetCDF.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li><li><a href="stereoid.oceans.run_scenario.read_inv_config.html"><code>stereoid.oceans.run_scenario.read_inv_config</code></a><span class="sum">Load inversion settings and derive their run and mission parameters.</span></li><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li><li><a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>stereoid.oceans.tools.observation_tools.build_geometry</code></a><span class="sum">Build observation geometries for the two companions and Sentinel-1.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.cli.run_harmony_inv.html"><code>stereoid.cli.run_harmony_inv</code></a><span class="sum">Parse the inversion command line and run the Harmony workbench.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def run_inversion(inv_config_path, overrides=None):
+    &quot;&quot;&quot;Run the L2 wind and current retrieval.
+
+    Parameters
+    ----------
+    inv_config_path : str or os.PathLike
+        Path to the inversion configuration file.
+    overrides : dict, optional
+        Configuration attributes to replace in both inversion and linked
+        forward-model settings, used for batch workflows.
+
+    Returns
+    -------
+    None
+        L2 NetCDF data and a PDF report are written to the configured run
+        directory.
+
+    The function reads L1 products and a GMF LUT, obtains a wind prior from the
+    coupled input scene, retrieves wind and surface currents, and
+    saves L2 outputs and a report.
+    &quot;&quot;&quot;
+    
+    # -- Read params
+    par, par_fwd    = read_inv_config(inv_config_path, overrides)
+    run_dir         = getattr(par,&#x27;run_dir&#x27;)
+
+    # -- Read L1 data
+    print(&#x27;Read L1 data&#x27;)
+    l1 = read_tools.read_L1_xr(par)
+    
+    # Read some attributes from the L1 data
+    longitude        = l1[&#x27;lon&#x27;].values
+    latitude         = l1[&#x27;lat&#x27;].values
+    az               = l1[&#x27;az&#x27;].values
+    grg              = l1[&#x27;grg&#x27;].values
+    incidence        = l1[&#x27;inc&#x27;].loc[:,&#x27;S1&#x27;].values
+    
+    # -- Read LUTs
+    print(&#x27;Interpolate lookup tables&#x27;)
+    lut = read_tools.read_lut(par)
+    lut = lut_tools.prepare_lut(lut,par)
+    
+    # -- Read prior(s)
+    # This is used as an initial guess for the wind direction and speed. 
+    # Operationally this would come from a numerical weather model
+    # Also used for performance assessment in postprocessing
+    if os.path.isfile(os.path.join(run_dir,&#x27;input_scene&#x27;,&#x27;input_scene.nc&#x27;)):
+        print(&#x27;Reading input scene from&#x27;, os.path.join(run_dir,&#x27;input_scene&#x27;,&#x27;input_scene.nc&#x27;))
+        input_scene = xr.open_dataset(os.path.join(run_dir,&#x27;input_scene&#x27;,&#x27;input_scene.nc&#x27;))
+        
+    else:
+        model, _    = scene_tools.read_scene(par_fwd)
+        input_scene = xr.Dataset(
+            data_vars = {
+                &#x27;wnd_u&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;wnd_u&#x27;]),
+                &#x27;wnd_v&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;wnd_v&#x27;]),
+            },
+            coords = {
+                &quot;az&quot;: model[&#x27;az&#x27;], 
+                &quot;grg&quot;: model[&#x27;grg&#x27;], 
+                &quot;latitude&quot;: ((&quot;az&quot;,&quot;grg&quot;), model[&#x27;lat&#x27;]), 
+                &quot;longitude&quot;: ((&quot;az&quot;,&quot;grg&quot;), model[&#x27;lon&#x27;]),
+                &quot;phi_r&quot;: ((&quot;az&quot;,&quot;grg&quot;), model[&#x27;phi_r&#x27;]),
+            },
+        )
+    
+    if input_scene.sizes != l1[[&#x27;az&#x27;,&#x27;grg&#x27;]].sizes:
+        print(&#x27;Warning: input scene and L1 data are different sizes! Interpolating...&#x27;)    
+        input_scene = input_scene.interp(az=l1[&#x27;az&#x27;],grg=l1[&#x27;grg&#x27;])
+        
+    if &#x27;phi_r&#x27; not in l1:
+        l1[&#x27;phi_r&#x27;]  = input_scene[&#x27;phi_r&#x27;]
+        
+    dir0    = np.arctan2(input_scene[&#x27;wnd_v&#x27;].values, input_scene[&#x27;wnd_u&#x27;].values)
+    norm0   = np.sqrt(input_scene[&#x27;wnd_v&#x27;].values**2 + input_scene[&#x27;wnd_u&#x27;].values**2)
+
+    # -- Compute Geometry
+    print(&#x27;Compute geometry&#x27;)
+    obs_geo = obs_tools.build_geometry(getattr(par,&#x27;mission_config_file&#x27;), incidence, dau=getattr(par,&#x27;dau&#x27;))
+
+    # -- Retrieve wind
+    print(&#x27;Retrieve wind&#x27;)
+    l2_out      = retrieval_tools.retrieve_wind(l1, lut, norm0, dir0, par)
+    wnd_u       = l2_out[&#x27;wnd_u&#x27;]
+    wnd_v       = l2_out[&#x27;wnd_v&#x27;]
+    wave_dop    = l2_out[&#x27;wave_dop&#x27;]
+    
+    if getattr(par,&#x27;pol&#x27;) == &#x27;dual&#x27;:
+        wave_dop = l2_out[&#x27;wave_dop_dp&#x27;]
+
+    # -- Retrieve current
+    print(&#x27;Retrieve currents&#x27;)
+    tsc_u, tsc_v = retrieval_tools.retrieve_tsc(l1, wave_dop, obs_geo, par)
+
+    # -- Correct stress-equivalent wind for currents
+    # Only do this if your input is U10, not U10s (if TSC subtracted from U10 at forward model input)
+    # wnd_u = wnd_u + tsc_u
+    # wnd_v = wnd_v + tsc_v
+
+    # -- Save output
+    # Note some ouput fields are already set by retrieve_wind()
+    print(&#x27;Saving outputs&#x27;)
+    l2_out[&#x27;wnd_u&#x27;] = wnd_u
+    l2_out[&#x27;wnd_v&#x27;] = wnd_v
+    l2_out[&#x27;tsc_u&#x27;] = tsc_u
+    l2_out[&#x27;tsc_v&#x27;] = tsc_v
+    # l2_out[&#x27;tsc_u_no_wnd&#x27;] = tsc_u_no_wnd
+    # l2_out[&#x27;tsc_v_no_wnd&#x27;] = tsc_v_no_wnd
+    l2_out[&#x27;longitude&#x27;] = longitude
+    l2_out[&#x27;latitude&#x27;] = latitude
+    l2_out[&#x27;az&#x27;] = az
+    l2_out[&#x27;grg&#x27;] = grg
+    l2_out[&#x27;scenario&#x27;] = getattr(par_fwd,&#x27;scenario&#x27;)
+    l2_out[&#x27;spec_run&#x27;] = getattr(par_fwd,&#x27;spec_run&#x27;)
+    l2_out[&#x27;phi_r&#x27;] = l1[&#x27;phi_r&#x27;].values
+    
+    write_tools.save_L2(l2_out, par)
+    postprocessing.write_report_inv(par,par_fwd)</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ObsGeo · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.radar_model">stereoid.instrument.radar_model</a></p>
+<h1><span class="kind">class</span> ObsGeo</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>class ObsGeo(inc_m: float, inc_b: float, bist_ang: float, swth_geo: Optional[Union[geo.SingleSwathBistatic, BistaticRadarGeometry]] = None, ascending: Optional[bool] = True, h_orb: Optional[float] = 693000.0, degrees: Optional[bool] = False)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/radar_model.py#L30"><code>stereoid/instrument/radar_model.py</code></a>, line 30</p>
+<section class="docstring">
+<p><a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> holds variables that relate to the observation geometry of a bistatic radar.</p>
+<p>It is typically initialised using a SingleSwath instance or a BistaticRadarGeometry instance. Altering the incidence angle of the observation geometry triggers recalculation and update of the bistatic angle and the incidence angle of the secondary radar.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">inc_m</span></dt>
+<dd><p>float Incident angle of the main satellite.</p></dd>
+<dt><span class="pname">inc_b</span></dt>
+<dd><p>float Incident angle of the secondary satellite.</p></dd>
+<dt><span class="pname">bist_ang</span></dt>
+<dd><p>float Bistatic angle between the two satellites.</p></dd>
+<dt><span class="pname">swth_geo</span></dt>
+<dd><p>geo.SingleSwathBistatic or BistaticRadarGeometry (and subclasses) Object that describes the geometry of the swath (Default is None).</p></dd>
+<dt><span class="pname">ascending</span></dt>
+<dd><p>boolean Whether the pass is ascending or descending (Default is True).</p></dd>
+<dt><span class="pname">h_orb</span></dt>
+<dd><p>float Orbit height (Default value is 693e3 m).</p></dd>
+<dt><span class="pname">degrees</span></dt>
+<dd><p>bool Sets whether the input arguments <code>inc_m</code>, <code>inc_b</code> and <code>bist_ang</code> are handled as angles in radians (default) or in degrees (Default value is False).</p></dd>
+</dl>
+</section>
+<h2 id="methods">Methods used in these workflows</h2>
+<table class="api-table"><tbody><tr><td><a href="stereoid.instrument.radar_model.ObsGeo.__init__.html"><code>__init__</code></a></td><td><a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> holds variables that relate to the observation geometry of a bistatic radar.</td></tr><tr><td><a href="stereoid.instrument.radar_model.ObsGeo.get_angles_at_index.html"><code>get_angles_at_index</code></a></td><td>Return the observation angles at an array index.</td></tr><tr><td><a href="stereoid.instrument.radar_model.ObsGeo.from_companion_polarizations.html"><code>from_companion_polarizations</code></a></td><td>Construct an observation geometry from a companion-polarization geometry.</td></tr><tr><td><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>radians</code></a></td><td>Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</td></tr><tr><td><a href="stereoid.instrument.radar_model.ObsGeo.set_swath.html"><code>set_swath</code></a></td><td>Sets the observation geometry for a set of ground range points with respect to the swath&#x27;s near-range incident angle.</td></tr></tbody></table>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>build_geometry</code></a> → <a href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>build_geometry</code></a> → <a href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.__init__.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.__init__</code></a><span class="sum">A class to implement functionality related to extracting and mosaicing TOPS bursts.</span></li><li><a href="stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts.html"><code>stereoid.instrument.tops_model.TOPSAcquisitions.get_noisy_bursts</code></a><span class="sum">Apply the TOPS radar noise model to every burst of a subswath.</span></li><li><a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>stereoid.oceans.tools.observation_tools.build_geometry</code></a><span class="sum">Build observation geometries for the two companions and Sentinel-1.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>class ObsGeo(object):
+    def __init__(
+        self,
+        inc_m: float,
+        inc_b: float,
+        bist_ang: float,
+        swth_geo: Optional[
+            Union[geo.SingleSwathBistatic, BistaticRadarGeometry]
+        ] = None,
+        ascending: Optional[bool] = True,
+        h_orb: Optional[float] = 693e3,
+        degrees: Optional[bool] = False,
+    ):
+        &quot;&quot;&quot;
+        `ObsGeo` holds variables that relate to the observation geometry of a bistatic radar.
+
+        It is typically initialised using a SingleSwath instance or a
+        BistaticRadarGeometry instance. Altering the incidence angle of the
+        observation geometry triggers recalculation and update of the bistatic
+        angle and the incidence angle of the secondary radar.
+
+        Parameters
+        ----------
+        inc_m: float
+            Incident angle of the main satellite.
+        inc_b: float
+            Incident angle of the secondary satellite.
+        bist_ang: float
+            Bistatic angle between the two satellites.
+        swth_geo: geo.SingleSwathBistatic or BistaticRadarGeometry (and subclasses)
+            Object that describes the geometry of the swath (Default is None).
+        ascending: boolean
+            Whether the pass is ascending or descending (Default is True).
+        h_orb: float
+             Orbit height (Default value is 693e3 m).
+        degrees: bool
+            Sets whether the input arguments `inc_m`, `inc_b` and `bist_ang` are
+            handled as angles in radians (default) or in degrees (Default value
+            is False).
+        &quot;&quot;&quot;
+        self.swth_geo = swth_geo
+        self.ascending = ascending
+        self.inc_b = inc_b
+        self.bist_ang = bist_ang
+        self._inc_m = inc_m
+        self.h_orb = h_orb
+        self.degrees = degrees
+
+    def get_angles_at_index(self, key):
+        &quot;&quot;&quot;Return the observation angles at an array index.
+
+        Parameters
+        ----------
+        key : sequence of int
+            Index into the angle arrays, for example ``(i_az, i_grg)``.
+
+        Returns
+        -------
+        ObsGeoAngles
+            Named tuple of ``inc_m``, ``inc_b`` and ``bist_ang`` at ``key``.
+
+        Angles stored as scalars are returned unchanged; only array-valued angles
+        are indexed.
+        &quot;&quot;&quot;
+        # fields of ObsGeoAngles are: inc_m, inc_b, bist_ang
+        angles = (self.inc_m, self.inc_b, self.bist_ang)
+        indexed_angles = []
+        for angle in angles:
+            try:
+                indexed_angles.append(angle[tuple(key)])
+            except TypeError:  # object is not subscriptable
+                indexed_angles.append(angle) # index only properties that are arrays
+        return ObsGeoAngles(*indexed_angles)
+
+    @classmethod
+    def from_swath_geo(cls, inc_m, swath_geo, ascending=True, degrees=False):
+        if degrees:
+            inc_m_r = np.radians(inc_m)
+            inc_b = np.degrees(swath_geo.inc2slave_inc(inc_m_r, ascending=ascending))
+            bist_ang = np.degrees(
+                swath_geo.inc2bistatic_angle_az(inc_m_r, ascending=ascending)
+            )
+        else:
+            inc_m_r = inc_m
+            inc_b = swath_geo.inc2slave_inc(inc_m_r, ascending=ascending)
+            bist_ang = swath_geo.inc2bistatic_angle_az(inc_m_r, ascending=ascending)
+
+        return cls(inc_m, inc_b, bist_ang, swath_geo, ascending, degrees=degrees)
+
+    @classmethod
+    def from_companion_polarizations(
+        cls: Type[T],
+        inc_m: Union[float, npt.ArrayLike],
+        companion_pol: BistaticRadarGeometry,
+        ascending: bool = True,
+        degrees: bool = False,
+    ) -&gt; T:
+        &quot;&quot;&quot;Construct an observation geometry from a companion-polarization geometry.
+
+        Parameters
+        ----------
+        inc_m : float or array_like
+            Incidence angle of the transmitting (main) satellite.
+        companion_pol : BistaticRadarGeometry
+            Bistatic geometry, typically a ``drama`` ``CompanionPolarizations``
+            instance, used to derive the companion incidence and bistatic angles.
+        ascending : bool, default=True
+            Whether the pass is ascending.
+        degrees : bool, default=False
+            Whether ``inc_m`` is given, and the derived angles are returned, in
+            degrees instead of radians.
+
+        Returns
+        -------
+        ObsGeo
+            Observation geometry with ``companion_pol`` stored as ``swth_geo``.
+
+        The companion incidence angle and the azimuthal bistatic angle are computed
+        from ``inc_m`` with the geometry&#x27;s ``inc2slave_inc`` and
+        ``inc2bistatic_angle_az`` methods.
+        &quot;&quot;&quot;
+        if degrees:
+            inc_m_r = np.radians(inc_m)
+            inc_b = np.degrees(
+                companion_pol.inc2slave_inc(inc_m_r, ascending=ascending)
+            )
+            bist_ang = np.degrees(
+                companion_pol.inc2bistatic_angle_az(inc_m_r, ascending)
+            )
+        else:
+            inc_b = companion_pol.inc2slave_inc(inc_m, ascending=ascending)
+            bist_ang = companion_pol.inc2bistatic_angle_az(inc_m, ascending)
+        return cls(inc_m, inc_b, bist_ang, companion_pol, ascending, degrees=degrees)
+
+    def radians(self, dd):
+        &quot;&quot;&quot;
+        Checks if the class is instantiated with `degrees` set, potentially
+        converts `dd` to radians and returns angle `dd`.
+        The method only converts if we are working in degrees (`self.degrees` is
+        set), in which case it is assumed that `dd` is passed in degrees.
+
+        Parameters
+        ----------
+        dd : float or ndarray
+            The angle that is to be converted to radians (could potentially
+            already be in radians).
+
+        Returns
+        -------
+        float or ndarray
+            `dd` in radians.
+        &quot;&quot;&quot;
+        if self.degrees:
+            return np.radians(dd)
+        else:
+            return dd
+
+    def opdegrees(self, dd):
+        &quot;&quot;&quot;
+        Optionally converts `dd` to degrees, depending on whether `self.degrees`
+        is set.
+
+        Parameters
+        ----------
+        dd : float or ndarray
+            The angle that is to be converted.
+
+        Returns
+        -------
+        float or ndarray
+            `dd` potentially converted to degrees.
+        &quot;&quot;&quot;
+        if self.degrees:
+            return np.degrees(dd)
+        else:
+            return dd
+
+    @property
+    def inc_m(self):
+        return self._inc_m
+
+    @inc_m.setter
+    def inc_m(self, inc_m):
+        self._inc_m = inc_m
+        if self.swth_geo is not None:
+            inc_m_r = self.radians(inc_m)
+            self.inc_b = self.opdegrees(
+                self.swth_geo.inc2slave_inc(inc_m_r, ascending=self.ascending)
+            )
+            self.bist_ang = self.opdegrees(
+                self.swth_geo.inc2bistatic_angle_az(inc_m_r, ascending=self.ascending)
+            )
+
+    def set_swath(self, inc_near, gr_v):
+        &quot;&quot;&quot;
+        Sets the observation geometry for a set of ground range points with
+        respect to the swath&#x27;s near-range incident angle.
+
+        The method computes the array of incidence angles that is defined by
+        `inc_near` and the ground range vector `gr_v` and sets `inc_m` to this
+        array. Setting `inc_m` calls the property&#x27;s setter which recomputes
+        `inc_b` and `bist_ang` to match the new main incidence angle.
+
+        Parameters
+        ----------
+        inc_near: float
+            incident angle at begin of swath
+        gr_v: ndarray
+            matrix of ground ranges, with zero at `inc_near`
+        &quot;&quot;&quot;
+        qgeo = QuickRadarGeometry(self.h_orb, degrees=self.degrees)
+        gr0 = qgeo.inc_to_gr(inc_near)
+        self.gr = gr_v + gr0
+        inc = qgeo.gr_to_inc(self.gr)
+        dinc = inc_near - qgeo.gr_to_inc(gr0)  # To fix numerical errors
+        self.inc_m = inc + dinc</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#methods">Methods</a></li><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

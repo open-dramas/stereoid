@@ -10,6 +10,14 @@ import stereoid.oceans.run_scenario as run_scenario
 
 
 def setup_arg_parser():
+    """Create the argument parser shared by the workbench command-line tools.
+
+    Returns
+    -------
+    argparse.ArgumentParser
+        Parser with an optional positional ``params_file`` argument and a
+        ``--debug`` flag that enables debug-level logging.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "params_file",

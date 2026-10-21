@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>geoquiver · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.visualization.geo_plot">stereoid.oceans.visualization.geo_plot</a></p>
+<h1><span class="kind">function</span> geoquiver</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def geoquiver(xrdata, field, decim=10, basedata=None, bvarname=&#x27;SST&#x27;, sat=&#x27;S1&#x27;, figsize=(3.25, 6), vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None, widths=1, cmap=None, pproj=ccrs.Mercator(), txt=None, draw_labels=True, db=True, ascending=True, cblabeltxt=&#x27;&#x27;, lon_range=None, lat_range=None, base_is_same=False, cblabelcolor=None, xlabels_top=False, xlabels_bottom=True, ylabels_left=False, ylabels_right=True)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/visualization/geo_plot.py#L496"><code>stereoid/oceans/visualization/geo_plot.py</code></a>, line 496</p>
+<section class="docstring">
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">d</span></dt>
+<dd><p>geo</p></dd>
+<dt><span class="pname">figsize</span></dt>
+<dd><p>...</p></dd>
+<dt><span class="pname">vmin</span></dt>
+<dd><p>minimum value shown</p></dd>
+<dt><span class="pname">vmax</span></dt>
+<dd><p>idem</p></dd>
+<dt><span class="pname">cmap</span></dt>
+<dd><p>colormap, if None it chooses soemthing</p></dd>
+<dt><span class="pname">pproj</span></dt>
+<dd><p>map projection used</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>write_report_fwd</code></a> → <a href="stereoid.oceans.visualization.geo_plot.geoquiver.html"><code>geoquiver</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>write_report_inv</code></a> → <a href="stereoid.oceans.visualization.geo_plot.geoquiver.html"><code>geoquiver</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.visualization.geo_plot.guess_cmap.html"><code>stereoid.oceans.visualization.geo_plot.guess_cmap</code></a><span class="sum">Choose a colour map from the data range.</span></li><li><a href="stereoid.oceans.visualization.geo_plot.txt2txt.html"><code>stereoid.oceans.visualization.geo_plot.txt2txt</code></a><span class="sum">Convert annotation text to a single string.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>stereoid.oceans.postprocessing.write_report_fwd</code></a><span class="sum">Create a PDF summary report for a completed forward-model run.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def geoquiver(xrdata, field, decim=10, basedata=None, bvarname=&#x27;SST&#x27;, sat=&#x27;S1&#x27;, figsize=(3.25, 6),
+              vmin=None, vmax=None, bmin=None, bmax=None, bcmap=None, alpha=1, scale=None,widths=1,
+              cmap=None,  pproj=ccrs.Mercator(), #pproj=ccrs.UTM(31),
+              txt=None, draw_labels=True, db=True, ascending=True, cblabeltxt=&#x27;&#x27;,
+              lon_range=None, lat_range=None, base_is_same=False, cblabelcolor=None,
+              xlabels_top=False, xlabels_bottom=True, ylabels_left=False, ylabels_right=True):
+    &quot;&quot;&quot;
+
+    :param d:
+    :param geo:
+    :param figsize: ...
+    :param vmin: minimum value shown
+    :param vmax: idem
+    :param cmap: colormap, if None it chooses soemthing
+    :param pproj: map projection used
+    :return:
+    &quot;&quot;&quot;
+    
+    if &#x27;lat&#x27; in xrdata and &#x27;latitude&#x27; not in xrdata:
+        xrdata = xrdata.rename({&quot;lat&quot;: &quot;latitude&quot;})
+        xrdata = xrdata.rename({&quot;lon&quot;: &quot;longitude&quot;})
+    
+    if basedata is not None:    
+        if &#x27;lat&#x27; in basedata and &#x27;latitude&#x27; not in basedata:
+            basedata = basedata.rename({&quot;lat&quot;: &quot;latitude&quot;})
+            basedata = basedata.rename({&quot;lon&quot;: &quot;longitude&quot;})
+    
+    # FIXME: override this function, it is not clear why it gives NaN&#x27;s
+    d = np.zeros_like(field)
+    mask = np.linalg.norm(field, axis=-1) &gt; 0
+    field[:, :, 0] = np.where(mask &gt; 0, field[:, :, 0], 0)
+    field[:, :, 1] = np.where(mask &gt; 0, field[:, :, 1], 0)
+    fmask = drutl.smooth(mask, decim)
+    d[:,:,0] = np.where(mask &gt; 0, drutl.smooth(field[:,:,0], decim)/fmask,0)
+    d[:,:,1] = np.where(mask &gt; 0, drutl.smooth(field[:,:,1], decim)/fmask,0)
+    #dfilt=np.ones((decim,decim))/decim**2
+    #d[:, :, 0]=  conv2(field[:,:,0], dfilt)
+    #d[:, :, 1] = conv2(field[:,:,1], dfilt)
+    d = d[2:-2:decim,::decim, :]
+
+    #d = ma.masked_invalid(d)
+    if vmin is None:
+        vmin = np.nanmin(d)
+    if vmax is None:
+        vmax = np.nanmax(d)
+    if cmap is None:
+        # guess colormap
+        cmap = guess_cmap(vmin, vmax)
+    txt = txt2txt(txt)
+    fig = plt.figure(figsize=figsize)
+    img_extent = [xrdata.longitude.values[2:-2].min(), xrdata.longitude.values[2:-2].max(), xrdata.latitude.values[2:-2].min(), xrdata.latitude.values[2:-2].max()]
+    #print(img_extent)
+    if lon_range is not None:
+        img_extent[0] = lon_range[0]
+        img_extent[1] = lon_range[1]
+    if lat_range is not None:
+        img_extent[2] = lat_range[0]
+        img_extent[3] = lat_range[1]
+    ax = plt.axes(projection=pproj)
+    # ax = plt.subplot(1, 1, 1, projection=ccrs.EuroPP())
+    ax.set_extent(img_extent, ccrs.PlateCarree())
+    # ax.stock_img()
+    gl = ax.gridlines(crs=ccrs.PlateCarree(), color=&#x27;gray&#x27;, draw_labels=draw_labels)
+    if draw_labels:
+        gl.top_labels = xlabels_top
+        gl.left_labels = ylabels_left
+        gl.bottom_labels = xlabels_bottom
+        gl.right_labels = ylabels_right
+        #gl.xlocator = mticker.FixedLocator([2.6, 3.1, 3.6, 4.1])
+        #gl.ylocator = mticker.FixedLocator([41.5, 42, 42.5, 43])
+        gl.xlines = True
+        gl.ylines = True
+        gl.xformatter = LONGITUDE_FORMATTER
+        gl.yformatter = LATITUDE_FORMATTER
+        gl.xlabel_style = {&#x27;size&#x27;: 12}
+        gl.ylabel_style = {&#x27;size&#x27;: 12}
+    land_10m = cartopy.feature.NaturalEarthFeature(&#x27;physical&#x27;, &#x27;land&#x27;, &#x27;10m&#x27;,
+                                                   edgecolor=&#x27;face&#x27;,
+                                                   facecolor=cartopy.feature.COLORS[&#x27;land&#x27;])
+    sea_10m = cartopy.feature.NaturalEarthFeature(&#x27;physical&#x27;, &#x27;ocean&#x27;, &#x27;10m&#x27;,
+                                                  edgecolor=&#x27;face&#x27;,
+                                                  facecolor=cartopy.feature.COLORS[&#x27;water&#x27;])
+    rivers_10m = cartopy.feature.NaturalEarthFeature(&#x27;physical&#x27;, &#x27;rivers_lake_centerlines&#x27;, &#x27;50m&#x27;,
+                                                     edgecolor=&#x27;blue&#x27;,
+                                                     facecolor=&#x27;none&#x27;)
+    ax.add_feature(sea_10m, zorder=1)
+    ax.add_feature(land_10m, zorder=2)  # land is specified to plot above ...
+    #ax.add_feature(rius_feature, zorder=10)
+    if not basedata is None:
+        based = basedata[bvarname]
+        if bmin is None:
+            bmin = np.nanmin(based)
+        if bmax is None:
+            bmax = np.nanmax(based)
+        if bcmap is None:
+            # guess colormap
+            bcmap = guess_cmap(bmin, bmax)
+        bim = ax.pcolormesh(basedata.longitude.values, basedata.latitude.values, based,
+                            transform=ccrs.PlateCarree(), zorder=3,
+                            vmin=bmin, vmax=bmax)
+        bim.set_cmap(bcmap)
+
+    cnorm = matplotlib.colors.Normalize(vmin=vmin, vmax=vmax)
+    strm_wst = ax.quiver(xrdata.longitude.values[2:-2:decim,::decim],
+                         xrdata.latitude.values[2:-2:decim,::decim],
+                        #  xrdata.longitude.values[::decim],
+                        #  xrdata.latitude.values[2:-2:decim],
+                         d[:, :, 0], d[:, :, 1],
+                         np.linalg.norm(d, axis=-1),
+                         transform=ccrs.PlateCarree(), zorder=4,
+                         cmap=cmap, norm=cnorm, scale=scale,linewidths=widths)
+    #ax.add_feature(rivers_10m, zorder=5)
+    #ax.coastlines(resolution=&#x27;10m&#x27;, zorder=4)
+    if ascending:
+        cbaxes = inset_axes(ax, width=&quot;7%&quot;, height=&quot;20%&quot;, loc=&#x27;upper right&#x27;)
+    else:
+        cbaxes = inset_axes(ax, width=&quot;7%&quot;, height=&quot;20%&quot;, loc=&#x27;lower right&#x27;)
+    if base_is_same:
+        cb = fig.colorbar(bim, cax=cbaxes, ticks=[bmin, bmax], orientation=&#x27;vertical&#x27;)
+    else:
+        cb = fig.colorbar(strm_wst, cax=cbaxes, ticks=[vmin, vmax], orientation=&#x27;vertical&#x27;)
+    if not cblabelcolor is None:
+        cbaxes.tick_params(labelcolor=cblabelcolor)
+    cbaxes.yaxis.tick_left()
+    cb.ax.set_xlabel(cblabeltxt, color=cblabelcolor)
+    # cb.set_label(cblabeltxt, rotation=0)
+    # A text box for the title
+
+    # place a text box in upper left in axes coords
+    if ascending:
+        if txt is not None:
+            props = dict(boxstyle=&#x27;round&#x27;, facecolor=&#x27;white&#x27;, alpha=0.75)
+            ax.text(0.05, 0.05, txt, transform=ax.transAxes, fontsize=14,
+                    verticalalignment=&#x27;bottom&#x27;, bbox=props, zorder=6)
+    else:
+        if txt is not None:
+            props = dict(boxstyle=&#x27;round&#x27;, facecolor=&#x27;white&#x27;, alpha=0.75)
+            ax.text(0.05, 0.95, txt, transform=ax.transAxes, fontsize=14,
+                    verticalalignment=&#x27;top&#x27;, bbox=props, zorder=6)
+
+    return fig</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

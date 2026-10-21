@@ -606,6 +606,23 @@ def backscatter_crosspol(S, kx, ky, dks, k_r=0, theta=35, alpha=0, u_10=20, fetc
 
 # this is the one of plant (basically Kudry et al. (2019), but multiplied by cos(theta)**2
 def scattering_coeff(theta, pol='V', eps_w=73 + 1j * 18):
+    """Return the magnitude of the Bragg scattering coefficient.
+
+    Parameters
+    ----------
+    theta : float or numpy.ndarray
+        Local incidence angle in radians.
+    pol : str, default='V'
+        Polarization, ``'V'`` or ``'H'``.
+    eps_w : complex, default=73+18j
+        Dielectric constant of sea water.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        ``|G_pp|`` including the ``cos(theta)**2`` factor, following
+        Kudryavtsev et al. (2019), eq. A2.
+    """
     # theta: incident angle [rad]
     # pol: polarization (H,V)
     if pol == 'V':  # scattering coefficients from Kudry et al. (2019), eq. A2 (cos(theta)**2 missing I think)
@@ -620,6 +637,23 @@ def scattering_coeff(theta, pol='V', eps_w=73 + 1j * 18):
 
 # this is the one of  Kudry et al. (2019), which differs from Plant by cos(theta)**2 and we do not take the absolute value
 def scattering_coeff_Kudry2019(theta, pol='V', eps_w=73 + 1j * 18):
+    """Return the complex Bragg scattering coefficient of Kudryavtsev et al. (2019).
+
+    Parameters
+    ----------
+    theta : float or numpy.ndarray
+        Local incidence angle in radians.
+    pol : str, default='V'
+        Polarization, ``'V'`` or ``'H'``.
+    eps_w : complex, default=73+18j
+        Dielectric constant of sea water.
+
+    Returns
+    -------
+    complex or numpy.ndarray
+        Scattering coefficient ``G_pp`` from eq. A2, without the
+        ``cos(theta)**2`` factor applied in ``scattering_coeff``.
+    """
     # theta: incident angle [rad]
     # pol: polarization (H,V)
     if pol == 'V':  # scattering coefficients from Kudry et al. (2019), eq. A2 (cos(theta)**2 missing I think)

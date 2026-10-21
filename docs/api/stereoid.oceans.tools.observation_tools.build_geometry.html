@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>build_geometry · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.tools.observation_tools">stereoid.oceans.tools.observation_tools</a></p>
+<h1><span class="kind">function</span> build_geometry</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def build_geometry(par_geometry: str, incident: float, dau: float)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/tools/observation_tools.py#L17"><code>stereoid/oceans/tools/observation_tools.py</code></a>, line 17</p>
+<section class="docstring">
+<p>Build observation geometries for the two companions and Sentinel-1.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">par_geometry</span> <span class="type">str</span></dt>
+<dd><p>Path to the mission geometry configuration file.</p></dd>
+<dt><span class="pname">incident</span> <span class="type">float</span></dt>
+<dd><p>Near-range incidence angle in radians.</p></dd>
+<dt><span class="pname">dau</span> <span class="type">float</span></dt>
+<dd><p>Along-track separation between the transmitter and companion in metres.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">ObsGeoTrio</span></dt>
+<dd><p>Named tuple containing the Concordia, Discordia, and Sentinel-1 <a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> instances.</p></dd>
+</dl>
+<p>The companion instances use opposite delays to represent the leading and trailing formation geometries.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>build_geometry</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>build_geometry</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.html"><code>stereoid.instrument.radar_model.ObsGeo</code></a><span class="sum"><a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> holds variables that relate to the observation geometry of a bistatic radar.</span></li><li><a href="stereoid.instrument.radar_model.ObsGeo.__init__.html"><code>stereoid.instrument.radar_model.ObsGeo.__init__</code></a><span class="sum"><a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> holds variables that relate to the observation geometry of a bistatic radar.</span></li><li><a href="stereoid.instrument.radar_model.ObsGeo.from_companion_polarizations.html"><code>stereoid.instrument.radar_model.ObsGeo.from_companion_polarizations</code></a><span class="sum">Construct an observation geometry from a companion-polarization geometry.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def build_geometry(par_geometry: str, incident: float, dau: float):
+    &quot;&quot;&quot;Build observation geometries for the two companions and Sentinel-1.
+
+    Parameters
+    ----------
+    par_geometry : str
+        Path to the mission geometry configuration file.
+    incident : float
+        Near-range incidence angle in radians.
+    dau : float
+        Along-track separation between the transmitter and companion in metres.
+
+    Returns
+    -------
+    ObsGeoTrio
+        Named tuple containing the Concordia, Discordia, and Sentinel-1
+        ``ObsGeo`` instances.
+
+    The companion instances use opposite delays to represent the leading and
+    trailing formation geometries.
+    &quot;&quot;&quot;
+
+    # Geometry and Performance
+    # We need two instances since the geometry for the two Harmonies is not symmetric
+    cp_concordia = CompanionPolarizations(
+        par_file=par_geometry, companion_delay=-dau / 7.4e3
+    )
+    cp_discordia = CompanionPolarizations(
+        par_file=par_geometry, companion_delay=dau / 7.4e3
+    )
+    # a hack to get the spectral support for S1
+    cp_sentinel1 = CompanionPolarizations(
+        par_file=par_geometry, companion_delay=None
+    )
+
+    # Observation geometry calculated from orbit
+    obs_geo_concordia = ObsGeo.from_companion_polarizations(
+        incident, cp_concordia, degrees=False
+    )
+    obs_geo_discordia = ObsGeo.from_companion_polarizations(
+        incident, cp_discordia, degrees=False
+    )
+    # a hack to get the spectral support for S1
+    obs_geo_sentinel1 = ObsGeo.from_companion_polarizations(
+        incident, cp_sentinel1, degrees=False
+    )
+    return ObsGeoTrio(obs_geo_concordia, obs_geo_discordia, obs_geo_sentinel1)</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

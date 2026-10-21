@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOPSAcquisitions.tops_synchronization_error · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a> / <a href="stereoid.instrument.tops_model.TOPSAcquisitions.html">TOPSAcquisitions</a></p>
+<h1><span class="kind">method</span> TOPSAcquisitions.tops_synchronization_error</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def TOPSAcquisitions.tops_synchronization_error(self, data_in, par)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L565"><code>stereoid/instrument/tops_model.py</code></a>, line 565</p>
+<section class="docstring">
+<p>Simulate the bistatic clock-synchronization Doppler error for one burst.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">data_in</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>Burst data with <code>az</code> and <code>grg</code> coordinates and a <code>sensing_time</code> field in seconds.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Settings providing <code>clock_err_bw</code> (synchronization filter bandwidth in hertz) and <code>clock_err_power</code> (residual phase-error power in deg^2).</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset</span></dt>
+<dd><p><code>data_in</code> merged with <code>ati_sync_err</code>, the ATI Doppler error in hertz on <code>(az, grg, sat, pol)</code>. The Sentinel-1 error is zero.</p></dd>
+</dl>
+<p>For each companion, low-pass filtered white noise is scaled to the required phase-error power. The time derivative of that phase history is the ATI Doppler error, sampled at each pixel&#x27;s sensing time. See Rodrigues-Silva et al. (2024), doi:10.1109/TGRS.2024.3406797.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.tops_synchronization_error.html"><code>tops_synchronization_error</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def tops_synchronization_error(self,data_in,par):
+        &quot;&quot;&quot;Simulate the bistatic clock-synchronization Doppler error for one burst.
+
+        Parameters
+        ----------
+        data_in : xarray.Dataset
+            Burst data with ``az`` and ``grg`` coordinates and a ``sensing_time``
+            field in seconds.
+        par : drama.io.cfg.ConfigFile
+            Settings providing ``clock_err_bw`` (synchronization filter bandwidth in
+            hertz) and ``clock_err_power`` (residual phase-error power in deg^2).
+
+        Returns
+        -------
+        xarray.Dataset
+            ``data_in`` merged with ``ati_sync_err``, the ATI Doppler error in hertz
+            on ``(az, grg, sat, pol)``. The Sentinel-1 error is zero.
+
+        For each companion, low-pass filtered white noise is scaled to the required
+        phase-error power. The time derivative of that phase history is the ATI
+        Doppler error, sampled at each pixel&#x27;s sensing time. See
+        Rodrigues-Silva et al. (2024), doi:10.1109/TGRS.2024.3406797.
+        &quot;&quot;&quot;
+    
+        # Simulates a bistatic clock synchronization error for a 
+        # single burst. Ideally we would want a continuous error over the entire
+        # scene but the radar model is called per burst, also the clock error signal 
+        # could become extremely large in that case. 
+
+        # Refer to Rodrigues-Silva et al. (2024) 0.1109/TGRS.2024.3406797 and
+        # Andreas&#x27;s thesis Chapter 4
+
+        az              = data_in.az
+        grg             = data_in.grg
+        sensing_time    = data_in[&#x27;sensing_time&#x27;].to_numpy()
+        fs              = 50 # Hz, comfortably higher than 3 Hz filter
+
+        # Add a few seconds to the sensing time to avoid edges
+        tmin            = np.nanmin(data_in[&#x27;sensing_time&#x27;]) - 5
+        tmax            = np.nanmax(data_in[&#x27;sensing_time&#x27;]) + 5
+        delta_f         = 1/(tmax-tmin)
+        t               = np.arange(tmin,tmax,1/fs)
+        f               = np.arange(-fs/2,fs/2,delta_f)
+        
+        # Add 1 extra Hz to cutoff to make passband flat
+        cutoff          = getattr(par,&#x27;clock_err_bw&#x27;)/2 + 1
+        sync_err        = { &#x27;S1&#x27;: np.zeros_like(sensing_time),
+                            &#x27;HA&#x27;: np.zeros_like(sensing_time),
+                            &#x27;HB&#x27;: np.zeros_like(sensing_time)
+                            }
+
+        for sat in [&#x27;HA&#x27;,&#x27;HB&#x27;]:
+            # Start with AWGN and LPF it
+            noise_in    = np.random.randn(t.shape[0])
+            b, a        = butter(6, cutoff, btype=&#x27;low&#x27;, analog=False, fs=fs) # type: ignore
+            noise_filt  = filtfilt(b, a, noise_in)
+
+            # Calculate required gain
+            # Get the initial noise power over the specified bandwidth
+            noise_ft    = fftshift(fft(noise_filt*1/fs))
+            idx         = np.where(np.abs(f)&lt;=cutoff-1)
+            init_power  = integrate.trapezoid(np.power(np.abs(noise_ft[idx]),2),f[idx],delta_f)
+
+            # Residual signal should have PSD 4 deg^2/Hz over [-2,2] = 16 deg^2
+            req_power   = getattr(par,&#x27;clock_err_power&#x27;) # default: 16 deg^2
+            gain        = np.sqrt(req_power/init_power)
+            noise_out   = noise_filt * gain
+
+            # Convert to radians
+            noise_out   = noise_out * np.pi/180
+
+            # Estimate the ATI Doppler error
+            # The ATI error is caused by the difference in sync phase over the time b_ati.
+            # Due to the low-pass nature of the signal, this is essentially a constant slope
+            # which can be found by taking the derivative of the sync phase error wrt to time,
+            # even though the sampling period is much longer than tau_ati.
+            # delta_phi/delta_t_samp = delta_phi_ati/tau_ati
+
+            dphi_dt     = np.diff(noise_out) * fs
+            dphi_dt     = np.insert(dphi_dt, 0, 0.)
+
+            # Loop over sensing time and match closest sensing time to synchronization error history
+            for i in range(0,data_in.az.size):
+                for j in range(0,data_in.grg.size):
+                    idx = np.argmin(np.abs(t - sensing_time[i,j]))
+                    
+                    # Divide by 2pi to get doppler frequency in Hz
+                    sync_err[sat][i,j] = dphi_dt[idx]/(2*np.pi)
+                
+        # Convert to xarray Dataset and merge with burst
+        # Sync err will be the same for both polarizations
+        data = np.stack([np.stack([ sync_err[&#x27;S1&#x27;],
+                                    sync_err[&#x27;HA&#x27;],
+                                    sync_err[&#x27;HB&#x27;]],axis=2),
+                        np.stack([  sync_err[&#x27;S1&#x27;],
+                                    sync_err[&#x27;HA&#x27;],
+                                    sync_err[&#x27;HB&#x27;]],axis=2)],
+                        axis=3)
+        
+        sync_err_xr = xr.DataArray( data,
+                                    dims=(&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), 
+                                    coords={
+                                        &quot;az&quot;: az,
+                                        &quot;grg&quot;: grg,
+                                        &quot;sat&quot;:[&#x27;S1&#x27;,&#x27;HA&#x27;,&#x27;HB&#x27;],
+                                        &quot;pol&quot;:[&#x27;m&#x27;,&#x27;M&#x27;],
+                                    },
+        )
+
+        sync_err_xr = sync_err_xr.rename(&#x27;ati_sync_err&#x27;)
+        sync_err_xr = sync_err_xr.to_dataset(promote_attrs=True)
+        data_out    = xr.merge([data_in,sync_err_xr])
+
+        return data_out</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

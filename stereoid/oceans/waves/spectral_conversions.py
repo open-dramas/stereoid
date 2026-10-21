@@ -11,6 +11,31 @@ from scipy.interpolate import griddata
 # converts a polar SWAN-type spectrum (f,phi) to a Cartesian (kx,ky) spectrum
 # assumes deep-water conditions
 def SWAN2Cartesian( E, f_s, phi_s, kx, ky, dks ):
+    """Convert a SWAN frequency-direction spectrum to a Cartesian wavenumber spectrum.
+
+    Parameters
+    ----------
+    E : numpy.ndarray
+        SWAN spectrum in m^2/Hz/deg on ``(frequency, direction)``.
+    f_s : numpy.ndarray
+        Frequency axis in hertz.
+    phi_s : numpy.ndarray
+        Direction axis in degrees.
+    kx, ky : numpy.ndarray
+        Target 2-D cross- and along-track wavenumber grids in rad/m.
+    dks : numpy.ndarray
+        Grid-cell area of the target grid in (rad/m)^2.
+
+    Returns
+    -------
+    numpy.ndarray
+        Wavenumber spectrum on ``kx``, ``ky``, zero outside the SWAN support
+        and at ``k = 0``.
+
+    Wavenumbers follow from the deep-water dispersion relation. The spectrum
+    is interpolated to the Cartesian grid and rescaled by the Jacobian so that
+    the total energy is conserved.
+    """
     # E [m^2/Hz/deg]: two-dimensional wave spectrum from SWAN (in polar coordinates
     # f [Hz]: one-dimensional frequency (as output from SWAN)
     # phi [deg]: one-dimensional direction (as output from SWAN)
@@ -50,6 +75,28 @@ def SWAN2Cartesian( E, f_s, phi_s, kx, ky, dks ):
 # to extend the spectrum beyond the model's resolved wavenumber range, instead
 # of leaving the hard zero left by griddata's NaN fill outside its convex hull
 def _extrapolate_tail( S, k, k_resolved_max, tail_decay=-5.0, k_max_factor=3.0, n_fit=5 ):
+    """Extend a polar spectrum beyond its resolved wavenumbers with a power-law tail.
+
+    Parameters
+    ----------
+    S : numpy.ndarray
+        Spectrum with direction on the first axis and wavenumber on the second.
+    k : numpy.ndarray
+        Wavenumber of each sample, same shape as ``S``.
+    k_resolved_max : float
+        Largest wavenumber resolved by the input spectrum.
+    tail_decay : float, default=-5.0
+        Maximum (least steep) log-log slope allowed for the tail.
+    k_max_factor : float, default=3.0
+        The tail extends up to ``k_max_factor * k_resolved_max``.
+    n_fit : int, default=5
+        Number of last resolved samples used to fit the slope.
+
+    Returns
+    -------
+    numpy.ndarray
+        Copy of ``S`` with the tail filled in for each direction.
+    """
     S = S.copy()
     k_cutoff = k_max_factor * k_resolved_max
     for i in range(S.shape[0]):

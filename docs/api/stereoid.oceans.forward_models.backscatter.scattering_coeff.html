@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scattering_coeff · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.backscatter">stereoid.oceans.forward_models.backscatter</a></p>
+<h1><span class="kind">function</span> scattering_coeff</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def scattering_coeff(theta, pol=&#x27;V&#x27;, eps_w=73 + 1j * 18)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/backscatter.py#L608"><code>stereoid/oceans/forward_models/backscatter.py</code></a>, line 608</p>
+<section class="docstring">
+<p>Return the magnitude of the Bragg scattering coefficient.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">theta</span> <span class="type">float or numpy.ndarray</span></dt>
+<dd><p>Local incidence angle in radians.</p></dd>
+<dt><span class="pname">pol</span> <span class="type">str, default=&#x27;V&#x27;</span></dt>
+<dd><p>Polarization, <code>&#x27;V&#x27;</code> or <code>&#x27;H&#x27;</code>.</p></dd>
+<dt><span class="pname">eps_w</span> <span class="type">complex, default=73+18j</span></dt>
+<dd><p>Dielectric constant of sea water.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">float or numpy.ndarray</span></dt>
+<dd><p><code>|G_pp|</code> including the <code>cos(theta)**2</code> factor, following Kudryavtsev et al. (2019), eq. A2.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>backscatter_Doppler_mono_polar</code></a> → <a href="stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar.html"><code>backscatter_Kudry2023_polar</code></a> → <a href="stereoid.oceans.forward_models.backscatter.scattering_coeff.html"><code>scattering_coeff</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar.html"><code>stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar</code></a><span class="sum">Compute Kudryavtsev-2023 monostatic-equivalent NRCS in polar coordinates.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def scattering_coeff(theta, pol=&#x27;V&#x27;, eps_w=73 + 1j * 18):
+    &quot;&quot;&quot;Return the magnitude of the Bragg scattering coefficient.
+
+    Parameters
+    ----------
+    theta : float or numpy.ndarray
+        Local incidence angle in radians.
+    pol : str, default=&#x27;V&#x27;
+        Polarization, ``&#x27;V&#x27;`` or ``&#x27;H&#x27;``.
+    eps_w : complex, default=73+18j
+        Dielectric constant of sea water.
+
+    Returns
+    -------
+    float or numpy.ndarray
+        ``|G_pp|`` including the ``cos(theta)**2`` factor, following
+        Kudryavtsev et al. (2019), eq. A2.
+    &quot;&quot;&quot;
+    # theta: incident angle [rad]
+    # pol: polarization (H,V)
+    if pol == &#x27;V&#x27;:  # scattering coefficients from Kudry et al. (2019), eq. A2 (cos(theta)**2 missing I think)
+        Gpp = np.absolute(
+            (eps_w - 1) * (eps_w * (1 + np.sin(theta) ** 2) - np.sin(theta) ** 2) * np.cos(theta) ** 2 / \
+            (eps_w * np.cos(theta) + (eps_w - np.sin(theta) ** 2) ** 0.5) ** 2)
+    if pol == &#x27;H&#x27;:
+        Gpp = np.absolute(
+            (eps_w - 1) * np.cos(theta) ** 2 / (np.cos(theta) + (eps_w - np.sin(theta) ** 2) ** 0.5) ** 2)
+    return (Gpp)</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

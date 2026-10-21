@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SWAN2Polar · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.waves.spectral_conversions">stereoid.oceans.waves.spectral_conversions</a></p>
+<h1><span class="kind">function</span> SWAN2Polar</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def SWAN2Polar(E, f_s, phi_s, k, phi)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/waves/spectral_conversions.py#L122"><code>stereoid/oceans/waves/spectral_conversions.py</code></a>, line 122</p>
+<section class="docstring">
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">E</span></dt>
+<dd><p>SWAN wave spectrum read with the wavespectra package</p></dd>
+<dt><span class="pname">f_s</span></dt>
+<dd><p>frequency vector (1D) of SWAN wave spectrum</p></dd>
+<dt><span class="pname">phi_s</span></dt>
+<dd><p>direction vector (1D) of SWAN wave spectrum (converted from Nautical to Cartesian convention)</p></dd>
+<dt><span class="pname">k</span></dt>
+<dd><p>wave number vector (1D) for interpolation</p></dd>
+<dt><span class="pname">phi</span></dt>
+<dd><p>direction vector (1D) for interpolation (radians)</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">S</span></dt>
+<dd><p>polar spectrum normalized such that Hs=4*sqrt(int int S k dphi dk)</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>compute_spec</code></a> → <a href="stereoid.oceans.waves.spectral_conversions.SWAN2Polar.html"><code>SWAN2Polar</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.waves.spectral_conversions._extrapolate_tail.html"><code>stereoid.oceans.waves.spectral_conversions._extrapolate_tail</code></a><span class="sum">Extend a polar spectrum beyond its resolved wavenumbers with a power-law tail.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>stereoid.oceans.forward_models.spectrum_tools.compute_spec</code></a><span class="sum">Combine the local long- and short-wave contributions into a spectrum.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def SWAN2Polar( E, f_s, phi_s, k, phi ):
+    &quot;&quot;&quot;
+
+    Parameters
+    ----------
+    E: SWAN wave spectrum read with the wavespectra package
+    f_s: frequency vector (1D) of SWAN wave spectrum
+    phi_s: direction vector (1D) of SWAN wave spectrum (converted from Nautical to Cartesian convention)
+    k: wave number vector (1D) for interpolation
+    phi: direction vector (1D) for interpolation (radians)
+
+    Returns
+    -------
+    S: polar spectrum normalized such that Hs=4*sqrt(int int S k dphi dk)
+    &quot;&quot;&quot;
+
+    # to radians
+    #dphi = np.absolute( phi_s[ 1 ] - phi_s[ 0 ] )
+    phi_s = np.deg2rad( phi_s )
+
+    # we do the interpolation on Cartesian coordinates
+    # compute wave numbers for SWAN
+    g = 9.81
+    omega_s = 2 * np.pi * f_s
+    k_s = omega_s ** 2 / g
+    kx_s = np.outer( k_s, np.cos( phi_s ) )
+    ky_s = np.outer( k_s, np.sin( phi_s ) )
+
+    # compute wave numbers for the interpolation grid
+    k, phi = np.meshgrid(k, phi)
+    kx = k * np.cos(phi)
+    ky = k * np.sin(phi)
+
+    # df
+    df = np.reshape( np.gradient( f_s ), [ len( f_s ), 1 ] )
+    #df = np.outer( df, np.ones( (len( phi_s ), 1) ) )
+
+    # regridding to Cartesian
+    E_int = griddata( (kx_s.ravel(), ky_s.ravel()), E.ravel(), (kx.ravel(), ky.ravel()) )
+    E_int = np.reshape( E_int, (k.shape) )
+
+    # rescaling (the wave height, i.e. spectral energy, should be the same)
+    # Frechot 2006 Realistic simulation of ocean surface using wave spectra.
+    k = np.sqrt( kx ** 2 + ky ** 2 )
+    I = np.logical_and( E_int == E_int, k != 0 )
+    sc = 1 / (2 * k) * np.sqrt( g / k ) * 180 / np.pi / (2 * np.pi)
+    S = np.where( I, E_int * sc, 0 )
+
+    # smoothly extend the tail beyond the model&#x27;s resolved wavenumber range
+    # instead of the hard zero left by griddata&#x27;s NaN fill, to avoid a
+    # discontinuity in the curvature spectrum at the long/short-wave merge
+    k_resolved_max = np.max(k_s)
+    S = _extrapolate_tail(S, k, k_resolved_max)
+
+    return S</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

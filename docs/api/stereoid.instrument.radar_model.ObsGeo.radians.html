@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ObsGeo.radians · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.radar_model">stereoid.instrument.radar_model</a> / <a href="stereoid.instrument.radar_model.ObsGeo.html">ObsGeo</a></p>
+<h1><span class="kind">method</span> ObsGeo.radians</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def ObsGeo.radians(self, dd)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/radar_model.py#L164"><code>stereoid/instrument/radar_model.py</code></a>, line 164</p>
+<section class="docstring">
+<p>Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">dd</span> <span class="type">float or ndarray</span></dt>
+<dd><p>The angle that is to be converted to radians (could potentially already be in radians).</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">float or ndarray</span></dt>
+<dd><p><code>dd</code> in radians.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>write_report_fwd</code></a> → <a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>radians</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>build_geometry</code></a> → <a href="stereoid.instrument.radar_model.ObsGeo.from_companion_polarizations.html"><code>from_companion_polarizations</code></a> → <a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>radians</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.from_companion_polarizations.html"><code>stereoid.instrument.radar_model.ObsGeo.from_companion_polarizations</code></a><span class="sum">Construct an observation geometry from a companion-polarization geometry.</span></li><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li><li><a href="stereoid.instrument.radar_model.RadarModel.__init__.html"><code>stereoid.instrument.radar_model.RadarModel.__init__</code></a><span class="sum">Implements the STEREOID/Harmomy multistatic radar model.</span></li><li><a href="stereoid.instrument.radar_model.RadarModel.add_errors.html"><code>stereoid.instrument.radar_model.RadarModel.add_errors</code></a><span class="sum">Add instrument errors to input data.</span></li><li><a href="stereoid.instrument.radar_model.RadarModel.sigma_dop.html"><code>stereoid.instrument.radar_model.RadarModel.sigma_dop</code></a><span class="sum">Compute SNR driven Doppler uncertaity.</span></li><li><a href="stereoid.instrument.radar_model.RadarModel.sigma_dop_dict.html"><code>stereoid.instrument.radar_model.RadarModel.sigma_dop_dict</code></a><span class="sum">Compute SNR driven Doppler uncertaity.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieval_3</code></a><span class="sum">Find per-pixel wind and inverse wave age by minimizing GMF residuals.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>stereoid.oceans.postprocessing.write_report_fwd</code></a><span class="sum">Create a PDF summary report for a completed forward-model run.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenario_California.read_scenario_California.html"><code>stereoid.oceans.scene_preparation.read_scenario_California.read_scenario_California</code></a><span class="sum">Read wind, surface-current, and ancillary fields from a California MAT file.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_DALES_KNMI.html"><code>stereoid.oceans.scene_preparation.read_scenarios.read_scenario_DALES_KNMI</code></a><span class="sum">Read a KNMI DALES large-eddy-simulation wind scene.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_ifremer.html"><code>stereoid.oceans.scene_preparation.read_scenarios.read_scenario_ifremer</code></a><span class="sum">Read the inputs from the Ifremer scene on the west coast of France, clean them and return a dictionary variables in the form that the workbench expects.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_med.html"><code>stereoid.oceans.scene_preparation.read_scenarios.read_scenario_med</code></a><span class="sum">Read the inputs from Mediteranean CROCO model and return a dictionary variables in the form that the workbench expects.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.DandP_spread.html"><code>stereoid.oceans.waves.wave_spectra.DandP_spread</code></a><span class="sum">Parameters ---------- k theta u_10 fetch</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def radians(self, dd):
+        &quot;&quot;&quot;
+        Checks if the class is instantiated with `degrees` set, potentially
+        converts `dd` to radians and returns angle `dd`.
+        The method only converts if we are working in degrees (`self.degrees` is
+        set), in which case it is assumed that `dd` is passed in degrees.
+
+        Parameters
+        ----------
+        dd : float or ndarray
+            The angle that is to be converted to radians (could potentially
+            already be in radians).
+
+        Returns
+        -------
+        float or ndarray
+            `dd` in radians.
+        &quot;&quot;&quot;
+        if self.degrees:
+            return np.radians(dd)
+        else:
+            return dd</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

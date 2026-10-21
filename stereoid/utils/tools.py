@@ -34,6 +34,23 @@ def load_python_file(file_path: str):
 
 def progress(n0: int, n1: int, step: Optional[int]=1,
              progress_bar: Optional[bool]=True):
+    """Return an iterable over a range, with a progress bar if requested.
+
+    Parameters
+    ----------
+    n0, n1 : int
+        Start and end of the range.
+    step : int, default=1
+        Step size.
+    progress_bar : bool, default=True
+        Wrap the range in ``tqdm``. Falls back to a plain range when ``tqdm`` is
+        not installed.
+
+    Returns
+    -------
+    iterable of int
+        ``range(n0, n1, step)``, optionally wrapped in ``tqdm``.
+    """
     try:
         from tqdm import tqdm
     except ImportError:
@@ -52,6 +69,14 @@ def initialize_parameters(p):
 
 
 def print_info_spec(spec_type: str):
+    """Log which spectral components are used for a spectrum type.
+
+    Parameters
+    ----------
+    spec_type : str
+        ``'SWAN_noneq'``, ``'WW3'``, ``'Elf_noneq'`` or ``'LUT'``. Other values
+        log nothing.
+    """
     if spec_type == "SWAN_noneq":
         logger.info(
             "Non_equilibrium spectrum from SWAN \n"
@@ -177,6 +202,19 @@ def fill_nans_nearest(arr):
     return out
 
 def sort_dataset(ds):
+    """Put the satellite and polarization dimensions in canonical order.
+
+    Parameters
+    ----------
+    ds : xarray.Dataset
+        Dataset with ``sat`` and ``pol`` coordinates.
+
+    Returns
+    -------
+    xarray.Dataset
+        Dataset ordered as ``sat = ['S1', 'HA', 'HB']`` and
+        ``pol = ['m', 'M']``.
+    """
         
     # sat
     order = ['S1','HA','HB']

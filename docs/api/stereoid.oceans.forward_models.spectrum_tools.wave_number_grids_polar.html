@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wave_number_grids_polar · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.spectrum_tools">stereoid.oceans.forward_models.spectrum_tools</a></p>
+<h1><span class="kind">function</span> wave_number_grids_polar</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -&gt; dict</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/spectrum_tools.py#L100"><code>stereoid/oceans/forward_models/spectrum_tools.py</code></a>, line 100</p>
+<section class="docstring">
+<p>Create a logarithmic polar wavenumber grid from wavelength limits.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">lambda_min</span> <span class="type">float</span></dt>
+<dd><p>Minimum wavelength in metres.</p></dd>
+<dt><span class="pname">lambda_max</span> <span class="type">float</span></dt>
+<dd><p>Maximum wavelength in metres.</p></dd>
+<dt><span class="pname">n_k</span> <span class="type">int</span></dt>
+<dd><p>Number of radial wavenumber samples.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">dict</span></dt>
+<dd><p>Grid arrays with keys <code>k</code>, <code>omega</code>, <code>phi</code>, <code>dk</code>, and <code>dphi</code>.</p></dd>
+</dl>
+<p>The grid spans the requested wavelength range and uses 72 evenly spaced directions over a full circle.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.wave_number_grids_polar.html"><code>wave_number_grids_polar</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def wave_number_grids_polar(lambda_min: float, lambda_max: float, n_k: int) -&gt; dict:
+    &quot;&quot;&quot;Create a logarithmic polar wavenumber grid from wavelength limits.
+
+    Parameters
+    ----------
+    lambda_min : float
+        Minimum wavelength in metres.
+    lambda_max : float
+        Maximum wavelength in metres.
+    n_k : int
+        Number of radial wavenumber samples.
+
+    Returns
+    -------
+    dict
+        Grid arrays with keys ``k``, ``omega``, ``phi``, ``dk``, and ``dphi``.
+
+    The grid spans the requested wavelength range and uses 72 evenly spaced
+    directions over a full circle.
+    &quot;&quot;&quot;
+    k_min = 2 * np.pi / lambda_max  # minimum wave number
+    k_max = 2 * np.pi / lambda_min  # should at least pass the Bragg wave
+    # number
+    # k_x = k_min * np.arange(1, n_k + 1)
+    # vector of wave numbers (single side)
+    k = 10 ** np.linspace(np.log10(k_min), np.log10(k_max), n_k)
+
+    # directions
+    nphi = 72
+    phi = np.linspace(-np.pi, np.pi, nphi)
+
+    # angular velocity
+    omega = np.where(k &gt; 0, np.sqrt(G * k), 0)
+
+    # resolution
+    dk = np.gradient(k)
+    dphi = 2 * np.pi / nphi * np.ones(len(phi))
+
+    return {&quot;k&quot;: k, &quot;omega&quot;: omega, &quot;phi&quot;: phi, &quot;dk&quot;: dk, &quot;dphi&quot;: dphi}</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

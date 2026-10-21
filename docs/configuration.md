@@ -30,7 +30,7 @@ See [`fwd_params_template.cfg`](../PAR/fwd_params_template.cfg) for the full cur
 | LUT interpolation | `duvec`, `dinc`, `diwa` | The implementation currently reads `duv`, not `duvec`, for Cartesian wind spacing. |
 | Output | `save_residuals` | Controls whether residual and cost diagnostics are added to L2. |
 
-See [`inv_params_template.cfg`](../PAR/inv_params_template.cfg). Resolve the inversion limitations listed in [Inversion](inversion.md#current-limitations) before attempting a full run.
+See [`inv_params_template.cfg`](../PAR/inv_params_template.cfg).
 
 ## Template workflow
 

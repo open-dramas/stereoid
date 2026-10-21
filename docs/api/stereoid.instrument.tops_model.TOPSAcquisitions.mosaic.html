@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOPSAcquisitions.mosaic · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.tops_model">stereoid.instrument.tops_model</a> / <a href="stereoid.instrument.tops_model.TOPSAcquisitions.html">TOPSAcquisitions</a></p>
+<h1><span class="kind">method</span> TOPSAcquisitions.mosaic</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def TOPSAcquisitions.mosaic(self, bursts: list, remove_overlap: bool) -&gt; xr.Dataset</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/tops_model.py#L388"><code>stereoid/instrument/tops_model.py</code></a>, line 388</p>
+<section class="docstring">
+<p>Mosaic multiple bursts along the azimuth direction.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">bursts</span></dt>
+<dd><p>list of xarray.Dataset(s) List containing all of the bursts to be stitched.</p></dd>
+<dt><span class="pname">remove_overlap</span> <span class="type">bool</span></dt>
+<dd><p>Whether to remove the overlap regions of the bursts.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset</span></dt>
+<dd><p>Mosaicked dataset containing bursts concatenated along the azimuth direction.</p></dd>
+</dl>
+<h3 class="doc-section">Notes</h3>
+<p>This method extracts bursts from the given subswath, removes azimuth overlap, and concatenates them along the azimuth direction to create a mosaicked dataset.</p>
+<p>The azimuth overlap length is determined from the attributes of the first burst.</p>
+<h3 class="doc-section">Examples</h3>
+<pre>&gt;&gt;&gt; mosaic_dataset = tops_acqs.mosaic(list_of_bursts)</pre>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.tops_model.TOPSAcquisitions.mosaic.html"><code>mosaic</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def mosaic(
+        self,
+        bursts: list,
+        remove_overlap: bool,
+    ) -&gt; xr.Dataset:
+        &quot;&quot;&quot;
+        Mosaic multiple bursts along the azimuth direction.
+
+        Parameters
+        ----------
+        bursts: list of xarray.Dataset(s)
+            List containing all of the bursts to be stitched.
+
+        remove_overlap : bool
+            Whether to remove the overlap regions of the bursts.
+
+        Returns
+        -------
+        xarray.Dataset
+            Mosaicked dataset containing bursts concatenated along the azimuth direction.
+
+        Notes
+        -----
+        This method extracts bursts from the given subswath, removes azimuth overlap,
+        and concatenates them along the azimuth direction to create a mosaicked dataset.
+
+        The azimuth overlap length is determined from the attributes of the first burst.
+
+        Examples
+        --------
+        &gt;&gt;&gt; mosaic_dataset = tops_acqs.mosaic(list_of_bursts)
+        &quot;&quot;&quot;
+        
+        nr_of_bursts = len(bursts)
+        bursts.reverse()
+        b1 = bursts[0]
+        
+        if remove_overlap:
+            overlap_length = b1.attrs[&quot;azimuth_overlap_length&quot;]
+            az_sampling = b1.az[1] - b1.az[0]
+            samples_overlap = int(np.floor(overlap_length / az_sampling) / 2)
+            if not samples_overlap:
+                raise ValueError(
+                    &quot;There are no overlapping samples to remove. This can occur then the sampling is too coarse or if the bursts are created without the overlap regions.&quot;,
+                    overlap_length,
+                    az_sampling,
+                )
+            b1 = b1.isel(az=slice(samples_overlap, -samples_overlap))
+            bursts[0] = b1
+            for i in range(1, nr_of_bursts):
+                bursts[i] = bursts[i].isel(az=slice(samples_overlap, -samples_overlap))
+           
+        return xr.concat(bursts, dim=&quot;az&quot;, data_vars=&#x27;all&#x27;)</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

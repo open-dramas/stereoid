@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RadarModel.sigma_dop_dict · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.instrument.radar_model">stereoid.instrument.radar_model</a> / <a href="stereoid.instrument.radar_model.RadarModel.html">RadarModel</a></p>
+<h1><span class="kind">method</span> RadarModel.sigma_dop_dict</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def RadarModel.sigma_dop_dict(self, nrcs_v: dict, f0) -&gt; dict</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/radar_model.py#L896"><code>stereoid/instrument/radar_model.py</code></a>, line 896</p>
+<section class="docstring">
+<p>Compute SNR driven Doppler uncertaity.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">nrcs_v</span> <span class="type">ndarray</span></dt>
+<dd><p>NRCS values, last dimension should have two or three elements, corresonding to the Sentinel-1 and one or two companions.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">ndarray</span></dt>
+<dd><p>Doppler measurement uncertainties, with same dimensions as nrcs_v.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>add_noise</code></a> → <a href="stereoid.instrument.radar_model.RadarModel.add_errors.html"><code>add_errors</code></a> → <a href="stereoid.instrument.radar_model.RadarModel.sigma_dop.html"><code>sigma_dop</code></a> → <a href="stereoid.instrument.radar_model.RadarModel.sigma_dop_dict.html"><code>sigma_dop_dict</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.RadarModel.sigma_dop.html"><code>stereoid.instrument.radar_model.RadarModel.sigma_dop</code></a><span class="sum">Compute SNR driven Doppler uncertaity.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>    def sigma_dop_dict(self, nrcs_v: dict, f0) -&gt; dict:
+        &quot;&quot;&quot;Compute SNR driven Doppler uncertaity.
+
+        Parameters
+        ----------
+        nrcs_v : ndarray
+            NRCS values, last dimension should have two or three elements,
+            corresonding to the Sentinel-1 and one or two companions.
+
+        Returns
+        -------
+        ndarray
+            Doppler measurement uncertainties, with same dimensions as nrcs_v.
+
+        &quot;&quot;&quot;
+        if self.obs_geo.degrees:
+            t_inc_m = self.obs_geo.inc_m
+        else:
+            t_inc_m = np.degrees(self.obs_geo.inc_m)
+        try:
+            atipar = self.obs_geo.swth_geo.bati2insarpar(np.radians(t_inc_m), f0=f0, ascending=self.obs_geo.ascending)
+            tau_ati = np.abs(self.b_ati * atipar[&quot;dtdb&quot;])
+        except:
+            tau_ati = None
+        listkey = list(nrcs_v.keys())
+        shp = nrcs_v[listkey[0]].shape
+        rshp = nrcs_v[listkey[0]].size
+        sigma_dca = {}
+        for key in nrcs_v.keys():
+            nrcs_f = nrcs_v[key].reshape(rshp)
+            _ncrs = drtls.db(nrcs_f).reshape(shp)
+            if &quot;mono&quot; in key:
+                sigma_dca[key] = self.s1_dca_perf.sigma_dop(t_inc_m, _ncrs).flatten()
+
+            else:
+                sigma_dca[key] = self.ati_perf.sigma_dop(t_inc_m, _ncrs, tau=tau_ati).flatten()
+            sigma_dca[key] = sigma_dca[key].reshape(shp)
+        return sigma_dca</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

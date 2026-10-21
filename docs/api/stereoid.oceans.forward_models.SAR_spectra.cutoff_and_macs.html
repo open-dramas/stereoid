@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cutoff_and_macs · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.SAR_spectra">stereoid.oceans.forward_models.SAR_spectra</a></p>
+<h1><span class="kind">function</span> cutoff_and_macs</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def cutoff_and_macs(waves: dict, obsgeo, compute_macs: Optional[bool] = True, compute_cutoff: Optional[bool] = True, vtx: Optional[np.ndarray] = np.zeros((3, 3)), wts: Optional[np.ndarray] = np.zeros((3, 3)))</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/SAR_spectra.py#L1432"><code>stereoid/oceans/forward_models/SAR_spectra.py</code></a>, line 1432</p>
+<section class="docstring">
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">waves</span></dt>
+<dd><p>long waves dictionnary, contains key S, k_x, k_y</p></dd>
+<dt><span class="pname">obsgeo</span></dt>
+<dd><p>compute_macs</p></dd>
+<dt><span class="pname">compute_cutoff</span></dt>
+<dd></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">cutoff</span></dt>
+<dd><p>macs</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs.html"><code>cutoff_and_macs</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.fit_cut_off.html"><code>stereoid.oceans.forward_models.SAR_spectra.fit_cut_off</code></a><span class="sum">Gaussian model of a normalized correlation function for cut-off fitting.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.interp_weights.html"><code>stereoid.oceans.forward_models.wrappers.interp_weights</code></a><span class="sum">Compute barycentric weights for repeated linear interpolation.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.interpolate.html"><code>stereoid.oceans.forward_models.wrappers.interpolate</code></a><span class="sum">Interpolate values with precomputed barycentric weights.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def cutoff_and_macs(
+    waves: dict, 
+    obsgeo,
+    compute_macs: Optional[bool] = True,
+    compute_cutoff: Optional[bool] = True,
+    vtx: Optional[np.ndarray] = np.zeros((3, 3)),
+    wts: Optional[np.ndarray] = np.zeros((3, 3))
+):
+    &quot;&quot;&quot;
+    Parameters
+    ----------
+    waves: long waves dictionnary, contains key S, k_x, k_y
+    obsgeo
+    compute_macs
+    compute_cutoff
+
+    Returns
+    -------
+    cutoff
+    macs
+
+    &quot;&quot;&quot;
+    macs = 0
+    cutoff = 0
+    bragg_macs = 0
+    S = copy.deepcopy(waves[&quot;S&quot;])
+    kx = copy.deepcopy(waves[&quot;k_x&quot;])
+    ky = copy.deepcopy(waves[&quot;k_y&quot;])
+    # shape of ky and some spectrum properties
+    shp = ky.shape
+    dky = ky[1, 0] - ky[0, 0]
+    dkx = kx[0, 1] - kx[0, 0]
+    y_max = 2 * np.pi / dky
+    y = np.linspace(-y_max / 2, y_max / 2, shp[0])
+
+    # effective range direction
+    u = np.sin(obsgeo.inc_m) + np.cos(obsgeo.bist_ang) * np.sin(obsgeo.inc_b)
+    alpha_rot = np.arctan2(np.sin(obsgeo.bist_ang) * np.sin(obsgeo.inc_b), u)
+
+    # this is for the monostatic case
+    S_rot = S * 1.0
+    kx_h = kx * 1.0
+    ky_h = ky * 1.0
+
+    # rotate grid for the bistatic forms
+    if obsgeo.bist_ang != 0:
+        kx_h = kx * np.cos(alpha_rot) - ky * np.sin(alpha_rot)
+        ky_h = ky * np.cos(alpha_rot) + kx * np.sin(alpha_rot)
+        if vtx.shape[0] == 3:
+            xy = np.column_stack((kx.flatten(), ky.flatten()))
+            uv = np.column_stack((kx_h.flatten(), ky_h.flatten()))
+            vtx, wts = griddata_step1(uv, xy)
+        S_rot = griddata_step2(S.flatten(), vtx, wts)
+        S_rot = S_rot.reshape(S.shape)
+        # S_rot[np.absolute(ky_h) &gt; np.max(ky)] = 0
+        # S_rot[np.absolute(kx_h) &gt; np.max(kx)] = 0
+
+    if compute_cutoff is True:
+        # get one-dimensional cross-correlation
+        rho = np.fft.ifft2(S_rot)
+        rho = np.fft.ifftshift(np.real(rho))
+        rho_y = np.sum(rho, axis=1)
+        rho_y = rho_y / np.max(rho_y)
+
+        # compute cut-off
+        p0 = [0., 100.]  # initial settings
+        try:
+            Fcoeff, var_matrix = curve_fit(fit_cut_off, y, rho_y, p0=p0)
+        except (ValueError,RuntimeError):
+            Fcoeff = [0, 0]
+        cutoff = np.real(Fcoeff[1])
+        # from matplotlib import pyplot as plt
+        # plt.plot(y,rho_y)
+        # plt.show()
+        
+        if cutoff &lt; 1.0:
+            max_k = 3*2*np.pi
+        else:
+            max_k = 3*2*np.pi/cutoff
+        mask = np.where(np.abs(ky_h)&gt;max_k,0,1)
+       
+
+    if compute_macs is True:
+        # MACS region
+        # kx_lim1 = 2 * np.pi / 20
+        # kx_lim2 = 2 * np.pi / 15
+        # ky_lim = 2 * np.pi / 600
+        # I_macs = np.logical_and( np.absolute( ky ) &lt; ky_lim,
+        # np.logical_and( kx &gt; kx_lim1, kx &lt; kx_lim2 ) )
+
+        # compute MACS
+        # macs = np.sum( S[ I_macs ] ) * dkx * dky
+
+        # Gaussian weighting for MACS
+        kx_0 = 2 * np.pi / 17.5
+        sigma_kx = 0.05
+        sigma_ky = 2 * np.pi / 600
+        macs_filt = (np.exp(-(ky_h) ** 2 / sigma_ky ** 2) * np.exp(-(kx_h - kx_0) ** 2 / sigma_kx ** 2))
+        macs_filt = macs_filt / np.sum(macs_filt)
+        
+        # from matplotlib import pyplot as plt
+        # plt.imshow( np.fft.fftshift( macs_filt ), origin = &#x27;lower&#x27; ); plt.show()
+        
+        # compute MACS
+        macs = np.sum(S * macs_filt * dky * dkx)
+
+    return cutoff, macs, mask</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

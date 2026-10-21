@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pol_decomposition_nrcs · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.inversion.retrieval_tools">stereoid.oceans.inversion.retrieval_tools</a></p>
+<h1><span class="kind">function</span> pol_decomposition_nrcs</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.0)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/inversion/retrieval_tools.py#L770"><code>stereoid/oceans/inversion/retrieval_tools.py</code></a>, line 770</p>
+<section class="docstring">
+<p>Decompose companion NRCS into Bragg, scalar and cross-polar components.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">nrcs</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Observed NRCS on <code>(az, grg, sat, pol)</code>.</p></dd>
+<dt><span class="pname">cov</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Cross-correlation between receive channels on <code>(az, grg, sat)</code>.</p></dd>
+<dt><span class="pname">inc</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Incidence angle in radians.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Settings providing <code>mission_config_file</code>, <code>dau</code> and <code>ascending</code>.</p></dd>
+<dt><span class="pname">rho_a, rho_b</span> <span class="type">float, default=1.0</span></dt>
+<dd><p>Correlation coefficient of the Bragg term for companions A and B.</p></dd>
+<dt><span class="pname">f_a, f_b</span> <span class="type">float, default=1.0</span></dt>
+<dd><p>Additional scaling of the Bragg polarization ratio for each companion.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">nrcs_MM_r</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Regular (Bragg) component, last axis <code>(HA, HB)</code>.</p></dd>
+<dt><span class="pname">nrcs_s</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Scalar (non-Bragg) component.</p></dd>
+<dt><span class="pname">nrcs_Mm</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Cross-polar component.</p></dd>
+</dl>
+<p>For each companion a 3x3 linear system relating the components to the two NRCS channels and their cross-correlation is built from the polarization rotation angle and solved by non-negative least squares. Pixels with any negative component are set to NaN.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>retrieve_wind</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>retrieval_3</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.pol_decomposition_nrcs.html"><code>pol_decomposition_nrcs</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools._nnls_3x3.html"><code>stereoid.oceans.inversion.retrieval_tools._nnls_3x3</code></a><span class="sum">Solve independent 3-by-3 least-squares systems with x &gt;= 1e-4. This thing prevents the NRCS decomposition from coming up with negative solutions</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieval_3</code></a><span class="sum">Find per-pixel wind and inverse wave age by minimizing GMF residuals.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.0):
+    &quot;&quot;&quot;Decompose companion NRCS into Bragg, scalar and cross-polar components.
+
+    Parameters
+    ----------
+    nrcs : numpy.ndarray
+        Observed NRCS on ``(az, grg, sat, pol)``.
+    cov : numpy.ndarray
+        Cross-correlation between receive channels on ``(az, grg, sat)``.
+    inc : numpy.ndarray
+        Incidence angle in radians.
+    par : drama.io.cfg.ConfigFile
+        Settings providing ``mission_config_file``, ``dau`` and ``ascending``.
+    rho_a, rho_b : float, default=1.0
+        Correlation coefficient of the Bragg term for companions A and B.
+    f_a, f_b : float, default=1.0
+        Additional scaling of the Bragg polarization ratio for each companion.
+
+    Returns
+    -------
+    nrcs_MM_r : numpy.ndarray
+        Regular (Bragg) component, last axis ``(HA, HB)``.
+    nrcs_s : numpy.ndarray
+        Scalar (non-Bragg) component.
+    nrcs_Mm : numpy.ndarray
+        Cross-polar component.
+
+    For each companion a 3x3 linear system relating the components to the two
+    NRCS channels and their cross-correlation is built from the polarization
+    rotation angle and solved by non-negative least squares. Pixels with any
+    negative component are set to NaN.
+    &quot;&quot;&quot;
+    mission_cfg     = getattr(par,&#x27;mission_config_file&#x27;)
+    dau             = getattr(par,&#x27;dau&#x27;)
+    polgeo_a        = CompanionPolarizations(mission_cfg, -dau/7.4e3)
+    polgeo_b        = CompanionPolarizations(mission_cfg, dau/7.4e3)
+    
+    # Rotation angles
+    ascending       = getattr(par,&#x27;ascending&#x27;)
+    phi_p_a         = polgeo_a.inc2PTProt(inc, ascending=ascending)
+    phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
+    
+    # Input NRCS and cross-correlation products
+    nrcs_Vm_a       = nrcs[...,1,0]
+    nrcs_VM_a       = nrcs[...,1,1]
+    nrcs_Vm_b       = nrcs[...,2,0]
+    nrcs_VM_b       = nrcs[...,2,1]
+    X_a             = cov[...,1]
+    X_b             = cov[...,2]
+    
+    # Decomposition into scalar and regular components
+    # k is sometimes called &#x27;f&#x27;. Using &#x27;k&#x27; to be consistent with wave-dop estimation 
+    # and avoid confusion with &#x27;frequency&#x27;
+    f_r_a           = (polgeo_a.inc2Elfouhailiynorm(inc, txpol=&#x27;m&#x27;, ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(inc, txpol=&#x27;M&#x27;, ascending=ascending)**2) * f_a
+    A_a             = np.zeros(inc.shape+(3,3))
+    A_a[...,0,0]    = np.sin(phi_p_a)**2 * f_r_a
+    A_a[...,0,1]    = np.sin(phi_p_a)**2
+    A_a[...,0,2]    = np.cos(phi_p_a)**2
+    A_a[...,1,0]    = np.cos(phi_p_a)**2
+    A_a[...,1,1]    = np.cos(phi_p_a)**2
+    A_a[...,2,0]    = rho_a * np.sqrt(f_r_a) * np.sin(phi_p_a) * np.cos(phi_p_a)
+    A_a[...,2,1]    = np.sin(phi_p_a) * np.cos(phi_p_a)
+    
+    f_r_b           = (polgeo_b.inc2Elfouhailiynorm(inc, txpol=&#x27;m&#x27;, ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(inc, txpol=&#x27;M&#x27;, ascending=ascending)**2) * f_b
+    A_b             = np.zeros(inc.shape+(3,3))
+    A_b[...,0,0]    = np.sin(phi_p_b)**2 * f_r_b
+    A_b[...,0,1]    = np.sin(phi_p_b)**2
+    A_b[...,0,2]    = np.cos(phi_p_b)**2
+    A_b[...,1,0]    = np.cos(phi_p_b)**2
+    A_b[...,1,1]    = np.cos(phi_p_b)**2
+    A_b[...,2,0]    = rho_b * np.sqrt(f_r_b) * np.sin(phi_p_b) * np.cos(phi_p_b)
+    A_b[...,2,1]    = np.sin(phi_p_b) * np.cos(phi_p_b)
+    
+    # Solve
+    B_a             = np.stack([nrcs_Vm_a, nrcs_VM_a, X_a], axis=-1)
+    x_hat           = _nnls_3x3(A_a, B_a)
+    nrcs_MM_r_a     = x_hat[...,0]
+    nrcs_s_a        = x_hat[...,1]
+    nrcs_Mm_a       = x_hat[...,2]
+
+    B_b             = np.stack([nrcs_Vm_b, nrcs_VM_b, X_b], axis=-1)
+    x_hat           = _nnls_3x3(A_b, B_b)
+    nrcs_MM_r_b     = x_hat[...,0]
+    nrcs_s_b        = x_hat[...,1]
+    nrcs_Mm_b       = x_hat[...,2]
+    
+    # Bragg, scalar and cross-pol components
+    nrcs_MM_r       = np.stack([nrcs_MM_r_a, nrcs_MM_r_b], axis=-1)
+    nrcs_s          = np.stack([nrcs_s_a, nrcs_s_b], axis=-1)
+    nrcs_Mm         = np.stack([nrcs_Mm_a, nrcs_Mm_b], axis=-1)
+    
+    # Remove invalid results
+    valid           = ((nrcs_MM_r &gt;= 0) &amp; (nrcs_s &gt;= 0) &amp; (nrcs_Mm &gt;= 0))
+    nrcs_MM_r       = np.where(valid, nrcs_MM_r, np.nan)
+    nrcs_s          = np.where(valid, nrcs_s, np.nan)
+    nrcs_Mm         = np.where(valid, nrcs_Mm, np.nan)
+    
+    return nrcs_MM_r, nrcs_s, nrcs_Mm</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

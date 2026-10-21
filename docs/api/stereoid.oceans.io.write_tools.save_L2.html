@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>save_L2 · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.io.write_tools">stereoid.oceans.io.write_tools</a></p>
+<h1><span class="kind">function</span> save_L2</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def save_L2(data_out: dict, par)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/write_tools.py#L653"><code>stereoid/oceans/io/write_tools.py</code></a>, line 653</p>
+<section class="docstring">
+<p>Write retrieved wind/current fields and optional residuals as L2 NetCDF.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">data_out</span> <span class="type">dict</span></dt>
+<dd><p>L2 retrieval arrays, geolocation, run metadata, and any residual or polarization-decomposition fields.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Inversion configuration containing output directory and save options.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">None</span></dt>
+<dd></dd>
+</dl>
+<p>The function assembles the retrieval dictionary into an xarray dataset and writes the run&#x27;s L2 product under its <code>L2</code> directory.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.io.write_tools.save_L2.html"><code>save_L2</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def save_L2(data_out: dict, par):
+    &quot;&quot;&quot;Write retrieved wind/current fields and optional residuals as L2 NetCDF.
+
+    Parameters
+    ----------
+    data_out : dict
+        L2 retrieval arrays, geolocation, run metadata, and any residual or
+        polarization-decomposition fields.
+    par : drama.io.cfg.ConfigFile
+        Inversion configuration containing output directory and save options.
+
+    Returns
+    -------
+    None
+
+    The function assembles the retrieval dictionary into an xarray dataset and
+    writes the run&#x27;s L2 product under its ``L2`` directory.
+    &quot;&quot;&quot;
+    
+    # -- Set the output path
+    run_dir = getattr(par,&#x27;run_dir&#x27;)
+    
+    # Make folder for l1b products
+    l2_dir = os.path.join(run_dir,&#x27;L2&#x27;)
+    if not os.path.exists(l2_dir):
+        os.makedirs(l2_dir)
+
+    # -- Coordinates
+    grg             = data_out[&#x27;grg&#x27;]
+    az              = data_out[&#x27;az&#x27;]
+    lat             = data_out[&#x27;latitude&#x27;]
+    lon             = data_out[&#x27;longitude&#x27;]
+    phi_r           = data_out[&#x27;longitude&#x27;]
+
+    # -- Attributes
+    dau             = getattr(par,&#x27;dau&#x27;)
+    scenario        = data_out[&#x27;scenario&#x27;]
+    spec_run        = data_out[&#x27;spec_run&#x27;]
+    run_name        = getattr(par,&#x27;run_name&#x27;)
+    created_time    = datetime.datetime.today().strftime(&#x27;%Y-%m-%dT%H:%M:%SZ&#x27;)
+    description     = &quot;Simulated L2 Harmony product based on stereoid tools&quot;
+
+    l2_out = xr.Dataset(  
+        data_vars={
+            &#x27;wnd_u&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;),data_out[&#x27;wnd_u&#x27;]),
+            &#x27;wnd_v&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;),data_out[&#x27;wnd_v&#x27;]),
+            &#x27;tsc_u&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;),data_out[&#x27;tsc_u&#x27;]),
+            &#x27;tsc_v&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;),data_out[&#x27;tsc_v&#x27;]),
+            # &#x27;tsc_u_no_wnd&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;),data_out[&#x27;tsc_u_no_wnd&#x27;]),
+            # &#x27;tsc_v_no_wnd&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;),data_out[&#x27;tsc_v_no_wnd&#x27;]),
+            &#x27;j1a&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;),data_out[&#x27;j1a&#x27;]),
+            &#x27;j1b&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;),data_out[&#x27;j1b&#x27;]),
+            &#x27;j1c&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;),data_out[&#x27;j1c&#x27;]),
+            &#x27;j1d0&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;),data_out[&#x27;j1d0&#x27;]),
+        },
+        coords={
+            &quot;az&quot;: az, 
+            &quot;grg&quot;: grg, 
+            &quot;latitude&quot;:((&quot;az&quot;,&quot;grg&quot;),lat), 
+            &quot;longitude&quot;:((&quot;az&quot;,&quot;grg&quot;),lon), 
+            &quot;phi_r&quot;:((&quot;az&quot;,&quot;grg&quot;),phi_r), 
+        },
+        attrs=dict(
+            dau=dau,
+            run_name=run_name,
+            created_time=created_time,
+            description=description,
+        )
+    )
+    
+    # if getattr(par,&#x27;pol&#x27;) == &#x27;dual&#x27;:
+    #     l2_out[&#x27;err_flag&#x27;] = ((&#x27;az&#x27;,&#x27;grg&#x27;), data_out[&#x27;err_flag&#x27;])
+        
+    if getattr(par,&#x27;save_residuals&#x27;):
+        l2_res = xr.Dataset(  
+            data_vars={
+                &#x27;u0_err&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), data_out[&#x27;u0_err&#x27;]),
+                &#x27;v0_err&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), data_out[&#x27;v0_err&#x27;]),
+                &#x27;nrcs_err&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), data_out[&#x27;nrcs_err&#x27;]),
+                &#x27;dop_err&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), data_out[&#x27;dop_err&#x27;]),
+                &#x27;macs_err&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), data_out[&#x27;macs_err&#x27;]),
+                &#x27;coff_err&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), data_out[&#x27;coff_err&#x27;]),
+                &#x27;wave_dop&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), data_out[&#x27;wave_dop&#x27;])
+            },
+            coords={
+                &quot;az&quot;: az, 
+                &quot;grg&quot;: grg, 
+                &quot;sat&quot;: [&#x27;S1&#x27;,&#x27;HA&#x27;,&#x27;HB&#x27;]
+            }
+        )
+        
+        l2_out[&#x27;u0_err&#x27;]    = l2_res[&#x27;u0_err&#x27;]
+        l2_out[&#x27;v0_err&#x27;]    = l2_res[&#x27;v0_err&#x27;]
+        l2_out[&#x27;nrcs_err&#x27;]  = l2_res[&#x27;nrcs_err&#x27;]
+        l2_out[&#x27;dop_err&#x27;]   = l2_res[&#x27;dop_err&#x27;]
+        l2_out[&#x27;macs_err&#x27;]  = l2_res[&#x27;macs_err&#x27;]
+        l2_out[&#x27;coff_err&#x27;]  = l2_res[&#x27;coff_err&#x27;]
+        l2_out[&#x27;wave_dop&#x27;]  = l2_res[&#x27;wave_dop&#x27;]
+
+    if getattr(par,&#x27;pol&#x27;) == &#x27;dual&#x27;:
+        decomp = xr.Dataset(
+            data_vars={
+                &#x27;nrcs_bragg&#x27;: ((&#x27;az&#x27;, &#x27;grg&#x27;, &#x27;sat&#x27;), data_out[&#x27;nrcs_MM_r&#x27;]),
+                &#x27;nrcs_s&#x27;: ((&#x27;az&#x27;, &#x27;grg&#x27;, &#x27;sat&#x27;), data_out[&#x27;nrcs_s&#x27;]),
+                &#x27;nrcs_Mm&#x27;: ((&#x27;az&#x27;, &#x27;grg&#x27;, &#x27;sat&#x27;), data_out[&#x27;nrcs_Mm&#x27;]),
+                &#x27;wave_dop_dp&#x27;: ((&#x27;az&#x27;, &#x27;grg&#x27;, &#x27;sat&#x27;), data_out[&#x27;wave_dop_dp&#x27;]),
+            },
+            coords={
+                &quot;az&quot;: az, 
+                &quot;grg&quot;: grg, 
+                &quot;sat&quot;: [&#x27;S1&#x27;,&#x27;HA&#x27;,&#x27;HB&#x27;]
+            }
+        )
+        l2_out[&#x27;nrcs_bragg&#x27;]    = decomp[&#x27;nrcs_bragg&#x27;]
+        l2_out[&#x27;nrcs_s&#x27;]        = decomp[&#x27;nrcs_s&#x27;]
+        l2_out[&#x27;nrcs_Mm&#x27;]       = decomp[&#x27;nrcs_Mm&#x27;]
+        l2_out[&#x27;wave_dop_dp&#x27;]   = decomp[&#x27;wave_dop_dp&#x27;]
+
+    # Filename pattern for output generated by this run
+    pattern = f&#x27;{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}&#x27;
+    path_out = os.path.join(l2_dir,f&#x27;L2_{pattern}.nc&#x27;)
+    l2_out.to_netcdf(path_out)
+    print(f&#x27;Saved L2 data to {path_out}&#x27;)
+     
+    return</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>backscatter_Doppler_monoeq_polar · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.wrappers">stereoid.oceans.forward_models.wrappers</a></p>
+<h1><span class="kind">function</span> backscatter_Doppler_monoeq_polar</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_geo_angles, U_mean, k_p, pol, degrees=True, k_r=0, u10_local=0, S_q=None)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/wrappers.py#L170"><code>stereoid/oceans/forward_models/wrappers.py</code></a>, line 170</p>
+<section class="docstring">
+<p>Evaluate monostatic-equivalent backscatter and Doppler for a polar spectrum.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">S</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Rotated elevation spectrum on the polar grid.</p></dd>
+<dt><span class="pname">k</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Radial wavenumber samples.</p></dd>
+<dt><span class="pname">phi</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Wave direction samples in radians.</p></dd>
+<dt><span class="pname">phi_w</span> <span class="type">float</span></dt>
+<dd><p>Wind direction in radians.</p></dd>
+<dt><span class="pname">obs_geo_me_angles</span> <span class="type">ObsGeoAngles</span></dt>
+<dd><p>Monostatic-equivalent observation angles.</p></dd>
+<dt><span class="pname">obs_geo_angles</span> <span class="type">ObsGeoAngles</span></dt>
+<dd><p>Original bistatic observation angles used to derive polarization terms.</p></dd>
+<dt><span class="pname">U_mean</span> <span class="type">float</span></dt>
+<dd><p>Wind speed used by the scattering model.</p></dd>
+<dt><span class="pname">fetch</span> <span class="type">float</span></dt>
+<dd><p>Fetch length in metres.</p></dd>
+<dt><span class="pname">pol</span> <span class="type">str</span></dt>
+<dd><p>Transmit polarization, <code>V</code> or <code>H</code>.</p></dd>
+<dt><span class="pname">degrees</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether input angles are expressed in degrees.</p></dd>
+<dt><span class="pname">k_r</span> <span class="type">float, default=0</span></dt>
+<dd><p>Effective radar wavenumber in radians per metre.</p></dd>
+<dt><span class="pname">u10_local</span> <span class="type">float, default=0</span></dt>
+<dd><p>Optional local wind speed used by the Doppler model.</p></dd>
+<dt><span class="pname">S_q</span> <span class="type">numpy.ndarray, optional</span></dt>
+<dd><p>Alternate spectrum for the wave-breaking fraction calculation.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[dict, dict]</span></dt>
+<dd><p>Bistatic-equivalent backscatter and Doppler component dictionaries.</p></dd>
+</dl>
+<p>The wrapper computes the monostatic-equivalent NRCS and Doppler terms before the caller applies the bistatic polarization transformation.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_monoeq_polar.html"><code>backscatter_Doppler_monoeq_polar</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.Doppler.DopRIM2023_DP_polar.html"><code>stereoid.oceans.forward_models.Doppler.DopRIM2023_DP_polar</code></a><span class="sum">Compute dual-polarization DopRIM components for a polar wave spectrum.</span></li><li><a href="stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar.html"><code>stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar</code></a><span class="sum">Compute Kudryavtsev-2023 monostatic-equivalent NRCS in polar coordinates.</span></li><li><a href="stereoid.oceans.forward_models.backscatter.backscatter_crosspol_polar.html"><code>stereoid.oceans.forward_models.backscatter.backscatter_crosspol_polar</code></a><span class="sum">Compute cross-polarized Bragg and breaking-wave NRCS components.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.func_spectrum.html"><code>stereoid.oceans.forward_models.SAR_spectra.func_spectrum</code></a><span class="sum">Simulate SAR co- and cross-spectra for one bistatic companion.</span></li><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler</code></a><span class="sum">Simulate polarimetric bistatic backscatter, covariance, and Doppler.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_geo_angles, U_mean, k_p, pol, degrees=True, k_r=0, u10_local=0, S_q=None):
+    &quot;&quot;&quot;Evaluate monostatic-equivalent backscatter and Doppler for a polar spectrum.
+
+    Parameters
+    ----------
+    S : numpy.ndarray
+        Rotated elevation spectrum on the polar grid.
+    k : numpy.ndarray
+        Radial wavenumber samples.
+    phi : numpy.ndarray
+        Wave direction samples in radians.
+    phi_w : float
+        Wind direction in radians.
+    obs_geo_me_angles : ObsGeoAngles
+        Monostatic-equivalent observation angles.
+    obs_geo_angles : ObsGeoAngles
+        Original bistatic observation angles used to derive polarization terms.
+    U_mean : float
+        Wind speed used by the scattering model.
+    fetch : float
+        Fetch length in metres.
+    pol : str
+        Transmit polarization, ``V`` or ``H``.
+    degrees : bool, default=True
+        Whether input angles are expressed in degrees.
+    k_r : float, default=0
+        Effective radar wavenumber in radians per metre.
+    u10_local : float, default=0
+        Optional local wind speed used by the Doppler model.
+    S_q : numpy.ndarray, optional
+        Alternate spectrum for the wave-breaking fraction calculation.
+
+    Returns
+    -------
+    tuple[dict, dict]
+        Bistatic-equivalent backscatter and Doppler component dictionaries.
+
+    The wrapper computes the monostatic-equivalent NRCS and Doppler terms before
+    the caller applies the bistatic polarization transformation.
+    &quot;&quot;&quot;
+
+    # for now turn swell and currents off
+    v_c = 0
+    phi_c = 0
+    k_sw = 1
+    phi_sw = 1
+    A_sw = 0.0001
+
+    # polarimetry for rotations
+    if pol == &#x27;V&#x27;:
+        pol_in = 90
+    if pol == &#x27;H&#x27;:
+        pol_in = 0
+
+    # bistatic backscatter (RIM)
+    # start_time = time.time()
+    # TODO: pass the monostatic equivalent incident angle instead of the mean of the two.
+    # AT: REVIEW
+    # TODO: also pass scaled k_r as to functions (right now they are computed inside function)
+    # inc_me = obs_geo.swth_geo.inc2me_inc(np.deg2rad(obs_geo.inc_m))
+    # bistatic_me = obs_geo.swth_geo.inc2bistatic_angle_az(inc_me)
+    # inc_me = np.rad2deg(inc_me)
+    # bistatic_me = np.rad2deg(bistatic_me)
+    inc_me = obs_geo_me_angles.inc_m
+    bistatic_me = obs_geo_angles.bist_ang
+
+
+    # bistatic Radar Imaging Model (RIM)
+    sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(
+        S, 
+        k, 
+        phi, 
+        phi_w=phi_w, 
+        theta=inc_me,
+        u_10=U_mean,
+        k_r=k_r,
+        S_q=S_q,
+    )
+    
+    st_brcr, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=inc_me, u_10=U_mean)
+
+    st_sp   = sigma_los[0]
+    st_br   = sigma_los[1]
+    st_wb   = sigma_los[3]
+    st_wbcr = st_wbcr*1.0
+    st_brcr = st_brcr*1.0
+
+    # bistatic Doppler RIM (DopRIM)
+    c_sp_bar, c_wb_bar, c_br_bar, c_sp, c_wb, c_br_vv, c_br_hh = DopRIM2023_DP_polar(S, k, phi, inc_me, U_mean, k_r, dsigmadth)
+
+    # bistatic scattering (specular, Bragg, wave breaking)
+    sb1_sp      = st_sp * (1 - qt)
+    sb1_br      = st_br * (1 - qt)
+    sb1_wb      = st_wb * qt
+    sb1_spcr    = st_sp * (1 - qt) # @Paco, not sure why you did this. It is not used anyway
+    # sb1_brcr  = st_br * (1 - qt)
+    sb1_brcr    = st_brcr * (1 - qt) # PC: I changed this, I noticed the previous cross-pol bragg was just a copy of the copol bragg for some reason
+    sb1_wbcr    =  st_wbcr * qt
+    s_me        = {
+        &#x27;Bragg&#x27;: sb1_br, 
+        &#x27;specular&#x27;: sb1_sp, 
+        &#x27;wave_breaking&#x27;: sb1_wb,
+        &#x27;Bragg_cross&#x27;: sb1_brcr, 
+        &#x27;specular_cross&#x27;: sb1_spcr,
+        &#x27;wave_breaking_cross&#x27;: sb1_wbcr
+    }
+
+    # bistatic Doppler co-pol
+    # rat = np.array( [ sb1_sp, sb1_br, sb1_wb ] ) / (
+    #             sb1_sp + sb1_br + sb1_wb)
+    # PLD: we take the ratios out from here and put them in later when we rotate the polarization
+    # db1_sp = rat[ 0 ] * (c_sp_bar + c_sp)  # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
+    # db1_br = rat[ 1 ] * (c_br_bar + c_br)
+    # db1_wb = rat[ 2 ] * (c_wb_bar + c_wb)
+    
+    db1_sp      = (c_sp_bar + c_sp)  # note that c_sp is actually c_sp*sL_sp (eq. 5 + 8 in H12)
+    db1_br_vv   = (c_br_bar + c_br_vv)
+    db1_br_hh   = (c_br_bar + c_br_hh)
+    db1_wb      = (c_wb_bar + c_wb)
+    db1_spcr    = 0.0
+    db1_brcr    = 0.0
+    db1_wbcr    = (c_wb_bar + c_wb)
+    d_bi        = {
+        &#x27;Bragg_hh&#x27;: db1_br_hh, 
+        &#x27;Bragg_vv&#x27;: db1_br_vv, 
+        &#x27;specular&#x27;: db1_sp, 
+        &#x27;wave_breaking&#x27;: db1_wb,
+        &#x27;Bragg_cross&#x27;: db1_brcr, 
+        &#x27;specular_cross&#x27;: db1_spcr,
+        &#x27;wave_breaking_cross&#x27;: db1_wbcr
+    }
+
+    return s_me, d_bi</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

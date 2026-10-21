@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_scene · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.scene_tools">stereoid.oceans.scene_preparation.scene_tools</a></p>
+<h1><span class="kind">function</span> read_scene</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_scene(par)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/scene_tools.py#L28"><code>stereoid/oceans/scene_preparation/scene_tools.py</code></a>, line 28</p>
+<section class="docstring">
+<p>Read, align, and derive fields for the configured input scene.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Forward-model configuration describing the input reader, scene, crop, rotation, resolution, and output settings.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[dict, dict]</span></dt>
+<dd><p>The prepared model fields and a dictionary of their scene means.</p></dd>
+</dl>
+<p>The function computes norms of wind and current fields, computes gradients and anomalies, and optionally writes the input scene to the run directory.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.read_scenario_California.read_scenario_California.html"><code>stereoid.oceans.scene_preparation.read_scenario_California.read_scenario_California</code></a><span class="sum">Read wind, surface-current, and ancillary fields from a California MAT file.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_DALES_KNMI.html"><code>stereoid.oceans.scene_preparation.read_scenarios.read_scenario_DALES_KNMI</code></a><span class="sum">Read a KNMI DALES large-eddy-simulation wind scene.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_ifremer.html"><code>stereoid.oceans.scene_preparation.read_scenarios.read_scenario_ifremer</code></a><span class="sum">Read the inputs from the Ifremer scene on the west coast of France, clean them and return a dictionary variables in the form that the workbench expects.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_med.html"><code>stereoid.oceans.scene_preparation.read_scenarios.read_scenario_med</code></a><span class="sum">Read the inputs from Mediteranean CROCO model and return a dictionary variables in the form that the workbench expects.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_swath.html"><code>stereoid.oceans.scene_preparation.read_scenarios.read_scenario_swath</code></a><span class="sum">Reads the inputs from a given input scene and swath parameters and returns a dictionary variables in the form that the workbench expects. Follows the conventions in &#x27;red_scenario_med&#x27;</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_xarray.html"><code>stereoid.oceans.scene_preparation.read_scenarios.read_scenario_xarray</code></a><span class="sum">Read the inputs from generic model and return a dictionary variables in the form that the workbench expects.</span></li><li><a href="stereoid.oceans.scene_preparation.scene_tools.cut_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.cut_scene</code></a><span class="sum">Crop model fields to the configured azimuth and range extent.</span></li><li><a href="stereoid.oceans.scene_preparation.scene_tools.project_deep_currents.html"><code>stereoid.oceans.scene_preparation.scene_tools.project_deep_currents</code></a><span class="sum">Estimate interior currents by smoothing the surface-current fields.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>stereoid.oceans.postprocessing.write_report_fwd</code></a><span class="sum">Create a PDF summary report for a completed forward-model run.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_scene(par):
+    &quot;&quot;&quot;Read, align, and derive fields for the configured input scene.
+
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Forward-model configuration describing the input reader, scene,
+        crop, rotation, resolution, and output settings.
+
+    Returns
+    -------
+    tuple[dict, dict]
+        The prepared model fields and a dictionary of their scene means.
+
+    The function computes norms of wind and current fields, computes gradients and
+    anomalies, and optionally writes the input scene to the run directory.
+    &quot;&quot;&quot;
+
+    size_az         = getattr(par,&#x27;sizeaz&#x27;)
+    size_r          = getattr(par,&#x27;sizer&#x27;)
+    rot_angle       = getattr(par,&#x27;rot_angle&#x27;)
+    scene_file      = getattr(par,&#x27;scene_file&#x27;)
+    l1_resolution   = getattr(par,&#x27;l1_resolution&#x27;)
+
+    model_readers = {
+        &quot;California&quot; : read_scenario_California.read_scenario_California,
+        &quot;DALES&quot;: read_scenarios.read_scenario_DALES_KNMI,
+        &quot;Ifremer&quot;: read_scenarios.read_scenario_ifremer,
+        &quot;xarray&quot;: read_scenarios.read_scenario_xarray,
+        &quot;Med&quot;: read_scenarios.read_scenario_med,
+        &quot;swath&quot;: read_scenarios.read_scenario_swath
+    }
+    
+    read_function = model_readers[getattr(par,&#x27;model_reader&#x27;)]
+
+    if getattr(par,&#x27;model_reader&#x27;) == &#x27;swath&#x27;:
+        model, dx = read_function(scene_file, par)
+    
+    else:
+        model_all, dx = read_function(scene_file, smp_out=l1_resolution, rot_angle=rot_angle)
+        # crop
+        model = cut_scene(model_all, l1_resolution, size_az, size_r)
+        model[&#x27;az&#x27;] = np.arange(size_az[0],size_az[1],l1_resolution)
+        model[&#x27;grg&#x27;] = np.arange(size_r[0],size_r[1],l1_resolution)
+    
+    for key in list(model.keys()):
+        _shp = len(np.shape(model[key]))
+        
+        if _shp == 3:
+            model[f&quot;{key}_u&quot;] = model[key][:, :, 0]
+            model[f&quot;{key}_v&quot;] = model[key][:, :, 1]
+            del model[key]
+
+    
+    model[&quot;wnd_norm&quot;]   = np.sqrt(model[&quot;wnd_u&quot;] ** 2 + model[&quot;wnd_v&quot;] ** 2)
+    model[&quot;wnd_dir&quot;]    = np.arctan2(model[&quot;wnd_v&quot;], model[&quot;wnd_u&quot;])
+    
+    # Filter land areas
+    tsc         = np.sqrt(model[&#x27;tsc_u&#x27;]**2 + model[&#x27;tsc_v&#x27;]**2)
+    tsc_mask    = tsc &lt; 1e-6
+    model[&quot;wnd_u&quot;][tsc_mask]    = np.nan
+    model[&quot;wnd_v&quot;][tsc_mask]    = np.nan
+    model[&quot;wnd_norm&quot;][tsc_mask] = np.nan
+    model[&quot;wnd_dir&quot;][tsc_mask]  = np.nan
+    model[&quot;tsc_u&quot;][tsc_mask]    = np.nan
+    model[&quot;tsc_v&quot;][tsc_mask]    = np.nan
+    
+    # Mask values with wind speed less than 2
+    wnd_mask                    = model[&quot;wnd_norm&quot;] &lt; 2
+    model[&quot;wnd_u&quot;][wnd_mask]    = np.nan
+    model[&quot;wnd_v&quot;][wnd_mask]    = np.nan
+    model[&quot;wnd_norm&quot;][wnd_mask] = np.nan
+    model[&quot;wnd_dir&quot;][wnd_mask]  = np.nan
+    model[&quot;tsc_u&quot;][wnd_mask]    = np.nan
+    model[&quot;tsc_v&quot;][wnd_mask]    = np.nan
+
+    # Project current to estimate roughly interior currents:
+    model[&quot;ic_u&quot;], model[&quot;ic_v&quot;] = project_deep_currents(model[&quot;tsc_u&quot;], model[&quot;tsc_v&quot;])
+    model[&quot;dx&quot;] = dx
+    model[&quot;dy&quot;] = dx
+    # mean values
+    mean_model = {}
+    for key in model.keys():
+        mean_model[key] = np.mean(model[key])
+
+    # compute divergence of currents
+    # TODO: recompute accurate divergence and gradient
+    # Here dx = dy
+    
+    # For testing wave breaking
+    # Dont forget to turn this back off!!!!
+    # model[&quot;tsc_u&quot;] = 0.0 * model[&quot;tsc_u&quot;]
+    # model[&quot;tsc_v&quot;] = 0.0 * model[&quot;tsc_v&quot;]
+    
+    model[&quot;dudy&quot;], model[&quot;dudx&quot;] = np.gradient(model[&quot;tsc_u&quot;], dx, dx)
+    model[&quot;dvdy&quot;], model[&quot;dvdx&quot;] = np.gradient(model[&quot;tsc_v&quot;], dx, dx)
+
+    model[&quot;dicudy&quot;], model[&quot;dicudx&quot;] = np.gradient(model[&quot;ic_u&quot;], dx, dx)
+    model[&quot;dicvdy&quot;], model[&quot;dicvdx&quot;] = np.gradient(model[&quot;ic_v&quot;], dx, dx)
+    model[&quot;longitude&quot;] = model[&quot;lon&quot;]
+    model[&quot;latitude&quot;] = model[&quot;lat&quot;]
+
+    # compute SST  and wind norm anomalies
+    for key in (&quot;sst&quot;, &quot;wnd_norm&quot;):
+        if key in model.keys():
+            # variations should not be too big and scene size also not too large
+            model[f&quot;{key}_anomaly&quot;] = model[key] - mean_model[key]
+
+    # Store rotation of the scene as an azimuth angle of the 
+    # S-1 grg vector in right-handed convention
+    if getattr(par,&#x27;model_reader&#x27;) == &#x27;swath&#x27;:
+        phi_r = -model[&#x27;rot_angle&#x27;]
+    else:
+        phi_r = -rot_angle * np.pi/180 * np.ones_like(model[&#x27;wnd_u&#x27;])
+        
+    phi_r = (phi_r+np.pi) % (2*np.pi) - np.pi
+    model[&#x27;phi_r&#x27;] = phi_r
+    
+    if getattr(par,&#x27;save_input_scene&#x27;):
+        model_out = xr.Dataset(
+            data_vars = {
+                &#x27;wnd_u&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;wnd_u&#x27;]),
+                &#x27;wnd_v&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;wnd_v&#x27;]),
+                &#x27;tsc_u&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;tsc_u&#x27;]),
+                &#x27;tsc_v&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;tsc_v&#x27;]),
+                # &#x27;sst&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;sst&#x27;]),
+            },
+            coords = {
+                &quot;az&quot;: model[&#x27;az&#x27;], 
+                &quot;grg&quot;: model[&#x27;grg&#x27;], 
+                &quot;latitude&quot;: ((&quot;az&quot;,&quot;grg&quot;), model[&#x27;lat&#x27;]), 
+                &quot;longitude&quot;: ((&quot;az&quot;,&quot;grg&quot;), model[&#x27;lon&#x27;]),
+                &quot;phi_r&quot;: ((&quot;az&quot;,&quot;grg&quot;), model[&#x27;phi_r&#x27;]),
+            },
+            attrs= {
+                &#x27;scenario&#x27;: getattr(par,&#x27;scenario&#x27;),
+            }
+        )
+        
+        if getattr(par,&#x27;model_reader&#x27;) == &#x27;swath&#x27;:
+            model_out.attrs[&#x27;track&#x27;] = int(getattr(par,&#x27;orbit_num&#x27;))
+            model_out.attrs[&#x27;ascending&#x27;] = int(getattr(par,&#x27;ascending&#x27;))
+            
+        else:
+            model_out.attrs[&#x27;rot_angle&#x27;] = getattr(par,&#x27;rot_angle&#x27;)
+        
+        # Set the output path
+        run_dir = getattr(par,&#x27;run_dir&#x27;)
+        os.makedirs(run_dir, exist_ok=True)
+        scene_dir = os.path.join(run_dir,&#x27;input_scene&#x27;)
+        os.makedirs(scene_dir, exist_ok=True)
+        model_out.to_netcdf(os.path.join(scene_dir,&#x27;input_scene.nc&#x27;))
+        
+        # Plot scene (for debugging)
+        # from stereoid.oceans.visualization import geo_plot
+        # geo_plot.plot_scene(model_out,&#x27;u10s&#x27;,vmax=10)
+        
+
+    return model, mean_model</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

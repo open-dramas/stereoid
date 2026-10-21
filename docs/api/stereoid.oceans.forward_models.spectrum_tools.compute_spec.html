@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>compute_spec · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.spectrum_tools">stereoid.oceans.forward_models.spectrum_tools</a></p>
+<h1><span class="kind">function</span> compute_spec</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def compute_spec(ws, wn: dict, model: dict, SHP: list, spec_type: str, spec_model: str, ind: tuple, fetch=0.0, k_l=None)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/spectrum_tools.py#L279"><code>stereoid/oceans/forward_models/spectrum_tools.py</code></a>, line 279</p>
+<section class="docstring">
+<p>Combine the local long- and short-wave contributions into a spectrum.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">ws</span> <span class="type">xarray.Dataset or None</span></dt>
+<dd><p>Long-wave spectrum dataset, or <code>None</code> for spectrum models that do not use external wave spectra.</p></dd>
+<dt><span class="pname">wn</span> <span class="type">dict</span></dt>
+<dd><p>Wavenumber grid and associated coordinates.</p></dd>
+<dt><span class="pname">model</span> <span class="type">dict</span></dt>
+<dd><p>Scene fields, including local wind and current gradients.</p></dd>
+<dt><span class="pname">SHP</span> <span class="type">sequence[int]</span></dt>
+<dd><p>Two-dimensional scene shape.</p></dd>
+<dt><span class="pname">spec_type</span> <span class="type">str</span></dt>
+<dd><p>Spectral model selection, such as <code>SWAN_noneq</code> or <code>LUT</code>.</p></dd>
+<dt><span class="pname">spec_model</span> <span class="type">str</span></dt>
+<dd><p>Source of the long-wave spectrum (for example, SWAN or WW3).</p></dd>
+<dt><span class="pname">mod_transfer</span> <span class="type">dict</span></dt>
+<dd><p>Short-wave modulation transfer functions.</p></dd>
+<dt><span class="pname">ind</span> <span class="type">tuple[int, int]</span></dt>
+<dd><p>Azimuth and range index of the local scene pixel.</p></dd>
+<dt><span class="pname">fetch</span> <span class="type">float, optional</span></dt>
+<dd><p>Local fetch length in metres.</p></dd>
+<dt><span class="pname">swell</span> <span class="type">bool, optional</span></dt>
+<dd><p>Whether to include a separately modelled swell contribution.</p></dd>
+<dt><span class="pname">short_wave_spec_type</span> <span class="type">str, optional</span></dt>
+<dd><p>Short-wave spectral coordinate representation.</p></dd>
+<dt><span class="pname">k_l</span> <span class="type">float, optional</span></dt>
+<dd><p>Wavenumber separating long- and short-wave spectra.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray or None, float]</span></dt>
+<dd><p>Saturation spectrum, elevation spectrum, optional alternate spectrum used to estimate the wave-breaking fraction, and peak wavenumber.</p></dd>
+</dl>
+<p>The function converts the selected long-wave input, builds the short-wave component, and merges them according to the chosen spectral model.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>compute_spec</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.html"><code>stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator</code></a><span class="sum">Parameters ---------- ws : xarray.Dataset Dataset containing: - ws.lat - ws.lon - ws.efth(station, ...) k : int Number of nearest neighbors to use.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.__init__.html"><code>stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.__init__</code></a><span class="sum">Parameters ---------- ws : xarray.Dataset Dataset containing: - ws.lat - ws.lon - ws.efth(station, ...) k : int Number of nearest neighbors to use.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools._cap_merge_wavenumber.html"><code>stereoid.oceans.forward_models.spectrum_tools._cap_merge_wavenumber</code></a><span class="sum">Cap the long/short-wave merge wavenumber to the model&#x27;s resolved range.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools._elfouhaily_long_wave_curvature.html"><code>stereoid.oceans.forward_models.spectrum_tools._elfouhaily_long_wave_curvature</code></a><span class="sum">Parametric Elfouhaily long-wave curvature spectrum.</span></li><li><a href="stereoid.oceans.waves.high_resolution_var.Rascle2014_currents.html"><code>stereoid.oceans.waves.high_resolution_var.Rascle2014_currents</code></a><span class="sum">Compute short-wave modulation transfer functions for current gradients.</span></li><li><a href="stereoid.oceans.waves.spectral_conversions.SWAN2Polar.html"><code>stereoid.oceans.waves.spectral_conversions.SWAN2Polar</code></a><span class="sum">Parameters ---------- E: SWAN wave spectrum read with the wavespectra package f_s: frequency vector (1D) of SWAN wave spectrum phi_s: direction vector (1D) of SWAN wave spectrum (converted from Nautical to Cartesian convention) k: wave number vector (1D) for interpolation phi: direction vector (1D) for interpolation (radians)</span></li><li><a href="stereoid.oceans.waves.wave_spectra.Kudry_spec_polar.html"><code>stereoid.oceans.waves.wave_spectra.Kudry_spec_polar</code></a><span class="sum">Compute the polar Kudryavtsev short-wave saturation spectrum.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.fetch_from_kp.html"><code>stereoid.oceans.waves.wave_spectra.fetch_from_kp</code></a><span class="sum">Estimate fetch from the spectral peak wavenumber.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.merge_spectra_polar.html"><code>stereoid.oceans.waves.wave_spectra.merge_spectra_polar</code></a><span class="sum">Parameters ---------- B_lw: long-wave curvature B_sw: short-wave curvature k: wave number vector (1D) phi: wave direction (1D) k_l: wave number limit</span></li><li><a href="stereoid.oceans.waves.wave_spectra.spec_peak.html"><code>stereoid.oceans.waves.wave_spectra.spec_peak</code></a><span class="sum">Return the peak wavenumber of a fetch-limited wind sea.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler</code></a><span class="sum">Simulate polarimetric bistatic backscatter, covariance, and Doppler.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def compute_spec(
+    ws, 
+    wn: dict, 
+    model: dict, 
+    SHP: list, 
+    spec_type: str, 
+    spec_model: str,
+    ind: tuple, 
+    fetch=0.0,
+    k_l=None
+):
+    &quot;&quot;&quot;Combine the local long- and short-wave contributions into a spectrum.
+
+    Parameters
+    ----------
+    ws : xarray.Dataset or None
+        Long-wave spectrum dataset, or ``None`` for spectrum models that do
+        not use external wave spectra.
+    wn : dict
+        Wavenumber grid and associated coordinates.
+    model : dict
+        Scene fields, including local wind and current gradients.
+    SHP : sequence[int]
+        Two-dimensional scene shape.
+    spec_type : str
+        Spectral model selection, such as ``SWAN_noneq`` or ``LUT``.
+    spec_model : str
+        Source of the long-wave spectrum (for example, SWAN or WW3).
+    mod_transfer : dict
+        Short-wave modulation transfer functions.
+    ind : tuple[int, int]
+        Azimuth and range index of the local scene pixel.
+    fetch : float, optional
+        Local fetch length in metres.
+    swell : bool, optional
+        Whether to include a separately modelled swell contribution.
+    short_wave_spec_type : str, optional
+        Short-wave spectral coordinate representation.
+    k_l : float, optional
+        Wavenumber separating long- and short-wave spectra.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray or None, float]
+        Saturation spectrum, elevation spectrum, optional alternate spectrum
+        used to estimate the wave-breaking fraction, and peak wavenumber.
+
+    The function converts the selected long-wave input, builds the short-wave
+    component, and merges them according to the chosen spectral model.
+    &quot;&quot;&quot;
+    
+    # Local wind
+    i, j        = ind
+    nwnd_local  = model[&quot;wnd_norm&quot;][i, j]
+    rwnd_dir    = model[&quot;wnd_dir&quot;][i, j]
+    B_q         = None  # alternate merged spectrum, used only for the wave-breaking fraction q for WW3
+    S_lw        = 0.0
+    B_lw        = 0.0
+
+    if spec_type in (&quot;SWAN_noneq&quot;, &quot;Elf_noneq&quot;, &quot;WW3&quot;):
+        if ws is None:
+            S_lw = 0  # this is going to screw us
+            print(&quot;SWAN wave spectrum not found!&quot;)
+
+        elif spec_model == &quot;WW3&quot;:
+            ws = ws.assign_coords({&quot;dir&quot;: (270 - ws.dir) % 360})
+            ws = ws.sortby(&quot;dir&quot;)
+            ws_dir = ws.dir
+            if &#x27;lat&#x27; in ws.dims:
+                E = ws.efth.sel(lat=model[&#x27;lat&#x27;][i,j], lon=model[&#x27;lon&#x27;][i,j], method=&#x27;nearest&#x27;).values
+            elif &#x27;lat&#x27; in ws.coords:
+                interp = SpectralInterpolator(ws, k=3)
+                E = interp(model[&#x27;lat&#x27;][i, j].item(),model[&#x27;lon&#x27;][i, j].item())
+            else:
+                raise ValueError(&quot;Dataset must contain &#x27;lat&#x27; and &#x27;lon&#x27; coordinates to select by location.&quot;)
+
+            # wsplt.plot_polar_efth(ws,lat=model[&#x27;lat&#x27;][i, j],lon=model[&#x27;lon&#x27;][i, j],figsize=(8,6), rad_lims=(0,0.9), plotVec=rwnd_dir)
+
+            if np.any(np.isnan(E)):
+                S_lw = np.nan * np.ones((len(wn[&quot;phi&quot;]),len(wn[&quot;k&quot;])))
+
+            else:
+                S_lw = spectral_conv.SWAN2Polar(E, ws.freq.values, ws_dir.values, wn[&quot;k&quot;], wn[&quot;phi&quot;])
+        else:
+            ws_dir = (90 - (ws.dir - 180)) % 360
+            E = ws.efth[0, j + i * SHP[1], :, :]
+            E = np.array(E.values)
+            S_lw = spectral_conv.SWAN2Polar(E, ws.freq.values, ws_dir.values, wn[&quot;k&quot;], wn[&quot;phi&quot;])
+        
+        B_lw = wn[&quot;k&quot;] ** 4 * S_lw
+
+    # short-wave spectrum
+    if spec_type in (&quot;SWAN_noneq&quot;, &quot;WW3&quot;):
+        # here we create a local short-wave spectrum
+        # it requies local wind speed and direction the non-equilibrium part for the energy balance comes from long waves
+        
+        # Wind-sea partition by wave age: a component is local (wind sea) if its
+        # phase speed is below 1.3 * the local wind speed, regardless of direction,
+        # so seas generated under a recently shifted wind are kept. Only fast,
+        # non-local swell is excluded.
+        # Based on Hansson &amp; Phillips 2001 with directional requirement relaxed.
+        k_temp, _   = np.meshgrid(wn[&quot;k&quot;], wn[&quot;phi&quot;])
+        c_phase     = np.sqrt(9.81 / k_temp)
+        wind_sea    = c_phase &lt; 1.3 * nwnd_local
+        S_ws        = np.where(wind_sea &amp; np.isfinite(S_lw), S_lw, 0.0)
+        
+        if np.any(S_ws &gt; 0):
+            # This finds the peak in the directional spectrum
+            k_p_0 = k_temp.ravel()[np.argmax(S_ws)]
+            
+            # This finds the peak in the integrated spectrum
+            # Sk_ws = trapezoid(S_ws, wn[&#x27;phi&#x27;], axis=0)
+            # I_kp = np.argmax(Sk_ws)
+            # k_p_0 = wn[&#x27;k&#x27;][I_kp]
+            
+        else:
+            # no wind sea found (e.g. very low wind): fall back to the full spectrum
+            k_p_0 = k_temp.ravel()[np.nanargmax(S_lw)] 
+            if not np.any(np.isfinite(S_lw)):
+                print(&#x27;Warning: no k_p could not be found. Using Elfouhaily spectrum.&#x27;)
+                Omega_c     = 0.84
+                k_0         = 9.81 / model[&#x27;wnd_norm&#x27;][i,j] ** 2
+                k_p_elf     = k_0 * Omega_c ** 2
+                k_p_0       = k_p_elf
+        
+        # Do not allow peak wavelength &lt; 10 m
+        k_p     = np.min((k_p_0, 2*np.pi/10 )) 
+        
+        Bm, B_neq, B_w, B_pc = swave_spectra.Kudry_spec_polar(
+            wn[&quot;k&quot;], 
+            wn[&quot;phi&quot;], 
+            nwnd_local, 
+            0, # Make sure fetch is not used
+            rwnd_dir, 
+            S=S_lw, # type:ignore
+            k_cut=k_l,
+            k_p=k_p
+        )
+
+        Sm = np.where(wn[&quot;k&quot;] &gt; 0, Bm * wn[&quot;k&quot;] ** -4, 0)
+        Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
+            Sm, 
+            wn[&quot;k&quot;], 
+            wn[&quot;phi&quot;], 
+            nwnd_local, 
+            k_p, 
+            m_star=0.9
+        )
+        Tw = 0
+        mod_transfer = {&quot;ux&quot;: Tux, &quot;vx&quot;: Tvx, &quot;uy&quot;: Tuy, &quot;vy&quot;: Tvy, &quot;wnd&quot;: Tw}
+
+        # the effects of currents on the short waves are captured using
+        # transfer functions
+        # the transfer functions do not consider relaxation,
+        # so only apply this to short waves
+        Nm = np.where(wn[&quot;k&quot;] &gt; 0, wn[&quot;omega&quot;] / wn[&quot;k&quot;] * Sm, 0)
+        dN = (
+              mod_transfer[&quot;ux&quot;] * model[&quot;dudx&quot;][i, j]
+            + mod_transfer[&quot;vx&quot;] * model[&quot;dvdx&quot;][i, j]
+            + mod_transfer[&quot;uy&quot;] * model[&quot;dudy&quot;][i, j]
+            + mod_transfer[&quot;vy&quot;] * model[&quot;dvdy&quot;][i, j]
+        )
+        # wave action after current
+        N = Nm + dN
+        # curvature after current
+        B_sw = np.where(wn[&quot;k&quot;] &gt; 0, N / wn[&quot;omega&quot;] * wn[&quot;k&quot;] * wn[&quot;k&quot;] ** 4, 0)
+        B_sw[B_sw &lt; 0] = 0
+
+        # Merge long and short wave spectra
+        # k_l is the locus of the spectral merge
+        if k_l is None: 
+            k_l = 10*k_p
+            if spec_type == &#x27;WW3&#x27;:
+                margin = 0.9
+                k_l = _cap_merge_wavenumber(k_l, ws, margin=margin)
+        
+        B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn[&quot;k&quot;], wn[&quot;phi&quot;], k_l)
+
+        # for WW3 q only: swap the WW3 long-wave spectrum for a parametric
+        # Elfouhaily one, since q is far more sensitive to noise/artifacts
+        # in the long-wave spectrum than the rest of the pipeline
+        if spec_model == &quot;WW3&quot;:
+            fetch       = swave_spectra.fetch_from_kp(k_p,nwnd_local)
+            B_lw_elf    = _elfouhaily_long_wave_curvature(wn[&quot;k&quot;], wn[&quot;phi&quot;], nwnd_local, rwnd_dir, fetch)
+            B_q         = swave_spectra.merge_spectra_polar(B_lw_elf, B_sw, wn[&quot;k&quot;], wn[&quot;phi&quot;], k_l)
+
+    elif spec_type == &#x27;Elf_noneq&#x27;:
+        # FIXME we don&#x27;t need these two variables if we are not going to use dB
+        # wnd_anomaly = model[&quot;wnd_anomaly&quot;][i, j]
+        # wnd_transfer = mod_transfer[&quot;wnd&quot;]
+
+        # this creates a mean Kudry spectrum using local wind speed
+        # and direction
+        # the non-equilibrium part of the spectrum comes from a mean
+        # Elfouhaily spectrum
+
+        # Compute k_p based on non-directional (1D) spectrum
+        # Prevents peak from swell being identified as max
+        Sk_lw = trapezoid(S_lw, wn[&#x27;phi&#x27;], axis=0)
+        I_kp = np.argmax(Sk_lw)
+        k_p_0 = wn[&#x27;k&#x27;][I_kp]
+
+        # Compute kp based on Elfouhaily fully developed spectrum.
+        # Inverse wave age (fully developed)
+        Omega_c = 0.84
+        k_0 = 9.81 / model[&#x27;wnd_norm&#x27;][i,j] ** 2
+        # Wave phase speed (assumes deep water)
+        k_p_elf = k_0 * Omega_c ** 2
+
+        # If kp_elf &gt; k_p_0, swell is likely present
+        # If kp_elf &lt; k_p_0, sea state is not fully developed
+        k_p = np.max([k_p_0,k_p_elf])
+        # do not allow peak wavelength to drop below 10 m
+        k_p = np.min((k_p, 2*np.pi/10 ))
+        
+        Bm, B_neq, B_w, B_pc = swave_spectra.Kudry_spec_polar(
+            wn[&quot;k&quot;], 
+            wn[&quot;phi&quot;], 
+            nwnd_local, 
+            fetch, 
+            rwnd_dir, 
+            k_cut=k_l
+        )
+
+        Sm = np.where(wn[&quot;k&quot;] &gt; 0, Bm * wn[&quot;k&quot;] ** -4, 0)
+        Tux, Tvx, Tuy, Tvy = hr_var.Rascle2014_currents(
+            Sm, 
+            wn[&quot;k&quot;], 
+            wn[&quot;phi&quot;], 
+            nwnd_local, 
+            k_p, 
+            m_star=0.9
+        )
+        Tw = 0
+        mod_transfer = {&quot;ux&quot;: Tux, &quot;vx&quot;: Tvx, &quot;uy&quot;: Tuy, &quot;vy&quot;: Tvy, &quot;wnd&quot;: Tw}
+
+        # the effects of currents and wind anomalies on the short waves
+        # are captured using transfer functions
+        # the transfer functions do not consider relaxation,
+        # so only apply this to short waves
+        Nm = np.where(wn[&quot;k&quot;] &gt; 0, wn[&quot;omega&quot;] / wn[&quot;k&quot;] * Sm, 0)
+        dN = (
+                mod_transfer[&quot;ux&quot;] * model[&quot;dudx&quot;][i, j]
+                + mod_transfer[&quot;vx&quot;] * model[&quot;dvdx&quot;][i, j]
+                + mod_transfer[&quot;uy&quot;] * model[&quot;dudy&quot;][i, j]
+                + mod_transfer[&quot;vy&quot;] * model[&quot;dvdy&quot;][i, j]
+        )
+        # alternations from the wind
+        # this is a strange, because it has no direction,
+        # but it appears to work (Kudry2005)
+        # FIXME currently we have dB off
+        # dB = wnd_transfer * wnd_anomaly / nwnd_mean * Bm
+        N = Nm + dN  # wave action after current
+        # curvature after current + wind
+        # FIXME Wind transfer function off. To be consistent use 20km * 20km
+        # average wind speed and direction in line 225 and turn wind transfer
+        # function on.
+        B_sw = np.where(wn[&quot;k&quot;] &gt; 0, N / wn[&quot;omega&quot;] * wn[&quot;k&quot;] * wn[&quot;k&quot;] ** 4, 0)  # + dB
+        B_sw[B_sw &lt; 0] = 0
+
+        if k_l is None:
+            k_l = 10 * k_p
+            k_l = _cap_merge_wavenumber(k_l, ws)
+
+        B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn[&quot;k&quot;], wn[&quot;phi&quot;], k_l)
+
+
+    else:
+        # this creates a Kudry spectrum using LUT wind speed, direction
+        # and fetch
+        # the non-equilibrium part of the spectrum comes from an Elfouhaily
+        # spectrum
+
+        Bm, B_neq, B_w, B_pc = swave_spectra.Kudry_spec_polar(
+            wn[&quot;k&quot;], 
+            wn[&quot;phi&quot;], 
+            nwnd_local, 
+            fetch, 
+            rwnd_dir, 
+            k_cut=k_l
+        )
+
+        B = Bm * 1.0
+        k_p = swave_spectra.spec_peak(nwnd_local, fetch)
+
+    S = np.where(B &gt; 0, wn[&quot;k&quot;] ** -4 * B, 0)
+
+    # S_q is only set (non-None) for the WW3 branch; callers should fall back
+    # to S when S_q is None (i.e. q is computed the regular way)
+    S_q = np.where(B_q &gt; 0, wn[&quot;k&quot;] ** -4 * B_q, 0) if B_q is not None else None
+
+    # wsplt.plot_polar_spec(B_lw, wn[&#x27;k&#x27;], wn[&#x27;phi&#x27;], rad_lims=(0,2), vmin=0, vmax=0.0035, k_l=k_p, style=None, title=&#x27;long-wave curvature spectrum (wavenumber, trig)&#x27;)
+    # wsplt.plot_polar_spec(B_sw, wn[&#x27;k&#x27;], wn[&#x27;phi&#x27;], rad_lims=(0,1250), vmin=0, vmax=0.01, style=None, title=&#x27;short-wave curvature spectrum (wavenumber, trig)&#x27;)
+    # wsplt.plot_polar_spec(B, wn[&#x27;k&#x27;], wn[&#x27;phi&#x27;], rad_lims=(0,1250), vmin=0, vmax=0.01, style=None, title=&#x27;merged curvature spectrum (wavenumber, trig)&#x27;)
+    # wsplt.plot_polar_spec(np.log10(S), wn[&#x27;k&#x27;], wn[&#x27;phi&#x27;], title=&#x27;merged wave spectrum (wavenumber, trig)&#x27;)
+    # wsplt.plot_wavenumber_spectra(S, wn[&#x27;k&#x27;], wn[&#x27;phi&#x27;],k_p=k_p)
+    # wsplt.plot_wave_breaking(S,  wn[&#x27;k&#x27;], wn[&#x27;phi&#x27;], nwnd_local)
+    # wsplt.plot_merged_spec(B,B_lw,B_sw,k_p,wn[&#x27;k&#x27;], wn[&#x27;phi&#x27;])
+
+    return B, S, S_q, k_p</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

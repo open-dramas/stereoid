@@ -532,6 +532,27 @@ def backscatter_Doppler_monoeq(S, k_x, k_y, dks, phi_w, obs_geo_me_angles, obs_g
 # this breaks up the griddata interpolator to get indices
 # got this from: https://stackoverflow.com/questions/20915502/speedup-scipy-griddata-for-multiple-interpolations-between-two-irregular-grids
 def interp_weights(xy, uv,d=2):
+    """Compute barycentric weights for repeated linear interpolation.
+
+    Parameters
+    ----------
+    xy : numpy.ndarray
+        Source points, shape ``(n_points, d)``.
+    uv : numpy.ndarray
+        Target points, shape ``(n_targets, d)``.
+    d : int, default=2
+        Number of dimensions.
+
+    Returns
+    -------
+    vertices : numpy.ndarray
+        Indices of the source points enclosing each target.
+    weights : numpy.ndarray
+        Barycentric weights of those vertices.
+
+    This is the triangulation step of ``scipy.interpolate.griddata``, split out
+    so the result can be reused for many fields on the same grids.
+    """
     tri = Delaunay(xy)
     simplex = tri.find_simplex(uv)
     vertices = np.take(tri.simplices, simplex, axis=0)
@@ -541,6 +562,23 @@ def interp_weights(xy, uv,d=2):
     return vertices, np.hstack((bary, 1 - bary.sum(axis=1, keepdims=True)))
 
 def interpolate(values, vtx, wts):
+    """Interpolate values with precomputed barycentric weights.
+
+    Parameters
+    ----------
+    values : numpy.ndarray
+        Flattened values at the source points.
+    vtx : numpy.ndarray
+        Vertex indices from ``interp_weights``.
+    wts : numpy.ndarray
+        Weights from ``interp_weights``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Interpolated values at the target points; targets outside the convex
+        hull of the source points are not valid.
+    """
     return np.einsum('nj,nj->n', np.take(values, vtx), wts)
 
 

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SWAN2Cartesian · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.waves.spectral_conversions">stereoid.oceans.waves.spectral_conversions</a></p>
+<h1><span class="kind">function</span> SWAN2Cartesian</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def SWAN2Cartesian(E, f_s, phi_s, kx, ky, dks)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/waves/spectral_conversions.py#L13"><code>stereoid/oceans/waves/spectral_conversions.py</code></a>, line 13</p>
+<section class="docstring">
+<p>Convert a SWAN frequency-direction spectrum to a Cartesian wavenumber spectrum.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">E</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>SWAN spectrum in m^2/Hz/deg on <code>(frequency, direction)</code>.</p></dd>
+<dt><span class="pname">f_s</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Frequency axis in hertz.</p></dd>
+<dt><span class="pname">phi_s</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Direction axis in degrees.</p></dd>
+<dt><span class="pname">kx, ky</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Target 2-D cross- and along-track wavenumber grids in rad/m.</p></dd>
+<dt><span class="pname">dks</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Grid-cell area of the target grid in (rad/m)^2.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">numpy.ndarray</span></dt>
+<dd><p>Wavenumber spectrum on <code>kx</code>, <code>ky</code>, zero outside the SWAN support and at <code>k = 0</code>.</p></dd>
+</dl>
+<p>Wavenumbers follow from the deep-water dispersion relation. The spectrum is interpolated to the Cartesian grid and rescaled by the Jacobian so that the total energy is conserved.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.waves.spectral_conversions.SWAN2Cartesian.html"><code>SWAN2Cartesian</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def SWAN2Cartesian( E, f_s, phi_s, kx, ky, dks ):
+    &quot;&quot;&quot;Convert a SWAN frequency-direction spectrum to a Cartesian wavenumber spectrum.
+
+    Parameters
+    ----------
+    E : numpy.ndarray
+        SWAN spectrum in m^2/Hz/deg on ``(frequency, direction)``.
+    f_s : numpy.ndarray
+        Frequency axis in hertz.
+    phi_s : numpy.ndarray
+        Direction axis in degrees.
+    kx, ky : numpy.ndarray
+        Target 2-D cross- and along-track wavenumber grids in rad/m.
+    dks : numpy.ndarray
+        Grid-cell area of the target grid in (rad/m)^2.
+
+    Returns
+    -------
+    numpy.ndarray
+        Wavenumber spectrum on ``kx``, ``ky``, zero outside the SWAN support
+        and at ``k = 0``.
+
+    Wavenumbers follow from the deep-water dispersion relation. The spectrum
+    is interpolated to the Cartesian grid and rescaled by the Jacobian so that
+    the total energy is conserved.
+    &quot;&quot;&quot;
+    # E [m^2/Hz/deg]: two-dimensional wave spectrum from SWAN (in polar coordinates
+    # f [Hz]: one-dimensional frequency (as output from SWAN)
+    # phi [deg]: one-dimensional direction (as output from SWAN)
+    # kx [rad/m]: two-dimensional cross-track wave number
+    # ky [rad/m]: two-dimensional along-track wave number
+    # grid cell size [(rad/m)^2]: two-dimensional grid cell size
+
+    # to radians
+    dphi = np.absolute( phi_s[ 1 ] - phi_s[ 0 ] )
+    phi_s = np.deg2rad( phi_s )
+
+    # compute wave numbers
+    g = 9.81
+    omega_s = 2 * np.pi * f_s
+    k_s = omega_s ** 2 / g
+    kx_s = np.outer( k_s, np.cos( phi_s ) )
+    ky_s = np.outer( k_s, np.sin( phi_s ) )
+
+    # df
+    df = np.reshape( np.gradient( f_s ), [ len( f_s ), 1 ] )
+    df = np.outer( df, np.ones( (len( phi_s ), 1) ) )
+
+    # regridding to Cartesian
+    E_int = griddata( (kx_s.ravel(), ky_s.ravel()), E.ravel(), (kx.ravel(), ky.ravel()) )
+    E_int = np.reshape( E_int, (kx.shape) )
+
+    # rescaling (the wave height, i.e. spectral energy, should be the same)
+    k = np.sqrt( kx ** 2 + ky ** 2 )
+    I = np.logical_and( E_int == E_int, k != 0 )
+    sc = 1 / (2 * k) * np.sqrt( g / k ) * 180 / np.pi / (2 * np.pi)
+    S = np.where( I, E_int * sc, 0 )
+
+    return S</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

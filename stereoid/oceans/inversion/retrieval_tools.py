@@ -768,6 +768,37 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None):
     return tsc[:,:,0], tsc[:,:,1]
 
 def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.0):
+    """Decompose companion NRCS into Bragg, scalar and cross-polar components.
+
+    Parameters
+    ----------
+    nrcs : numpy.ndarray
+        Observed NRCS on ``(az, grg, sat, pol)``.
+    cov : numpy.ndarray
+        Cross-correlation between receive channels on ``(az, grg, sat)``.
+    inc : numpy.ndarray
+        Incidence angle in radians.
+    par : drama.io.cfg.ConfigFile
+        Settings providing ``mission_config_file``, ``dau`` and ``ascending``.
+    rho_a, rho_b : float, default=1.0
+        Correlation coefficient of the Bragg term for companions A and B.
+    f_a, f_b : float, default=1.0
+        Additional scaling of the Bragg polarization ratio for each companion.
+
+    Returns
+    -------
+    nrcs_MM_r : numpy.ndarray
+        Regular (Bragg) component, last axis ``(HA, HB)``.
+    nrcs_s : numpy.ndarray
+        Scalar (non-Bragg) component.
+    nrcs_Mm : numpy.ndarray
+        Cross-polar component.
+
+    For each companion a 3x3 linear system relating the components to the two
+    NRCS channels and their cross-correlation is built from the polarization
+    rotation angle and solved by non-negative least squares. Pixels with any
+    negative component are set to NaN.
+    """
     mission_cfg     = getattr(par,'mission_config_file')
     dau             = getattr(par,'dau')
     polgeo_a        = CompanionPolarizations(mission_cfg, -dau/7.4e3)
@@ -843,6 +874,39 @@ def iwa_to_fetch(u10, iwa):
     return X / k_0
 
 def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
+    """Estimate the wave Doppler from the two companion receive polarizations.
+
+    Parameters
+    ----------
+    dop : numpy.ndarray
+        Observed Doppler on ``(az, grg, sat, pol)``.
+    nrcs : numpy.ndarray
+        Observed NRCS on ``(az, grg, sat, pol)``.
+    nrcs_s : numpy.ndarray
+        Scalar (non-Bragg) NRCS component per companion, last axis
+        ``(HA, HB)``.
+    nrcs_Mm : numpy.ndarray
+        Cross-polar NRCS component per companion.
+    iwa : numpy.ndarray
+        Inverse wave age.
+    u10 : numpy.ndarray
+        Wind speed in metres per second.
+    inc : numpy.ndarray
+        Incidence angle in radians.
+    par : drama.io.cfg.ConfigFile
+        Settings providing ``mission_config_file``, ``dau``, ``ascending`` and
+        ``dop_lut_file``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Wave Doppler for each companion, last axis ``(HA, HB)``.
+
+    The Doppler difference between the ``m`` and ``M`` channels is scaled by
+    the scattering-component fractions from ``pol_decomposition_nrcs`` and by
+    Doppler ratios ``k_r`` and ``k_s`` from the Doppler LUT. Fetch is derived
+    from the inverse wave age, and LUT coordinates are clipped to its range.
+    """
     # Estimate the wave-Doppler using both pol channels
     
     mission_cfg     = getattr(par,'mission_config_file')

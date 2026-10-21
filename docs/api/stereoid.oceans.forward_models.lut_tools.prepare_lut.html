@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>prepare_lut · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.lut_tools">stereoid.oceans.forward_models.lut_tools</a></p>
+<h1><span class="kind">function</span> prepare_lut</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def prepare_lut(lut_in, par)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/lut_tools.py#L9"><code>stereoid/oceans/forward_models/lut_tools.py</code></a>, line 9</p>
+<section class="docstring">
+<p>Interpolate a polar wind GMF onto a Cartesian wind-vector grid.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">lut_in</span> <span class="type">xarray.Dataset</span></dt>
+<dd><p>GMF with wind direction, wind speed, incidence, inverse wave age, satellite, and polarization coordinates.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Inversion configuration supplying Cartesian wind and axis step sizes.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset</span></dt>
+<dd><p>Interpolated GMF indexed by Cartesian wind components, incidence, inverse wave age, satellite, and polarization.</p></dd>
+</dl>
+<p>Each lookup variable is transformed from polar wind coordinates, then the transformed data are assembled into one dataset for retrieval.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.forward_models.lut_tools.prepare_lut.html"><code>prepare_lut</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.lut_tools.lut_pol2cart.html"><code>stereoid.oceans.forward_models.lut_tools.lut_pol2cart</code></a><span class="sum">Transform a polar wind LUT to Cartesian coordinates and resample its axes.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def prepare_lut(lut_in, par):
+    &quot;&quot;&quot;Interpolate a polar wind GMF onto a Cartesian wind-vector grid.
+
+    Parameters
+    ----------
+    lut_in : xarray.Dataset
+        GMF with wind direction, wind speed, incidence, inverse wave age,
+        satellite, and polarization coordinates.
+    par : drama.io.cfg.ConfigFile
+        Inversion configuration supplying Cartesian wind and axis step sizes.
+
+    Returns
+    -------
+    xarray.Dataset
+        Interpolated GMF indexed by Cartesian wind components, incidence,
+        inverse wave age, satellite, and polarization.
+
+    Each lookup variable is transformed from polar wind coordinates, then the
+    transformed data are assembled into one dataset for retrieval.
+    &quot;&quot;&quot;
+
+    wind_dir    = lut_in[&#x27;wind_direction&#x27;].values
+    wind_speed  = lut_in[&#x27;wind_norm&#x27;].values
+    incidence   = lut_in[&#x27;incidence&#x27;].values
+    iwa         = lut_in[&#x27;iwa&#x27;].values
+    uv_step     = getattr(par,&#x27;duv&#x27;, 0.25)
+    inc_step    = getattr(par,&#x27;dinc&#x27;, 0.5)
+    iwa_step    = getattr(par,&#x27;diwa&#x27;, 0.05)
+    lut_interp  = xr.Dataset()
+
+    input_dims = (
+        &quot;sat&quot;,
+        &quot;pol&quot;,
+        &quot;iwa&quot;,
+        &quot;incidence&quot;,
+        &quot;wind_direction&quot;,
+        &quot;wind_norm&quot;,
+    )
+
+    # Make sure everything is in the expected order
+    lut_in = lut_in.transpose(*input_dims)
+
+    for var_name in lut_in.data_vars:
+
+        # Convert to numpy 
+        var_np = lut_in[var_name].values
+
+        # Polar -&gt; Cartesian transform
+        var_crt, wind_u, wind_v, inc_new, iwa_new = lut_pol2cart(
+            var_np, 
+            wind_dir=wind_dir, 
+            wind_speed=wind_speed, 
+            incidence=incidence,
+            iwa=iwa, 
+            uv_step=uv_step, 
+            inc_step=inc_step, 
+            iwa_step=iwa_step)
+
+        # Build xarray variable
+        if var_name == &#x27;cov_r&#x27;:
+            output_dims = (
+                &quot;sat&quot;,
+                &quot;iwa&quot;,
+                &quot;incidence&quot;,
+                &quot;w_v&quot;,
+                &quot;w_u&quot;,
+            )
+            var_name = &#x27;cov&#x27;
+            var_da = xr.DataArray(
+                data = var_crt,
+                dims = output_dims,
+                coords = {
+                    &quot;sat&quot;: lut_in[&#x27;sat&#x27;].values,
+                    &quot;iwa&quot;: iwa_new,
+                    &quot;incidence&quot;: inc_new,
+                    &quot;w_u&quot;: wind_u,
+                    &quot;w_v&quot;: wind_v,
+                },
+                name = var_name,
+            )
+        else:
+            output_dims = (
+                &quot;sat&quot;,
+                &quot;pol&quot;,
+                &quot;iwa&quot;,
+                &quot;incidence&quot;,
+                &quot;w_v&quot;,
+                &quot;w_u&quot;,
+            )
+            var_da = xr.DataArray(
+            data = var_crt,
+            dims = output_dims,
+            coords = {
+                &quot;sat&quot;: lut_in[&#x27;sat&#x27;].values,
+                &quot;pol&quot;: lut_in[&#x27;pol&#x27;].values,
+                &quot;iwa&quot;: iwa_new,
+                &quot;incidence&quot;: inc_new,
+                &quot;w_u&quot;: wind_u,
+                &quot;w_v&quot;: wind_v,
+            },
+            name = var_name,
+        )
+
+        lut_interp[var_name] = var_da
+
+    order       = [&#x27;w_v&#x27;,&#x27;w_u&#x27;,&#x27;incidence&#x27;,&#x27;iwa&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;]
+    lut_interp  = lut_interp.transpose(*order)
+    
+    return lut_interp</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>
