@@ -10,9 +10,14 @@ imports (and no data) are needed.
 Usage
 -----
     python docs/build_manual.py
+    python docs/build_manual.py --wiki ../stereoid.wiki
 
-Output is written next to this script: ``index.html``, one ``.html`` file per
-guide page, ``api/`` for the function reference, and ``assets/``.
+The first form writes the HTML manual next to this script: ``index.html``,
+one ``.html`` file per guide page, ``api/`` for the function reference, and
+``assets/``. The second writes GitLab wiki Markdown into a clone of the
+project wiki (``home.md``, the guide pages, ``API.md``, ``API/`` and
+``_sidebar.md``); commit and push that clone to publish. Pages under ``API/``
+are regenerated on each run; other wiki pages are left untouched.
 """
 
 import ast
@@ -543,25 +548,38 @@ def split_sections(doc):
     return [(t, l) for t, l in sections if t or any(x.strip() for x in l)]
 
 
-def render_text_block(lines, linker):
-    """Paragraphs, preserving indented/literal blocks."""
+def text_blocks(lines):
+    """Split docstring text into ("p" | "pre" | "ul", content) blocks."""
     text = "\n".join(lines).strip("\n")
     if not text.strip():
-        return ""
+        return []
     out = []
     for block in re.split(r"\n\s*\n", text):
         blines = block.splitlines()
         if block.lstrip().startswith(">>>") or all(
             l.startswith(("    ", "\t")) for l in blines if l.strip()
         ) and len(blines) > 1:
-            out.append(f"<pre>{esc(_dedent(blines))}</pre>")
+            out.append(("pre", _dedent(blines)))
         elif all(re.match(r"\s*([-*]|\d+[.)])\s+", l) for l in blines if l.strip()):
             items = [re.sub(r"\s*([-*]|\d+[.)])\s+", "", l, count=1) for l in blines if l.strip()]
-            out.append("<ul>" + "".join(f"<li>{rst_inline(x, linker)}</li>" for x in items) + "</ul>")
+            out.append(("ul", items))
         elif re.search(r"\$|\\[a-zA-Z]+|^\s*\S+\s*=", block, re.M) and len(blines) > 1:
-            out.append(f"<pre>{esc(_dedent(blines))}</pre>")
+            out.append(("pre", _dedent(blines)))
         else:
-            out.append(f"<p>{rst_inline(' '.join(l.strip() for l in blines), linker)}</p>")
+            out.append(("p", " ".join(l.strip() for l in blines)))
+    return out
+
+
+def render_text_block(lines, linker):
+    """Paragraphs, preserving indented/literal blocks."""
+    out = []
+    for kind, content in text_blocks(lines):
+        if kind == "pre":
+            out.append(f"<pre>{esc(content)}</pre>")
+        elif kind == "ul":
+            out.append("<ul>" + "".join(f"<li>{rst_inline(x, linker)}</li>" for x in content) + "</ul>")
+        else:
+            out.append(f"<p>{rst_inline(content, linker)}</p>")
     return "\n".join(out)
 
 
@@ -570,10 +588,14 @@ def _dedent(lines):
     return "\n".join(l[ind:] for l in lines)
 
 
-def rst_inline(text, linker):
+def rst_to_md(text):
+    """Convert reST inline literals and roles to Markdown code spans."""
     text = re.sub(r"``([^`]+)``", r"`\1`", text)
-    text = re.sub(r":\w+:`~?([^`]+)`", r"`\1`", text)
-    return inline_md(text, linker)
+    return re.sub(r":\w+:`~?([^`]+)`", r"`\1`", text)
+
+
+def rst_inline(text, linker):
+    return inline_md(rst_to_md(text), linker)
 
 
 def _split_trailing_prose(lines, base):
@@ -596,12 +618,15 @@ def _split_trailing_prose(lines, base):
     return lines, []
 
 
-def render_fields(lines, linker):
-    """Render ``name : type`` entries with indented descriptions."""
+def parse_fields(lines):
+    """Parse ``name : type`` entries with indented descriptions.
+
+    Returns ``(entries, prose)`` where each entry is ``[name, type, desc_lines]``
+    and ``prose`` holds any free text that follows the entries.
+    """
     entries = []
     base = min((len(l) - len(l.lstrip()) for l in lines if l.strip()), default=0)
     lines, prose = _split_trailing_prose(lines, base)
-    tail = render_text_block(prose, linker) if prose else ""
     for line in lines:
         if not line.strip():
             if entries:
@@ -630,6 +655,13 @@ def render_fields(lines, linker):
             if not entries:
                 entries.append(["", "", []])
             entries[-1][2].append(line.strip())
+    return entries, prose
+
+
+def render_fields(lines, linker):
+    """Render ``name : type`` entries with indented descriptions."""
+    entries, prose = parse_fields(lines)
+    tail = render_text_block(prose, linker) if prose else ""
     if not entries:
         return tail
     out = ['<dl class="fields">']
@@ -956,10 +988,337 @@ def write(path, text):
         f.write(text)
 
 
+# --------------------------------------------------------------------------
+# GitLab wiki output (Markdown)
+# --------------------------------------------------------------------------
+
+# Wiki page names for the guide pages; GitLab shows hyphens as spaces.
+WIKI_GUIDE_NAMES = {
+    "index.md": "home",
+    "running.md": "Running-Stereoid",
+    "forward-model.md": "Forward-Model",
+    "inversion.md": "Inversion",
+    "configuration.md": "Configuration",
+    "function-reference.md": "Function-Reference",
+}
+WIKI_API = "API"
+
+
+def default_repo_url():
+    """Repository web URL from ``pyproject.toml``."""
+    try:
+        with open(os.path.join(REPO_DIR, "pyproject.toml"), encoding="utf-8") as f:
+            m = re.search(r'^Repository\s*=\s*"([^"]+)"', f.read(), re.M)
+        return m.group(1).removesuffix(".git") if m else ""
+    except OSError:
+        return ""
+
+
+def wiki_page(sym):
+    """Wiki path of a symbol page, e.g. ``API/stereoid/cli/run_harmony_fwd``.
+
+    Constructors are documented on their class page.
+    """
+    if sym.kind == "method" and sym.name == "__init__":
+        sym = sym.cls
+    return "/".join([WIKI_API] + sym.module.name.split(".") + sym.qualname.split("."))
+
+
+def wiki_module_page(modname):
+    return "/".join([WIKI_API] + modname.split("."))
+
+
+def md_escape(text):
+    return text.replace("<", "&lt;").replace(">", "&gt;").replace("|", "\\|")
+
+
+def md_inline(text, linker):
+    """Docstring/guide text to GitLab Markdown, linking known code names."""
+    text = rst_to_md(text)
+    out = []
+    pos = 0
+    for m in re.finditer(r"`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)", text):
+        out.append(md_escape(text[pos:m.start()]))
+        if m.group(1) is not None:
+            href = linker(m.group(1)) if linker else None
+            out.append(f"[`{m.group(1)}`]({href})" if href else m.group(0))
+        else:
+            out.append(m.group(0))
+        pos = m.end()
+    out.append(md_escape(text[pos:]))
+    return "".join(out)
+
+
+def md_blocks(lines, linker, indent=""):
+    out = []
+    for kind, content in text_blocks(lines):
+        if kind == "pre":
+            out.append(f"{indent}```\n" + "\n".join(indent + l for l in content.splitlines()) + f"\n{indent}```")
+        elif kind == "ul":
+            out.append("\n".join(f"{indent}- {md_inline(x, linker)}" for x in content))
+        else:
+            out.append(indent + md_inline(content, linker))
+    return out
+
+
+def md_docstring(doc, linker):
+    if not doc:
+        return "*No docstring is available for this function.*"
+    out = []
+    for title, lines in split_sections(rst_fields_to_numpy(doc)):
+        if title:
+            out.append(f"#### {title.title()}")
+            if title.lower() in FIELD_SECTIONS:
+                entries, prose = parse_fields(lines)
+                items = []
+                for name, typ, desc in entries:
+                    head = f"**{name.replace('*', chr(92) + '*')}**" if name else ""
+                    if typ:
+                        head += f" ({md_inline(typ, linker)})"
+                    blocks = md_blocks(desc, linker, indent="  ") if any(d.strip() for d in desc) else []
+                    if blocks and head:
+                        items.append(f"- {head}: {blocks[0].lstrip()}" + "".join("\n\n" + b for b in blocks[1:]))
+                    else:
+                        items.append(f"- {head or blocks[0].lstrip()}")
+                if items:
+                    out.append("\n".join(items))
+                out += md_blocks(prose, linker)
+                continue
+        out += md_blocks(lines, linker)
+    return "\n\n".join(out)
+
+
+def make_wiki_linker(used):
+    html_linker = make_linker(used, "")
+    by_page = {s.page: s for s in used.values()}
+
+    def linker(code):
+        page = html_linker(code)
+        return "/" + wiki_page(by_page[page]) if page else None
+    return linker
+
+
+def wiki_tags(sym):
+    return " · ".join(title for key, title, _ in WORKFLOWS if key in sym.workflows)
+
+
+def wiki_link(sym, label=None):
+    return f"[`{label or sym.qualname}`](/{wiki_page(sym)})"
+
+
+def render_wiki_symbol(sym, used, linker, source_url):
+    lineno = sym.node.lineno
+    end = getattr(sym.node, "end_lineno", lineno)
+    crumbs = [f"[API](/{WIKI_API})", f"[{sym.module.name}](/{wiki_module_page(sym.module.name)})"]
+    if sym.cls is not None and sym.cls.id in used:
+        crumbs.append(wiki_link(sym.cls, sym.cls.name))
+    out = [" / ".join(crumbs)]
+    out.append(f"*{sym.kind}* · **Workflows:** {wiki_tags(sym)}")
+    out.append(f"```python\n{signature(sym)}\n```")
+    loc = f"`{sym.module.relpath}`, line {lineno}"
+    out.append(f"Defined in [{loc}]({source_url(sym.module.relpath, lineno)})" if source_url else f"Defined in {loc}")
+    out.append(md_docstring(sym.docstring, linker))
+
+    if sym.kind == "class":
+        methods = sym.module.classes[sym.name]
+        init = methods.get("__init__")
+        own_doc = ast.get_docstring(sym.node)
+        if init is not None and own_doc and ast.get_docstring(init.node):
+            out.append("## Constructor")
+            out.append(md_docstring(ast.get_docstring(init.node), linker))
+        rows = [
+            f"| {wiki_link(m, mname)} | {md_inline(m.summary, linker)} |"
+            for mname, m in methods.items() if m.id in used and mname != "__init__"
+        ]
+        if rows:
+            out.append("## Methods used in these workflows")
+            out.append("| Method | Summary |\n| --- | --- |\n" + "\n".join(rows))
+
+    paths = []
+    for key, title, _ in WORKFLOWS:
+        if key in sym.path and len(sym.path[key]) > 1:
+            chain = " → ".join(
+                wiki_link(used[s], used[s].cls.name if used[s].name == "__init__" else used[s].name)
+                for s in sym.path[key]
+            )
+            paths.append(f"- **{title}:** {chain}")
+    if paths:
+        out.append("## Call path")
+        out.append("Shortest route from the workflow entry point to this function.")
+        out.append("\n".join(paths))
+
+    def listing(items):
+        items = sorted(items, key=lambda s: (s.module.name, s.qualname))
+        return "\n".join(
+            f"- {wiki_link(s, f'{s.module.name}.{s.qualname}')}"
+            + (f" — {md_inline(s.summary, linker)}" if s.summary else "")
+            for s in items
+        )
+
+    calls = [c for c in sym.calls if not (c.kind == "method" and c.name == "__init__")]
+    if calls:
+        out.append("## Calls")
+        out.append(listing(calls))
+    if sym.called_by:
+        out.append("## Called by")
+        out.append(listing(sym.called_by))
+
+    src = "\n".join(sym.module.lines[lineno - 1 - len(sym.node.decorator_list): end])
+    fence = "````" if "```" in src else "```"
+    out.append(f"<details><summary>Show source</summary>\n\n{fence}python\n{src}\n{fence}\n\n</details>")
+    return "\n\n".join(out) + "\n"
+
+
+def _wiki_table(syms, linker):
+    rows = ["| Name | Summary | Workflows |", "| --- | --- | --- |"]
+    for s in syms:
+        kind = "" if s.kind == "function" else f"*{s.kind}* "
+        rows.append(f"| {kind}{wiki_link(s)} | {md_inline(s.summary, linker)} | {wiki_tags(s)} |")
+    return "\n".join(rows)
+
+
+def _wiki_listed(used):
+    return [s for s in used.values() if not (s.kind == "method" and s.name.startswith("__"))]
+
+
+def render_wiki_api_index(used, linker):
+    by_mod = defaultdict(list)
+    for s in _wiki_listed(used):
+        by_mod[s.module.name].append(s)
+    out = [
+        "Every function, class and method reachable from the forward-model and inversion "
+        "entry points has its own page, generated from its docstring.",
+    ]
+    for key, title, roots in WORKFLOWS:
+        n = sum(key in s.workflows for s in used.values())
+        links = ", ".join(wiki_link(used[r], used[r].name) for r in roots if r in used)
+        out.append(f"- **{title}:** {n} entries, starting at {links}")
+    for modname in sorted(by_mod):
+        syms = sorted(by_mod[modname], key=lambda s: s.node.lineno)
+        out.append(f"## [{modname}](/{wiki_module_page(modname)})")
+        out.append(_wiki_table(syms, linker))
+    return "\n\n".join(out) + "\n"
+
+
+def render_wiki_module(modname, syms, linker, source_url, relpath):
+    out = [f"[API](/{WIKI_API}) / `{modname}`"]
+    if source_url:
+        out.append(f"Source: [`{relpath}`]({source_url(relpath)})")
+    out.append(_wiki_table(sorted(syms, key=lambda s: s.node.lineno), linker))
+    return "\n\n".join(out) + "\n"
+
+
+def make_wiki_guide_link_fixer(repo_url, ref):
+    def fix(href):
+        if href.startswith(("http://", "https://", "#", "mailto:", "/")):
+            return href
+        path, _, frag = href.partition("#")
+        frag = "#" + frag if frag else ""
+        if path in WIKI_GUIDE_NAMES:
+            return f"/{WIKI_GUIDE_NAMES[path]}{frag}"
+        target = os.path.normpath(os.path.join(DOCS_DIR, path))
+        rel = os.path.relpath(target, REPO_DIR)
+        if repo_url and os.path.exists(target) and not rel.startswith(".."):
+            kind = "tree" if os.path.isdir(target) else "blob"
+            return f"{repo_url}/-/{kind}/{ref}/{rel.replace(os.sep, '/')}{frag}"
+        return href
+    return fix
+
+
+def render_wiki_guide(md, linker, fix_link):
+    """Rewrite links in a guide page and link code names to API pages."""
+    out = []
+    in_fence = False
+    pattern = re.compile(r"`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)")
+    for line in md.splitlines():
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+            out.append(line)
+            continue
+        if in_fence:
+            out.append(line)
+            continue
+
+        def sub(m):
+            if m.group(1) is not None:
+                href = linker(m.group(1))
+                return f"[`{m.group(1)}`]({href})" if href else m.group(0)
+            return f"[{m.group(2)}]({fix_link(m.group(3))})"
+        out.append(pattern.sub(sub, line))
+    text = "\n".join(out)
+    # GitLab shows the page name as the title, so drop a leading H1.
+    return re.sub(r"\A# [^\n]*\n+", "", text)
+
+
+def build_wiki(used, wiki_dir, repo_url, ref):
+    linker = make_wiki_linker(used)
+    fix_link = make_wiki_guide_link_fixer(repo_url, ref)
+
+    def source_url(relpath, line=None):
+        if not repo_url:
+            return None
+        return f"{repo_url}/-/blob/{ref}/{relpath}" + (f"#L{line}" if line else "")
+
+    api_root = os.path.join(wiki_dir, WIKI_API)
+    if os.path.isdir(api_root):
+        shutil.rmtree(api_root)
+
+    n_pages = 0
+    by_mod = defaultdict(list)
+    for sym in used.values():
+        if sym.kind == "method" and sym.name == "__init__":
+            continue
+        write(os.path.join(wiki_dir, wiki_page(sym) + ".md"),
+              render_wiki_symbol(sym, used, linker, source_url))
+        n_pages += 1
+    for s in _wiki_listed(used):
+        by_mod[s.module.name].append(s)
+    for modname, syms in by_mod.items():
+        write(os.path.join(wiki_dir, wiki_module_page(modname) + ".md"),
+              render_wiki_module(modname, syms, linker, source_url, syms[0].module.relpath))
+    write(os.path.join(wiki_dir, WIKI_API + ".md"), render_wiki_api_index(used, linker))
+
+    for md, name in WIKI_GUIDE_NAMES.items():
+        src = os.path.join(DOCS_DIR, md)
+        if not os.path.exists(src):
+            continue
+        with open(src, encoding="utf-8") as f:
+            text = render_wiki_guide(f.read(), linker, fix_link)
+        if md == "index.md":
+            text += "\n\n## Browse the API\n\n" + "\n".join(
+                f"- **{title}:** start at {wiki_link(used[roots[-1]], used[roots[-1]].name)} "
+                f"({sum(key in s.workflows for s in used.values())} documented functions)"
+                for key, title, roots in WORKFLOWS if roots[-1] in used
+            ) + f"\n- [All API pages](/{WIKI_API}), grouped by module\n"
+        write(os.path.join(wiki_dir, name + ".md"), text.rstrip("\n") + "\n")
+
+    sidebar = ["### Stereoid manual", ""]
+    sidebar += [f"- [{label}](/{WIKI_GUIDE_NAMES[md]})" for md, label in GUIDE_PAGES if md in WIKI_GUIDE_NAMES]
+    sidebar += [f"- [API pages](/{WIKI_API})", "", "### Entry points", ""]
+    sidebar += [f"- {wiki_link(used[r], used[r].name)}" for _, _, roots in WORKFLOWS for r in roots[-1:] if r in used]
+    write(os.path.join(wiki_dir, "_sidebar.md"), "\n".join(sidebar) + "\n")
+
+    print(f"Wrote {n_pages} API pages, {len(by_mod)} module pages and the guide to {wiki_dir}")
+
+
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Build the Stereoid user manual.")
+    parser.add_argument("--wiki", metavar="DIR",
+                        help="write GitLab wiki Markdown into DIR (a clone of the project wiki) "
+                             "instead of the HTML manual")
+    parser.add_argument("--repo-url", default=default_repo_url(),
+                        help="repository web URL used for source links (default: from pyproject.toml)")
+    parser.add_argument("--ref", default="master", help="branch or tag for source links (default: master)")
+    args = parser.parse_args()
+
     modules = discover_modules()
     used = build_graph(modules)
     by_id = used
+
+    if args.wiki:
+        build_wiki(used, os.path.abspath(args.wiki), args.repo_url.rstrip("/"), args.ref)
+        return
 
     if os.path.isdir(API_DIR):
         shutil.rmtree(API_DIR)
