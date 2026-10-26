@@ -18,7 +18,7 @@
   <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
 <main class="content">
 <p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.run_scenario">stereoid.oceans.run_scenario</a></p>
 <h1><span class="kind">function</span> run_inversion</h1>
@@ -139,10 +139,12 @@
     print(&#x27;Retrieve currents&#x27;)
     tsc_u, tsc_v = retrieval_tools.retrieve_tsc(l1, wave_dop, obs_geo, par)
 
-    # -- Correct stress-equivalent wind for currents
-    # Only do this if your input is U10, not U10s (if TSC subtracted from U10 at forward model input)
-    # wnd_u = wnd_u + tsc_u
-    # wnd_v = wnd_v + tsc_v
+    # -- Convert the retrieved stress-equivalent wind back to U10 (U10 = U10s + TSC)
+    # if that is what the forward-model scene provided
+    wind_is_u10s = getattr(par_fwd, &#x27;wind_is_u10s&#x27;, True)
+    if not wind_is_u10s:
+        wnd_u = wnd_u + tsc_u
+        wnd_v = wnd_v + tsc_v
 
     # -- Save output
     # Note some ouput fields are already set by retrieve_wind()
@@ -151,8 +153,6 @@
     l2_out[&#x27;wnd_v&#x27;] = wnd_v
     l2_out[&#x27;tsc_u&#x27;] = tsc_u
     l2_out[&#x27;tsc_v&#x27;] = tsc_v
-    # l2_out[&#x27;tsc_u_no_wnd&#x27;] = tsc_u_no_wnd
-    # l2_out[&#x27;tsc_v_no_wnd&#x27;] = tsc_v_no_wnd
     l2_out[&#x27;longitude&#x27;] = longitude
     l2_out[&#x27;latitude&#x27;] = latitude
     l2_out[&#x27;az&#x27;] = az
@@ -160,7 +160,8 @@
     l2_out[&#x27;scenario&#x27;] = getattr(par_fwd,&#x27;scenario&#x27;)
     l2_out[&#x27;spec_run&#x27;] = getattr(par_fwd,&#x27;spec_run&#x27;)
     l2_out[&#x27;phi_r&#x27;] = l1[&#x27;phi_r&#x27;].values
-    
+    l2_out[&#x27;wind_type&#x27;] = &#x27;U10S&#x27; if wind_is_u10s else &#x27;U10&#x27;
+
     write_tools.save_L2(l2_out, par)
     postprocessing.write_report_inv(par,par_fwd)</code></pre></details>
 </main>

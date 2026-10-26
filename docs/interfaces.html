@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interfaces · Stereoid Manual</title>
+<link rel="stylesheet" href="assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="index.html">Home</a></li><li><a href="running.html">Running Stereoid</a></li><li><a href="forward-model.html">Forward Model</a></li><li><a href="inversion.html">Inversion</a></li><li><a href="configuration.html">Configuration</a></li><li><a class="active" href="interfaces.html">Interfaces</a></li><li class="sub1"><a href="interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="interfaces-inversion.html">Inversion</a></li><li><a href="function-reference.html">Function Reference</a></li><li><a href="api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<h1 id="interfaces">Interfaces</h1>
+<p>These pages describe the data that goes into and comes out of each workflow: which files are read, which variables they must contain, the units and conventions the code assumes, and the layout of the products it writes.</p>
+<ul><li><a href="interfaces-forward-model.html">Forward model interfaces</a>: input scene, wave spectra, and radar-performance files; L1b and L1c products.</li><li><a href="interfaces-inversion.html">Inversion interfaces</a>: L1 products, prior scene, and GMF lookup tables; L2 product.</li></ul>
+<p>Everything is exchanged as NetCDF and read with <code>xarray</code>, except for the California MATLAB scene, SWAN ASCII spectra, and the radar-performance pickles. Configuration files use the <code>drama.io.cfg.ConfigFile</code> format described in <a href="configuration.html">Configuration</a>.</p>
+<h2 id="run-directory">Run directory</h2>
+<p>Both workflows share one run directory, <code>&lt;main_path&gt;/RESULTS/&lt;run_name&gt;</code> for the forward model and <code>&lt;fwd_model_dir&gt;/&lt;run_name&gt;</code> for the inversion. Point <code>fwd_model_dir</code> at <code>&lt;main_path&gt;/RESULTS</code> so they match.</p>
+<pre><code class="lang-text">&lt;run_name&gt;/
+├── cfg/
+│   ├── fwd_params.cfg          forward configuration used for the run
+│   └── mission_config.cfg      copy of the mission configuration
+├── input_scene/
+│   └── input_scene.nc          wind/current scene on the L1 grid
+├── intermediate/               noise-free L1b products (prefix nonoise_)
+├── L1b/                        L1b products with instrument noise
+├── L1c/                        SAR spectra, MACS and cut-off
+├── L2/                         retrieved wind and current
+├── swb_report_fwd_*.pdf
+└── swb_report_inv_*.pdf</code></pre>
+<p>Product file names end in a common pattern, <code>{scenario}_{spec_run}_{run_name}_{dau:03d}.nc</code>, where <code>dau</code> is the along-track companion separation in km. The inversion opens the first file in <code>L1b/</code> and <code>L1c/</code> with the expected prefix, so keep one set of products per run directory.</p>
+<h2 id="conventions-shared-by-all-products">Conventions shared by all products</h2>
+<h3 id="grid">Grid</h3>
+<p>Gridded fields are stored on <code>(az, grg)</code>:</p>
+<table><thead><tr><th>Coordinate</th><th>Meaning</th><th>Units</th></tr></thead><tbody><tr><td><code>az</code></td><td>Azimuth (along-track) position of the pixel</td><td>m</td></tr><tr><td><code>grg</code></td><td>Ground-range (cross-track) position of the pixel</td><td>m</td></tr><tr><td><code>latitude</code>, <code>longitude</code></td><td>Geographic position of each pixel, on <code>(az, grg)</code></td><td>degrees</td></tr></tbody></table>
+<p>For the <code>swath</code> scene reader, <code>az</code> and <code>grg</code> start at 0 at the first swath sample. For the other readers they are the crop window given by <code>sizeaz</code> and <code>sizer</code> in the rotated scene, sampled at <code>l1_resolution</code>.</p>
+<h3 id="vector-components">Vector components</h3>
+<p>Wind and current vectors are stored as components in the radar frame, not east/north:</p>
+<ul><li><code>*_u</code> is the component along increasing <code>grg</code> (ground range, away from the radar).</li><li><code>*_v</code> is the component along increasing <code>az</code> (azimuth).</li></ul>
+<p>Directions such as <code>wnd_dir</code> are <code>atan2(v, u)</code> in radians, measured from the <code>+grg</code> axis towards the <code>+az</code> axis. Geographic east/north components are rotated into this frame when the scene is read (see <a href="interfaces-forward-model.html#scene-file">Forward model interfaces</a>).</p>
+<h3 id="satellites-and-polarizations">Satellites and polarizations</h3>
+<table><thead><tr><th>Dimension</th><th>Values</th><th>Meaning</th></tr></thead><tbody><tr><td><code>sat</code></td><td><code>S1</code>, <code>HA</code>, <code>HB</code></td><td>Sentinel-1 (transmitter and monostatic receiver), the leading Harmony companion, and the trailing companion</td></tr><tr><td><code>pol</code></td><td><code>m</code>, <code>M</code></td><td>The minor (<code>m</code>) and major (<code>M</code>) polarization channels. For <code>S1</code> with <code>txpol = V</code>, <code>M</code> is VV and <code>m</code> is VH. For <code>HA</code>/<code>HB</code> they are the channels of the companion&#x27;s receive basis (<code>rxpolbase</code>, default <code>mM</code>)</td></tr></tbody></table>
+<h3 id="angles">Angles</h3>
+<table><thead><tr><th>Name</th><th>Dims</th><th>Meaning</th></tr></thead><tbody><tr><td><code>inc</code></td><td><code>(grg, sat)</code></td><td>Incidence angle of each receiver, radians</td></tr><tr><td><code>phi_s</code></td><td><code>(grg, sat)</code></td><td>Bistatic (squint) angle of the receiver, radians, right-handed: <code>HA</code>, looking backwards, is negative. Zero for <code>S1</code></td></tr><tr><td><code>phi_s_me</code></td><td><code>(grg, sat)</code></td><td>Squint angle of the monostatic-equivalent geometry, radians, right-handed</td></tr><tr><td><code>phi_r</code></td><td><code>(az, grg)</code></td><td>Orientation of the grid: azimuth angle of the Sentinel-1 ground-range vector, radians, right-handed, wrapped to [-π, π). For rotated scenes it is <code>-rot_angle</code></td></tr></tbody></table>
+<h3 id="units">Units</h3>
+<table><thead><tr><th>Quantity</th><th>Units</th></tr></thead><tbody><tr><td>NRCS and its standard deviation</td><td>linear (not dB)</td></tr><tr><td>Doppler</td><td>Hz</td></tr><tr><td>Wind, current</td><td>m/s</td></tr><tr><td>Wavenumbers <code>kx</code>, <code>ky</code></td><td>rad/m</td></tr><tr><td>Cut-off</td><td>m</td></tr></tbody></table>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#run-directory">Run directory</a></li><li class="lvl2"><a href="#conventions-shared-by-all-products">Conventions shared by all products</a></li><li class="lvl3"><a href="#grid">Grid</a></li><li class="lvl3"><a href="#vector-components">Vector components</a></li><li class="lvl3"><a href="#satellites-and-polarizations">Satellites and polarizations</a></li><li class="lvl3"><a href="#angles">Angles</a></li><li class="lvl3"><a href="#units">Units</a></li></ul></nav>
+</div>
+<script src="assets/search-index.js"></script>
+<script src="assets/manual.js"></script>
+</body>
+</html>

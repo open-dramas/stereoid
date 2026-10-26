@@ -11,7 +11,7 @@ The main forward settings are grouped here by purpose:
 | Paths | `main_path`, `mission_config_file`, `scene_file`, `spec_file` | Replace every placeholder with a path available to the run environment. |
 | Run/output | `run_name`, `l1_variables`, `noise`, `save_input_scene`, `save_intermediate_vars`, `save_report` | `l1_variables` controls which L1b/L1c products are generated. |
 | Mission | `mode`, `inc_near`, `txpol`, `rxpolbase`, `rx_cpc_name`, `rx_ipc_name` | Must match the mission configuration and performance data. |
-| Scene | `model_reader`, `scenario`, `sizeaz`, `sizer`, `rot_angle`, `l1_resolution` | Reader-specific options determine crop and track handling. |
+| Scene | `model_reader`, `scenario`, `sizeaz`, `sizer`, `rot_angle`, `l1_resolution`, `wind_is_u10s` | Reader-specific options determine crop and track handling. `wind_is_u10s` says whether the scene wind is U10S (default) or U10. |
 | Spectrum | `spec_model`, `spec_run`, `read_from_netcdf`, `swan_as_nc`, `lambda_min`, `lambda_max`, `n_k`, `fetch` | Select SWAN or WW3 and a compatible input representation. |
 | SAR spectra | `spec_samp`, `SAR_spectra_lambda_max`, `SAR_spectra_looks`, `SAR_spectra_noise`, `compress_icsm` | Finer sampling and full ICSM products can substantially increase runtime and storage. |
 

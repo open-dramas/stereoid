@@ -57,6 +57,7 @@ a.sym code { color: var(--accent); }
 .sidebar nav { padding-top: 20px; }
 .sidebar a { display: block; padding: 6px 10px; border-radius: 6px; color: var(--text); font-size: 15px; }
 .sidebar a:hover { background: var(--surface-2); text-decoration: none; }
+.sidebar li.sub1 a { padding-left: 24px; font-size: 14px; }
 .sidebar a.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .toc { padding-top: 24px; font-size: 13px; }
 .toc-title { margin: 0 0 6px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }

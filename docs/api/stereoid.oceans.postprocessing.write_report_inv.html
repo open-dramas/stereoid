@@ -18,7 +18,7 @@
   <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
 <main class="content">
 <p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.postprocessing">stereoid.oceans.postprocessing</a></p>
 <h1><span class="kind">function</span> write_report_inv</h1>
@@ -154,8 +154,15 @@
         rot_angle = model[&#x27;rot_angle&#x27;]
 
     # === Input scene and Estimated L2 ===
+    # The scene is stored as U10s; compare with the L2 wind in the same convention
+    wind_is_u10s = getattr(params_fwd, &#x27;wind_is_u10s&#x27;, True)
+    wind_label   = &#x27;U10s&#x27; if wind_is_u10s else &#x27;U10&#x27;
+    if not wind_is_u10s:
+        modelData[&#x27;wnd_u&#x27;] = modelData[&#x27;wnd_u&#x27;] + modelData[&#x27;tsc_u&#x27;]
+        modelData[&#x27;wnd_v&#x27;] = modelData[&#x27;wnd_v&#x27;] + modelData[&#x27;tsc_v&#x27;]
+
     # Title
-    elements.append(Paragraph(&quot;&lt;b&gt;U10s estimation&lt;/b&gt;&quot;, styles[&quot;Heading2&quot;]))
+    elements.append(Paragraph(f&quot;&lt;b&gt;{wind_label} estimation&lt;/b&gt;&quot;, styles[&quot;Heading2&quot;]))
 
     # Spatial extent of plots
     lat_range   = [modelData.latitude.values.min(),  modelData.latitude.values.max()]
@@ -171,7 +178,7 @@
 
     wnd_model_fig = gplt.geoquiver(modelData, u10s, decim=11, basedata=modelData, bvarname=&#x27;u10s&#x27;, sat=&#x27;S1&#x27;, figsize=figsize, 
         vmin=0, vmax=0.01, cmap=&quot;gray_r&quot;, bmin=0, bmax=15, bcmap=&#x27;cividis&#x27;, alpha=0.5, scale=300, widths=1, 
-        txt=&#x27;U10s input scene (m/s)&#x27;, db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor=&#x27;black&#x27;, base_is_same=True)
+        txt=f&#x27;{wind_label} input scene (m/s)&#x27;, db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor=&#x27;black&#x27;, base_is_same=True)
 
     
     l2Data = xr.open_dataset(l2Path)
@@ -196,7 +203,7 @@
     # Plot
     wnd_l2_fig = gplt.geoquiver(l2Data, u10s, decim=11, basedata=l2Data, bvarname=&#x27;u10s&#x27;, sat=&#x27;S1&#x27;, figsize=figsize, 
         vmin=0, vmax=0.01, cmap=&quot;gray_r&quot;, bmin=0, bmax=15, bcmap=&#x27;cividis&#x27;, alpha=0.5, scale=300, widths=1, 
-        txt=&#x27;U10s estimate (m/s)&#x27;, db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor=&#x27;black&#x27;, base_is_same=True)
+        txt=f&#x27;{wind_label} estimate (m/s)&#x27;, db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor=&#x27;black&#x27;, base_is_same=True)
 
     # Plot difference map
     wnd_err_u = l2Data.wnd_u - modelData.wnd_u
@@ -205,7 +212,7 @@
     l2Data[&quot;u10s_err&quot;] = ([&#x27;az&#x27;, &#x27;grg&#x27;], np.linalg.norm(u10s_err, axis=-1))
 
     wnd_err_fig = gplt.geoplot(l2Data, &quot;u10s_err&quot;, cmap=&#x27;Reds&#x27;, vmin=0, vmax=5, figsize=figsize,
-        lat_range=lat_range, lon_range=lon_range, basedata=None,txt=[&quot;U10s Error (m/s)&quot;])
+        lat_range=lat_range, lon_range=lon_range, basedata=None,txt=[f&quot;{wind_label} Error (m/s)&quot;])
 
     
     width = np.round(doc.width*0.32).astype(int)
@@ -259,15 +266,15 @@
     wind_mean_sim = np.nanmean(modelData[&quot;u10s&quot;].values)
     wind_mean_est = np.nanmean(l2Data[&quot;u10s&quot;].values)
     wind_rmse = np.sqrt(np.nanmean(np.power(l2Data[&quot;u10s_err&quot;],2)))
-    print(f&#x27;Mean U10s sim: {wind_mean_sim:.3f} m/s&#x27;)
-    print(f&#x27;Mean U10s est: {wind_mean_est:.3f} m/s&#x27;)
-    print(f&#x27;U10s RMSE:      {wind_rmse:.3f} m/s&#x27;)
+    print(f&#x27;Mean {wind_label} sim: {wind_mean_sim:.3f} m/s&#x27;)
+    print(f&#x27;Mean {wind_label} est: {wind_mean_est:.3f} m/s&#x27;)
+    print(f&#x27;{wind_label} RMSE:      {wind_rmse:.3f} m/s&#x27;)
                
     data_table = [
         [&quot;Parameter&quot;, &quot;Value&quot;],
-        [&quot;Mean U10s sim&quot;, f&quot;{wind_mean_sim:.3f}&quot;],
-        [&quot;Mean U10s est&quot;, f&quot;{wind_mean_est:.3f}&quot;],
-        [&quot;U10s RMSE&quot;, f&quot;{wind_rmse:.3f}&quot;],
+        [f&quot;Mean {wind_label} sim&quot;, f&quot;{wind_mean_sim:.3f}&quot;],
+        [f&quot;Mean {wind_label} est&quot;, f&quot;{wind_mean_est:.3f}&quot;],
+        [f&quot;{wind_label} RMSE&quot;, f&quot;{wind_rmse:.3f}&quot;],
     ]
     table = Table(data_table)
     table.setStyle(TableStyle([

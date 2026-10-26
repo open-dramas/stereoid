@@ -106,11 +106,7 @@ def read_scenario_California(matfile: str, smp_out = 1e3, rot_angle = 0):
                           [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
         wind_v = np.einsum("lk,ijk->ijl", rot_m, wind_v)
         tsc_v = np.einsum("lk,ijk->ijl", rot_m, tsc_v)
-        
-        # FIXME: temporary insertion
-        # PC: keeping this in for compatibility with previous runs. 
-        wind_v=wind_v+tsc_v
-    
+
     dic_out = {
         'tsc': tsc_v, 
         'wnd': wind_v, 

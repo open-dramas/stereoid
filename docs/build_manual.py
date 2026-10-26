@@ -46,14 +46,17 @@ WORKFLOWS = [
     ]),
 ]
 
-# Guide pages in navigation order: (markdown file, nav title)
+# Guide pages in navigation order: (markdown file, nav title, nesting level)
 GUIDE_PAGES = [
-    ("index.md", "Home"),
-    ("running.md", "Running Stereoid"),
-    ("forward-model.md", "Forward Model"),
-    ("inversion.md", "Inversion"),
-    ("configuration.md", "Configuration"),
-    ("function-reference.md", "Function Reference"),
+    ("index.md", "Home", 0),
+    ("running.md", "Running Stereoid", 0),
+    ("forward-model.md", "Forward Model", 0),
+    ("inversion.md", "Inversion", 0),
+    ("configuration.md", "Configuration", 0),
+    ("interfaces.md", "Interfaces", 0),
+    ("interfaces-forward-model.md", "Forward Model", 1),
+    ("interfaces-inversion.md", "Inversion", 1),
+    ("function-reference.md", "Function Reference", 0),
 ]
 
 # Directories whose modules are not part of the operational code paths.
@@ -471,10 +474,11 @@ def markdown_to_html(md, linker=None, link_fixer=None):
                 rows.append(cells(lines[i]))
                 i += 1
             t = ["<table><thead><tr>"]
-            t += [f"<th>{il(c)}</th>" for c in head]
+            cell = lambda c: il(c).replace("&lt;br&gt;", "<br>")
+            t += [f"<th>{cell(c)}</th>" for c in head]
             t.append("</tr></thead><tbody>")
             for r in rows:
-                t.append("<tr>" + "".join(f"<td>{il(c)}</td>" for c in r) + "</tr>")
+                t.append("<tr>" + "".join(f"<td>{cell(c)}</td>" for c in r) + "</tr>")
             t.append("</tbody></table>")
             out.append("".join(t))
             continue
@@ -771,10 +775,11 @@ def _arg(arg, default):
 
 def page(title, body, rel, nav_active="", toc=None, wide=False):
     nav = []
-    for md, label in GUIDE_PAGES:
+    for md, label, level in GUIDE_PAGES:
         href = rel + md.replace(".md", ".html")
         cls = ' class="active"' if md == nav_active else ""
-        nav.append(f'<li><a{cls} href="{href}">{esc(label)}</a></li>')
+        li_cls = f' class="sub{level}"' if level else ""
+        nav.append(f'<li{li_cls}><a{cls} href="{href}">{esc(label)}</a></li>')
     api_cls = ' class="active"' if nav_active == "api" else ""
     nav.append(f'<li><a{api_cls} href="{rel}api/index.html">API pages</a></li>')
     toc_html = ""
@@ -999,6 +1004,9 @@ WIKI_GUIDE_NAMES = {
     "forward-model.md": "Forward-Model",
     "inversion.md": "Inversion",
     "configuration.md": "Configuration",
+    "interfaces.md": "Interfaces",
+    "interfaces-forward-model.md": "Interfaces/Forward-Model",
+    "interfaces-inversion.md": "Interfaces/Inversion",
     "function-reference.md": "Function-Reference",
 }
 WIKI_API = "API"
@@ -1293,7 +1301,8 @@ def build_wiki(used, wiki_dir, repo_url, ref):
         write(os.path.join(wiki_dir, name + ".md"), text.rstrip("\n") + "\n")
 
     sidebar = ["### Stereoid manual", ""]
-    sidebar += [f"- [{label}](/{WIKI_GUIDE_NAMES[md]})" for md, label in GUIDE_PAGES if md in WIKI_GUIDE_NAMES]
+    sidebar += [f"{'  ' * level}- [{label}](/{WIKI_GUIDE_NAMES[md]})"
+                for md, label, level in GUIDE_PAGES if md in WIKI_GUIDE_NAMES]
     sidebar += [f"- [API pages](/{WIKI_API})", "", "### Entry points", ""]
     sidebar += [f"- {wiki_link(used[r], used[r].name)}" for _, _, roots in WORKFLOWS for r in roots[-1:] if r in used]
     write(os.path.join(wiki_dir, "_sidebar.md"), "\n".join(sidebar) + "\n")
@@ -1331,7 +1340,7 @@ def main():
     write(os.path.join(API_DIR, "index.html"), render_api_index(used, api_linker))
 
     guide_linker = make_linker(used, "api/")
-    for md, label in GUIDE_PAGES:
+    for md, label, _ in GUIDE_PAGES:
         src = os.path.join(DOCS_DIR, md)
         if not os.path.exists(src):
             continue
@@ -1339,8 +1348,9 @@ def main():
             body, headings = markdown_to_html(f.read(), guide_linker, fix_guide_link)
         if md == "index.md":
             body += _home_extra(used)
+        title = next((text for lvl, _, text in headings if lvl == 1), label)
         write(os.path.join(DOCS_DIR, md.replace(".md", ".html")),
-              page(label, body, "", nav_active=md, toc=headings))
+              page(title, body, "", nav_active=md, toc=headings))
 
     # Search index
     entries = [

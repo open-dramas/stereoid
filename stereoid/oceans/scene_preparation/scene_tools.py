@@ -41,6 +41,9 @@ def read_scene(par):
 
     The function computes norms of wind and current fields, computes gradients and
     anomalies, and optionally writes the input scene to the run directory.
+    The returned wind is the stress-equivalent wind U10s: when the
+    configuration sets ``wind_is_u10s = False`` the scene wind is taken as U10
+    and converted with U10s = U10 - TSC.
     """
 
     size_az         = getattr(par,'sizeaz')
@@ -78,7 +81,11 @@ def read_scene(par):
             model[f"{key}_v"] = model[key][:, :, 1]
             del model[key]
 
-    
+    # The workbench works with the stress-equivalent wind, U10s = U10 - TSC
+    if not getattr(par, 'wind_is_u10s', True):
+        model["wnd_u"] = model["wnd_u"] - model["tsc_u"]
+        model["wnd_v"] = model["wnd_v"] - model["tsc_v"]
+
     model["wnd_norm"]   = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
     model["wnd_dir"]    = np.arctan2(model["wnd_v"], model["wnd_u"])
     
@@ -161,6 +168,7 @@ def read_scene(par):
             },
             attrs= {
                 'scenario': getattr(par,'scenario'),
+                'wind_type': 'U10S',
             }
         )
         

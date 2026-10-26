@@ -47,7 +47,7 @@ The run directory is created under `main_path/RESULTS/run_name`. Depending on se
 - `L1c/`: requested SAR co-/cross-spectra, MACS, and cutoff products.
 - `swb_report_fwd_*.pdf`: report when `save_report=True`.
 - `cfg/fwd_params.cfg`: the forward configuration used for the run.
-- `cfg/<mission-config-name>.cfg`: a copy of the mission configuration used for the run.
+- `cfg/mission_config.cfg`: a copy of the mission configuration used for the run.
 
 An existing noise-free intermediate dataset may be reused rather than recomputed. With `save_intermediate_vars=False`, the full intermediate dataset is not newly saved.
 

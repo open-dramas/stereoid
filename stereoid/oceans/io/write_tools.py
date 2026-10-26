@@ -682,7 +682,7 @@ def save_L2(data_out: dict, par):
     az              = data_out['az']
     lat             = data_out['latitude']
     lon             = data_out['longitude']
-    phi_r           = data_out['longitude']
+    phi_r           = data_out['phi_r']
 
     # -- Attributes
     dau             = getattr(par,'dau')
@@ -715,6 +715,7 @@ def save_L2(data_out: dict, par):
         attrs=dict(
             dau=dau,
             run_name=run_name,
+            wind_type=data_out.get('wind_type', 'U10S'),
             created_time=created_time,
             description=description,
         )
@@ -915,8 +916,8 @@ def save_config(par, filename=None):
     filename : str or os.PathLike, optional
         Destination path. Defaults to ``<par.run_dir>/cfg/fwd_params.cfg``.
 
-    The configured mission file is copied to the same directory using its
-    original filename.
+    The configured mission file is copied to the same directory as
+    ``mission_config.cfg``.
     """
     if filename is None:
         run_dir = getattr(par, "run_dir", None)

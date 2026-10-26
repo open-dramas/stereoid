@@ -18,7 +18,7 @@
   <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
 <main class="content">
 <p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenario_California">stereoid.oceans.scene_preparation.read_scenario_California</a></p>
 <h1><span class="kind">function</span> read_scenario_California</h1>
@@ -144,11 +144,7 @@
                           [-np.sin(np.radians(rot_angle)), np.cos(np.radians(rot_angle))]])
         wind_v = np.einsum(&quot;lk,ijk-&gt;ijl&quot;, rot_m, wind_v)
         tsc_v = np.einsum(&quot;lk,ijk-&gt;ijl&quot;, rot_m, tsc_v)
-        
-        # FIXME: temporary insertion
-        # PC: keeping this in for compatibility with previous runs. 
-        wind_v=wind_v+tsc_v
-    
+
     dic_out = {
         &#x27;tsc&#x27;: tsc_v, 
         &#x27;wnd&#x27;: wind_v, 

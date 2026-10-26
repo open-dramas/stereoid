@@ -18,7 +18,7 @@
   <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
 <main class="content">
 <p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.waves.wave_spectra">stereoid.oceans.waves.wave_spectra</a></p>
 <h1><span class="kind">function</span> tuning_param_wb</h1>
@@ -49,7 +49,7 @@
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
-<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>compute_spec</code></a> → <a href="stereoid.oceans.waves.high_resolution_var.Rascle2014_currents.html"><code>Rascle2014_currents</code></a> → <a href="stereoid.oceans.waves.wave_spectra.tuning_param_wb.html"><code>tuning_param_wb</code></a></li></ul>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>backscatter_Doppler_mono_polar</code></a> → <a href="stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar.html"><code>backscatter_Kudry2023_polar</code></a> → <a href="stereoid.oceans.waves.wave_spectra.tuning_param_wb.html"><code>tuning_param_wb</code></a></li></ul>
 <h2 id="calls">Calls</h2>
 <ul class="rel"><li><a href="stereoid.oceans.forward_models.RIM_constants.constants.html"><code>stereoid.oceans.forward_models.RIM_constants.constants</code></a><span class="sum">Physical and empirical constants for the Kudryavtsev spectrum and RIM model.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.phi_func.html"><code>stereoid.oceans.waves.wave_spectra.phi_func</code></a><span class="sum">Return the smooth step `<code>x**4 / (1 + x**4)</code>`.</span></li></ul>
 <h2 id="called-by">Called by</h2>

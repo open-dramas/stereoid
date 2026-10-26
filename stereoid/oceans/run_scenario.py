@@ -537,10 +537,12 @@ def run_inversion(inv_config_path, overrides=None):
     print('Retrieve currents')
     tsc_u, tsc_v = retrieval_tools.retrieve_tsc(l1, wave_dop, obs_geo, par)
 
-    # -- Correct stress-equivalent wind for currents
-    # Only do this if your input is U10, not U10s (if TSC subtracted from U10 at forward model input)
-    # wnd_u = wnd_u + tsc_u
-    # wnd_v = wnd_v + tsc_v
+    # -- Convert the retrieved stress-equivalent wind back to U10 (U10 = U10s + TSC)
+    # if that is what the forward-model scene provided
+    wind_is_u10s = getattr(par_fwd, 'wind_is_u10s', True)
+    if not wind_is_u10s:
+        wnd_u = wnd_u + tsc_u
+        wnd_v = wnd_v + tsc_v
 
     # -- Save output
     # Note some ouput fields are already set by retrieve_wind()
@@ -549,8 +551,6 @@ def run_inversion(inv_config_path, overrides=None):
     l2_out['wnd_v'] = wnd_v
     l2_out['tsc_u'] = tsc_u
     l2_out['tsc_v'] = tsc_v
-    # l2_out['tsc_u_no_wnd'] = tsc_u_no_wnd
-    # l2_out['tsc_v_no_wnd'] = tsc_v_no_wnd
     l2_out['longitude'] = longitude
     l2_out['latitude'] = latitude
     l2_out['az'] = az
@@ -558,7 +558,8 @@ def run_inversion(inv_config_path, overrides=None):
     l2_out['scenario'] = getattr(par_fwd,'scenario')
     l2_out['spec_run'] = getattr(par_fwd,'spec_run')
     l2_out['phi_r'] = l1['phi_r'].values
-    
+    l2_out['wind_type'] = 'U10S' if wind_is_u10s else 'U10'
+
     write_tools.save_L2(l2_out, par)
     postprocessing.write_report_inv(par,par_fwd)
     

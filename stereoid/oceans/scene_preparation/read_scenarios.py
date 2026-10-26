@@ -165,10 +165,6 @@ def read_scenario_swath(
         scene['tsc_u'] = scene['wnd_u'] * 0.0
         scene['tsc_v'] = scene['wnd_v'] * 0.0
     
-    # Convert U10 to U10s
-    # scene['wnd_u']  = scene['wnd_u'] - scene['tsc_u']
-    # scene['wnd_v']  = scene['wnd_v'] - scene['tsc_v']
-    
     #FIXME: In the future, just return this xarray. For now convert to dictionary to match the other model readers
     wnd_u           = scene['wnd_u'].values
     wnd_v           = scene['wnd_v'].values

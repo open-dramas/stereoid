@@ -18,13 +18,13 @@
   <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
 <main class="content">
 <p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.io.write_tools">stereoid.oceans.io.write_tools</a></p>
 <h1><span class="kind">function</span> save_config</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def save_config(par, filename=None)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/write_tools.py#L908"><code>stereoid/oceans/io/write_tools.py</code></a>, line 908</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/write_tools.py#L909"><code>stereoid/oceans/io/write_tools.py</code></a>, line 909</p>
 <section class="docstring">
 <p>Save a forward-model configuration alongside its run outputs.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -34,7 +34,7 @@
 <dt><span class="pname">filename</span> <span class="type">str or os.PathLike, optional</span></dt>
 <dd><p>Destination path. Defaults to <code>&lt;par.run_dir&gt;/cfg/fwd_params.cfg</code>.</p></dd>
 </dl>
-<p>The configured mission file is copied to the same directory using its original filename.</p>
+<p>The configured mission file is copied to the same directory as <code>mission_config.cfg</code>.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
@@ -53,8 +53,8 @@
     filename : str or os.PathLike, optional
         Destination path. Defaults to ``&lt;par.run_dir&gt;/cfg/fwd_params.cfg``.
 
-    The configured mission file is copied to the same directory using its
-    original filename.
+    The configured mission file is copied to the same directory as
+    ``mission_config.cfg``.
     &quot;&quot;&quot;
     if filename is None:
         run_dir = getattr(par, &quot;run_dir&quot;, None)

@@ -18,7 +18,7 @@
   <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
 </header>
 <div class="layout">
-<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
 <main class="content">
 <p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.scene_tools">stereoid.oceans.scene_preparation.scene_tools</a></p>
 <h1><span class="kind">function</span> read_scene</h1>
@@ -37,7 +37,7 @@
 <dt><span class="pname">tuple[dict, dict]</span></dt>
 <dd><p>The prepared model fields and a dictionary of their scene means.</p></dd>
 </dl>
-<p>The function computes norms of wind and current fields, computes gradients and anomalies, and optionally writes the input scene to the run directory.</p>
+<p>The function computes norms of wind and current fields, computes gradients and anomalies, and optionally writes the input scene to the run directory. The returned wind is the stress-equivalent wind U10s: when the configuration sets <code>wind_is_u10s = False</code> the scene wind is taken as U10 and converted with U10s = U10 - TSC.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
@@ -62,6 +62,9 @@
 
     The function computes norms of wind and current fields, computes gradients and
     anomalies, and optionally writes the input scene to the run directory.
+    The returned wind is the stress-equivalent wind U10s: when the
+    configuration sets ``wind_is_u10s = False`` the scene wind is taken as U10
+    and converted with U10s = U10 - TSC.
     &quot;&quot;&quot;
 
     size_az         = getattr(par,&#x27;sizeaz&#x27;)
@@ -99,7 +102,11 @@
             model[f&quot;{key}_v&quot;] = model[key][:, :, 1]
             del model[key]
 
-    
+    # The workbench works with the stress-equivalent wind, U10s = U10 - TSC
+    if not getattr(par, &#x27;wind_is_u10s&#x27;, True):
+        model[&quot;wnd_u&quot;] = model[&quot;wnd_u&quot;] - model[&quot;tsc_u&quot;]
+        model[&quot;wnd_v&quot;] = model[&quot;wnd_v&quot;] - model[&quot;tsc_v&quot;]
+
     model[&quot;wnd_norm&quot;]   = np.sqrt(model[&quot;wnd_u&quot;] ** 2 + model[&quot;wnd_v&quot;] ** 2)
     model[&quot;wnd_dir&quot;]    = np.arctan2(model[&quot;wnd_v&quot;], model[&quot;wnd_u&quot;])
     
@@ -182,6 +189,7 @@
             },
             attrs= {
                 &#x27;scenario&#x27;: getattr(par,&#x27;scenario&#x27;),
+                &#x27;wind_type&#x27;: &#x27;U10S&#x27;,
             }
         )
         

@@ -227,8 +227,15 @@ def write_report_inv(params_inv,params_fwd):
         rot_angle = model['rot_angle']
 
     # === Input scene and Estimated L2 ===
+    # The scene is stored as U10s; compare with the L2 wind in the same convention
+    wind_is_u10s = getattr(params_fwd, 'wind_is_u10s', True)
+    wind_label   = 'U10s' if wind_is_u10s else 'U10'
+    if not wind_is_u10s:
+        modelData['wnd_u'] = modelData['wnd_u'] + modelData['tsc_u']
+        modelData['wnd_v'] = modelData['wnd_v'] + modelData['tsc_v']
+
     # Title
-    elements.append(Paragraph("<b>U10s estimation</b>", styles["Heading2"]))
+    elements.append(Paragraph(f"<b>{wind_label} estimation</b>", styles["Heading2"]))
 
     # Spatial extent of plots
     lat_range   = [modelData.latitude.values.min(),  modelData.latitude.values.max()]
@@ -244,7 +251,7 @@ def write_report_inv(params_inv,params_fwd):
 
     wnd_model_fig = gplt.geoquiver(modelData, u10s, decim=11, basedata=modelData, bvarname='u10s', sat='S1', figsize=figsize, 
         vmin=0, vmax=0.01, cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, 
-        txt='U10s input scene (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
+        txt=f'{wind_label} input scene (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
 
     
     l2Data = xr.open_dataset(l2Path)
@@ -269,7 +276,7 @@ def write_report_inv(params_inv,params_fwd):
     # Plot
     wnd_l2_fig = gplt.geoquiver(l2Data, u10s, decim=11, basedata=l2Data, bvarname='u10s', sat='S1', figsize=figsize, 
         vmin=0, vmax=0.01, cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, 
-        txt='U10s estimate (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
+        txt=f'{wind_label} estimate (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
 
     # Plot difference map
     wnd_err_u = l2Data.wnd_u - modelData.wnd_u
@@ -278,7 +285,7 @@ def write_report_inv(params_inv,params_fwd):
     l2Data["u10s_err"] = (['az', 'grg'], np.linalg.norm(u10s_err, axis=-1))
 
     wnd_err_fig = gplt.geoplot(l2Data, "u10s_err", cmap='Reds', vmin=0, vmax=5, figsize=figsize,
-        lat_range=lat_range, lon_range=lon_range, basedata=None,txt=["U10s Error (m/s)"])
+        lat_range=lat_range, lon_range=lon_range, basedata=None,txt=[f"{wind_label} Error (m/s)"])
 
     
     width = np.round(doc.width*0.32).astype(int)
@@ -332,15 +339,15 @@ def write_report_inv(params_inv,params_fwd):
     wind_mean_sim = np.nanmean(modelData["u10s"].values)
     wind_mean_est = np.nanmean(l2Data["u10s"].values)
     wind_rmse = np.sqrt(np.nanmean(np.power(l2Data["u10s_err"],2)))
-    print(f'Mean U10s sim: {wind_mean_sim:.3f} m/s')
-    print(f'Mean U10s est: {wind_mean_est:.3f} m/s')
-    print(f'U10s RMSE:      {wind_rmse:.3f} m/s')
+    print(f'Mean {wind_label} sim: {wind_mean_sim:.3f} m/s')
+    print(f'Mean {wind_label} est: {wind_mean_est:.3f} m/s')
+    print(f'{wind_label} RMSE:      {wind_rmse:.3f} m/s')
                
     data_table = [
         ["Parameter", "Value"],
-        ["Mean U10s sim", f"{wind_mean_sim:.3f}"],
-        ["Mean U10s est", f"{wind_mean_est:.3f}"],
-        ["U10s RMSE", f"{wind_rmse:.3f}"],
+        [f"Mean {wind_label} sim", f"{wind_mean_sim:.3f}"],
+        [f"Mean {wind_label} est", f"{wind_mean_est:.3f}"],
+        [f"{wind_label} RMSE", f"{wind_rmse:.3f}"],
     ]
     table = Table(data_table)
     table.setStyle(TableStyle([
