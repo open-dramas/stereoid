@@ -389,10 +389,10 @@ esc = html.escape
 
 
 def inline_md(text, linker=None):
-    """Render inline Markdown: code spans, links, bold and emphasis."""
+    """Render inline Markdown: code spans, images, links, bold and emphasis."""
     out = []
     pos = 0
-    pattern = re.compile(r"`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)")
+    pattern = re.compile(r"`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"([^\"]*)\")?\)")
     for m in pattern.finditer(text):
         out.append(_emph(esc(text[pos:m.start()])))
         if m.group(1) is not None:
@@ -400,6 +400,9 @@ def inline_md(text, linker=None):
             href = linker(code) if linker else None
             span = f"<code>{esc(code)}</code>"
             out.append(f'<a class="sym" href="{href}">{span}</a>' if href else span)
+        elif m.group(5) is not None:
+            title = f' title="{esc(m.group(6), quote=True)}"' if m.group(6) else ""
+            out.append(f'<img src="{esc(m.group(5), quote=True)}" alt="{esc(m.group(4) or "", quote=True)}"{title}>')
         else:
             label = inline_md(m.group(2))
             out.append(f'<a href="{esc(m.group(3), quote=True)}">{label}</a>')
@@ -1217,7 +1220,12 @@ def render_wiki_module(modname, syms, linker, source_url, relpath):
 
 
 def make_wiki_guide_link_fixer(repo_url, ref):
-    def fix(href):
+    """Rewrite guide links for the wiki.
+
+    Guide pages map to wiki pages; other repository files map to their GitLab
+    view, or to the raw file when ``raw`` is set (for images).
+    """
+    def fix(href, raw=False):
         if href.startswith(("http://", "https://", "#", "mailto:", "/")):
             return href
         path, _, frag = href.partition("#")
@@ -1227,7 +1235,7 @@ def make_wiki_guide_link_fixer(repo_url, ref):
         target = os.path.normpath(os.path.join(DOCS_DIR, path))
         rel = os.path.relpath(target, REPO_DIR)
         if repo_url and os.path.exists(target) and not rel.startswith(".."):
-            kind = "tree" if os.path.isdir(target) else "blob"
+            kind = "tree" if os.path.isdir(target) else ("raw" if raw else "blob")
             return f"{repo_url}/-/{kind}/{ref}/{rel.replace(os.sep, '/')}{frag}"
         return href
     return fix
@@ -1237,7 +1245,7 @@ def render_wiki_guide(md, linker, fix_link):
     """Rewrite links in a guide page and link code names to API pages."""
     out = []
     in_fence = False
-    pattern = re.compile(r"`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)")
+    pattern = re.compile(r"`([^`]+)`|(!?)\[([^\]]*)\]\(([^)\s]+)((?:\s+\"[^\"]*\")?)\)")
     for line in md.splitlines():
         if line.strip().startswith("```"):
             in_fence = not in_fence
@@ -1251,7 +1259,8 @@ def render_wiki_guide(md, linker, fix_link):
             if m.group(1) is not None:
                 href = linker(m.group(1))
                 return f"[`{m.group(1)}`]({href})" if href else m.group(0)
-            return f"[{m.group(2)}]({fix_link(m.group(3))})"
+            bang, label, href, title = m.group(2), m.group(3), m.group(4), m.group(5)
+            return f"{bang}[{label}]({fix_link(href, raw=bool(bang))}{title})"
         out.append(pattern.sub(sub, line))
     text = "\n".join(out)
     # GitLab shows the page name as the title, so drop a leading H1.

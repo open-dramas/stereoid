@@ -18,6 +18,8 @@ An inversion run expects a run directory with compatible L1b and L1c products, a
 
 ## Processing sequence
 
+![Retrieval processing chain](images/L2_flowchart.jpg)
+
 1. `read_inv_config` loads inversion settings and derives mission and run-directory values. The orchestration also loads the linked forward configuration.
 2. `read_L1_xr` loads NRCS (or covariance in dual-pol mode), Doppler, MACS, and cutoff data from the run's `L1b/` and `L1c/` folders. It resamples L1c fields to the L1b grid and applies configured filtering if enabled.
 3. `read_lut` loads and normalizes the GMF. `prepare_lut` converts the polar wind-speed/direction grid to Cartesian wind components and interpolates incidence and inverse-wave-age axes.

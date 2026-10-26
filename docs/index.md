@@ -12,18 +12,9 @@ Stereoid is the Harmony Scientific Workbench for preparing ocean scenes, simulat
 
 ## Workflows at a glance
 
-```text
-Forward configuration + scene + wave spectrum
-                    |
-                    v
-       run_stereoid_fwd -> L1b / L1c products
-                    |
-                    v
-Inversion configuration + L1 products + GMF LUT
-                    |
-                    v
-        run_inversion -> L2 products + report
-```
+![Forward model processing chain](images/L1_flowchart.jpg)
+
+![Retrieval processing chain](images/L2_flowchart.jpg)
 
 The CLI and `RUN_SWB_MAIN.py` are alternate launchers. For a given workflow they call the same orchestration function, so the computational path is the same.
 

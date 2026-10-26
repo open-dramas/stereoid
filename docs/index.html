@@ -25,16 +25,8 @@
 <h2 id="start-here">Start here</h2>
 <ul><li><a href="running.html">Running Stereoid</a>: environment, launch methods, and where to put run configurations.</li><li><a href="forward-model.html">Forward Model</a>: inputs, processing stages, configuration options, and outputs.</li><li><a href="inversion.html">Inversion</a>: required products, retrieval stages, settings, and current caveats.</li><li><a href="configuration.html">Configuration</a>: key parameters and template guidance.</li><li><a href="function-reference.html">Function Reference</a>: entry points and links to the documented implementation.</li></ul>
 <h2 id="workflows-at-a-glance">Workflows at a glance</h2>
-<pre><code class="lang-text">Forward configuration + scene + wave spectrum
-                    |
-                    v
-       run_stereoid_fwd -&gt; L1b / L1c products
-                    |
-                    v
-Inversion configuration + L1 products + GMF LUT
-                    |
-                    v
-        run_inversion -&gt; L2 products + report</code></pre>
+<p><img src="images/L1_flowchart.jpg" alt="Forward model processing chain"></p>
+<p><img src="images/L2_flowchart.jpg" alt="Retrieval processing chain"></p>
 <p>The CLI and <code>RUN_SWB_MAIN.py</code> are alternate launchers. For a given workflow they call the same orchestration function, so the computational path is the same.</p>
 <h2 id="configuration-templates">Configuration templates</h2>
 <p>Start from the templates under <a href="../PAR/"><code>PAR/</code></a>:</p>

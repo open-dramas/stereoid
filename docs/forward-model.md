@@ -26,6 +26,8 @@ The checked-in [`forward template`](../PAR/fwd_params_template.cfg) uses placeho
 
 ## Processing sequence
 
+![Forward model processing chain](images/L1_flowchart.jpg)
+
 1. `read_fwd_config` loads the forward and mission configurations and derives mission-dependent values and the run directory.
 2. `build_geometry` creates Sentinel-1 and the two companion geometries. `build_performance_file` resolves radar-performance inputs for the noise model.
 3. `read_scene` selects the configured scene reader, crops and resamples scene fields, derives wind/current quantities and gradients, and optionally saves `input_scene/input_scene.nc`.

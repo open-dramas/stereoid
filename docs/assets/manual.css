@@ -142,3 +142,4 @@ details.source summary { cursor: pointer; font-weight: 600; color: var(--accent)
   .api-table tr { padding: 8px 0; border-bottom: 1px solid var(--border); }
   .api-table td { border: 0; padding: 2px 0; }
 }
+.content img { max-width: 100%; height: auto; border-radius: 6px; }

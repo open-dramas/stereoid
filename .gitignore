@@ -71,3 +71,6 @@ DATA/
 
 # PyCharm config files
 .idea
+
+# Manual images
+!docs/images/*
