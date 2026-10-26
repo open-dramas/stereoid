@@ -5,6 +5,10 @@ stereoid
 Stereoid packages together a set of software tools that are used in the design
 and analysis of the Harmony satellite mission, collectively called the Harmony Scientific Workbench (SWB).
 
+**Documentation:** the user manual, with guides for running the forward model
+and inversion, data interfaces, and a page for every function, is in the
+`project wiki <https://gitlab.tudelft.nl/drama/stereoid/-/wikis/home>`_.
+
 =======================================================
 Setting up your development environment to run stereoid
 =======================================================
@@ -71,8 +75,10 @@ and start running the Jupyter Notebooks.
 Running stereoid
 ================
 
-Browse the repository help guide at `docs/index.md <docs/index.md>`_. It links
-to setup, forward-model, inversion, configuration, and function-reference pages.
+Browse the user manual in the
+`project wiki <https://gitlab.tudelft.nl/drama/stereoid/-/wikis/home>`_. It
+covers setup, the forward model, inversion, configuration, data interfaces,
+and the function reference.
 
 The stereoid software is controlled via configuration (.cfg) files. Sample cfg files are provided in the "PAR" directory of the stereoid. 
 Modify the settings of the "fwd_params" for the forward model, and "inv_params" for the inversion. 

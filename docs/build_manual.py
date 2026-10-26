@@ -348,7 +348,7 @@ def build_graph(modules):
                 callees = set(sym.calls)
                 if sym.kind == "method":
                     callees.add(sym.cls)
-                for callee in callees:
+                for callee in sorted(callees, key=lambda s: s.id):
                     if callee.id not in reached:
                         reached[callee.id] = reached[sid] + [callee.id]
                         queue.append(callee.id)
@@ -356,7 +356,7 @@ def build_graph(modules):
             # methods of classes already in use, when unambiguous.
             used_classes = [s for s in reached if all_syms[s].kind == "class"]
             for sid in list(reached):
-                for attr in unresolved[sid]:
+                for attr in sorted(unresolved[sid]):
                     cands = [
                         class_methods[c][attr]
                         for c in used_classes
