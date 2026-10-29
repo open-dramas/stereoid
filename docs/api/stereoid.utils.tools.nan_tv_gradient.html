@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nan_tv_gradient · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.utils.tools">stereoid.utils.tools</a></p>
+<h1><span class="kind">function</span> nan_tv_gradient</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def nan_tv_gradient(data, weight=2.0, dx=1.0, dy=1.0, keep_nans=True, return_denoised=False)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/utils/tools.py#L352"><code>stereoid/utils/tools.py</code></a>, line 352</p>
+<section class="docstring">
+<p>Estimate the gradient of noisy data after total-variation denoising.</p>
+<p>Unlike Gaussian smoothing, total-variation (Chambolle) denoising removes noise while keeping sharp jumps, so fronts stay narrow. NaNs are filled with their nearest finite neighbour before denoising, so masked areas such as land do not introduce artificial edges.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">data</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>2D input array (axis 0 = y, axis 1 = x) that may contain NaNs.</p></dd>
+<dt><span class="pname">weight</span> <span class="type">float, default=2.0</span></dt>
+<dd><p>Denoising strength, relative to the standard deviation of the finite data. Larger values remove more noise and give more piecewise-constant fields. For noisy L2 currents values of 1-4 work best.</p></dd>
+<dt><span class="pname">dx, dy</span> <span class="type">float, default=1.0</span></dt>
+<dd><p>Sample spacing along axis 1 and axis 0.</p></dd>
+<dt><span class="pname">keep_nans</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Set the output to NaN where the input is NaN.</p></dd>
+<dt><span class="pname">return_denoised</span> <span class="type">bool, default=False</span></dt>
+<dd><p>Also return the denoised field.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[numpy.ndarray, numpy.ndarray] or tuple of three numpy.ndarray</span></dt>
+<dd><p><code>(grad_x, grad_y)</code> in data units per unit of <code>dx</code>/<code>dy</code>, followed by the denoised field if <code>return_denoised</code> is True.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>estimate_tsc_gradients</code></a> → <a href="stereoid.utils.tools.nan_tv_gradient.html"><code>nan_tv_gradient</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients</code></a><span class="sum"></span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def nan_tv_gradient(data, weight=2.0, dx=1.0, dy=1.0, keep_nans=True, return_denoised=False):
+    &quot;&quot;&quot;Estimate the gradient of noisy data after total-variation denoising.
+
+    Unlike Gaussian smoothing, total-variation (Chambolle) denoising removes
+    noise while keeping sharp jumps, so fronts stay narrow. NaNs are filled
+    with their nearest finite neighbour before denoising, so masked areas
+    such as land do not introduce artificial edges.
+
+    Parameters
+    ----------
+    data : numpy.ndarray
+        2D input array (axis 0 = y, axis 1 = x) that may contain NaNs.
+    weight : float, default=2.0
+        Denoising strength, relative to the standard deviation of the finite
+        data. Larger values remove more noise and give more piecewise-constant
+        fields. For noisy L2 currents values of 1-4 work best.
+    dx, dy : float, default=1.0
+        Sample spacing along axis 1 and axis 0.
+    keep_nans : bool, default=True
+        Set the output to NaN where the input is NaN.
+    return_denoised : bool, default=False
+        Also return the denoised field.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray] or tuple of three numpy.ndarray
+        ``(grad_x, grad_y)`` in data units per unit of ``dx``/``dy``, followed
+        by the denoised field if ``return_denoised`` is True.
+    &quot;&quot;&quot;
+    from scipy.ndimage import distance_transform_edt
+    from skimage.restoration import denoise_tv_chambolle
+
+    finite = np.isfinite(data)
+    if not finite.any():
+        nans = np.full(data.shape, np.nan)
+        return (nans, nans.copy(), nans.copy()) if return_denoised else (nans, nans.copy())
+
+    # Fill NaNs with the nearest finite value
+    idx = distance_transform_edt(~finite, return_distances=False, return_indices=True)
+    filled = data[tuple(idx)]
+
+    # Normalize so that weight does not depend on the data units
+    mu = np.mean(filled[finite])
+    std = np.std(filled[finite])
+    if std == 0:
+        std = 1.0
+    denoised = denoise_tv_chambolle((filled - mu) / std, weight=weight) * std + mu
+
+    grad_y, grad_x = np.gradient(denoised, dy, dx)
+
+    if keep_nans:
+        denoised[~finite] = np.nan
+        grad_x[~finite] = np.nan
+        grad_y[~finite] = np.nan
+
+    # if return_denoised:
+    #     return grad_x, grad_y, denoised
+    return grad_x, grad_y</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

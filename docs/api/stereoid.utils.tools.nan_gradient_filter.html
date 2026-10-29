@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nan_gradient_filter · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.utils.tools">stereoid.utils.tools</a></p>
+<h1><span class="kind">function</span> nan_gradient_filter</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def nan_gradient_filter(data, sigma, dx=1.0, dy=1.0, keep_nans=True)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/utils/tools.py#L291"><code>stereoid/utils/tools.py</code></a>, line 291</p>
+<section class="docstring">
+<p>Estimate the gradient of noisy data that may contain NaNs.</p>
+<p>Fits a plane to each pixel&#x27;s Gaussian-weighted neighbourhood by least squares, using only finite samples. Away from NaNs this is the derivative-of-Gaussian filter normalized as in <code>drama.utils.filtering.GradientFilter</code>, i.e. kernel <code>w*x / sum(w*x**2)</code>. Near NaNs and edges the joint x/y fit keeps the estimate unbiased for linear trends, which smoothing followed by differencing does not.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">data</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>2D input array (axis 0 = y, axis 1 = x) that may contain NaNs.</p></dd>
+<dt><span class="pname">sigma</span> <span class="type">float or sequence[float]</span></dt>
+<dd><pre>Gaussian standard deviation in pixels, scalar or (sigma_y, sigma_x).
+``GradientFilter(res_x=res)`` corresponds to ``sigma = res / (2 * dx)``.</pre></dd>
+<dt><span class="pname">dx, dy</span> <span class="type">float, default=1.0</span></dt>
+<dd><p>Sample spacing along axis 1 and axis 0.</p></dd>
+<dt><span class="pname">keep_nans</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Set the output to NaN where the input is NaN.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[numpy.ndarray, numpy.ndarray]</span></dt>
+<dd><p><code>(grad_x, grad_y)</code> in data units per unit of <code>dx</code>/<code>dy</code>. NaN where the neighbourhood has too few finite samples to fit a plane.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>estimate_tsc_gradients</code></a> → <a href="stereoid.utils.tools.nan_gradient_filter.html"><code>nan_gradient_filter</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.utils.tools.nan_gaussian_filter.html"><code>stereoid.utils.tools.nan_gaussian_filter</code></a><span class="sum">Apply Gaussian smoothing without treating missing values as zeros.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients</code></a><span class="sum"></span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def nan_gradient_filter(data, sigma, dx=1.0, dy=1.0, keep_nans=True):
+    &quot;&quot;&quot;Estimate the gradient of noisy data that may contain NaNs.
+
+    Fits a plane to each pixel&#x27;s Gaussian-weighted neighbourhood by least
+    squares, using only finite samples. Away from NaNs this is the
+    derivative-of-Gaussian filter normalized as in
+    ``drama.utils.filtering.GradientFilter``, i.e. kernel ``w*x / sum(w*x**2)``.
+    Near NaNs and edges the joint x/y fit keeps the estimate unbiased for
+    linear trends, which smoothing followed by differencing does not.
+
+    Parameters
+    ----------
+    data : numpy.ndarray
+        2D input array (axis 0 = y, axis 1 = x) that may contain NaNs.
+    sigma : float or sequence[float]
+        Gaussian standard deviation in pixels, scalar or (sigma_y, sigma_x).
+        ``GradientFilter(res_x=res)`` corresponds to ``sigma = res / (2 * dx)``.
+    dx, dy : float, default=1.0
+        Sample spacing along axis 1 and axis 0.
+    keep_nans : bool, default=True
+        Set the output to NaN where the input is NaN.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray]
+        ``(grad_x, grad_y)`` in data units per unit of ``dx``/``dy``. NaN where
+        the neighbourhood has too few finite samples to fit a plane.
+    &quot;&quot;&quot;
+    finite = np.isfinite(data)
+    ny, nx = data.shape
+    # Centred pixel coordinates keep the moment differences well conditioned
+    x = np.broadcast_to(np.arange(nx) - nx / 2, data.shape).astype(float)
+    y = np.broadcast_to((np.arange(ny) - ny / 2)[:, None], data.shape).astype(float)
+    x[~finite] = np.nan
+    y[~finite] = np.nan
+
+    def mean(a):
+        return nan_gaussian_filter(a, sigma)
+
+    m_f, m_x, m_y = mean(data), mean(x), mean(y)
+    c_xx = mean(x * x) - m_x**2
+    c_yy = mean(y * y) - m_y**2
+    c_xy = mean(x * y) - m_x * m_y
+    c_fx = mean(data * x) - m_f * m_x
+    c_fy = mean(data * y) - m_f * m_y
+
+    det = c_xx * c_yy - c_xy**2
+    with np.errstate(invalid=&#x27;ignore&#x27;, divide=&#x27;ignore&#x27;):
+        grad_x = (c_yy * c_fx - c_xy * c_fy) / det / dx
+        grad_y = (c_xx * c_fy - c_xy * c_fx) / det / dy
+    # Degenerate fits: all valid samples (nearly) on one line or point
+    bad = ~(det &gt; 1e-6 * c_xx * c_yy)
+    grad_x[bad] = np.nan
+    grad_y[bad] = np.nan
+
+    if keep_nans:
+        grad_x[~finite] = np.nan
+        grad_y[~finite] = np.nan
+
+    return grad_x, grad_y</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

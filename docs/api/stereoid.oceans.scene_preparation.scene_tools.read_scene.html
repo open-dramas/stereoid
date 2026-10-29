@@ -103,9 +103,11 @@
             del model[key]
 
     # The workbench works with the stress-equivalent wind, U10s = U10 - TSC
+    wind_type = &#x27;U10s&#x27;
     if not getattr(par, &#x27;wind_is_u10s&#x27;, True):
         model[&quot;wnd_u&quot;] = model[&quot;wnd_u&quot;] - model[&quot;tsc_u&quot;]
         model[&quot;wnd_v&quot;] = model[&quot;wnd_v&quot;] - model[&quot;tsc_v&quot;]
+        wind_type = &#x27;U10&#x27;
 
     model[&quot;wnd_norm&quot;]   = np.sqrt(model[&quot;wnd_u&quot;] ** 2 + model[&quot;wnd_v&quot;] ** 2)
     model[&quot;wnd_dir&quot;]    = np.arctan2(model[&quot;wnd_v&quot;], model[&quot;wnd_u&quot;])
@@ -158,6 +160,7 @@
     # compute SST  and wind norm anomalies
     for key in (&quot;sst&quot;, &quot;wnd_norm&quot;):
         if key in model.keys():
+            model[key][wnd_mask]    = np.nan
             # variations should not be too big and scene size also not too large
             model[f&quot;{key}_anomaly&quot;] = model[key] - mean_model[key]
 
@@ -178,7 +181,6 @@
                 &#x27;wnd_v&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;wnd_v&#x27;]),
                 &#x27;tsc_u&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;tsc_u&#x27;]),
                 &#x27;tsc_v&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;tsc_v&#x27;]),
-                # &#x27;sst&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;sst&#x27;]),
             },
             coords = {
                 &quot;az&quot;: model[&#x27;az&#x27;], 
@@ -189,7 +191,7 @@
             },
             attrs= {
                 &#x27;scenario&#x27;: getattr(par,&#x27;scenario&#x27;),
-                &#x27;wind_type&#x27;: &#x27;U10S&#x27;,
+                &#x27;wind_type&#x27;: wind_type,
             }
         )
         
@@ -199,6 +201,9 @@
             
         else:
             model_out.attrs[&#x27;rot_angle&#x27;] = getattr(par,&#x27;rot_angle&#x27;)
+        
+        if &#x27;sst&#x27; in model.keys():
+            model_out[&#x27;sst&#x27;] = ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;sst&#x27;])
         
         # Set the output path
         run_dir = getattr(par,&#x27;run_dir&#x27;)

@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> read_inv_config</h1>
 <div class="tags"><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def read_inv_config(inv_config, overrides=None)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/run_scenario.py#L641"><code>stereoid/oceans/run_scenario.py</code></a>, line 641</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/run_scenario.py#L646"><code>stereoid/oceans/run_scenario.py</code></a>, line 646</p>
 <section class="docstring">
 <p>Load inversion settings and derive their run and mission parameters.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -88,6 +88,8 @@
     params_fwd      = cfg.ConfigFile(param_file_fwd)
     ascending       = getattr(params_fwd,&#x27;ascending&#x27;,True)
     setattr(params_inv,&#x27;ascending&#x27;,ascending)
+    l1_resolution   = getattr(params_fwd,&#x27;l1_resolution&#x27;)
+    setattr(params_inv,&#x27;l1_resolution&#x27;,l1_resolution)
 
     # -- Mission config
     mission_cfg_file = getattr(params_inv,&#x27;mission_config_file&#x27;)
@@ -102,6 +104,7 @@
     setattr(params_inv,&#x27;b_ati&#x27;,b_ati)
     f0 = getattr(getattr(mission_config,&#x27;sentinel&#x27;),&#x27;f0&#x27;)
     setattr(params_inv,&#x27;f0&#x27;,f0)
+    
 
     return params_inv, params_fwd</code></pre></details>
 </main>

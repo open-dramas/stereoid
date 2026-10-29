@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> write_report_fwd</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def write_report_fwd(params_fwd)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/postprocessing.py#L1030"><code>stereoid/oceans/postprocessing.py</code></a>, line 1030</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/postprocessing.py#L1091"><code>stereoid/oceans/postprocessing.py</code></a>, line 1091</p>
 <section class="docstring">
 <p>Create a PDF summary report for a completed forward-model run.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -463,6 +463,7 @@
             [Paragraph(&quot;mission_config_file&quot;, normal), Paragraph(getattr(params_fwd,&#x27;mission_config_file&#x27;), normal)],
             [Paragraph(&quot;spec_file&quot;, normal), Paragraph(getattr(params_fwd,&#x27;spec_file&#x27;), normal)],
             [Paragraph(&quot;scene_file&quot;, normal), Paragraph(getattr(params_fwd,&#x27;scene_file&#x27;), normal)],
+            [Paragraph(&quot;wind_is_u10s&quot;, normal), Paragraph(getattr(params_fwd,&#x27;wind_is_u10s&#x27;,&#x27;True&#x27;), normal)],
             [Paragraph(&quot;run_name&quot;, normal), Paragraph(getattr(params_fwd,&#x27;run_name&#x27;), normal)],
             [Paragraph(&quot;l1_variables&quot;, normal), Paragraph(f&#x27;{getattr(params_fwd,&#x27;l1_variables&#x27;)}&#x27;, normal)],
             [Paragraph(&quot;rx_ipc_name&quot;, normal), Paragraph(getattr(params_fwd,&#x27;rx_ipc_name&#x27;), normal)],
