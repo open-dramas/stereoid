@@ -161,6 +161,11 @@ def backscatter_doppler(
     # loop over all pixels
     # goes over each column (constant range)
     k0 = np.pi * 2 * f0 / co.c
+
+    # station-based WW3 spectra: build the KD-tree interpolator once
+    if spec_model == 'WW3' and 'lat' not in ws.dims and 'lat' in ws.coords:
+        interp = spec_tools.SpectralInterpolator(ws, k=3)
+
     for j in tools.progress(0, SHP[1], step=1, progress_bar=progress_bar):
         
         # Detect which pixels are valid in this column
@@ -211,7 +216,6 @@ def backscatter_doppler(
                 if 'lat' in ws.dims:
                     E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
                 elif 'lat' in ws.coords:
-                    interp = spec_tools.SpectralInterpolator(ws, k=3)
                     E = interp(model['lat'][i, j].item(),model['lon'][i, j].item())
                 else:
                     raise ValueError("Dataset must contain 'lat' and 'lon' coordinates to select by location.")

@@ -537,6 +537,9 @@ def run_inversion(inv_config_path, overrides=None):
     print('Retrieve currents')
     tsc_u, tsc_v = retrieval_tools.retrieve_tsc(l1, wave_dop, obs_geo, par)
 
+    # Current gradients
+    vort, div = retrieval_tools.estimate_tsc_gradients(np.stack((tsc_u,tsc_v),axis=-1), latitude, par)
+
     # -- Convert the retrieved stress-equivalent wind back to U10 (U10 = U10s + TSC)
     # if that is what the forward-model scene provided
     wind_is_u10s = getattr(par_fwd, 'wind_is_u10s', True)
@@ -547,18 +550,20 @@ def run_inversion(inv_config_path, overrides=None):
     # -- Save output
     # Note some ouput fields are already set by retrieve_wind()
     print('Saving outputs')
-    l2_out['wnd_u'] = wnd_u
-    l2_out['wnd_v'] = wnd_v
-    l2_out['tsc_u'] = tsc_u
-    l2_out['tsc_v'] = tsc_v
+    l2_out['wnd_u']     = wnd_u
+    l2_out['wnd_v']     = wnd_v
+    l2_out['tsc_u']     = tsc_u
+    l2_out['tsc_v']     = tsc_v
+    l2_out['vort']      = vort
+    l2_out['div']       = div
     l2_out['longitude'] = longitude
-    l2_out['latitude'] = latitude
-    l2_out['az'] = az
-    l2_out['grg'] = grg
-    l2_out['scenario'] = getattr(par_fwd,'scenario')
-    l2_out['spec_run'] = getattr(par_fwd,'spec_run')
-    l2_out['phi_r'] = l1['phi_r'].values
-    l2_out['wind_type'] = 'U10S' if wind_is_u10s else 'U10'
+    l2_out['latitude']  = latitude
+    l2_out['az']        = az
+    l2_out['grg']       = grg
+    l2_out['scenario']  = getattr(par_fwd,'scenario')
+    l2_out['spec_run']  = getattr(par_fwd,'spec_run')
+    l2_out['phi_r']     = l1['phi_r'].values
+    l2_out['wind_type'] = 'U10s' if wind_is_u10s else 'U10'
 
     write_tools.save_L2(l2_out, par)
     postprocessing.write_report_inv(par,par_fwd)
@@ -682,6 +687,8 @@ def read_inv_config(inv_config, overrides=None):
     params_fwd      = cfg.ConfigFile(param_file_fwd)
     ascending       = getattr(params_fwd,'ascending',True)
     setattr(params_inv,'ascending',ascending)
+    l1_resolution   = getattr(params_fwd,'l1_resolution')
+    setattr(params_inv,'l1_resolution',l1_resolution)
 
     # -- Mission config
     mission_cfg_file = getattr(params_inv,'mission_config_file')
@@ -696,6 +703,7 @@ def read_inv_config(inv_config, overrides=None):
     setattr(params_inv,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
     setattr(params_inv,'f0',f0)
+    
 
     return params_inv, params_fwd
 

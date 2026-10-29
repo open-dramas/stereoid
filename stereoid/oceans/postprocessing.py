@@ -15,6 +15,7 @@ import stereoid.oceans.forward_models.spectrum_tools as spec_tools
 import stereoid.oceans.visualization.geo_plot as gplt
 import stereoid.oceans.visualization.wave_spectra_plot as wsplt
 import stereoid.oceans.scene_preparation.scene_tools as scene_tools
+import stereoid.oceans.inversion.retrieval_tools as retrieval_tools
 from drama.io import cfg
 
 
@@ -459,6 +460,62 @@ def write_report_inv(params_inv,params_fwd):
     ]))
     elements.append(Spacer(1, 5))
     elements.append(table)
+    
+    # === TSC gradients ===   
+    vort_true, div_true = retrieval_tools.estimate_tsc_gradients(np.stack((modelData.tsc_u,modelData.tsc_v),axis=-1), modelData['latitude'], params_inv, f_type='gaussian')
+    
+    l2Data["vort_true"] = vort_true
+    l2Data["div_true"]  = div_true
+    l2Data['vort_err']  = l2Data['vorticity'] - l2Data["vort_true"]
+    l2Data['div_err']   = l2Data['divergence'] - l2Data["div_true"]
+    
+    vort_true_fig   = gplt.geoplot(l2Data, "vort_true", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Vort. (fcor)"] ,cblabelcolor='black')
+    vort_est_fig    = gplt.geoplot(l2Data, "vorticity", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Vort. estimate (fcor)"] ,cblabelcolor='black')
+    vort_err_fig    = gplt.geoplot(l2Data, "vort_err", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Vort. error (fcor)"] ,cblabelcolor='black')
+    div_true_fig    = gplt.geoplot(l2Data, "div_true", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Div. (fcor)"] ,cblabelcolor='black')
+    div_est_fig     = gplt.geoplot(l2Data, "divergence", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Div. estimate (fcor)"] ,cblabelcolor='black')
+    div_err_fig     = gplt.geoplot(l2Data, "div_err", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Div. error (fcor)"] ,cblabelcolor='black')
+    
+    width = np.round(doc.width*0.32).astype(int)
+    vort_true_i = add_fig_to_pdf(vort_true_fig, max_width=width)
+    vort_est_i  = add_fig_to_pdf(vort_est_fig, max_width=width)
+    vort_err_i  = add_fig_to_pdf(vort_err_fig, max_width=width)
+    div_true_i  = add_fig_to_pdf(div_true_fig, max_width=width)
+    div_est_i   = add_fig_to_pdf(div_est_fig, max_width=width)
+    div_err_i   = add_fig_to_pdf(div_err_fig, max_width=width)
+        
+    # Create a table for images
+    data = [[vort_true_i, vort_est_i, vort_err_i]]
+    table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
+    
+    elements.append(PageBreak())
+    elements.append(Paragraph("<b>Relative vorticity</b>", styles["Heading2"]))
+    elements.append(table)
+    elements.append(Spacer(1, 5))
+    
+    
+    # Create a table for images
+    data = [[div_true_i, div_est_i, div_err_i]]
+    table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
+    table.setStyle(TableStyle([
+        ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+        ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+        ('LEFTPADDING', (0,0), (-1,-1), 0),
+        ('RIGHTPADDING', (0,0), (-1,-1), 0),
+        ('TOPPADDING', (0,0), (-1,-1), 0),
+        ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+    ]))
+    elements.append(Paragraph("<b>Relative divergence</b>", styles["Heading2"]))
+    elements.append(table)
+    
     
     # === Cost functions ===
     nrcs_cost_fig  = gplt.geoplot(l2Data, "j1a", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["NRCS cost"] ,cblabelcolor='white')
@@ -936,6 +993,7 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("mission_config_file", normal), Paragraph(getattr(params_fwd,'mission_config_file'), normal)],
         [Paragraph("spec_file", normal), Paragraph(getattr(params_fwd,'spec_file'), normal)],
         [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
+        [Paragraph("wind_is_u10s", normal), Paragraph(getattr(params_fwd,'wind_is_u10s','True'), normal)],
         [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
         [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
         [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
@@ -990,6 +1048,7 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("lut_directory", normal), Paragraph(getattr(params_inv,'lut_directory'), normal)],
         [Paragraph("lut_pattern", normal), Paragraph(getattr(params_inv,'lut_pattern'), normal)],
         [Paragraph("fwd_config_file", normal), Paragraph(getattr(params_inv,'fwd_config_file'), normal)],
+        [Paragraph("input_wind_type", normal), Paragraph(l2Data.attrs['wind_type'], normal)],
         [Paragraph("pol", normal), Paragraph(getattr(params_inv,'pol'), normal)],
         [Paragraph("sigma_imacs", normal), Paragraph(f'{getattr(params_inv,'sigma_imacs')}', normal)],
         [Paragraph("sigma_norm0", normal), Paragraph(f'{getattr(params_inv,'sigma_norm0')}', normal)],
@@ -1007,6 +1066,8 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("filt_cutoff", normal), Paragraph(f'{getattr(params_inv,'filt_cutoff')}', normal)],
         [Paragraph("filt_macs", normal), Paragraph(f'{getattr(params_inv,'filt_macs')}', normal)],
         [Paragraph("filt_type", normal), Paragraph(f'{getattr(params_inv,'filt_type')}', normal)],
+        [Paragraph("filt_tsc_grad", normal), Paragraph(f'{getattr(params_inv,'filt_tsc_grad')}', normal)],
+        [Paragraph("sigma_tsc_grad", normal), Paragraph(f'{getattr(params_inv,'sigma_tsc_grad')}', normal)],
     ]
     table = Table(data_table,colWidths=[0.25*doc.width, 0.75*doc.width])
     table.setStyle(TableStyle([
@@ -1444,6 +1505,7 @@ def write_report_fwd(params_fwd):
             [Paragraph("mission_config_file", normal), Paragraph(getattr(params_fwd,'mission_config_file'), normal)],
             [Paragraph("spec_file", normal), Paragraph(getattr(params_fwd,'spec_file'), normal)],
             [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
+            [Paragraph("wind_is_u10s", normal), Paragraph(getattr(params_fwd,'wind_is_u10s','True'), normal)],
             [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
             [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
             [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],

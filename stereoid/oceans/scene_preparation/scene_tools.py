@@ -82,9 +82,11 @@ def read_scene(par):
             del model[key]
 
     # The workbench works with the stress-equivalent wind, U10s = U10 - TSC
+    wind_type = 'U10s'
     if not getattr(par, 'wind_is_u10s', True):
         model["wnd_u"] = model["wnd_u"] - model["tsc_u"]
         model["wnd_v"] = model["wnd_v"] - model["tsc_v"]
+        wind_type = 'U10'
 
     model["wnd_norm"]   = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
     model["wnd_dir"]    = np.arctan2(model["wnd_v"], model["wnd_u"])
@@ -137,6 +139,7 @@ def read_scene(par):
     # compute SST  and wind norm anomalies
     for key in ("sst", "wnd_norm"):
         if key in model.keys():
+            model[key][wnd_mask]    = np.nan
             # variations should not be too big and scene size also not too large
             model[f"{key}_anomaly"] = model[key] - mean_model[key]
 
@@ -157,7 +160,6 @@ def read_scene(par):
                 'wnd_v': (('az','grg'), model['wnd_v']),
                 'tsc_u': (('az','grg'), model['tsc_u']),
                 'tsc_v': (('az','grg'), model['tsc_v']),
-                # 'sst': (('az','grg'), model['sst']),
             },
             coords = {
                 "az": model['az'], 
@@ -168,7 +170,7 @@ def read_scene(par):
             },
             attrs= {
                 'scenario': getattr(par,'scenario'),
-                'wind_type': 'U10S',
+                'wind_type': wind_type,
             }
         )
         
@@ -178,6 +180,9 @@ def read_scene(par):
             
         else:
             model_out.attrs['rot_angle'] = getattr(par,'rot_angle')
+        
+        if 'sst' in model.keys():
+            model_out['sst'] = (('az','grg'), model['sst'])
         
         # Set the output path
         run_dir = getattr(par,'run_dir')

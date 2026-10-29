@@ -10,6 +10,10 @@ from cartopy.mpl.gridliner import LONGITUDE_FORMATTER, LATITUDE_FORMATTER
 from scipy.signal import convolve2d
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 
+import warnings
+warnings.filterwarnings("ignore", message="invalid value encountered in create_collection",category=RuntimeWarning, module="shapely")
+
+
 land_10m = cartopy.feature.NaturalEarthFeature('physical', 'land', '10m', edgecolor='face', facecolor=cartopy.feature.COLORS['land'])
 sea_10m = cartopy.feature.NaturalEarthFeature('physical', 'ocean', '10m', edgecolor='face', facecolor=cartopy.feature.COLORS['water'])
 
@@ -526,8 +530,10 @@ def geoquiver(xrdata, field, decim=10, basedata=None, bvarname='SST', sat='S1', 
     field[:, :, 0] = np.where(mask > 0, field[:, :, 0], 0)
     field[:, :, 1] = np.where(mask > 0, field[:, :, 1], 0)
     fmask = drutl.smooth(mask, decim)
-    d[:,:,0] = np.where(mask > 0, drutl.smooth(field[:,:,0], decim)/fmask,0)
-    d[:,:,1] = np.where(mask > 0, drutl.smooth(field[:,:,1], decim)/fmask,0)
+    # divide only where valid, so empty windows (fmask == 0) don't give 0/0
+    for i in range(2):
+        d[:, :, i] = np.divide(drutl.smooth(field[:, :, i], decim), fmask,
+                               out=np.zeros(fmask.shape), where=mask & (fmask > 0))
     #dfilt=np.ones((decim,decim))/decim**2
     #d[:, :, 0]=  conv2(field[:,:,0], dfilt)
     #d[:, :, 1] = conv2(field[:,:,1], dfilt)

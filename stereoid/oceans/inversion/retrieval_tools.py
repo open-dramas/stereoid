@@ -970,6 +970,41 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
 
     return wave_dop
 
+def estimate_tsc_gradients(tsc, latitude, par=None, dx=1e3, dy=1e3, weight=(1,2), f_type='tv'):
+    
+    if par is not None:
+        dx      = getattr(par,'l1_resolution')
+        dy      = getattr(par,'l1_resolution')
+        weight  = getattr(par,'sigma_tsc_grad')
+        f_type  = getattr(par,'filt_tsc_grad')
+
+    
+    # Note: u is aligned with ground range (x) and v is aligned with az (y).
+    # See read_scene()
+    if f_type == 'gaussian':
+        dtscu_du, dtscu_dv = tools.nan_gradient_filter(tsc[...,0], sigma=weight[0], dx=dx, dy=dy, keep_nans=False)
+        dtscv_du, dtscv_dv = tools.nan_gradient_filter(tsc[...,1], sigma=weight[1], dx=dx, dy=dy, keep_nans=False)
+    elif f_type == 'tv':
+        dtscu_du, dtscu_dv = tools.nan_tv_gradient(tsc[...,0], weight=weight[0], dx=dx, dy=dy, keep_nans=False)
+        dtscv_du, dtscv_dv = tools.nan_tv_gradient(tsc[...,1], weight=weight[1], dx=dx, dy=dy, keep_nans=False)
+    else:
+        raise(ValueError('Invalid filter type selected'))
+        
+    vorticity   = dtscv_du - dtscu_dv
+    divergence  = dtscu_du + dtscv_dv
+    
+    # The nan filter will create estimates inside the coastline; mask them out
+    mask                = ~np.isfinite(tsc[...,0])
+    vorticity[mask]     = np.nan
+    divergence[mask]    = np.nan
+    
+    # Coriolis frequency 
+    f_cor       = 2*7.2921e-5*np.sin(latitude*np.pi/180)
+    vorticity   = vorticity/f_cor
+    divergence  = divergence/f_cor
+    
+    return vorticity, divergence
+
 def _nnls_3x3(matrix, values):
     """Solve independent 3-by-3 least-squares systems with x >= 1e-4.
     This thing prevents the NRCS decomposition from coming up with negative solutions
