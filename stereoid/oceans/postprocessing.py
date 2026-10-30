@@ -987,13 +987,17 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(Paragraph("Forward model parameters", styles['Heading2']))
     if getattr(params_fwd,'spec_file') is None:
         setattr(params_fwd,'spec_file','None')
+    if getattr(params_fwd,'wind_is_u10s','True'):
+        wind_type = 'U10s'
+    else:
+        wind_type = 'U10'
     data_table = [
         ["Parameter", "Value"],
         [Paragraph("main_path", normal), Paragraph(getattr(params_fwd,'main_path'), normal)],
         [Paragraph("mission_config_file", normal), Paragraph(getattr(params_fwd,'mission_config_file'), normal)],
         [Paragraph("spec_file", normal), Paragraph(getattr(params_fwd,'spec_file'), normal)],
         [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
-        [Paragraph("wind_is_u10s", normal), Paragraph(getattr(params_fwd,'wind_is_u10s','True'), normal)],
+        [Paragraph("wind_type", normal), Paragraph(wind_type, normal)],
         [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
         [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
         [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
@@ -1495,6 +1499,11 @@ def write_report_fwd(params_fwd):
     normal = styles["BodyText"]
     elements.append(Paragraph("Forward model parameters", styles['Heading2']))
     
+    if getattr(params_fwd,'wind_is_u10s','True'):
+        wind_type = 'U10s'
+    else:
+        wind_type = 'U10'
+    
     if getattr(params_fwd,'model_reader') == 'swath':
         if getattr(params_fwd,'spec_file') is None:
             setattr(params_fwd,'spec_file','None')
@@ -1505,7 +1514,7 @@ def write_report_fwd(params_fwd):
             [Paragraph("mission_config_file", normal), Paragraph(getattr(params_fwd,'mission_config_file'), normal)],
             [Paragraph("spec_file", normal), Paragraph(getattr(params_fwd,'spec_file'), normal)],
             [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
-            [Paragraph("wind_is_u10s", normal), Paragraph(getattr(params_fwd,'wind_is_u10s','True'), normal)],
+            [Paragraph("wind_type", normal), Paragraph(wind_type, normal)],
             [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
             [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
             [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
@@ -1546,6 +1555,7 @@ def write_report_fwd(params_fwd):
             [Paragraph("spec_file", normal), Paragraph(getattr(params_fwd,'spec_file'), normal)],
             [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
             [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
+            [Paragraph("wind_type", normal), Paragraph(wind_type, normal)],
             [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
             [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
             [Paragraph("rx_cpc_name", normal), Paragraph(getattr(params_fwd,'rx_cpc_name'), normal)],
