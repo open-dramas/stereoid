@@ -195,7 +195,23 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     
     
     # -- SAR co-spectra, cross-spectra imacs and cutoff
-    if any(item in getattr(par,'l1_variables') for item in ["ICSM", "MACS", "cutoff"]):
+    # Check which requested L1c products already exist
+    run_dir  = getattr(par,'run_dir')
+    scenario = getattr(par,'scenario')
+    spec_run = getattr(par,'spec_run')
+    run_name = getattr(par,'run_name')
+    pattern  = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
+    l1c_files = {
+        'ICSM':   os.path.join(run_dir,'L1c',f'ICSM_{pattern}.nc'),
+        'MACS':   os.path.join(run_dir,'L1c',f'MACS_{pattern}.nc'),
+        'cutoff': os.path.join(run_dir,'L1c',f'cut_off_{pattern}.nc'),
+    }
+    l1c_requested = [v for v in l1c_files if v in getattr(par,'l1_variables')]
+    l1c_missing   = [v for v in l1c_requested if not os.path.isfile(l1c_files[v])]
+
+    if l1c_requested and not l1c_missing:
+        print(f"L1c products {l1c_requested} found.")
+    elif l1c_missing:
         print("Simulating SAR co-spectra, cross-spectra, MACS and cut-off (L1c)")
         l1c_out = spectrum_tools.make_SAR_spectra(
             ws,
@@ -715,7 +731,8 @@ def read_lut_cfg(lut_cfg_path):
     mission_config = cfg.ConfigFile(getattr(par,'mission_config_file'))
     dau = getattr(getattr(mission_config,'formation_primary'),'dau')[0]
     setattr(par,'dau',dau)
-    b_ati = getattr(getattr(mission_config,'hrmny_2021_tripple'),'azimuth_spacing') * 2
+    rx_cpc_name = getattr(par,'rx_cpc_name')
+    b_ati = getattr(getattr(mission_config,rx_cpc_name),'azimuth_spacing') * 2
     setattr(par,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
     setattr(par,'f0',f0)
