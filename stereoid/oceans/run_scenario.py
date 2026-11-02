@@ -318,19 +318,19 @@ def compute_lut(lut_cfg_path):
     print(f'{num_jobs} jobs')
 
     # Set up multiprocessing pool
-    # import multiprocessing
-    # THREADS = getattr(par,'nprocessor')
-    # pool = multiprocessing.Pool(THREADS)
-    # pool.map(worker_lut, jobs)
-    # pool.close()
+    import multiprocessing
+    THREADS = getattr(par,'nprocessor')
+    pool = multiprocessing.Pool(THREADS)
+    pool.map(worker_lut, jobs)
+    pool.close()
     
     # For debugging locally 
     # Comment calls to pool to use
-    num_done = 0
-    for _job in jobs:
-        worker_lut(_job)
-        num_done = num_done + 1
-        print('Done ' + str(num_done) + ' of ' + str(num_jobs))
+    # num_done = 0
+    # for _job in jobs:
+    #     worker_lut(_job)
+    #     num_done = num_done + 1
+    #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
     write_tools.aggregate_luts(['nrcs','gdc','macs','cutoff'], res_dir, date, dau)
