@@ -602,7 +602,7 @@ def backscatter_doppler(
     l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["wave_breaking"]*q
     l1b_out['nrcs_wb'].loc[{'sat':'HA','pol':'M'}] = nrcs_wb_VM_a
     l1b_out['nrcs_wb'].loc[{'sat':'HB','pol':'M'}] = nrcs_wb_VM_b
-    l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["wave_breaking_cross"]*q
+    l1b_out['nrcs_wb'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["wave_breaking_cross"]*q
     l1b_out['nrcs_wb'].loc[{'sat':'HA','pol':'m'}] = nrcs_wb_Vm_a
     l1b_out['nrcs_wb'].loc[{'sat':'HB','pol':'m'}] = nrcs_wb_Vm_b
     l1b_out['nrcs_wb_cross'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["wave_breaking_cross"]*q
