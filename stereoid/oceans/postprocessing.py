@@ -1358,14 +1358,14 @@ def write_report_fwd(params_fwd):
         int_data    = xr.open_dataset(int_path)
     
         # Bragg scattering
-        braggS1     = gplt.geoplot(int_data, "nrcs_bragg_me", cmap='gray', sat='S1', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "S1 (VV)"],cblabelcolor='black')
-        braggHA     = gplt.geoplot(int_data, "nrcs_bragg", cmap='gray', sat='HA', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HA (VM)"],cblabelcolor='black')
-        braggHB     = gplt.geoplot(int_data, "nrcs_bragg", cmap='gray', sat='HB', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HB (VM)"],cblabelcolor='black')
+        braggS1     = gplt.geoplot(int_data, "nrcs_bragg_me", cmap='gray', sat='S1', pol='M', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "S1 (VV)"],cblabelcolor='black')
+        braggHA     = gplt.geoplot(int_data, "nrcs_bragg", cmap='gray', sat='HA', pol='M', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HA (VM)"],cblabelcolor='black')
+        braggHB     = gplt.geoplot(int_data, "nrcs_bragg", cmap='gray', sat='HB', pol='M', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HB (VM)"],cblabelcolor='black')
         
         # Specular scattering (wave-breaking)
-        wbS1        = gplt.geoplot(int_data, "nrcs_wb", cmap='gray', sat='HA', ascending=ascending, vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "S1 (VV)"],cblabelcolor='black')
-        wbHA        = gplt.geoplot(int_data, "nrcs_wb", cmap='gray', sat='HA', ascending=ascending, vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HA (VM)"],cblabelcolor='black')
-        wbHB        = gplt.geoplot(int_data, "nrcs_wb", cmap='gray', sat='HB', ascending=ascending, vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HB (VM)"],cblabelcolor='black')
+        wbS1        = gplt.geoplot(int_data, "nrcs_wb", cmap='gray', sat='HA', pol='M', ascending=ascending, vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "S1 (VV)"],cblabelcolor='black')
+        wbHA        = gplt.geoplot(int_data, "nrcs_wb", cmap='gray', sat='HA', pol='M', ascending=ascending, vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HA (VM)"],cblabelcolor='black')
+        wbHB        = gplt.geoplot(int_data, "nrcs_wb", cmap='gray', sat='HB', pol='M', ascending=ascending, vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HB (VM)"],cblabelcolor='black')
 
         width       = np.round(doc.width*0.32).astype(int)
         braggHA_i   = add_fig_to_pdf(braggHA, max_width=width)
