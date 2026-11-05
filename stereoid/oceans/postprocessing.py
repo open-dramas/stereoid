@@ -228,12 +228,9 @@ def write_report_inv(params_inv,params_fwd):
         rot_angle = model['rot_angle']
 
     # === Input scene and Estimated L2 ===
-    # The scene is stored as U10s; compare with the L2 wind in the same convention
-    wind_is_u10s = getattr(params_fwd, 'wind_is_u10s', True)
-    wind_label   = 'U10s' if wind_is_u10s else 'U10'
-    if not wind_is_u10s:
-        modelData['wnd_u'] = modelData['wnd_u'] + modelData['tsc_u']
-        modelData['wnd_v'] = modelData['wnd_v'] + modelData['tsc_v']
+    # The input scene is stored as U10s (read_scene converts U10 inputs with
+    # U10s = U10 - TSC) and the L2 wind is always U10s, so compare directly
+    wind_label   = 'U10s'
 
     # Title
     elements.append(Paragraph(f"<b>{wind_label} estimation</b>", styles["Heading2"]))
@@ -1052,7 +1049,7 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("lut_directory", normal), Paragraph(getattr(params_inv,'lut_directory'), normal)],
         [Paragraph("lut_pattern", normal), Paragraph(getattr(params_inv,'lut_pattern'), normal)],
         [Paragraph("fwd_config_file", normal), Paragraph(getattr(params_inv,'fwd_config_file'), normal)],
-        [Paragraph("input_wind_type", normal), Paragraph(l2Data.attrs['wind_type'], normal)],
+        [Paragraph("input_wind_type", normal), Paragraph('U10s' if getattr(params_fwd,'wind_is_u10s',True) else 'U10', normal)],
         [Paragraph("pol", normal), Paragraph(getattr(params_inv,'pol'), normal)],
         [Paragraph("sigma_imacs", normal), Paragraph(f'{getattr(params_inv,'sigma_imacs')}', normal)],
         [Paragraph("sigma_norm0", normal), Paragraph(f'{getattr(params_inv,'sigma_norm0')}', normal)],
@@ -1135,8 +1132,8 @@ def write_report_fwd(params_fwd):
     int_path        = os.path.join(run_dir,'intermediate',int_file)
     
     # Level 1
-    nrcs_file       = f'NRCS_nonoise_{pattern}.nc'
-    # nrcs_file       = f'NRCS_{pattern}.nc'
+    # nrcs_file       = f'NRCS_nonoise_{pattern}.nc'
+    nrcs_file       = f'NRCS_{pattern}.nc'
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
