@@ -1352,7 +1352,7 @@ def write_report_fwd(params_fwd):
     int_path        = os.path.join(run_dir,'intermediate',int_file)
     
     if os.path.isfile(int_path):
-        
+        elements.append(PageBreak())
         elements.append(Paragraph("NRCS components", styles["Heading2"]))
         
         int_data    = xr.open_dataset(int_path)
