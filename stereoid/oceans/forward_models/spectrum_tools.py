@@ -625,7 +625,7 @@ def make_SAR_spectra(
     spec_samp   = getattr(par,'spec_samp')
     lambda_max  = getattr(par,'SAR_spectra_lambda_max')
     n           = getattr(par,'SAR_spectra_looks')
-    pol         = getattr(par,'txpol')
+    txpol       = getattr(par,'txpol')
     rxpol       = getattr(par,'rxpolbase')
     spec_type   = getattr(par,'spec_type_imacs_cutoff')
     spec_model  = getattr(par,'spec_model')
@@ -931,7 +931,7 @@ def make_SAR_spectra(
                 cross=True,
                 noise=noise,
                 nord=4,
-                pol=pol,
+                pol=txpol,
                 polbase=rxpol,
                 short_wave_spec_type='polar')
             
