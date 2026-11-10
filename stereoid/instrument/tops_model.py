@@ -368,7 +368,7 @@ class TOPSAcquisitions:
             burst['std_nrcs'][~burst.mask_demarc] = sigma_nrcs
 
             # Estimate DCA/ATI performance
-            coh, std_dop, tau_ati = radarm.tops_dop_error(b_drop_nan, aasr, nesz, obs_geo_normal.concordia, par)
+            coh, std_dop, tau_ati = radarm.tops_dop_error(b_drop_nan, aasr, nesz, obs_geo_normal, par)
             b_dop = b_drop_nan.dop + np.random.randn(*b_drop_nan.dop.shape) * std_dop
             burst['dop'][~burst.mask_demarc] = b_dop
 
@@ -1041,8 +1041,10 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
             Azimuth-ambiguity data with ``inc_v`` and ``aasr_par`` attributes.
         nesz : numpy.ndarray
             Noise-equivalent sigma zero on ``(az, grg, sat)``.
-        obsgeo : ObsGeo
-            Companion observation geometry used to compute the ATI time lag.
+        obsgeo : ObsGeoTrio or ObsGeo
+            Observation geometries used to compute the ATI time lag. With an
+            ``ObsGeoTrio``, HA uses ``concordia`` and HB uses ``discordia``. A single
+            ``ObsGeo`` is used for both companions.
         par : drama.io.cfg.ConfigFile
             Settings providing ``b_ati``, ``mode``, ``f0``, ``az_res``, ``grg_res``
             and ``mission_config_file``.
@@ -1059,6 +1061,11 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         Sentinel-1 uses the Doppler-centroid-anomaly performance model. For the
         companions, coherence is the product of SNR, azimuth-ambiguity and system
         coherence, and is converted to an ATI phase and then a Doppler uncertainty.
+
+        The bistatic geometry tables (ATI lag) and the performance files (AASR) are
+        indexed by the transmitter (S1) incidence, which labels the ground point, so
+        they are evaluated at the S1 incidence for all satellites, not at the
+        bistatic incidence of the companions.
         """
         
         ati_b           = getattr(par,'b_ati')
@@ -1075,21 +1082,38 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         modefromconf = mode_from_conf(sys_cfg, mode)
         PRFs = modefromconf[1]
 
-        # Incidence angles
+        # Incidence angles. Geometry and performance tables are indexed by the S1 incidence.
         incidence = burst.inc
+        inc_s1    = incidence.sel(sat='S1').to_numpy()                          # n_grg [rad]
 
-        # Get ATI parameters
-        atipar  = obsgeo.swth_geo.bati2insarpar(incidence, f0=f0, ascending=obsgeo.ascending)
-        tau_ati = np.abs(ati_b * np.asarray(atipar["dtdb"], dtype=float))
-    
-        # If the swath extends into Drama's buggy nan region this can be incomplete
-        # This is okay because tau_ati is linear in grg
-        for i in range(0,len(burst.sat)):
-            if np.any(np.isnan(tau_ati[:,i])):
-                mask = ~np.isnan(tau_ati[:,i])
-                x = np.arange(len(tau_ati[:,i]))
-                f = interp1d(x[mask], tau_ati[mask,i], kind="linear", fill_value="extrapolate")
-                tau_ati[:,i] = f(x)
+        # Companion geometry per satellite (HA: concordia, HB: discordia)
+        if hasattr(obsgeo, 'concordia'):
+            geos = {'HA': obsgeo.concordia, 'HB': obsgeo.discordia}
+            geo_default = obsgeo.concordia
+        else:
+            geos = {}
+            geo_default = obsgeo
+
+        # Get ATI parameters at the S1 incidence
+        tau_ati = np.zeros((inc_s1.size, burst.sizes['sat']))
+        for i, sat in enumerate(burst.sat.values):
+            geo     = geos.get(str(sat), geo_default)
+            atipar  = geo.swth_geo.bati2insarpar(inc_s1, f0=f0, ascending=geo.ascending)
+            tau_ati[:, i] = np.abs(ati_b * np.asarray(atipar["dtdb"], dtype=float))
+
+        # S1 incidences outside the geometry table give NaN. tau_ati is close to linear
+        # in ground range, so extrapolate it from the valid samples.
+        for i in range(tau_ati.shape[1]):
+            mask = ~np.isnan(tau_ati[:, i])
+            if mask.all():
+                continue
+            if mask.sum() < 2:
+                raise ValueError("ATI time lag of %s is undefined: S1 incidence %.1f-%.1f deg is "
+                                 "outside the geometry table" % (burst.sat.values[i],
+                                 np.degrees(inc_s1.min()), np.degrees(inc_s1.max())))
+            x = np.arange(tau_ati.shape[0])
+            f = interp1d(x[mask], tau_ati[mask, i], kind="linear", fill_value="extrapolate")
+            tau_ati[:, i] = f(x)
                 
         # Determine (loss of) coherence over the swath and dca/ati performance
         # Ambiguity orders, in the order of the last dimension of aasr.aasr_par
@@ -1102,7 +1126,7 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
 
         # The PRF is set by the Sentinel-1 sub-swath, so select it with the S1 incidence
         # (in degrees). Points outside all sub-swaths get the nearest sub-swath.
-        inc_s1_deg = np.degrees(incidence.sel(sat='S1').to_numpy())
+        inc_s1_deg = np.degrees(inc_s1)
         swath      = modecfg.inc2swath(inc_s1_deg, degree=True)
         outside    = swath == 0
         if np.any(outside):
@@ -1151,8 +1175,9 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
             # Do ATI performance for HA/B
             else:
                 # Decorrelation due to azimuth ambiguities: the k-th ambiguity is shifted
-                # by k*PRF in Doppler, so its ATI phase differs by 2*pi*k*PRF*tau_ati
-                inc_q    = np.clip(np.degrees(incs), aasr.inc_v[0], aasr.inc_v[-1])
+                # by k*PRF in Doppler, so its ATI phase differs by 2*pi*k*PRF*tau_ati.
+                # The AASR is tabulated against the S1 incidence.
+                inc_q    = np.clip(inc_s1_deg, aasr.inc_v[0], aasr.inc_v[-1])
                 t_g, i_g = np.meshgrid(t_q, inc_q, indexing="ij")
                 aasr_par = aasr_interp((t_g, i_g))                              # n_az x n_grg x n_amb
                 phase    = 2 * np.pi * k_v * (prfs * tau_ati[:, sidx])[:, np.newaxis]  # n_grg x n_amb
