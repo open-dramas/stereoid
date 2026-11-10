@@ -1080,7 +1080,7 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
 
         # Get ATI parameters
         atipar  = obsgeo.swth_geo.bati2insarpar(incidence, f0=f0, ascending=obsgeo.ascending)
-        tau_ati = np.abs(ati_b * atipar["dtdb"])
+        tau_ati = np.abs(ati_b * np.asarray(atipar["dtdb"], dtype=float))
     
         # If the swath extends into Drama's buggy nan region this can be incomplete
         # This is okay because tau_ati is linear in grg
@@ -1092,14 +1092,39 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
                 tau_ati[:,i] = f(x)
                 
         # Determine (loss of) coherence over the swath and dca/ati performance
-        k_v     = np.array([-3,2,-1,1,2,3])
+        # Ambiguity orders, in the order of the last dimension of aasr.aasr_par
+        n_amb   = aasr.aasr_par.shape[-1]
+        k_v     = np.concatenate((np.arange(-n_amb // 2, 0), np.arange(1, n_amb // 2 + 1)))
         coh     = np.zeros_like(burst.nrcs)
         std_dop = np.zeros_like(burst.nrcs)
-        sidx    = 0
-    
+        n_az    = burst.sizes['az']
+        n_looks = posting**2 / az_res / grg_res
+
+        # The PRF is set by the Sentinel-1 sub-swath, so select it with the S1 incidence
+        # (in degrees). Points outside all sub-swaths get the nearest sub-swath.
+        inc_s1_deg = np.degrees(incidence.sel(sat='S1').to_numpy())
+        swath      = modecfg.inc2swath(inc_s1_deg, degree=True)
+        outside    = swath == 0
+        if np.any(outside):
+            swath_mid       = modecfg.incs.mean(axis=1)
+            swath[outside]  = np.argmin(np.abs(inc_s1_deg[outside, np.newaxis] - swath_mid), axis=1) + 1
+        prfs = PRFs[swath - 1]                                                  # n_grg
+
+        # Time in burst of each azimuth line, to evaluate the AASR along the burst
+        t_in_bs = np.atleast_1d(np.asarray(self.t_in_bs, dtype=float))
+        if t_in_bs.size == 1:
+            t_in_bs = np.full(n_az, t_in_bs[0])
+        if t_in_bs.size != n_az:
+            raise ValueError("t_in_bs has %d elements, but the burst has %d azimuth lines"
+                             % (t_in_bs.size, n_az))
+        # AASR per ambiguity on (t_in_burst, inc_v [deg]), clipped to the grid (no extrapolation)
+        aasr_interp = RegularGridInterpolator((aasr.t_in_burst, aasr.inc_v), aasr.aasr_par,
+                                              method="linear")
+        t_q = np.clip(t_in_bs, aasr.t_in_burst[0], aasr.t_in_burst[-1])
+        sidx = 0
+
         for sat in burst.sat:
             incs = incidence.sel(sat=sat).to_numpy()
-            prfs = PRFs[modecfg.inc2swath(incs)-1]
             pidx = 0
 
             # Do DCA performance for S1
@@ -1125,29 +1150,30 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
 
             # Do ATI performance for HA/B
             else:
+                # Decorrelation due to azimuth ambiguities: the k-th ambiguity is shifted
+                # by k*PRF in Doppler, so its ATI phase differs by 2*pi*k*PRF*tau_ati
+                inc_q    = np.clip(np.degrees(incs), aasr.inc_v[0], aasr.inc_v[-1])
+                t_g, i_g = np.meshgrid(t_q, inc_q, indexing="ij")
+                aasr_par = aasr_interp((t_g, i_g))                              # n_az x n_grg x n_amb
+                phase    = 2 * np.pi * k_v * (prfs * tau_ati[:, sidx])[:, np.newaxis]  # n_grg x n_amb
+                coh_a    = (np.abs(1 + np.sum(aasr_par * np.exp(1j * phase), axis=-1))
+                            / (1 + np.sum(aasr_par, axis=-1)))                   # n_az x n_grg
+
                 for pol in burst.pol:
                     nrcs_ = np.abs(burst.nrcs.sel(sat=sat,pol=pol).to_numpy())
 
-                    for iidx in range(incs.size):
-                        # Decorrelation due to azimuth ambiguities
-                        aasr_ind    = np.argmin(np.abs(aasr.inc_v-incs[iidx]))
-                        aasr_par    = aasr.aasr_par[5, aasr_ind]
-                        coh_a       = np.abs((1 + np.sum(aasr_par * np.exp(1j*k_v*2*np.pi*prfs[iidx]*tau_ati[iidx,sidx])))
-                                    / ( 1 + np.sum(aasr_par)))
-                
-                        # Decorrelation due to noise
-                        # REVIEW: SNR is increased by a factor of sqrt(n_looks) for thermal noise
-                        n_looks     = posting**2 / az_res / grg_res
-                        snr         = np.sqrt(n_looks) * nrcs_[:,iidx] / nesz[:,iidx,sidx].squeeze()
-                        coh_snr     = np.abs(1 / (1 + 1/snr))
-                
-                        # Overall coherence and ATI phase uncertainty
-                        # FIXME: include RASR
-                        coh[:,iidx,sidx,pidx]   = coh_snr * sys_coh * np.abs(coh_a)
-                        std_phi_ati             = np.sqrt((1. - coh[:,iidx,sidx,pidx] ** 2.) / (2. * n_looks * coh[:,iidx,sidx,pidx] ** 2.))
+                    # Decorrelation due to noise. The single-look SNR sets the coherence;
+                    # multilooking only enters the phase variance below.
+                    snr     = nrcs_ / np.broadcast_to(nesz[:, :, sidx], nrcs_.shape)
+                    coh_snr = np.abs(1 / (1 + 1/snr))
 
-                        # Overall Doppler uncertainty
-                        std_dop[:,iidx,sidx,pidx] =  std_phi_ati / (2 * np.pi * tau_ati[iidx,sidx])
+                    # Overall coherence and ATI phase uncertainty
+                    # FIXME: include RASR
+                    coh[:,:,sidx,pidx]  = coh_snr * sys_coh * coh_a
+                    std_phi_ati         = np.sqrt((1. - coh[:,:,sidx,pidx] ** 2.) / (2. * n_looks * coh[:,:,sidx,pidx] ** 2.))
+
+                    # Overall Doppler uncertainty
+                    std_dop[:,:,sidx,pidx] =  std_phi_ati / (2 * np.pi * tau_ati[:, sidx])
             
                     pidx += 1
                 sidx += 1
