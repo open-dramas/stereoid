@@ -415,7 +415,11 @@ def backscatter_doppler(
         nrcsd["HA"][polbase[1]][:, j]   = cov_bi1[:, 1, 1]
         dopd["HA"][polbase[0]][:, j]    = np.angle(xcov_bi1[:, 0, 0]) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
         dopd["HA"][polbase[1]][:, j]    = np.angle(xcov_bi1[:, 1, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
-        xdop["HA"][:, j]                = np.angle(xcov_bi1[:, 0, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
+        # The cross term xcov[0,1] ~ cov[0,1] * exp(1j*phi) can have a negative cov[0,1]
+        # (always for HB, whose M/m rotation has the opposite sign). Its angle is then
+        # pi + phi, and pi would be read as Doppler. Taking the phase relative to cov[0,1]
+        # leaves only phi.
+        xdop["HA"][:, j]                = np.angle(xcov_bi1[:, 0, 1] * np.conj(cov_bi1[:, 0, 1])) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
         covd["HA"][:, j]                = cov_bi1[:, 0, 1]
 
         # --- HB ---
@@ -461,7 +465,8 @@ def backscatter_doppler(
         nrcsd["HB"][polbase[1]][:, j]   = cov_bi2[:, 1, 1]
         dopd["HB"][polbase[0]][:, j]    = np.angle(xcov_bi2[:, 0, 0]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
         dopd["HB"][polbase[1]][:, j]    = np.angle(xcov_bi2[:, 1, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
-        xdop["HB"][:, j]                = np.angle(xcov_bi2[:, 0, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
+        # Phase relative to cov[0,1], which is negative for HB (see HA above)
+        xdop["HB"][:, j]                = np.angle(xcov_bi2[:, 0, 1] * np.conj(cov_bi2[:, 0, 1])) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
         covd["HB"][:, j]                = cov_bi2[:, 0, 1]
 
         # end for j
