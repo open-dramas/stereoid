@@ -753,25 +753,21 @@ def add_noise(l1b_in, par, dic_geom: dict):
         )
         
         
-        nrcs, dop = radarm.add_errors(
+        nrcs_noisy, dop_noisy = radarm.add_errors(
             nrcs, dop, f0=f0, go_to_pow=True
         )
-        nrcs['nrcs'].loc[{'sat': 'S1'}] /= (
-            radarm.s1_gain_err_fact_tx * radarm.s1_gain_err_fact_rx
-        )
-        nrcs['nrcs'].loc[{'sat': 'HA'}] /= (
-            radarm.s1_gain_err_fact_tx * radarm.hrmny_a_gain_err_fact_rx
-        )
-        nrcs['nrcs'].loc[{'sat': 'HB'}] /= (
-            radarm.s1_gain_err_fact_tx * radarm.hrmny_b_gain_err_fact_rx
-        )
-        
-        # Note: We call the TOPS model here to initialize the phase synchronization error.
-        # But we are not applying TOPS to the WM acquisition. 
+        # Number of looks of the std_nrcs from RadarModel.sigma_nrcs
+        n_eff   = dx**2 / (radarm.az_res * radarm.grg_res)
+        for sat in ('S1', 'HA', 'HB'):
+            nrcs_noisy['nrcs'].loc[{'sat': sat}] /= radarm.gain_err_fact(sat)
+
+        # Zero-Doppler time of each line, defined as in TOPSAcquisitions.get_burst
+        # (az_offset = 0). Wave mode has no bursts, so the sensing time of a pixel is
+        # its zero-Doppler time. The TOPS model is only used for the synchronization error.
         tops_parameters = TOPS.tops_parameters(l1b_in['latitude'].values, getattr(par, 'mission_config_file'))
-        sensing_time    = ((l1b_in['az'].values - l1b_in['az'].values.mean())/ tops_parameters.mean_ground_rectilinear_v())[:, np.newaxis]
-        sensing_time    = np.broadcast_to(sensing_time,(l1b_in.sizes['az'], l1b_in.sizes['grg']))
-        
+        azimuth_time    = l1b_in['az'].values / tops_parameters.mean_ground_rectilinear_v()
+        sensing_time    = np.broadcast_to(azimuth_time[:, np.newaxis], (l1b_in.sizes['az'], l1b_in.sizes['grg']))
+
         sync_input  = xr.Dataset({
                 'sensing_time': (('az', 'grg'), sensing_time),
             },
@@ -782,8 +778,23 @@ def add_noise(l1b_in, par, dic_geom: dict):
         )
         tops_acqs   = TOPS.TOPSAcquisitions(tops_parameters, 0)
         sync_err    = tops_acqs.tops_synchronization_error(sync_input, par)
-        dop         = dop + sync_err['ati_sync_err']
-        l1b_out     = xr.merge([nrcs, dop, sync_err], compat='override')
+
+        # Same outputs as the TOPS branch: update l1b_in in place
+        l1b_out     = l1b_in
+        dims        = l1b_in['nrcs'].dims                                       # (az, grg, sat, pol)
+
+        def to_l1b(da):
+            """Align a noise-model output with the L1b sat/pol order and dims."""
+            return da.sel(sat=l1b_in.sat, pol=l1b_in.pol).transpose(*dims).values
+
+        ati_sync_err            = to_l1b(sync_err['ati_sync_err'])
+        l1b_out['nrcs']         = (dims, to_l1b(nrcs_noisy['nrcs']))
+        l1b_out['std_nrcs']     = (dims, to_l1b(nrcs_noisy['std_nrcs']))
+        l1b_out['dop']          = (dims, to_l1b(dop_noisy['dop']) + ati_sync_err)
+        l1b_out['std_dop']      = (dims, to_l1b(dop_noisy['std_dop']))
+        l1b_out['ati_sync_err'] = (dims, ati_sync_err)
+        l1b_out = l1b_out.assign(sensing_time=(("az", "grg"), sensing_time))
+        l1b_out = l1b_out.assign_coords(azimuth_time=("az", azimuth_time))
     
     else:
     # -- Simulate the TOPS bursts and artifacts, then re-stitch the bursts back together
@@ -854,8 +865,13 @@ def add_noise(l1b_in, par, dic_geom: dict):
         #std_sync = np.std(stitched['ati_sync_err'].to_numpy(),axis=2)
         #stitched['std_dop'] = np.sqrt(stitched['std_dop']**2 + std_sync**2)
 
+        radarm  = tops_acqs.radarm
+        # Number of looks of the burst std_nrcs (TopsModel.sigma_nrcs), at the burst posting
+        n_burst = (dx / max(osr, 1))**2 / (radarm.az_res * radarm.grg_res)
+
         # Filter and downsample back to original resolution
         if osr <= 1:
+            n_eff                    = n_burst
             l1b_out                  = l1b_in
             l1b_out['nrcs']          = stitched['nrcs']
             l1b_out['std_nrcs']      = stitched['std_nrcs']
@@ -873,6 +889,7 @@ def add_noise(l1b_in, par, dic_geom: dict):
             # are scaled by that factor to describe the noise left in the filtered data.
             sigma       = osr / 2
             std_fac     = 2 * np.sqrt(np.pi) * sigma
+            n_eff       = n_burst * std_fac**2
 
             def smooth(da):
                 """NaN-aware Gaussian filter over az and grg."""
@@ -903,18 +920,21 @@ def add_noise(l1b_in, par, dic_geom: dict):
                                                kwargs={"fill_value": "extrapolate"})
             l1b_out = l1b_out.assign_coords(azimuth_time=("az", azimuth_time.values))
 
-        l1b_out.attrs['noise'] = 1
+    l1b_out.attrs['noise'] = 1
 
-    # Estimate noise in the cross-pol COV term
-    # This assumes full correlation between polarizations. Not true, but consistent with the 
-    # cov calculation in backscatter_doppler. 
-    cov         = l1b_in['cov_r'].values + 1j*l1b_in['cov_i'].values
-    cov_std     = np.sqrt(l1b_out['std_nrcs'].sel(pol='m').values * l1b_out['std_nrcs'].sel(pol='M').values)
-    cov_noisy   = cov + np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2) + 1j*np.random.normal(0,1,cov.shape)*cov_std/np.sqrt(2)
-
-    xdop        = l1b_in['xdop'].values
-    xdop_std    = np.sqrt(l1b_out['std_dop'].sel(pol='m').values * l1b_out['std_dop'].sel(pol='M').values)
-    xdop_noisy  = xdop + np.random.normal(0,1,cov.shape)*xdop_std
+    # Noise and calibration error in the M-m cross-covariance and the cross-pol Doppler
+    cov_noisy, cov_std = radarm.add_cov_noise(
+        l1b_in['cov_r'].values + 1j*l1b_in['cov_i'].values,
+        l1b_out['std_nrcs'].sel(pol='M').values,
+        l1b_out['std_nrcs'].sel(pol='m').values,
+        n_eff,
+        l1b_in.sat.values,
+    )
+    xdop_noisy, xdop_std = radarm.add_xdop_noise(
+        l1b_in['xdop'].values,
+        l1b_out['std_dop'].sel(pol='M').values,
+        l1b_out['std_dop'].sel(pol='m').values,
+    )
 
     l1b_out['cov_r']    = (('az','grg','sat'), np.real(cov_noisy))
     l1b_out['cov_i']    = (('az','grg','sat'), np.imag(cov_noisy))
