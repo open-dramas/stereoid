@@ -5,10 +5,7 @@ from typing import Tuple
 import numpy as np
 from scipy.integrate import trapezoid
 import xarray as xr
-from scipy.ndimage import zoom
-from scipy.ndimage import gaussian_filter
 
-import drama.utils.resample as dr_resample
 from drama.performance.sar.azimuth_performance import mode_from_conf
 from drama.io import cfg as cfg
 from drama.performance.sar import SARModeFromCfg, AASRdata
@@ -864,41 +861,42 @@ def add_noise(l1b_in, par, dic_geom: dict):
 
         else:
             l1b_out     = l1b_in
-            ml_fac      = int(np.floor(dx/posting))
-            shape_init  = [nrcs.sizes['az'],nrcs.sizes['grg']]
-        
-            l1b_out = l1b_out.assign(std_nrcs=(('az','grg','sat','pol'), np.nan*np.ones_like(l1b_out['nrcs'])))
-            l1b_out = l1b_out.assign(std_dop=(('az','grg','sat','pol'), np.nan*np.ones_like(l1b_out['dop'])))
-            l1b_out = l1b_out.assign(ati_sync_err=(('az','grg','sat','pol'), np.nan*np.ones_like(l1b_out['dop'])))
+            dims        = l1b_in['nrcs'].dims                                   # (az, grg, sat, pol)
 
-            # Loop over all aquisitions, interpolate and downsample
-            # Ideally we could just use coarsen() for this, but it does a bad job with downsampling,
-            # also it will just apply a boxcar filter which we dont want
-            # Divide stds by increase in multilooking factor
-            for sat in stitched['nrcs'].sat:
-                for pol in stitched['nrcs'].pol:
-                    nrcs_filt = gaussian_filter(stitched['nrcs'].sel(sat=sat,pol=pol),ml_fac/2)
-                    l1b_out['nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(nrcs_filt, shape_init)
+            # Gaussian filter width in fine-grid samples. A 2-D Gaussian of width sigma
+            # reduces the std of white noise by 2*sqrt(pi)*sigma, so the fine-grid stds
+            # are scaled by that factor to describe the noise left in the filtered data.
+            sigma       = osr / 2
+            std_fac     = 2 * np.sqrt(np.pi) * sigma
 
-                    std_nrcs = stitched['std_nrcs'].sel(sat=sat,pol=pol).values
-                    l1b_out['std_nrcs'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_nrcs, shape_init)/np.sqrt(ml_fac)
+            def smooth(da):
+                """NaN-aware Gaussian filter over az and grg."""
+                axes = (da.get_axis_num('az'), da.get_axis_num('grg'))
+                return da.copy(data=tools.nan_gaussian_filter(da.values, sigma, axes=axes))
 
-                    dop_filt = gaussian_filter(stitched['dop'].sel(sat=sat,pol=pol),ml_fac/2)
-                    l1b_out['dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(dop_filt, shape_init)
+            def to_l1b(da):
+                """Sample a fine-grid field at the L1b pixel centres, by coordinate."""
+                da = da.interp(az=l1b_in.az, grg=l1b_in.grg, method="linear",
+                               kwargs={"fill_value": "extrapolate"})
+                return da.sel(sat=l1b_in.sat, pol=l1b_in.pol).transpose(*dims).values
 
-                    std_dop = stitched['std_dop'].sel(sat=sat,pol=pol).values
-                    l1b_out['std_dop'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(std_dop, shape_init)/np.sqrt(ml_fac)
-                
-                    sync_err = stitched['ati_sync_err'].sel(sat=sat,pol=pol).to_numpy()
-                    l1b_out['ati_sync_err'].loc[{'sat': sat,'pol': pol}] = dr_resample.lincongrid2d(sync_err, shape_init)
+            l1b_out['nrcs']         = (dims, to_l1b(smooth(stitched['nrcs'])))
+            l1b_out['std_nrcs']     = (dims, to_l1b(stitched['std_nrcs']) / std_fac)
+            l1b_out['dop']          = (dims, to_l1b(smooth(stitched['dop'])))
+            l1b_out['std_dop']      = (dims, to_l1b(stitched['std_dop']) / std_fac)
+            l1b_out['ati_sync_err'] = (dims, to_l1b(stitched['ati_sync_err']))
 
             # CHECK: make sure interpolation over discontinuous jumps doesn't mess up, maybe use 'nearest'
             sensing_time = stitched.sensing_time.interp_like(l1b_out, method="linear", kwargs={"fill_value": "extrapolate"})
             l1b_out = l1b_out.assign(sensing_time=(("az","grg"), sensing_time.data))
 
             # Azimuth time is independent of range, so only keep a 1D record
-            azimuth_time = dr_resample.lincongrid1d(stitched['azimuth_time'][:,0].to_numpy(),shape_init[0])
-            l1b_out = l1b_out.assign_coords(azimuth_time=("az", azimuth_time))
+            azimuth_time = stitched['azimuth_time']
+            if 'grg' in azimuth_time.dims:
+                azimuth_time = azimuth_time.isel(grg=0)
+            azimuth_time = azimuth_time.interp(az=l1b_in.az, method="linear",
+                                               kwargs={"fill_value": "extrapolate"})
+            l1b_out = l1b_out.assign_coords(azimuth_time=("az", azimuth_time.values))
 
         l1b_out.attrs['noise'] = 1
 
@@ -941,20 +939,23 @@ def resample_l1(data,osr):
         New ground-range posting in metres.
     d_az_new : float
         New azimuth posting in metres.
+
+    Each input pixel is split into ``osr`` samples per dimension, centred on the
+    input pixel centre, so the fine grid stays registered to the input grid. The
+    outer half pixel is linearly extrapolated.
     """
     grg             = data.grg.to_numpy()
     az              = data.az.to_numpy()
     d_grg_new       = (grg[1] - grg[0]) / osr
     d_az_new        = (az[1] - az[0]) / osr
-    
-    data_resampled  = data.to_numpy()
-    data_resampled  = zoom(data.values, (osr,osr,1,1), order=1)
 
-    az_new  = np.linspace(az.min(), az.max(), data_resampled.shape[0]) # type: ignore
-    grg_new = np.linspace(grg.min(), grg.max(), data_resampled.shape[1]) # type: ignore
+    offsets = np.arange(osr) - (osr - 1) / 2
+    az_new  = (az[:, np.newaxis] + offsets * d_az_new).ravel()
+    grg_new = (grg[:, np.newaxis] + offsets * d_grg_new).ravel()
 
-    da_resampled    = data.interp(grg=grg_new, az=az_new, method="linear", kwargs={"fill_value": "extrapolate"})
-    da_resampled[:] = data_resampled
+    extrap          = {"fill_value": "extrapolate"}
+    da_resampled    = (data.interp(az=az_new, method="linear", kwargs=extrap)
+                           .interp(grg=grg_new, method="linear", kwargs=extrap))
 
     da_resampled = da_resampled.assign_attrs(
         resolution=(az[1] - az[0]), resolution_units="m", posting=d_az_new, posting_units="m"
