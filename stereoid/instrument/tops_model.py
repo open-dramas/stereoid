@@ -359,8 +359,7 @@ class TOPSAcquisitions:
             # b_nrcs = b_drop_nan.nrcs + np.random.randn(*b_drop_nan.nrcs.shape) * sigma_nrcs
             # burst["nrcs"][~burst.mask_demarc] = b_nrcs
 
-            sigma_nrcs, nesz, nrcs_noisy = radarm.sigma_nrcs(b_drop_nan.nrcs)
-            nesz = np.squeeze(nesz)
+            sigma_nrcs, _, nrcs_noisy = radarm.sigma_nrcs(b_drop_nan.nrcs)
             burst["nrcs"][~burst.mask_demarc] = nrcs_noisy
 
             # Save the nrcs error
@@ -368,7 +367,7 @@ class TOPSAcquisitions:
             burst['std_nrcs'][~burst.mask_demarc] = sigma_nrcs
 
             # Estimate DCA/ATI performance
-            coh, std_dop, tau_ati = radarm.tops_dop_error(b_drop_nan, aasr, nesz, obs_geo_normal, par)
+            coh, std_dop, tau_ati = radarm.tops_dop_error(b_drop_nan, aasr, obs_geo_normal, par)
             b_dop = b_drop_nan.dop + np.random.randn(*b_drop_nan.dop.shape) * std_dop
             burst['dop'][~burst.mask_demarc] = b_dop
 
@@ -1030,7 +1029,7 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         sigma_nrcs = alpha_p * nrcs_v
         return sigma_nrcs.to_numpy(), neszs
     
-    def tops_dop_error(self, burst, aasr, nesz, obsgeo, par):
+    def tops_dop_error(self, burst, aasr, obsgeo, par):
         """Estimate Doppler uncertainty for a TOPS burst.
 
         Parameters
@@ -1039,8 +1038,6 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
             Burst data with ``nrcs`` and ``inc`` on ``(az, grg, sat, pol)``.
         aasr : object
             Azimuth-ambiguity data with ``inc_v`` and ``aasr_par`` attributes.
-        nesz : numpy.ndarray
-            Noise-equivalent sigma zero on ``(az, grg, sat)``.
         obsgeo : ObsGeoTrio or ObsGeo
             Observation geometries used to compute the ATI time lag. With an
             ``ObsGeoTrio``, HA uses ``concordia`` and HB uses ``discordia``. A single
@@ -1061,6 +1058,9 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         Sentinel-1 uses the Doppler-centroid-anomaly performance model. For the
         companions, coherence is the product of SNR, azimuth-ambiguity and system
         coherence, and is converted to an ATI phase and then a Doppler uncertainty.
+        The SNR uses the NESZ of a single ATI phase centre (``inc2ati_nesz``), evaluated
+        at ``self.t_in_bs``, since the interferogram is formed between the two phase
+        centres. The S1 path uses ``self.s1_nesz`` through ``DCAPerf``.
 
         The bistatic geometry tables (ATI lag) and the performance files (AASR) are
         indexed by the transmitter (S1) incidence, which labels the ground point, so
@@ -1145,6 +1145,13 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
         aasr_interp = RegularGridInterpolator((aasr.t_in_burst, aasr.inc_v), aasr.aasr_par,
                                               method="linear")
         t_q = np.clip(t_in_bs, aasr.t_in_burst[0], aasr.t_in_burst[-1])
+
+        # NESZ of a single ATI phase centre (individual phase centre receiver), at the
+        # S1 incidence. The ATI interferogram is formed between the two phase centres,
+        # so this, not the combined (dual) NESZ, sets the noise decorrelation.
+        inc_nesz         = inc_s1_deg if self.degrees else inc_s1
+        t_n, i_n         = np.meshgrid(t_in_bs, inc_nesz, indexing="ij")
+        nesz_ati         = 10 ** (self.inc2ati_nesz((t_n, i_n)) / 10)            # n_az x n_grg
         sidx = 0
 
         for sat in burst.sat:
@@ -1189,7 +1196,7 @@ class TopsModel(stereoid.instrument.radar_model.RadarModel):
 
                     # Decorrelation due to noise. The single-look SNR sets the coherence;
                     # multilooking only enters the phase variance below.
-                    snr     = nrcs_ / np.broadcast_to(nesz[:, :, sidx], nrcs_.shape)
+                    snr     = nrcs_ / np.broadcast_to(nesz_ati, nrcs_.shape)
                     coh_snr = np.abs(1 / (1 + 1/snr))
 
                     # Overall coherence and ATI phase uncertainty
