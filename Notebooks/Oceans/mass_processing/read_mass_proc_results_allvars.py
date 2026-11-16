@@ -69,6 +69,7 @@ def combine_flat_xarray(scene_pattern, sim_pattern, output_file):
         vars_to_keep = [
             'nrcs',
             'nrcs_bragg',
+            'nrcs_bragg_me'
             'nrcs_wb',
             'cov_r',
             # 'cov_i',
