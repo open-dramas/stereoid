@@ -634,27 +634,30 @@ def filter_nrcs(
         covariance, and Doppler arrays, in that order.
 
     The function applies NaN-aware Gaussian filtering and converts the prior
-    wind vector to filtered speed and direction before decimation.
+    wind vector to filtered speed and direction before decimation. The Gaussian
+    filter has a full width at half maximum of ``rfac`` pixels, the decimated
+    pixel size.
     """
+    sigma = float(tools.fwhm_to_sigma(rfac))
 
-    tmp = tools.nan_gaussian_filter(nrcs, sigma=(rfac/3), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(nrcs, sigma=sigma, axes=(0,1))
     lr_nrcs = tmp[::rfac, ::rfac, ...]
     
     if np.iscomplexobj(imacs):
-        tmp_r = tools.nan_gaussian_filter(np.real(imacs), sigma=(rfac/3), axes=(0,1))
-        tmp_i = tools.nan_gaussian_filter(np.imag(imacs), sigma=(rfac/3), axes=(0,1))
+        tmp_r = tools.nan_gaussian_filter(np.real(imacs), sigma=sigma, axes=(0,1))
+        tmp_i = tools.nan_gaussian_filter(np.imag(imacs), sigma=sigma, axes=(0,1))
         lr_imacs = tmp_r[::rfac, ::rfac, ...] + 1j*tmp_i[::rfac, ::rfac, ...]
     else: 
-        tmp = tools.nan_gaussian_filter(imacs, sigma=(rfac/3), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(imacs, sigma=sigma, axes=(0,1))
         lr_imacs = tmp[::rfac, ::rfac, ...]
 
-    tmp = tools.nan_gaussian_filter(cut_off, sigma=(rfac/3), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(cut_off, sigma=sigma, axes=(0,1))
     lr_cut_off = tmp[::rfac, ::rfac, ...]
 
     wnd_u = wnd_norm * np.cos(wnd_dir)
     wnd_v = wnd_norm * np.sin(wnd_dir)
-    tmp_u = tools.nan_gaussian_filter(wnd_u, sigma=(rfac/3), axes=(0,1))
-    tmp_v = tools.nan_gaussian_filter(wnd_v, sigma=(rfac/3), axes=(0,1))
+    tmp_u = tools.nan_gaussian_filter(wnd_u, sigma=sigma, axes=(0,1))
+    tmp_v = tools.nan_gaussian_filter(wnd_v, sigma=sigma, axes=(0,1))
     
     tmp_n = np.sqrt(tmp_u**2+tmp_v**2)
     lr_wnd_norm = tmp_n[::rfac, ::rfac]
@@ -665,13 +668,13 @@ def filter_nrcs(
     lr_incm = incm[::rfac]
     
     if cov is not None:
-        tmp = tools.nan_gaussian_filter(cov, sigma=(rfac/3), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(cov, sigma=sigma, axes=(0,1))
         lr_cov = tmp[::rfac, ::rfac]
     else:
         lr_cov = None        
     
     if dop is not None:
-        tmp = tools.nan_gaussian_filter(dop, sigma=(rfac/3), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(dop, sigma=sigma, axes=(0,1))
         lr_dop = tmp[::rfac, ::rfac]
     else:
         lr_dop = None

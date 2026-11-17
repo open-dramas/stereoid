@@ -256,6 +256,15 @@ def haversine_distances(coords):
     
     return cumulative_distances
 
+def fwhm_to_sigma(fwhm):
+    """Standard deviation of a Gaussian with full width at half maximum ``fwhm``.
+
+    Used to set the Gaussian filter for a target resolution: a filter with
+    ``sigma = fwhm_to_sigma(res)`` has a full width at half maximum of ``res``
+    (in the same units, e.g. pixels).
+    """
+    return np.asarray(fwhm) / (2 * np.sqrt(2 * np.log(2)))
+
 def nan_gaussian_filter(data, sigma, axes=(0,1)):
     """Apply Gaussian smoothing without treating missing values as zeros.
 
