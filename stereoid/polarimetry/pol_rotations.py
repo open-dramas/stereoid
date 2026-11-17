@@ -86,7 +86,7 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_
     """
 
     # Amplitude reference for equivalent monostatic case
-    theta_i_me = polgeo.inc2me_inc(theta_i)
+    theta_i_me = polgeo.inc2me_inc(theta_i, ascending=ascending)
     
     (rot_ang_1, rot_ang_2, rot_ang_tot, Ps_KA_mono, Ps2, Ps_2nd_mono) = elfouhaily(
         np.pi/2, 
@@ -207,7 +207,7 @@ def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     """
 
     # Amplitude reference for equivalent monostatic case
-    theta_i_me = polgeo.inc2me_inc(theta_i)
+    theta_i_me = polgeo.inc2me_inc(theta_i, ascending=ascending)
     from drama.geo.bistatic_pol import elfouhaily
     (rot_ang_1, rot_ang_2, rot_ang_tot,
      Ps_KA_mono, Ps2, Ps_2nd_mono) = elfouhaily(np.pi/2, 0,

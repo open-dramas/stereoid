@@ -144,6 +144,7 @@ def save_lut(data_out, filename, var_out, par):
     lambda_min      = getattr(par,'lambda_min')
     lambda_max      = getattr(par,'lambda_max')
     n_k             = getattr(par,'n_k')
+    ascending       = int(getattr(par,'ascending',True))   # netCDF attributes cannot be bool
     created_time    = datetime.datetime.today().strftime('%Y-%m-%dT%H:%M:%SZ')
     description     = "Look up tables for Harmony project build using stereoid tools"
     
@@ -159,6 +160,7 @@ def save_lut(data_out, filename, var_out, par):
             n_k=n_k,
             spec_type_l1b='LUT',
             spec_type_l1c='LUT',
+            ascending=ascending,
             created_time=created_time,
             description=description)
         nrcs_out = nrcs_out.drop_vars({'longitude','latitude','phi_r'})
@@ -176,6 +178,7 @@ def save_lut(data_out, filename, var_out, par):
             n_k=n_k,
             spec_type_l1b='LUT',
             spec_type_l1c='LUT',
+            ascending=ascending,
             created_time=created_time,
             description=description)
         dop_out.to_netcdf(f'{filename}_gdc.nc')
@@ -192,6 +195,7 @@ def save_lut(data_out, filename, var_out, par):
             n_k=n_k,
             spec_type_l1b='LUT',
             spec_type_l1c='LUT',
+            ascending=ascending,
             created_time=created_time,
             description=description)
         macs_out.to_netcdf(f'{filename}_macs.nc')
@@ -208,6 +212,7 @@ def save_lut(data_out, filename, var_out, par):
             n_k=n_k,
             spec_type_l1b='LUT',
             spec_type_l1c='LUT',
+            ascending=ascending,
             created_time=created_time,
             description=description)
         cutoff_out.to_netcdf(f'{filename}_cutoff.nc')

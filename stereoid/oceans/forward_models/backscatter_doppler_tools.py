@@ -44,8 +44,8 @@ def rotation_companion(obs_geo, inc_tx: float, ws: dict
     float, array, array
     bistatic angle, vtx, wts
     """
-    bist_ang = obs_geo.swth_geo.inc2bistatic_angle_az(inc_tx)
-    inc_rx = obs_geo.swth_geo.inc2slave_inc(inc_tx)
+    bist_ang = obs_geo.swth_geo.inc2bistatic_angle_az(inc_tx, ascending=obs_geo.ascending)
+    inc_rx = obs_geo.swth_geo.inc2slave_inc(inc_tx, ascending=obs_geo.ascending)
     bistatic_angle_me=np.arctan2(np.sin(bist_ang) * np.sin(inc_rx),
                              (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
 
@@ -102,6 +102,7 @@ def backscatter_doppler(
     k_l                     = getattr(par,'k_l')
     add_current_Doppler     = getattr(par,'add_current_Doppler')
     progress_bar            = getattr(par,'progress_bar')
+    ascending               = getattr(par,'ascending',True)
 
     # polarimetry for rotations
     # pol='V'
@@ -187,20 +188,20 @@ def backscatter_doppler(
         inc_tx = obs_geo_c_angles_j.inc_m
         
         # HA/Concordia (leading): monstatic equivalent angles and wavenumbers
-        inc_me_c            = obs_geo_concordia.swth_geo.inc2me_inc(inc_tx)
+        inc_me_c            = obs_geo_concordia.swth_geo.inc2me_inc(inc_tx, ascending=obs_geo_concordia.ascending)
         inc_rx              = obs_geo_c_angles_j.inc_b
         bist_ang            = obs_geo_c_angles_j.bist_ang
         bistatic_angle_me_c = np.arctan2(np.sin(bist_ang) * np.sin(inc_rx), (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
         obs_geo_me_angles_c = ObsGeoAngles(inc_me_c, None, bistatic_angle_me_c)
-        kr_c                = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
+        kr_c                = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx, ascending=obs_geo_concordia.ascending)
         
         # HB/Discordia (trailing): monstatic equivalent angles and wavenumbers
-        inc_me_d            = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx)
+        inc_me_d            = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx, ascending=obs_geo_discordia.ascending)
         inc_rx              = obs_geo_d_angles_j.inc_b
         bist_ang            = obs_geo_d_angles_j.bist_ang
         bistatic_angle_me_d = np.arctan2(np.sin(bist_ang) * np.sin(inc_rx), (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
         obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
-        kr_d                = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
+        kr_d                = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx, ascending=obs_geo_discordia.ascending)
 
         for i in valid_i:  # goes over each valid pixel (y-direction)
 
@@ -377,6 +378,7 @@ def backscatter_doppler(
             txpol=txpol,
             rxpol=rxpol,
             method="fp",
+            ascending=ascending,
         )
         # PLD: we compute a phasor with the amplitude set by the corresponding NRCS
         # and a small phase proportional to the Doppler velocity of the component
@@ -406,6 +408,7 @@ def backscatter_doppler(
             dphase_vv_r=dphase_vv_r,
             dphase_s=dphase_s,
             dphase_cp=dphase_cp,
+            ascending=ascending,
         )
 
         # NRCS and Doppler come from the (scattering) covariance matrices
@@ -437,6 +440,7 @@ def backscatter_doppler(
             txpol=txpol,
             rxpol=rxpol,
             method="fp",
+            ascending=ascending,
         )
         
         dphase_vv_r = dop_me2["Bragg_vv"][:, j] / 100
@@ -458,6 +462,7 @@ def backscatter_doppler(
             dphase_vv_r=dphase_vv_r,
             dphase_s=dphase_s,
             dphase_cp=dphase_cp,
+            ascending=ascending,
         )
 
         # NRCS and Doppler come from the (scattering) covariance matrices
@@ -513,7 +518,6 @@ def backscatter_doppler(
     
     # Rotation angles
     # FIXME: I assume these functions use the S1 inc angles as reference but this should be checked
-    ascending   = getattr(par,'ascending',True)
     phi_p_a     = polgeo_a.inc2PTProt(incidence[:,0], ascending=ascending)
     phi_p_b     = polgeo_b.inc2PTProt(incidence[:,0], ascending=ascending)
     f_r_a       = ((polgeo_a.inc2Elfouhailiynorm(incidence[:,0], txpol='m', ascending=ascending)**2) / 
@@ -725,7 +729,8 @@ def add_noise(l1b_in, par, dic_geom: dict):
     else:
         # REVIEW recall that build_geometry returns three ObsGeos, one for each
         # companion but for now we are only using one for the noise
-        obs_geo, _, _ = obs_tools.build_geometry(par.parfile, par.incident_angle,dau=par.dau)
+        obs_geo, _, _ = obs_tools.build_geometry(par.parfile, par.incident_angle, dau=par.dau,
+                                              ascending=getattr(par,'ascending',True))
         dic_geom["obs_geo"] = obs_geo
 
     if "fstr_dual" in dic_geom.keys():

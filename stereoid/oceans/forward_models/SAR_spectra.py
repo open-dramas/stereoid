@@ -137,7 +137,7 @@ def run_spectra_SWB(
 
     # ######### monostatic ##########
     # ranges for the monostatic and the transmit bistatic
-    Rt = obs_geo_concordia.swth_geo.inc2r_t(inc_m)
+    Rt = obs_geo_concordia.swth_geo.inc2r_t(inc_m, ascending=obs_geo_concordia.ascending)
 
     # get the spectral content (wave spectrum/wave numbers and direction)
     obsgeo_angles = ObsGeoAngles(inc_m, None, 0)
@@ -224,7 +224,7 @@ def run_spectra_SWB(
         shp = S.shape
         dy = long_waves["k_y"][1, 0] - long_waves["k_y"][0, 0]
         dx = long_waves["k_x"][0, 1] - long_waves["k_x"][0, 0]
-        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy,grg_res=dx)
+        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy, grg_res=dx, ascending=obsgeo.sentinel1.ascending)
 
         Sc, sigma_SV = SNM.add_noise_correlated(MV, kx, ky, num_looks, inc_m)
         # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
@@ -461,10 +461,10 @@ def func_spectrum(
         dks_ku = short_waves["dks"]
 
     # angles and ranges
-    Rr = obs_geo_x.swth_geo.inc2r_r(inc_m)
-    inc_me_x = obs_geo_x.swth_geo.inc2me_inc(inc_m)
-    inc_b_x = obs_geo_x.swth_geo.inc2slave_inc(inc_m)
-    bist_ang_x = obs_geo_x.swth_geo.inc2bistatic_angle_az(inc_m)
+    Rr = obs_geo_x.swth_geo.inc2r_r(inc_m, ascending=obs_geo_x.ascending)
+    inc_me_x = obs_geo_x.swth_geo.inc2me_inc(inc_m, ascending=obs_geo_x.ascending)
+    inc_b_x = obs_geo_x.swth_geo.inc2slave_inc(inc_m, ascending=obs_geo_x.ascending)
+    bist_ang_x = obs_geo_x.swth_geo.inc2bistatic_angle_az(inc_m, ascending=obs_geo_x.ascending)
     alpha_rot_x = np.arctan2(np.sin(bist_ang_x) * np.sin(inc_b_x),
                              (np.sin(inc_m) + np.cos(bist_ang_x) * np.sin(inc_b_x)))
 
@@ -478,7 +478,7 @@ def func_spectrum(
         S_ku_rot = S_ku_rot.reshape(S_ku.shape)
     
     obsgeo_me = ObsGeoAngles(inc_me_x, None, alpha_rot_x)
-    k_rx = k_r * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
+    k_rx = k_r * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m, ascending=obs_geo_x.ascending)
 
     s_me, d_bi = wrappers.backscatter_Doppler_monoeq_polar(
         S_ku_rot, 
@@ -539,6 +539,7 @@ def func_spectrum(
         inc_m,
         obs_geo_x.swth_geo,
         sigma_hh_r=T_r_mm,  # PLD: This should work, buit it is evil.
+        ascending=obs_geo_x.ascending,
         txpol=pol,
         rxpol=rxpol,
         method="fp",
@@ -575,7 +576,7 @@ def func_spectrum(
         shp = S.shape
         dy = long_waves["k_y"][1, 0] - long_waves["k_y"][0, 0]
         dx = long_waves["k_x"][0, 1] - long_waves["k_x"][0, 0]
-        SNM = SpectralNoiseModel(obs_geo_x.swth_geo, az_res=dy, grg_res=dx)
+        SNM = SpectralNoiseModel(obs_geo_x.swth_geo, az_res=dy, grg_res=dx, ascending=obs_geo_x.ascending)
 
         Sc, sigma_Sm = SNM.add_noise_correlated(Bm, kx, ky, n, inc_m)
         sigma_Sm = np.real(sigma_Sm)

@@ -949,7 +949,7 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
 
     # Pointwise LUT lookup: inc/fetch are broadcast onto a shared 'point' dim so
     # xarray does not build an outer-product grid between the two coordinates
-    inc_b, fetch_b  = np.broadcast_arrays(inc, fetch)
+    inc_b, fetch_b, u10_b = np.broadcast_arrays(inc, fetch, u10)
 
     # Doppler ratios
     dop_lut         = xr.open_dataset(getattr(par,'dop_lut_file'))
@@ -961,10 +961,18 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
                                dop_lut['fetch'].values.min(), dop_lut['fetch'].values.max())
     inc_pt          = xr.DataArray(inc_clip.ravel(), dims='point')
     fetch_pt        = xr.DataArray(fetch_clip.ravel(), dims='point')
-    k_r_a           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HA').values.reshape(inc_b.shape)
-    k_r_b           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HB').values.reshape(inc_b.shape)
-    k_s_a           = dop_lut['k_s_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HA').values.reshape(inc_b.shape)
-    k_s_b           = dop_lut['k_s_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HB').values.reshape(inc_b.shape)
+    k_r             = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear')
+    k_r_a           = k_r.sel(sat='HA').values.reshape(inc_b.shape)
+    k_r_b           = k_r.sel(sat='HB').values.reshape(inc_b.shape)
+
+    # Newer LUTs also tabulate k_s against wind speed
+    ks_coords       = dict(incidence=inc_pt, fetch=fetch_pt)
+    if 'wind_speed' in dop_lut['k_s_median'].dims:
+        u10_clip    = np.clip(u10_b, dop_lut['wind_speed'].values.min(), dop_lut['wind_speed'].values.max())
+        ks_coords['wind_speed'] = xr.DataArray(u10_clip.ravel(), dims='point')
+    k_s             = dop_lut['k_s_median'].interp(**ks_coords, method='linear')
+    k_s_a           = k_s.sel(sat='HA').values.reshape(inc_b.shape)
+    k_s_b           = k_s.sel(sat='HB').values.reshape(inc_b.shape)
     
     # Wave-Dop estimation       
     wave_dop_a      = (1 + fs_VM_a*(k_s_a-1))/((fs_Vm_a-fs_VM_a)*k_s_a + k_r_a - 1 - k_r_a*fs_Vm_a + fs_VM_a) * d_dop_a

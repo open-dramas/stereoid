@@ -413,13 +413,13 @@ def obs_geo_aux(obs_geo, inc_m, kx, ky):
         obs_geo.sentinel1,
     )
 
-    inc_b_c = obs_geo_concordia.swth_geo.inc2slave_inc(inc_m)
-    bist_ang_c = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_m)
+    inc_b_c = obs_geo_concordia.swth_geo.inc2slave_inc(inc_m, ascending=obs_geo_concordia.ascending)
+    bist_ang_c = obs_geo_concordia.swth_geo.inc2bistatic_angle_az(inc_m, ascending=obs_geo_concordia.ascending)
     alpha_rot_c = np.arctan2(np.sin(bist_ang_c) * np.sin(inc_b_c),
                              (np.sin(inc_m) + np.cos(bist_ang_c) * np.sin(inc_b_c)))
 
-    inc_b_d = obs_geo_discordia.swth_geo.inc2slave_inc(inc_m)
-    bist_ang_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_m)
+    inc_b_d = obs_geo_discordia.swth_geo.inc2slave_inc(inc_m, ascending=obs_geo_discordia.ascending)
+    bist_ang_d = obs_geo_discordia.swth_geo.inc2bistatic_angle_az(inc_m, ascending=obs_geo_discordia.ascending)
     alpha_rot_d = np.arctan2(np.sin(bist_ang_d) * np.sin(inc_b_d),
                              (np.sin(inc_m) + np.cos(bist_ang_d) * np.sin(inc_b_d)))
 

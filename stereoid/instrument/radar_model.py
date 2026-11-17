@@ -1025,6 +1025,7 @@ class SpectralNoiseModel(object):
         az_res=20,
         grg_res=5,
         degrees=False,
+        ascending=True,
     ):
         """Noise model for simulated SAR image spectra.
 
@@ -1039,8 +1040,11 @@ class SpectralNoiseModel(object):
             Ground-range resolution in metres.
         degrees : bool, default=False
             Whether incidence angles passed to the noise methods are in degrees.
+        ascending : bool, default=True
+            Whether the pass is ascending; sets the geometry of the spectral mask.
         """
         self.obs_geo_bist = obs_geo_bist
+        self.ascending = ascending
         self.az_res = az_res
         self.grg_res = grg_res
         self.degrees = degrees
@@ -1103,7 +1107,7 @@ class SpectralNoiseModel(object):
             self.az_res, 
             drg=self.grg_res,
             baseband=False, 
-            ascending=True,
+            ascending=self.ascending,
             Nx=shp[1], 
             Ny=shp[0])
 
@@ -1151,52 +1155,3 @@ class SpectralNoiseModel(object):
         S=S+sigma_n/np.sqrt(2)/n* (np.random.rand(shp[0],shp[1]) + 1j*np.real(S)+np.random.rand(shp[0],shp[1]))
 
         return S
-
-# %%
-
-if __name__ == "__main__":
-    from stereoid.oceans import FwdModel
-    import drama.geo as geo
-    from drama.io import cfg
-    import stereoid.utils.config as st_config
-    from drama.geo.bistatic_pol import CompanionPolarizations
-
-    paths = st_config.parse(section="Paths")
-
-    # %% Prepare....
-    datadir = "/Users/plopezdekker/Documents/WORK/STEREOID/DATA/Ocean"
-    fname = "C_band_nrcs_dop_ocean_simulation.nc"
-    fnameisv = "C_band_isv_ocean_simulation.nc"
-    main_dir = "/Users/plopezdekker/Documents/WORK/STEREOID"
-    pardir = paths["par"]
-    parfile = os.path.join(pardir, "Hrmny_2021_1.cfg")
-    conf = cfg.ConfigFile(parfile)
-    along_track_separation = 350e3
-    # swth_bst = geo.SingleSwathBistatic(par_file=parfile, dau=along_track_separation)
-    swth_bst = CompanionPolarizations(
-        par_file=parfile, companion_delay=along_track_separation / 7.4e3
-    )
-    #%%
-    incm = np.radians(35)
-    obsgeo = ObsGeo.from_companion_polarizations(incm, swth_bst, ascending=True)
-    obsgeo.inc_m = np.array(np.radians([34, 35, 36]))  # .reshape((1,3))
-    obsgeo.set_swath(incm, np.array([0, 10e3, 20e3]))  # .reshape((1,3)))
-    obsgeo.degrees
-    obsgeo.bist_ang
-    np.degrees(obsgeo.inc_m)
-    obsgeo.h_orb
-    # %%
-    inc_v = np.linspace(20, 50)
-    la_v = geo.inc_to_look(np.radians(inc_v), 693e3)
-    nesz = np.zeros_like(la_v).reshape((1, la_v.size)) - 26
-    nesz = np.linspace(-23, -26, la_v.size).reshape((1, la_v.size))
-    s1_nesz = NESZdata(la_v, inc_v, nesz, nesz, [0], conf, "IWS", 0)
-    dual_nesz = NESZdata(la_v, inc_v, nesz + 3, nesz + 3, [0], conf, "IWS", 0)
-    ati_nesz = NESZdata(la_v, inc_v, nesz + 6, nesz + 6, [0], conf, "IWS", 0)
-    radar = RadarModel(
-        obsgeo, sentinel_nesz=s1_nesz, dual_nesz=dual_nesz, ati_nesz=ati_nesz, b_ati=6
-    )
-    nrcs = np.array([[0.1, 0.1, 0.1], [0.01, 0.01, 0.05], [0.01, 0.01, 0.05]])
-    print(radar.sigma_dop(nrcs) * 0.054 / 2)
-    print(radar.sigma_nrcs(nrcs))
-    radar.add_errors(nrcs, np.zeros_like(nrcs), 0)

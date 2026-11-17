@@ -335,6 +335,7 @@ class TOPSAcquisitions:
                 b_drop_nan['inc'].sel(sat="S1").values,
                 b_drop_nan['inc'].sel(sat="HA").values,
                 b_drop_nan['bist_ang'].sel(sat="HA").values,
+                ascending=getattr(par, 'ascending', True),
             )
 
             zero_doppler_time = b_drop_nan.azimuth_time - np.median(b_drop_nan.azimuth_time)

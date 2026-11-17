@@ -71,7 +71,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
 
     # -- Observation geometry
     print("Build observation and geometry")
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau)
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau, ascending=getattr(par,'ascending',True))
 
     # -- Radar performance model
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   
@@ -268,7 +268,7 @@ def compute_lut(lut_cfg_path):
 
     # Observation geometry
     inc_near = np.deg2rad(getattr(par,'inc_near'))
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=getattr(par,'dau'))
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=getattr(par,'dau'), ascending=getattr(par,'ascending',True))
 
     # set_swath modifies the properties of obs_geo
     range_length, nb_points = getattr(par,'lut_incidence_range')
@@ -537,7 +537,7 @@ def run_inversion(inv_config_path, overrides=None):
 
     # -- Compute Geometry
     print('Compute geometry')
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'), ascending=getattr(par,'ascending',True))
 
     # -- Retrieve wind
     print('Retrieve wind')
@@ -787,7 +787,7 @@ def generate_l1b_from_intermediate(fwd_config_path):
         l1b_sim = xr.open_dataset(int_file)
         
         print("Build observation and geometry")
-        obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau)
+        obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau, ascending=getattr(par,'ascending',True))
 
         # Radar performance model
         fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   

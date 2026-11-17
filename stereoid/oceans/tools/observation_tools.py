@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 ObsGeoTrio = namedtuple("ObsGeoTrio", ["concordia", "discordia", "sentinel1"])
 
 
-def build_geometry(par_geometry: str, incident: float, dau: float):
+def build_geometry(par_geometry: str, incident: float, dau: float, ascending: bool = True):
     """Build observation geometries for the two companions and Sentinel-1.
 
     Parameters
@@ -25,6 +25,10 @@ def build_geometry(par_geometry: str, incident: float, dau: float):
         Near-range incidence angle in radians.
     dau : float
         Along-track separation between the transmitter and companion in metres.
+    ascending : bool, default=True
+        Whether the pass is ascending. The companion geometry (receiver
+        incidence, bistatic angle, polarization rotations) differs between
+        ascending and descending passes.
 
     Returns
     -------
@@ -51,14 +55,14 @@ def build_geometry(par_geometry: str, incident: float, dau: float):
 
     # Observation geometry calculated from orbit
     obs_geo_concordia = ObsGeo.from_companion_polarizations(
-        incident, cp_concordia, degrees=False
+        incident, cp_concordia, ascending=ascending, degrees=False
     )
     obs_geo_discordia = ObsGeo.from_companion_polarizations(
-        incident, cp_discordia, degrees=False
+        incident, cp_discordia, ascending=ascending, degrees=False
     )
     # a hack to get the spectral support for S1
     obs_geo_sentinel1 = ObsGeo.from_companion_polarizations(
-        incident, cp_sentinel1, degrees=False
+        incident, cp_sentinel1, ascending=ascending, degrees=False
     )
     return ObsGeoTrio(obs_geo_concordia, obs_geo_discordia, obs_geo_sentinel1)
 
