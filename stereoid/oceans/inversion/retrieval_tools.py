@@ -921,21 +921,21 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     ascending       = getattr(par,'ascending')
     phi_p_a         = polgeo_a.inc2PTProt(inc, ascending=ascending)
     phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
+    sigma           = tools.fwhm_to_sigma(getattr(par,'dual_pol_filter_size',2))
         
     # Filter NRCS inputs for the wave-Doppler estimation
     nrcs_Vm_a       = nrcs[...,1,0]
     nrcs_Vm_b       = nrcs[...,2,0]
     nrcs_VM_a       = nrcs[...,1,1]
     nrcs_VM_b       = nrcs[...,2,1]
-    nrcs_Mm_a       = tools.nan_gaussian_filter(nrcs_Mm[...,0], sigma=3)
-    nrcs_Mm_b       = tools.nan_gaussian_filter(nrcs_Mm[...,1], sigma=3)
-    nrcs_s_a        = tools.nan_gaussian_filter(nrcs_s[...,0],  sigma=3)
-    nrcs_s_b        = tools.nan_gaussian_filter(nrcs_s[...,1],  sigma=3)
+    nrcs_Mm_a       = tools.nan_gaussian_filter(nrcs_Mm[...,0], sigma=sigma)
+    nrcs_Mm_b       = tools.nan_gaussian_filter(nrcs_Mm[...,1], sigma=sigma)
+    nrcs_s_a        = tools.nan_gaussian_filter(nrcs_s[...,0],  sigma=sigma)
+    nrcs_s_b        = tools.nan_gaussian_filter(nrcs_s[...,1],  sigma=sigma)
     
     # Doppler difference between receive polarizations
-    # We do not need to filter the ATI Dopplers because they have very good quality
-    d_dop_a         = dop[:,:,1,0] - dop[:,:,1,1]
-    d_dop_b         = dop[:,:,2,0] - dop[:,:,2,1]
+    d_dop_a         = tools.nan_gaussian_filter(dop[:,:,1,0], sigma=sigma) - tools.nan_gaussian_filter(dop[:,:,1,1], sigma=sigma)
+    d_dop_b         = tools.nan_gaussian_filter(dop[:,:,2,0], sigma=sigma) - tools.nan_gaussian_filter(dop[:,:,2,1], sigma=sigma)
     
     # Backscatter ratios
     fs_Vm_a         = (np.sin(phi_p_a)**2 * nrcs_s_a + np.cos(phi_p_a)**2 * nrcs_Mm_a) / nrcs_Vm_a
@@ -957,11 +957,10 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     # interp() returns NaN for query points outside the LUT coordinate range;
     # clip to the LUT bounds so out-of-range/invalid fetch estimates don't propagate NaNs
     inc_clip        = np.clip(inc_b, dop_lut['incidence'].values.min(), dop_lut['incidence'].values.max())
-    fetch_clip      = np.clip(np.nan_to_num(fetch_b, nan=0.0, posinf=dop_lut['fetch'].values.max(), neginf=0.0),
-                               dop_lut['fetch'].values.min(), dop_lut['fetch'].values.max())
+    fetch_clip      = np.clip(np.nan_to_num(fetch_b, nan=0.0, posinf=dop_lut['fetch'].values.max(), neginf=0.0), dop_lut['fetch'].values.min(), dop_lut['fetch'].values.max())
     inc_pt          = xr.DataArray(inc_clip.ravel(), dims='point')
     fetch_pt        = xr.DataArray(fetch_clip.ravel(), dims='point')
-    k_r             = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear')
+    k_r             = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='nearest')
     k_r_a           = k_r.sel(sat='HA').values.reshape(inc_b.shape)
     k_r_b           = k_r.sel(sat='HB').values.reshape(inc_b.shape)
 
@@ -970,7 +969,7 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     if 'wind_speed' in dop_lut['k_s_median'].dims:
         u10_clip    = np.clip(u10_b, dop_lut['wind_speed'].values.min(), dop_lut['wind_speed'].values.max())
         ks_coords['wind_speed'] = xr.DataArray(u10_clip.ravel(), dims='point')
-    k_s             = dop_lut['k_s_median'].interp(**ks_coords, method='linear')
+    k_s             = dop_lut['k_s_median'].interp(**ks_coords, method='nearest')
     k_s_a           = k_s.sel(sat='HA').values.reshape(inc_b.shape)
     k_s_b           = k_s.sel(sat='HB').values.reshape(inc_b.shape)
     

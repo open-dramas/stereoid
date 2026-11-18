@@ -703,8 +703,10 @@ def backscatter_doppler(
         tsc_dop = np.einsum('...ij,...j->...i', a, tsc)
 
     l1b_out['wave_dop']    = l1b_out['dop']
+    l1b_out['wave_xdop']   = l1b_out['xdop']
     l1b_out['tsc_dop']     = (['az', 'grg', 'sat'], tsc_dop)
     l1b_out['dop']         = l1b_out['wave_dop'] + l1b_out['tsc_dop']
+    l1b_out['xdop']        = l1b_out['wave_xdop'] + l1b_out['tsc_dop']
 
     # Pixels masked in the input scene (land, boundaries, low wind) were skipped or
     # only filled by column-wise operations, so explicitly set them to NaN
