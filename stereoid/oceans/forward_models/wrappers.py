@@ -117,7 +117,7 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, 
     # monostatic backscatter (RIM)
     # Radar Imaging Model (RIM)
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean, k_r=k_r, S_q=S_q)
-    s_brcr, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=obs_geo.inc_m, u_10=U_mean)
+    s_brcr, s_wbcr, Mt_brcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=obs_geo.inc_m, u_10=U_mean, return_dsigmadth=True)
 
     s_sp=sigma_los[0]
     s_br=sigma_los[1] if pol.upper() == "V" else sigma_los[2]
@@ -155,7 +155,10 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, 
     d_br        = rat[ 1 ] * (c_br_bar + c_br_pol)
     d_wb        = rat[ 2 ] * (c_wb_bar + c_wb)
     d_wbcr      = (c_wb_bar + c_wb)
-    d_brcr      = 0.0
+    # Cross-pol Bragg: Bragg phase speed plus the long-wave term of DopRIM with the
+    # cross-pol tilt MTF. The long-wave term scales linearly with the tilt MTF, so it
+    # is the VV term rescaled by Mt_brcr / Mt_br_vv (dsigmadth[1])
+    d_brcr      = c_br_bar + c_br_vv * Mt_brcr / dsigmadth[1]
     d_mono      = {
         'Bragg': d_br, 
         'specular': d_sp, 
@@ -246,7 +249,7 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
         S_q=S_q,
     )
     
-    st_brcr, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=inc_me, u_10=U_mean)
+    st_brcr, st_wbcr, Mt_brcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=inc_me, u_10=U_mean, return_dsigmadth=True)
 
     st_sp   = sigma_los[0]
     st_br   = sigma_los[1]
@@ -287,7 +290,8 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     db1_br_hh   = (c_br_bar + c_br_hh)
     db1_wb      = (c_wb_bar + c_wb)
     db1_spcr    = 0.0
-    db1_brcr    = 0.0
+    # Cross-pol Bragg: VV long-wave term rescaled to the cross-pol tilt MTF (see the monostatic wrapper)
+    db1_brcr    = c_br_bar + c_br_vv * Mt_brcr / dsigmadth[1]
     db1_wbcr    = (c_wb_bar + c_wb)
     d_bi        = {
         'Bragg_hh': db1_br_hh, 

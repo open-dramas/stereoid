@@ -368,7 +368,8 @@ def backscatter_doppler(
         # --- HA ---
         sigma_r     = nrcs_me1["Bragg"][:, j]
         sigma_s     = nrcs_me1["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]
-        sigma_cp    = nrcs_me1["wave_breaking_cross"][:, j]
+        # Cross-pol: wave breaking and Bragg (Kudryavtsev et al. 2019), q already applied
+        sigma_cp    = nrcs_me1["wave_breaking_cross"][:, j] + nrcs_me1["Bragg_cross"][:, j]
         cov_bi1     = polrot.monoeq2bistatic(
             sigma_r,
             sigma_s,
@@ -392,7 +393,8 @@ def backscatter_doppler(
         dphase_hh_r = dop_me1["Bragg_hh"][:, j] / 100
         dphase_s    = (nrcs_me1["specular"][:, j] * dop_me1["specular"][:, j]  +  
                        nrcs_me1["wave_breaking"][:, j] * dop_me1["wave_breaking"][:, j]) / (nrcs_me1["specular"][:, j] + nrcs_me1["wave_breaking"][:, j]) / 100
-        dphase_cp   = dop_me1["wave_breaking_cross"][:, j] / 100
+        dphase_cp   = (nrcs_me1["wave_breaking_cross"][:, j] * dop_me1["wave_breaking_cross"][:, j] +
+                       nrcs_me1["Bragg_cross"][:, j] * dop_me1["Bragg_cross"][:, j]) / sigma_cp / 100
 
 
         xcov_bi1 = polrot.monoeq2bistatic(
@@ -429,7 +431,7 @@ def backscatter_doppler(
         # Polarimetry for HB is equivalent to the first (but with different geometry)
         sigma_r     = nrcs_me2["Bragg"][:, j]
         sigma_s     = nrcs_me2["specular"][:, j] + nrcs_me2["wave_breaking"][:, j]
-        sigma_cp    = nrcs_me2["wave_breaking_cross"][:, j]
+        sigma_cp    = nrcs_me2["wave_breaking_cross"][:, j] + nrcs_me2["Bragg_cross"][:, j]
 
         cov_bi2 = polrot.monoeq2bistatic(
             sigma_r,
@@ -447,7 +449,8 @@ def backscatter_doppler(
         dphase_hh_r = dop_me2["Bragg_hh"][:, j] / 100
         dphase_s    = (nrcs_me2["specular"][:, j] * dop_me2["specular"][:, j]  +  
                        nrcs_me2["wave_breaking"][:, j] * dop_me2["wave_breaking"][:, j]) / (nrcs_me2["specular"][:, j] + nrcs_me2["wave_breaking"][:, j]) / 100
-        dphase_cp   = dop_me2["wave_breaking_cross"][:, j] / 100
+        dphase_cp   = (nrcs_me2["wave_breaking_cross"][:, j] * dop_me2["wave_breaking_cross"][:, j] +
+                       nrcs_me2["Bragg_cross"][:, j] * dop_me2["Bragg_cross"][:, j]) / sigma_cp / 100
         
         xcov_bi2 = polrot.monoeq2bistatic(
             sigma_r,
@@ -477,17 +480,22 @@ def backscatter_doppler(
         # end for j
 
     # Sentinel-1 NRCS and Doppler
+    # Cross-pol: wave breaking and Bragg, with the Doppler weighted by their NRCS
+    nrcs_cp_s1  = nrcs_mono["wave_breaking_cross"] * q + nrcs_mono["Bragg_cross"] * (1 - q)
+    dop_cp_s1   = -(nrcs_mono["wave_breaking_cross"] * q * dop_mono["wave_breaking_cross"] +
+                    nrcs_mono["Bragg_cross"] * (1 - q) * dop_mono["Bragg_cross"]) / nrcs_cp_s1 \
+                  * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
     if txpol == "V" or txpol == "v":
-        nrcsd["S1"]["H"]    = nrcs_mono["wave_breaking_cross"]*q
+        nrcsd["S1"]["H"]    = nrcs_cp_s1
         nrcsd["S1"]["V"]    = (nrcs_mono["Bragg"] + nrcs_mono["specular"]) * (1 - q) + nrcs_mono["wave_breaking"] * q
-        dopd["S1"]["H"]     = (-dop_mono["wave_breaking_cross"] * k0 / np.pi * np.sin(obs_geo_concordia._inc_m))
+        dopd["S1"]["H"]     = dop_cp_s1
         dopd["S1"]["V"]     = ((-dop_mono["Bragg"] - dop_mono["specular"]) - dop_mono["wave_breaking"])* k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
-        
+
     else:
         print('Warning! For now only use V transmission!')
-        nrcsd["S1"]["V"]    = nrcs_mono["wave_breaking_cross"] * q
+        nrcsd["S1"]["V"]    = nrcs_cp_s1
         nrcsd["S1"]["H"]    = (nrcs_mono["Bragg"] + nrcs_mono["specular"]) * (1 - q) + nrcs_mono["wave_breaking"] * q
-        dopd["S1"]["V"]     = -dop_mono["wave_breaking_cross"] * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+        dopd["S1"]["V"]     = dop_cp_s1
         dopd["S1"]["H"]     = ((-dop_mono["Bragg"] - dop_mono["specular"]) - dop_mono["wave_breaking"]) * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
     
     # Define the output dataset
@@ -527,7 +535,7 @@ def backscatter_doppler(
     
     # Convert nrcs components back to major-minor pol basis
     # Note: these quantities are not actually used, they are for only for consistency checks
-    # The wave_breaking_cross and Bragg_cross terms contribute to nrcs_Mm (Bragg_cross neglected)
+    # The wave_breaking_cross and Bragg_cross terms contribute to nrcs_Mm
     nrcs_bragg_VM_a = np.cos(phi_p_a)**2 * nrcs_me1["Bragg"]
     nrcs_bragg_VM_b = np.cos(phi_p_b)**2 * nrcs_me2["Bragg"]
     nrcs_bragg_Vm_a = np.sin(phi_p_a)**2 * nrcs_me1["Bragg"] * f_r_a
@@ -538,6 +546,8 @@ def backscatter_doppler(
     nrcs_wb_Vm_b    = np.sin(phi_p_b)**2 * nrcs_me2["wave_breaking"]
     nrcs_wbc_Vm_a   = np.cos(phi_p_a)**2 * nrcs_me1["wave_breaking_cross"]
     nrcs_wbc_Vm_b   = np.cos(phi_p_b)**2 * nrcs_me2["wave_breaking_cross"]
+    nrcs_brc_Vm_a   = np.cos(phi_p_a)**2 * nrcs_me1["Bragg_cross"]
+    nrcs_brc_Vm_b   = np.cos(phi_p_b)**2 * nrcs_me2["Bragg_cross"]
 
     # Note, we use pol incides 'm' and 'M' in the dataset, with the understanding that 
     # 'm' = 'H' and 'M' = 'V' for S-1
@@ -551,6 +561,8 @@ def backscatter_doppler(
             'nrcs_wb_cross': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'nrcs_wb_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'nrcs_wb_cross_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'nrcs_bragg_cross': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
+            'nrcs_bragg_cross_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'xdop': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'wave_dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
@@ -560,6 +572,7 @@ def backscatter_doppler(
             'dop_specular_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop_wb_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop_wb_cross_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
+            'dop_bragg_cross_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'cov_r': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'cov_i': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'q': (('az','grg'), np.zeros((SHP[0],SHP[1]))),
@@ -598,7 +611,6 @@ def backscatter_doppler(
     l1b_out['cov_i'].loc[{'sat':'HB'}] = np.imag(covd["HB"])
     
     # Bistatic NRCS components
-    # Note: Bragg_cross is very small and is neglected
     # Quantities not specifically set here default to zero
     l1b_out['nrcs_bragg'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"]*(1-q)
     l1b_out['nrcs_bragg'].loc[{'sat':'HA','pol':'M'}] = nrcs_bragg_VM_a
@@ -614,6 +626,9 @@ def backscatter_doppler(
     l1b_out['nrcs_wb_cross'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["wave_breaking_cross"]*q
     l1b_out['nrcs_wb_cross'].loc[{'sat':'HA','pol':'m'}] = nrcs_wbc_Vm_a
     l1b_out['nrcs_wb_cross'].loc[{'sat':'HB','pol':'m'}] = nrcs_wbc_Vm_b
+    l1b_out['nrcs_bragg_cross'].loc[{'sat':'S1','pol':'m'}] = nrcs_mono["Bragg_cross"]*(1-q)
+    l1b_out['nrcs_bragg_cross'].loc[{'sat':'HA','pol':'m'}] = nrcs_brc_Vm_a
+    l1b_out['nrcs_bragg_cross'].loc[{'sat':'HB','pol':'m'}] = nrcs_brc_Vm_b
     
     # NRCS monstatic equivalents & components (S1 term is redundant)
     l1b_out['nrcs_bragg_me'].loc[{'sat':'S1','pol':'M'}] = nrcs_mono["Bragg"]*(1-q)
@@ -628,6 +643,9 @@ def backscatter_doppler(
     l1b_out['nrcs_wb_cross_me'].loc[{'sat':'S1'}] = nrcs_mono["wave_breaking_cross"]*q
     l1b_out['nrcs_wb_cross_me'].loc[{'sat':'HA'}] = nrcs_me1["wave_breaking_cross"]
     l1b_out['nrcs_wb_cross_me'].loc[{'sat':'HB'}] = nrcs_me2["wave_breaking_cross"]
+    l1b_out['nrcs_bragg_cross_me'].loc[{'sat':'S1'}] = nrcs_mono["Bragg_cross"]*(1-q)
+    l1b_out['nrcs_bragg_cross_me'].loc[{'sat':'HA'}] = nrcs_me1["Bragg_cross"]
+    l1b_out['nrcs_bragg_cross_me'].loc[{'sat':'HB'}] = nrcs_me2["Bragg_cross"]
     
     # Bistatic Doppler (GDC)   
     l1b_out['dop'].loc[{'sat':'S1','pol':'M'}] = dopd["S1"]["V"]
@@ -657,6 +675,9 @@ def backscatter_doppler(
     l1b_out['dop_wb_cross_me'].loc[{'sat':'S1'}] = dop_mono["wave_breaking_cross"]
     l1b_out['dop_wb_cross_me'].loc[{'sat':'HA'}] = dop_me1["wave_breaking_cross"]
     l1b_out['dop_wb_cross_me'].loc[{'sat':'HB'}] = dop_me2["wave_breaking_cross"]
+    l1b_out['dop_bragg_cross_me'].loc[{'sat':'S1'}] = dop_mono["Bragg_cross"]
+    l1b_out['dop_bragg_cross_me'].loc[{'sat':'HA'}] = dop_me1["Bragg_cross"]
+    l1b_out['dop_bragg_cross_me'].loc[{'sat':'HB'}] = dop_me2["Bragg_cross"]
     
     # Other variables
     l1b_out['q'] = (['az', 'grg'], q)
@@ -809,7 +830,8 @@ def add_noise(l1b_in, par, dic_geom: dict):
         # For now use a posting of 200m like in Andreas's notebook
         aasr_file = fstr_ati['aasr']
         aasr = AASRdata.from_file(aasr_file)
-        posting = 200
+        # posting = 200
+        posting = 1e3
         osr = int(np.round(dx/posting))
 
         if osr <= 1:

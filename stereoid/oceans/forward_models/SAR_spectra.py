@@ -523,6 +523,12 @@ def func_spectrum(
     T_r_MM      = s_me['Bragg']
     T_r_mm      = s_me['Bragg']
     T_s         = s_me["specular"] + s_me["wave_breaking"]
+    # FIXME: the cross-pol Bragg term (s_me["Bragg_cross"]) is left out here, while the
+    # L1b NRCS/Doppler in backscatter_doppler includes it, so the m-pol SAR spectra are not
+    # consistent with the m-pol NRCS. Including it needs a cross-pol Bragg RAR transfer
+    # function in transfer_func_RAR_bist_polar (the Bragg one with the cross-pol tilt MTF,
+    # see backscatter_crosspol_polar(..., return_dsigmadth=True)). The inversion uses
+    # only the M-pol spectra, where cross-pol enters only through sin(phi_p)**2.
     T_cp        = s_me["wave_breaking_cross"]
     
     dphase_vv_r = np.absolute(T_br_vv) / magic_num
