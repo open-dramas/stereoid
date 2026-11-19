@@ -832,8 +832,8 @@ def add_noise(l1b_in, par, dic_geom: dict):
         # For now use a posting of 200m like in Andreas's notebook
         aasr_file = fstr_ati['aasr']
         aasr = AASRdata.from_file(aasr_file)
-        # posting = 200
-        posting = 1e3
+        posting = 200
+        # posting = 1e3
         osr = int(np.round(dx/posting))
 
         if osr <= 1:
