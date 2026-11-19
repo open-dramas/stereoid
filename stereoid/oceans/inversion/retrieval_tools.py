@@ -921,7 +921,7 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     ascending       = getattr(par,'ascending')
     phi_p_a         = polgeo_a.inc2PTProt(inc, ascending=ascending)
     phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
-    sigma           = tools.fwhm_to_sigma(getattr(par,'dual_pol_filter_size',2))
+    sigma           = tools.fwhm_to_sigma(getattr(par,'dual_pol_filter_fwhm',2))
         
     # Filter NRCS inputs for the wave-Doppler estimation
     nrcs_Vm_a       = nrcs[...,1,0]
