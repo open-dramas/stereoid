@@ -916,7 +916,7 @@ def add_noise(l1b_in, par, dic_geom: dict):
             # Gaussian filter width in fine-grid samples. A 2-D Gaussian of width sigma
             # reduces the std of white noise by 2*sqrt(pi)*sigma, so the fine-grid stds
             # are scaled by that factor to describe the noise left in the filtered data.
-            sigma       = osr / 2
+            sigma       = tools.fwhm_to_sigma(osr)
             std_fac     = 2 * np.sqrt(np.pi) * sigma
             n_eff       = n_burst * std_fac**2
 
