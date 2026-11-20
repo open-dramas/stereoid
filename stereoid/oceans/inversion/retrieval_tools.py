@@ -9,6 +9,7 @@ from drama import constants as cnst # type: ignore
 from drama.geo.bistatic_pol import CompanionPolarizations # type: ignore
 import stereoid.utils.tools as tools
 import stereoid.oceans.forward_models.lut_tools as lut_tools
+import stereoid.polarimetry.pol_rotations as polrot
 
 xr.set_options(use_new_combine_kwarg_defaults=True)
 
@@ -507,7 +508,9 @@ def retrieval_3(
         nrcs_err_mat    = nrcs_err_mat.reshape(shp_in[:2]+(2,))
         nrcs_err_mat    = np.stack([np.zeros(shp_in[0:2]), nrcs_err_mat[:,:,0], nrcs_err_mat[:,:,1]], axis=-1)
         u10             = np.sqrt(wnd_u**2+wnd_v**2)
-        wave_dop_dp     = pol_decomposition_dop(dop_in, nrcs_in, nrcs_s, nrcs_Mm, iwa, u10, np.radians(inc), par)
+        wnd_dir         = np.arctan2(wnd_v, wnd_u)   # relative to ground range (u), towards +azimuth (v)
+        wave_dop_dp     = pol_decomposition_dop(dop_in, nrcs_in, nrcs_MM_r, nrcs_s, nrcs_Mm, iwa, u10,
+                                                np.radians(inc), par, wnd_dir=wnd_dir)
         
     else:
         nrcs_err_mat    = nrcs_err_mat.reshape(shp_in[:3])
@@ -770,6 +773,51 @@ def retrieve_tsc(l1, wave_dop, obs_geo, par, cov_geo=None):
 
     return tsc[:,:,0], tsc[:,:,1]
 
+def bistatic_pol_coefficients(inc, polgeo, ascending, txpol='V', rxpol='mM'):
+    """Linear coefficients of the forward-model bistatic polarimetry.
+
+    Parameters
+    ----------
+    inc : numpy.ndarray
+        S1 (transmitter) incidence angle in radians, any shape.
+    polgeo : CompanionPolarizations
+        Polarization geometry of the companion.
+    ascending : bool
+        Orbit direction.
+    txpol : str, default='V'
+        Transmit polarization.
+    rxpol : str, default='mM'
+        Receive polarization basis.
+
+    Returns
+    -------
+    numpy.ndarray
+        Shape ``inc.shape + (3, 3)``. Rows: m-channel NRCS, M-channel NRCS and the
+        real part of the m-M cross-correlation. Columns: Bragg component (the
+        monostatic-equivalent VV Bragg NRCS), scalar component (specular and wave
+        breaking) and cross-pol component (wave-breaking and Bragg cross-pol).
+
+    The observables are linear in the three components, so the coefficients are
+    obtained by passing unit components through ``polrot.monoeq2bistatic``, the
+    function the forward model uses. The decomposition and the wave-Doppler
+    estimator are then consistent with the forward model by construction,
+    including the Bragg polarization ratio and the HV/VH weighting of the
+    cross-pol term. Computed once per unique incidence angle.
+    """
+    inc = np.asarray(inc, dtype=float)
+    inc_u, inverse = np.unique(inc, return_inverse=True)
+    coef_u = np.full((inc_u.size, 3, 3), np.nan)
+    one, zero = np.ones(1), np.zeros(1)
+    units = [(one, zero, zero), (zero, one, zero), (zero, zero, one)]
+    for i, theta in enumerate(inc_u):
+        if not np.isfinite(theta):
+            continue
+        for j, (s_r, s_s, s_cp) in enumerate(units):
+            c = polrot.monoeq2bistatic(s_r, s_s, s_cp, theta, polgeo, txpol=txpol, rxpol=rxpol,
+                                       method='fp', ascending=ascending)[0]
+            coef_u[i, :, j] = [c[0, 0].real, c[1, 1].real, c[0, 1].real]
+    return coef_u[inverse.reshape(inc.shape)]
+
 def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f_b=1.0):
     """Decompose companion NRCS into Bragg, scalar and cross-polar components.
 
@@ -791,27 +839,32 @@ def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f
     Returns
     -------
     nrcs_MM_r : numpy.ndarray
-        Regular (Bragg) component, last axis ``(HA, HB)``.
+        Regular (Bragg) component, the monostatic-equivalent VV Bragg NRCS,
+        last axis ``(HA, HB)``.
     nrcs_s : numpy.ndarray
-        Scalar (non-Bragg) component.
+        Scalar (non-Bragg) component: specular and wave breaking.
     nrcs_Mm : numpy.ndarray
-        Cross-polar component.
+        Cross-polar component (wave breaking and Bragg), at the level of the
+        scattering matrix (sigma_cp in ``polrot.monoeq2bistatic``).
 
-    For each companion a 3x3 linear system relating the components to the two
-    NRCS channels and their cross-correlation is built from the polarization
-    rotation angle and solved by non-negative least squares. Pixels with any
-    negative component are set to NaN.
+    For each companion a 3x3 linear system relates the components to the two
+    NRCS channels and their cross-correlation. Its coefficients come from the
+    forward-model polarimetry (``bistatic_pol_coefficients``), so the cross-pol
+    component also enters the M channel and the cross-correlation, as it does
+    in the forward model; previously it was assumed to appear only in the m
+    channel, which pushed it into the scalar component. The system is solved by
+    non-negative least squares. Pixels with any negative component are set to
+    NaN. ``f`` scales the Bragg m/M polarization ratio and ``rho`` the Bragg m-M
+    correlation, relative to the forward model.
     """
     mission_cfg     = getattr(par,'mission_config_file')
     dau             = getattr(par,'dau')
     polgeo_a        = CompanionPolarizations(mission_cfg, -dau/7.4e3)
     polgeo_b        = CompanionPolarizations(mission_cfg, dau/7.4e3)
-    
-    # Rotation angles
     ascending       = getattr(par,'ascending')
-    phi_p_a         = polgeo_a.inc2PTProt(inc, ascending=ascending)
-    phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
-    
+    txpol           = getattr(par,'txpol','V')
+    rxpol           = getattr(par,'rxpolbase','mM')
+
     # Input NRCS and cross-correlation products
     nrcs_Vm_a       = nrcs[...,1,0]
     nrcs_VM_a       = nrcs[...,1,1]
@@ -819,30 +872,17 @@ def pol_decomposition_nrcs(nrcs, cov, inc, par, rho_a=1.0, rho_b=1.0, f_a=1.0, f
     nrcs_VM_b       = nrcs[...,2,1]
     X_a             = cov[...,1]
     X_b             = cov[...,2]
-    
-    # Decomposition into scalar and regular components
-    # k is sometimes called 'f'. Using 'k' to be consistent with wave-dop estimation 
-    # and avoid confusion with 'frequency'
-    f_r_a           = (polgeo_a.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_a.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2) * f_a
-    A_a             = np.zeros(inc.shape+(3,3))
-    A_a[...,0,0]    = np.sin(phi_p_a)**2 * f_r_a
-    A_a[...,0,1]    = np.sin(phi_p_a)**2
-    A_a[...,0,2]    = np.cos(phi_p_a)**2
-    A_a[...,1,0]    = np.cos(phi_p_a)**2
-    A_a[...,1,1]    = np.cos(phi_p_a)**2
-    A_a[...,2,0]    = rho_a * np.sqrt(f_r_a) * np.sin(phi_p_a) * np.cos(phi_p_a)
-    A_a[...,2,1]    = np.sin(phi_p_a) * np.cos(phi_p_a)
-    
-    f_r_b           = (polgeo_b.inc2Elfouhailiynorm(inc, txpol='m', ascending=ascending)**2) / (polgeo_b.inc2Elfouhailiynorm(inc, txpol='M', ascending=ascending)**2) * f_b
-    A_b             = np.zeros(inc.shape+(3,3))
-    A_b[...,0,0]    = np.sin(phi_p_b)**2 * f_r_b
-    A_b[...,0,1]    = np.sin(phi_p_b)**2
-    A_b[...,0,2]    = np.cos(phi_p_b)**2
-    A_b[...,1,0]    = np.cos(phi_p_b)**2
-    A_b[...,1,1]    = np.cos(phi_p_b)**2
-    A_b[...,2,0]    = rho_b * np.sqrt(f_r_b) * np.sin(phi_p_b) * np.cos(phi_p_b)
-    A_b[...,2,1]    = np.sin(phi_p_b) * np.cos(phi_p_b)
-    
+
+    # Forward-model coefficients: rows (m, M, X), columns (Bragg, scalar, cross-pol)
+    A_a             = bistatic_pol_coefficients(inc, polgeo_a, ascending, txpol=txpol, rxpol=rxpol)
+    A_b             = bistatic_pol_coefficients(inc, polgeo_b, ascending, txpol=txpol, rxpol=rxpol)
+
+    # Optional changes of the Bragg polarization ratio and m-M correlation
+    A_a[...,0,0]    = A_a[...,0,0] * f_a
+    A_a[...,2,0]    = A_a[...,2,0] * rho_a * np.sqrt(f_a)
+    A_b[...,0,0]    = A_b[...,0,0] * f_b
+    A_b[...,2,0]    = A_b[...,2,0] * rho_b * np.sqrt(f_b)
+
     # Solve
     B_a             = np.stack([nrcs_Vm_a, nrcs_VM_a, X_a], axis=-1)
     x_hat           = _nnls_3x3(A_a, B_a)
@@ -876,7 +916,42 @@ def iwa_to_fetch(u10, iwa):
     X       = np.arctanh((iwa / 0.84) ** (-1 / 0.75)) ** (1 / 0.4) * X_0
     return X / k_0
 
-def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
+def crosspol_bragg_relations(inc, par):
+    """Cross-pol Bragg NRCS ratio and Doppler weight per companion.
+
+    Parameters
+    ----------
+    inc : numpy.ndarray
+        S1 incidence angle in radians, any shape.
+    par : drama.io.cfg.ConfigFile
+        Settings; ``crosspol_table_file`` names a netCDF file with ``rho_db`` and
+        ``alpha`` on ``(sat, incidence)``, for the orbit direction of the scene
+        (as for ``dop_lut_file``).
+
+    Returns
+    -------
+    tuple of numpy.ndarray or None
+        ``(rho_a, rho_b, alpha_a, alpha_b)`` with the shape of ``inc``, or None if
+        no table is configured. ``rho`` is the cross-pol Bragg NRCS over the
+        co-pol (monostatic-equivalent VV) Bragg NRCS, linear. ``alpha`` gives the
+        cross-pol Bragg Doppler from the co-pol ones,
+        v_x = v_vv + alpha (v_hh - v_vv); in DopRIM the three Bragg Dopplers
+        differ only through their tilt MTFs, so
+        alpha = (Mt_x - Mt_vv) / (Mt_hh - Mt_vv).
+
+    Both are properties of the Bragg scattering model and depend almost only on
+    the incidence angle. Outside the tabulated range the end values are held.
+    """
+    table_file = getattr(par, 'crosspol_table_file', None)
+    if table_file in (None, 'None', ''):
+        return None
+    with xr.open_dataset(table_file) as tab:
+        x = tab['incidence'].values
+        rho = [10 ** (np.interp(inc, x, tab['rho_db'].sel(sat=s).values) / 10) for s in ('HA', 'HB')]
+        alpha = [np.interp(inc, x, tab['alpha'].sel(sat=s).values) for s in ('HA', 'HB')]
+    return rho[0], rho[1], alpha[0], alpha[1]
+
+def pol_decomposition_dop(dop, nrcs, nrcs_MM_r, nrcs_s, nrcs_Mm, iwa, u10, inc, par, wnd_dir=None):
     """Estimate the wave Doppler from the two companion receive polarizations.
 
     Parameters
@@ -885,9 +960,11 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
         Observed Doppler on ``(az, grg, sat, pol)``.
     nrcs : numpy.ndarray
         Observed NRCS on ``(az, grg, sat, pol)``.
+    nrcs_MM_r : numpy.ndarray
+        Bragg NRCS component per companion (monostatic-equivalent VV Bragg),
+        last axis ``(HA, HB)``.
     nrcs_s : numpy.ndarray
-        Scalar (non-Bragg) NRCS component per companion, last axis
-        ``(HA, HB)``.
+        Scalar (non-Bragg) NRCS component per companion.
     nrcs_Mm : numpy.ndarray
         Cross-polar NRCS component per companion.
     iwa : numpy.ndarray
@@ -897,30 +974,52 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     inc : numpy.ndarray
         Incidence angle in radians.
     par : drama.io.cfg.ConfigFile
-        Settings providing ``mission_config_file``, ``dau``, ``ascending`` and
-        ``dop_lut_file``.
+        Settings providing ``mission_config_file``, ``dau``, ``ascending``,
+        ``dop_lut_file`` and ``crosspol_table_file``.
+    wnd_dir : numpy.ndarray, optional
+        Wind direction in radians: direction the wind blows towards, relative
+        to the ground-range direction away from the radar, positive towards
+        +azimuth (``arctan2(wnd_v, wnd_u)`` in the radar frame). Used when the
+        Doppler LUT has a ``wind_dir`` dimension; without it such a LUT is
+        averaged over wind direction.
 
     Returns
     -------
     numpy.ndarray
         Wave Doppler for each companion, last axis ``(HA, HB)``.
 
-    The Doppler difference between the ``m`` and ``M`` channels is scaled by
-    the scattering-component fractions from ``pol_decomposition_nrcs`` and by
-    Doppler ratios ``k_r`` and ``k_s`` from the Doppler LUT. Fetch is derived
-    from the inverse wave age, and LUT coordinates are clipped to its range.
+    Each channel's Doppler is the sum of the Dopplers of its scattering terms,
+    weighted by their fractions of the channel NRCS. Relative to the VV Bragg
+    Doppler D, the terms move with:
+      - co-pol Bragg: k_r * D in the m channel, D in the M channel;
+      - wave breaking, co- and cross-pol: k_s * D (in DopRIM the cross-pol
+        breaking Doppler equals the co-pol one);
+      - cross-pol Bragg: k_x * D, with k_x = 1 + alpha * (k_r - 1).
+    The NRCS decomposition returns the cross-pol component as one term, because
+    its Bragg and breaking parts enter the channels with the same coefficients.
+    Its Bragg part is taken as rho * nrcs_MM_r, from the co-pol Bragg
+    component, and the remainder as breaking (``crosspol_bragg_relations``).
+    Without ``crosspol_table_file`` the whole cross-pol component is treated as
+    breaking, as in the earlier estimator. The wave Doppler is the M-channel
+    Doppler, obtained from the measured m - M Doppler difference.
+    k_r and k_s are interpolated linearly in the Doppler LUT; its empty bins
+    are first filled with the nearest filled bin (``fill_lut_gaps``). Fetch is
+    derived from the inverse wave age, and LUT coordinates are clipped to its
+    range.
     """
     # Estimate the wave-Doppler using both pol channels
-    
+
     mission_cfg     = getattr(par,'mission_config_file')
     dau             = getattr(par,'dau')
     polgeo_a        = CompanionPolarizations(mission_cfg, -dau/7.4e3)
     polgeo_b        = CompanionPolarizations(mission_cfg, dau/7.4e3)
-    
-    # Rotation angles
     ascending       = getattr(par,'ascending')
-    phi_p_a         = polgeo_a.inc2PTProt(inc, ascending=ascending)
-    phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
+    txpol           = getattr(par,'txpol','V')
+    rxpol           = getattr(par,'rxpolbase','mM')
+
+    # Forward-model coefficients: rows (m, M, X), columns (Bragg, scalar, cross-pol)
+    coef_a          = bistatic_pol_coefficients(inc, polgeo_a, ascending, txpol=txpol, rxpol=rxpol)
+    coef_b          = bistatic_pol_coefficients(inc, polgeo_b, ascending, txpol=txpol, rxpol=rxpol)
     sigma           = tools.fwhm_to_sigma(getattr(par,'dual_pol_filter_fwhm',2))
         
     # Filter NRCS inputs for the wave-Doppler estimation
@@ -932,53 +1031,170 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     nrcs_Mm_b       = tools.nan_gaussian_filter(nrcs_Mm[...,1], sigma=sigma)
     nrcs_s_a        = tools.nan_gaussian_filter(nrcs_s[...,0],  sigma=sigma)
     nrcs_s_b        = tools.nan_gaussian_filter(nrcs_s[...,1],  sigma=sigma)
-    
+    nrcs_r_a        = tools.nan_gaussian_filter(nrcs_MM_r[...,0], sigma=sigma)
+    nrcs_r_b        = tools.nan_gaussian_filter(nrcs_MM_r[...,1], sigma=sigma)
+
     # Doppler difference between receive polarizations
     d_dop_a         = tools.nan_gaussian_filter(dop[:,:,1,0], sigma=sigma) - tools.nan_gaussian_filter(dop[:,:,1,1], sigma=sigma)
     d_dop_b         = tools.nan_gaussian_filter(dop[:,:,2,0], sigma=sigma) - tools.nan_gaussian_filter(dop[:,:,2,1], sigma=sigma)
-    
-    # Backscatter ratios
-    fs_Vm_a         = (np.sin(phi_p_a)**2 * nrcs_s_a + np.cos(phi_p_a)**2 * nrcs_Mm_a) / nrcs_Vm_a
-    fs_Vm_b         = (np.sin(phi_p_b)**2 * nrcs_s_b + np.cos(phi_p_b)**2 * nrcs_Mm_b) / nrcs_Vm_b
-    
-    fs_VM_a         = np.cos(phi_p_a)**2 * nrcs_s_a / nrcs_VM_a
-    fs_VM_b         = np.cos(phi_p_b)**2 * nrcs_s_b / nrcs_VM_b
-    
+
+    # Split the cross-pol component into its Bragg part (x), tied to the co-pol Bragg
+    # component, and its wave-breaking part (the remainder)
+    xpol            = crosspol_bragg_relations(inc, par)
+    if xpol is None:
+        print('pol_decomposition_dop: no crosspol_table_file; '
+              'treating the whole cross-pol component as wave breaking')
+        rho_a, rho_b, alpha_a, alpha_b = 0.0, 0.0, 0.0, 0.0
+    else:
+        rho_a, rho_b, alpha_a, alpha_b = xpol
+    nrcs_x_a        = np.minimum(rho_a * nrcs_r_a, nrcs_Mm_a)
+    nrcs_x_b        = np.minimum(rho_b * nrcs_r_b, nrcs_Mm_b)
+    nrcs_bc_a       = nrcs_Mm_a - nrcs_x_a
+    nrcs_bc_b       = nrcs_Mm_b - nrcs_x_b
+
+    # Fractions of the m and M channels moving with the breaking Doppler (b: scalar
+    # component and cross-pol breaking) and with the cross-pol Bragg Doppler (x)
+    fb_m_a          = (coef_a[...,0,1] * nrcs_s_a + coef_a[...,0,2] * nrcs_bc_a) / nrcs_Vm_a
+    fx_m_a          = coef_a[...,0,2] * nrcs_x_a / nrcs_Vm_a
+    fb_M_a          = (coef_a[...,1,1] * nrcs_s_a + coef_a[...,1,2] * nrcs_bc_a) / nrcs_VM_a
+    fx_M_a          = coef_a[...,1,2] * nrcs_x_a / nrcs_VM_a
+    fb_m_b          = (coef_b[...,0,1] * nrcs_s_b + coef_b[...,0,2] * nrcs_bc_b) / nrcs_Vm_b
+    fx_m_b          = coef_b[...,0,2] * nrcs_x_b / nrcs_Vm_b
+    fb_M_b          = (coef_b[...,1,1] * nrcs_s_b + coef_b[...,1,2] * nrcs_bc_b) / nrcs_VM_b
+    fx_M_b          = coef_b[...,1,2] * nrcs_x_b / nrcs_VM_b
+
     # Estimate fetch from IWA
     fetch           = iwa_to_fetch(u10, iwa)
 
     # Pointwise LUT lookup: inc/fetch are broadcast onto a shared 'point' dim so
     # xarray does not build an outer-product grid between the two coordinates
-    inc_b, fetch_b, u10_b = np.broadcast_arrays(inc, fetch, u10)
+    inc_b, fetch_b, u10_b, dir_b = np.broadcast_arrays(inc, fetch, u10, 0.0 if wnd_dir is None else wnd_dir)
 
-    # Doppler ratios
-    dop_lut         = xr.open_dataset(getattr(par,'dop_lut_file'))
+    # Doppler ratios, with the empty LUT bins filled from their nearest filled neighbour
+    dop_lut         = fill_lut_gaps(xr.open_dataset(getattr(par,'dop_lut_file')))
 
     # interp() returns NaN for query points outside the LUT coordinate range;
     # clip to the LUT bounds so out-of-range/invalid fetch estimates don't propagate NaNs
     inc_clip        = np.clip(inc_b, dop_lut['incidence'].values.min(), dop_lut['incidence'].values.max())
     fetch_clip      = np.clip(np.nan_to_num(fetch_b, nan=0.0, posinf=dop_lut['fetch'].values.max(), neginf=0.0), dop_lut['fetch'].values.min(), dop_lut['fetch'].values.max())
-    inc_pt          = xr.DataArray(inc_clip.ravel(), dims='point')
-    fetch_pt        = xr.DataArray(fetch_clip.ravel(), dims='point')
-    k_r             = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='nearest')
-    k_r_a           = k_r.sel(sat='HA').values.reshape(inc_b.shape)
-    k_r_b           = k_r.sel(sat='HB').values.reshape(inc_b.shape)
-
-    # Newer LUTs also tabulate k_s against wind speed
-    ks_coords       = dict(incidence=inc_pt, fetch=fetch_pt)
-    if 'wind_speed' in dop_lut['k_s_median'].dims:
+    lut_coords      = dict(incidence=xr.DataArray(inc_clip.ravel(), dims='point'),
+                           fetch=xr.DataArray(fetch_clip.ravel(), dims='point'))
+    if 'wind_speed' in dop_lut.dims:
         u10_clip    = np.clip(u10_b, dop_lut['wind_speed'].values.min(), dop_lut['wind_speed'].values.max())
-        ks_coords['wind_speed'] = xr.DataArray(u10_clip.ravel(), dims='point')
-    k_s             = dop_lut['k_s_median'].interp(**ks_coords, method='nearest')
-    k_s_a           = k_s.sel(sat='HA').values.reshape(inc_b.shape)
-    k_s_b           = k_s.sel(sat='HB').values.reshape(inc_b.shape)
-    
-    # Wave-Dop estimation       
-    wave_dop_a      = (1 + fs_VM_a*(k_s_a-1))/((fs_Vm_a-fs_VM_a)*k_s_a + k_r_a - 1 - k_r_a*fs_Vm_a + fs_VM_a) * d_dop_a
-    wave_dop_b      = (1 + fs_VM_b*(k_s_b-1))/((fs_Vm_b-fs_VM_b)*k_s_b + k_r_b - 1 - k_r_b*fs_Vm_b + fs_VM_b) * d_dop_b
+        lut_coords['wind_speed'] = xr.DataArray(u10_clip.ravel(), dims='point')
+    if 'wind_dir' in dop_lut.dims:
+        if wnd_dir is None:
+            print('pol_decomposition_dop: no wind direction given; using the Doppler LUT averaged over wind direction')
+            dop_lut = dop_lut.median('wind_dir')
+        else:
+            # Wind direction in degrees, wrapped into one period starting at the first bin centre;
+            # the LUT is padded periodically so linear interpolation works across 0/360 deg
+            dir0 = float(dop_lut['wind_dir'].values[0])
+            dir_deg = (np.degrees(dir_b) - dir0) % 360.0 + dir0
+            dop_lut = _pad_periodic(dop_lut, 'wind_dir', 360.0)
+            lut_coords['wind_dir'] = xr.DataArray(dir_deg.ravel(), dims='point')
+
+    def lookup(name):
+        # Linear interpolation of a LUT variable over the coordinates it depends on.
+        # A nearest-bin lookup makes k jump at bin edges, which shows up as sharp-edged
+        # patches in the wave Doppler; the gaps are filled, so linear does not propagate NaNs.
+        var = dop_lut[name]
+        k = var.interp(**{d: c for d, c in lut_coords.items() if d in var.dims}, method='linear')
+        return k.sel(sat='HA').values.reshape(inc_b.shape), k.sel(sat='HB').values.reshape(inc_b.shape)
+
+    k_r_a, k_r_b    = lookup('k_r_median')
+    k_s_a, k_s_b    = lookup('k_s_median')
+
+    # Cross-pol Bragg Doppler ratio, from the co-pol Bragg ratio
+    k_x_a           = 1 + alpha_a * (k_r_a - 1)
+    k_x_b           = 1 + alpha_b * (k_r_b - 1)
+
+    # Wave-Dop estimation
+    wave_dop_a      = _wave_dop_from_fractions(d_dop_a, fb_m_a, fx_m_a, fb_M_a, fx_M_a, k_r_a, k_s_a, k_x_a)
+    wave_dop_b      = _wave_dop_from_fractions(d_dop_b, fb_m_b, fx_m_b, fb_M_b, fx_M_b, k_r_b, k_s_b, k_x_b)
     wave_dop        = np.stack([wave_dop_a, wave_dop_b], axis=-1)
 
     return wave_dop
+
+def _wave_dop_from_fractions(d_dop, fb_m, fx_m, fb_M, fx_M, k_r, k_s, k_x):
+    """M-channel Doppler from the m - M Doppler difference.
+
+    fb is the fraction of a channel's NRCS from wave breaking (scalar component
+    and cross-pol breaking), fx the fraction from cross-pol Bragg; the rest is
+    co-pol Bragg. With D the VV Bragg Doppler, the channel Dopplers are
+        f_m = D [ (1 - fb_m - fx_m) k_r + fb_m k_s + fx_m k_x ]
+        f_M = D [ 1 + fb_M (k_s - 1) + fx_M (k_x - 1) ]
+    The wave Doppler is f_M, obtained by scaling the measured difference
+    d_dop = f_m - f_M with (f_M / D) / ((f_m - f_M) / D).
+    """
+    numerator   = 1 + fb_M * (k_s - 1) + fx_M * (k_x - 1)
+    denominator = (k_r * (1 - fb_m - fx_m) + fb_m * k_s + fx_m * k_x
+                   - 1 - fb_M * (k_s - 1) - fx_M * (k_x - 1))
+    return numerator / denominator * d_dop
+
+def fill_lut_gaps(lut, variables=('k_r_median', 'k_s_median'),
+                  dims=('fetch', 'incidence', 'wind_speed', 'wind_dir'), periods=None):
+    """Fill empty bins of the Doppler-ratio LUT with the nearest filled bin.
+
+    Parameters
+    ----------
+    lut : xarray.Dataset
+        Doppler-ratio LUT.
+    variables : tuple of str
+        Variables to fill; missing ones are skipped.
+    dims : tuple of str
+        Dimensions to fill along, in this order. A bin still empty after a pass
+        (no filled bin along that dimension) is filled in a later pass.
+    periods : dict, optional
+        Period of periodic dimensions, for which the nearest bin is found across
+        the wrap-around. Defaults to ``{'wind_dir': 360.0}``.
+
+    Returns
+    -------
+    xarray.Dataset
+        Copy of the LUT with the empty bins filled.
+
+    Bins without samples (NaN) would otherwise return NaN for every pixel that
+    maps to them, e.g. long fetch for mature seas or the swath edges.
+    """
+    periods = {'wind_dir': 360.0} if periods is None else periods
+    lut = lut.copy()
+    for name in variables:
+        if name not in lut:
+            continue
+        var = lut[name].load()
+        for dim in dims:
+            if dim in var.dims and np.isnan(var.values).any():
+                var = _fill_nearest_along(var, dim, period=periods.get(dim))
+        lut[name] = var
+    return lut
+
+def _fill_nearest_along(var, dim, period=None):
+    """Fill NaNs along one dimension with the nearest non-NaN value (by coordinate).
+
+    For a periodic dimension (``period`` given) the distance wraps around.
+    """
+    axis = var.get_axis_num(dim)
+    values = np.moveaxis(var.values, axis, -1).copy()
+    rows = values.reshape(-1, values.shape[-1])
+    coord = np.asarray(var[dim].values, dtype=float)
+    for row in rows:
+        valid = np.isfinite(row)
+        if valid.any() and not valid.all():
+            idx = np.flatnonzero(valid)
+            dist = np.abs(coord[:, None] - coord[idx][None, :])
+            if period is not None:
+                dist = np.minimum(dist, period - dist)
+            nearest = idx[np.argmin(dist, axis=1)]
+            row[~valid] = row[nearest[~valid]]
+    return var.copy(data=np.moveaxis(rows.reshape(values.shape), -1, axis))
+
+def _pad_periodic(ds, dim, period):
+    """Extend a periodic dimension by one wrapped bin on each side (for interpolation)."""
+    coord = ds[dim].values
+    low = ds.isel({dim: [-1]}).assign_coords({dim: [coord[-1] - period]})
+    high = ds.isel({dim: [0]}).assign_coords({dim: [coord[0] + period]})
+    return xr.concat([low, ds, high], dim=dim, data_vars='minimal', coords='minimal', compat='override')
 
 def estimate_tsc_gradients(tsc, latitude, par=None, dx=1e3, dy=1e3, weight=(1,2), f_type='tv'):
     
