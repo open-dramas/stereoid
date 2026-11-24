@@ -91,8 +91,9 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, 
         Monostatic observation angles.
     U_mean : float
         Wind speed used by the scattering model.
-    fetch : float
-        Fetch length in metres.
+    k_p : float
+        Spectral peak wavenumber in radians per metre, used by the cross-pol
+        Bragg term.
     k_r : float
         Radar wavenumber in radians per metre.
     degrees : bool, default=True
@@ -111,13 +112,15 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, 
         fraction.
 
     The wrapper combines the selected polarimetric backscatter and DopRIM
-    models into component dictionaries for one monostatic observation.
+    models into component dictionaries for one monostatic observation. The
+    cross-pol Bragg Doppler is the Bragg phase speed plus the VV long-wave
+    term rescaled to the cross-pol tilt MTF.
     """
 
     # monostatic backscatter (RIM)
     # Radar Imaging Model (RIM)
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean, k_r=k_r, S_q=S_q)
-    s_brcr, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=obs_geo.inc_m, u_10=U_mean)
+    s_brcr, s_wbcr, Mt_brcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=obs_geo.inc_m, u_10=U_mean, return_dsigmadth=True)
 
     s_sp=sigma_los[0]
     s_br=sigma_los[1] if pol.upper() == "V" else sigma_los[2]
@@ -155,7 +158,10 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, 
     d_br        = rat[ 1 ] * (c_br_bar + c_br_pol)
     d_wb        = rat[ 2 ] * (c_wb_bar + c_wb)
     d_wbcr      = (c_wb_bar + c_wb)
-    d_brcr      = 0.0
+    # Cross-pol Bragg: Bragg phase speed plus the long-wave term of DopRIM with the
+    # cross-pol tilt MTF. The long-wave term scales linearly with the tilt MTF, so it
+    # is the VV term rescaled by Mt_brcr / Mt_br_vv (dsigmadth[1])
+    d_brcr      = c_br_bar + c_br_vv * Mt_brcr / dsigmadth[1]
     d_mono      = {
         'Bragg': d_br, 
         'specular': d_sp, 
@@ -186,8 +192,9 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
         Original bistatic observation angles used to derive polarization terms.
     U_mean : float
         Wind speed used by the scattering model.
-    fetch : float
-        Fetch length in metres.
+    k_p : float
+        Spectral peak wavenumber in radians per metre, used by the cross-pol
+        Bragg term.
     pol : str
         Transmit polarization, ``V`` or ``H``.
     degrees : bool, default=True
@@ -204,8 +211,9 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     tuple[dict, dict]
         Bistatic-equivalent backscatter and Doppler component dictionaries.
 
-    The wrapper computes the monostatic-equivalent NRCS and Doppler terms before
-    the caller applies the bistatic polarization transformation.
+    The wrapper computes the monostatic-equivalent NRCS and Doppler terms,
+    including cross-pol Bragg scattering, before the caller applies the
+    bistatic polarization transformation.
     """
 
     # for now turn swell and currents off
@@ -246,7 +254,7 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
         S_q=S_q,
     )
     
-    st_brcr, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=inc_me, u_10=U_mean)
+    st_brcr, st_wbcr, Mt_brcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=inc_me, u_10=U_mean, return_dsigmadth=True)
 
     st_sp   = sigma_los[0]
     st_br   = sigma_los[1]
@@ -287,7 +295,8 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     db1_br_hh   = (c_br_bar + c_br_hh)
     db1_wb      = (c_wb_bar + c_wb)
     db1_spcr    = 0.0
-    db1_brcr    = 0.0
+    # Cross-pol Bragg: VV long-wave term rescaled to the cross-pol tilt MTF (see the monostatic wrapper)
+    db1_brcr    = c_br_bar + c_br_vv * Mt_brcr / dsigmadth[1]
     db1_wbcr    = (c_wb_bar + c_wb)
     d_bi        = {
         'Bragg_hh': db1_br_hh, 

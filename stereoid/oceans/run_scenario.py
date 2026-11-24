@@ -40,7 +40,9 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
 
     The routine prepares geometry, scene and wave spectra, computes requested
     backscatter/Doppler and SAR-spectrum products, and optionally adds noise
-    and writes a processing report.
+    and writes a processing report. An existing noise-free intermediate file is
+    reused, and the L1c step is skipped when every requested L1c product
+    already exists in the run directory.
     """
     
     # -- Read parameter config file
@@ -71,7 +73,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
 
     # -- Observation geometry
     print("Build observation and geometry")
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau)
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau, ascending=getattr(par,'ascending',True))
 
     # -- Radar performance model
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   
@@ -195,7 +197,23 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     
     
     # -- SAR co-spectra, cross-spectra imacs and cutoff
-    if any(item in getattr(par,'l1_variables') for item in ["ICSM", "MACS", "cutoff"]):
+    # Check which requested L1c products already exist
+    run_dir  = getattr(par,'run_dir')
+    scenario = getattr(par,'scenario')
+    spec_run = getattr(par,'spec_run')
+    run_name = getattr(par,'run_name')
+    pattern  = f'{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}'
+    l1c_files = {
+        'ICSM':   os.path.join(run_dir,'L1c',f'ICSM_{pattern}.nc'),
+        'MACS':   os.path.join(run_dir,'L1c',f'MACS_{pattern}.nc'),
+        'cutoff': os.path.join(run_dir,'L1c',f'cut_off_{pattern}.nc'),
+    }
+    l1c_requested = [v for v in l1c_files if v in getattr(par,'l1_variables')]
+    l1c_missing   = [v for v in l1c_requested if not os.path.isfile(l1c_files[v])]
+
+    if l1c_requested and not l1c_missing:
+        print(f"L1c products {l1c_requested} found.")
+    elif l1c_missing:
         print("Simulating SAR co-spectra, cross-spectra, MACS and cut-off (L1c)")
         l1c_out = spectrum_tools.make_SAR_spectra(
             ws,
@@ -228,7 +246,9 @@ def compute_lut(lut_cfg_path):
     spectral parameterization over a user-specified range of
     incidence angles, wind speeds and inverse wave ages to create
     a look-up table used in the inversion for L2 product generation.
-    Calls worker_lut() to compute LUT result for one set of inputs:
+    Calls worker_lut() to compute LUT result for one set of inputs, in a
+    multiprocessing pool of nprocessor workers. The orbit direction follows
+    the 'ascending' setting (default True) and is stored in the LUT attributes.
     -----------
     Parameters:
     lut_cfg_path: string
@@ -252,7 +272,7 @@ def compute_lut(lut_cfg_path):
 
     # Observation geometry
     inc_near = np.deg2rad(getattr(par,'inc_near'))
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=getattr(par,'dau'))
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=getattr(par,'dau'), ascending=getattr(par,'ascending',True))
 
     # set_swath modifies the properties of obs_geo
     range_length, nb_points = getattr(par,'lut_incidence_range')
@@ -302,19 +322,19 @@ def compute_lut(lut_cfg_path):
     print(f'{num_jobs} jobs')
 
     # Set up multiprocessing pool
-    # import multiprocessing
-    # THREADS = getattr(par,'nprocessor')
-    # pool = multiprocessing.Pool(THREADS)
-    # pool.map(worker_lut, jobs)
-    # pool.close()
+    import multiprocessing
+    THREADS = getattr(par,'nprocessor')
+    pool = multiprocessing.Pool(THREADS)
+    pool.map(worker_lut, jobs)
+    pool.close()
     
     # For debugging locally 
     # Comment calls to pool to use
-    num_done = 0
-    for _job in jobs:
-        worker_lut(_job)
-        num_done = num_done + 1
-        print('Done ' + str(num_done) + ' of ' + str(num_jobs))
+    # num_done = 0
+    # for _job in jobs:
+    #     worker_lut(_job)
+    #     num_done = num_done + 1
+    #     print('Done ' + str(num_done) + ' of ' + str(num_jobs))
     
     # Aggregate the output files
     write_tools.aggregate_luts(['nrcs','gdc','macs','cutoff'], res_dir, date, dau)
@@ -521,7 +541,7 @@ def run_inversion(inv_config_path, overrides=None):
 
     # -- Compute Geometry
     print('Compute geometry')
-    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'))
+    obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), incidence, dau=getattr(par,'dau'), ascending=getattr(par,'ascending',True))
 
     # -- Retrieve wind
     print('Retrieve wind')
@@ -540,13 +560,6 @@ def run_inversion(inv_config_path, overrides=None):
     # Current gradients
     vort, div = retrieval_tools.estimate_tsc_gradients(np.stack((tsc_u,tsc_v),axis=-1), latitude, par)
 
-    # -- Convert the retrieved stress-equivalent wind back to U10 (U10 = U10s + TSC)
-    # if that is what the forward-model scene provided
-    wind_is_u10s = getattr(par_fwd, 'wind_is_u10s', True)
-    if not wind_is_u10s:
-        wnd_u = wnd_u + tsc_u
-        wnd_v = wnd_v + tsc_v
-
     # -- Save output
     # Note some ouput fields are already set by retrieve_wind()
     print('Saving outputs')
@@ -563,7 +576,7 @@ def run_inversion(inv_config_path, overrides=None):
     l2_out['scenario']  = getattr(par_fwd,'scenario')
     l2_out['spec_run']  = getattr(par_fwd,'spec_run')
     l2_out['phi_r']     = l1['phi_r'].values
-    l2_out['wind_type'] = 'U10s' if wind_is_u10s else 'U10'
+    l2_out['wind_type'] = 'U10s'
 
     write_tools.save_L2(l2_out, par)
     postprocessing.write_report_inv(par,par_fwd)
@@ -650,12 +663,17 @@ def read_inv_config(inv_config, overrides=None):
     ----------
     inv_config : str or os.PathLike
         Path to the inversion configuration file.
+    overrides : dict, optional
+        Configuration attributes to replace after loading the file.
 
     Returns
     -------
-    drama.io.cfg.ConfigFile
-        Inversion configuration populated with formation separation, radar
-        frequency, azimuth direction, and run directory.
+    params_inv : drama.io.cfg.ConfigFile
+        Inversion configuration populated with formation separation, ATI
+        baseline, radar frequency, orbit direction, L1 resolution and run
+        directory.
+    params_fwd : drama.io.cfg.ConfigFile
+        Linked forward configuration.
 
     The function reads the linked forward configuration to obtain mission
     context, then resolves the inversion output directory.
@@ -708,6 +726,20 @@ def read_inv_config(inv_config, overrides=None):
     return params_inv, params_fwd
 
 def read_lut_cfg(lut_cfg_path):
+    """Load the LUT configuration and derive its mission parameters and paths.
+
+    Parameters
+    ----------
+    lut_cfg_path : str or os.PathLike
+        Path to the LUT configuration file.
+
+    Returns
+    -------
+    drama.io.cfg.ConfigFile
+        LUT configuration with ``dau``, ``b_ati`` (twice the azimuth spacing of
+        the ``rx_cpc_name`` section), ``f0``, resolutions and output directory
+        set. Current Doppler is switched off.
+    """
 
     par = cfg.ConfigFile(lut_cfg_path)
 
@@ -715,7 +747,8 @@ def read_lut_cfg(lut_cfg_path):
     mission_config = cfg.ConfigFile(getattr(par,'mission_config_file'))
     dau = getattr(getattr(mission_config,'formation_primary'),'dau')[0]
     setattr(par,'dau',dau)
-    b_ati = getattr(getattr(mission_config,'hrmny_2021_tripple'),'azimuth_spacing') * 2
+    rx_cpc_name = getattr(par,'rx_cpc_name')
+    b_ati = getattr(getattr(mission_config,rx_cpc_name),'azimuth_spacing') * 2
     setattr(par,'b_ati',b_ati)
     f0 = getattr(getattr(mission_config,'sentinel'),'f0')
     setattr(par,'f0',f0)
@@ -777,7 +810,7 @@ def generate_l1b_from_intermediate(fwd_config_path):
         l1b_sim = xr.open_dataset(int_file)
         
         print("Build observation and geometry")
-        obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau)
+        obs_geo = obs_tools.build_geometry(getattr(par,'mission_config_file'), inc_near, dau=dau, ascending=getattr(par,'ascending',True))
 
         # Radar performance model
         fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   

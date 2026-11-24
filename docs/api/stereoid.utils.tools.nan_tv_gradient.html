@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> nan_tv_gradient</h1>
 <div class="tags"><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def nan_tv_gradient(data, weight=2.0, dx=1.0, dy=1.0, keep_nans=True, return_denoised=False)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/utils/tools.py#L352"><code>stereoid/utils/tools.py</code></a>, line 352</p>
+<p class="source-loc">Defined in <a href="../../stereoid/utils/tools.py#L361"><code>stereoid/utils/tools.py</code></a>, line 361</p>
 <section class="docstring">
 <p>Estimate the gradient of noisy data after total-variation denoising.</p>
 <p>Unlike Gaussian smoothing, total-variation (Chambolle) denoising removes noise while keeping sharp jumps, so fronts stay narrow. NaNs are filled with their nearest finite neighbour before denoising, so masked areas such as land do not introduce artificial edges.</p>
@@ -51,7 +51,7 @@
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>estimate_tsc_gradients</code></a> → <a href="stereoid.utils.tools.nan_tv_gradient.html"><code>nan_tv_gradient</code></a></li></ul>
 <h2 id="called-by">Called by</h2>
-<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients</code></a><span class="sum"></span></li></ul>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients</code></a><span class="sum">Estimate vorticity and divergence of the surface current.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def nan_tv_gradient(data, weight=2.0, dx=1.0, dy=1.0, keep_nans=True, return_denoised=False):
     &quot;&quot;&quot;Estimate the gradient of noisy data after total-variation denoising.
 

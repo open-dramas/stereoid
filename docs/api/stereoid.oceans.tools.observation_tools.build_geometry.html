@@ -23,7 +23,7 @@
 <p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.tools.observation_tools">stereoid.oceans.tools.observation_tools</a></p>
 <h1><span class="kind">function</span> build_geometry</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
-<pre class="signature"><code>def build_geometry(par_geometry: str, incident: float, dau: float)</code></pre>
+<pre class="signature"><code>def build_geometry(par_geometry: str, incident: float, dau: float, ascending: bool = True)</code></pre>
 <p class="source-loc">Defined in <a href="../../stereoid/oceans/tools/observation_tools.py#L17"><code>stereoid/oceans/tools/observation_tools.py</code></a>, line 17</p>
 <section class="docstring">
 <p>Build observation geometries for the two companions and Sentinel-1.</p>
@@ -35,6 +35,8 @@
 <dd><p>Near-range incidence angle in radians.</p></dd>
 <dt><span class="pname">dau</span> <span class="type">float</span></dt>
 <dd><p>Along-track separation between the transmitter and companion in metres.</p></dd>
+<dt><span class="pname">ascending</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether the pass is ascending. The companion geometry (receiver incidence, bistatic angle, polarization rotations) differs between ascending and descending passes.</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
@@ -50,7 +52,7 @@
 <ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.html"><code>stereoid.instrument.radar_model.ObsGeo</code></a><span class="sum"><a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> holds variables that relate to the observation geometry of a bistatic radar.</span></li><li><a href="stereoid.instrument.radar_model.ObsGeo.__init__.html"><code>stereoid.instrument.radar_model.ObsGeo.__init__</code></a><span class="sum"><a class="sym" href="stereoid.instrument.radar_model.ObsGeo.html"><code>ObsGeo</code></a> holds variables that relate to the observation geometry of a bistatic radar.</span></li><li><a href="stereoid.instrument.radar_model.ObsGeo.from_companion_polarizations.html"><code>stereoid.instrument.radar_model.ObsGeo.from_companion_polarizations</code></a><span class="sum">Construct an observation geometry from a companion-polarization geometry.</span></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
-<details class="source"><summary>Show source</summary><pre><code>def build_geometry(par_geometry: str, incident: float, dau: float):
+<details class="source"><summary>Show source</summary><pre><code>def build_geometry(par_geometry: str, incident: float, dau: float, ascending: bool = True):
     &quot;&quot;&quot;Build observation geometries for the two companions and Sentinel-1.
 
     Parameters
@@ -61,6 +63,10 @@
         Near-range incidence angle in radians.
     dau : float
         Along-track separation between the transmitter and companion in metres.
+    ascending : bool, default=True
+        Whether the pass is ascending. The companion geometry (receiver
+        incidence, bistatic angle, polarization rotations) differs between
+        ascending and descending passes.
 
     Returns
     -------
@@ -87,14 +93,14 @@
 
     # Observation geometry calculated from orbit
     obs_geo_concordia = ObsGeo.from_companion_polarizations(
-        incident, cp_concordia, degrees=False
+        incident, cp_concordia, ascending=ascending, degrees=False
     )
     obs_geo_discordia = ObsGeo.from_companion_polarizations(
-        incident, cp_discordia, degrees=False
+        incident, cp_discordia, ascending=ascending, degrees=False
     )
     # a hack to get the spectral support for S1
     obs_geo_sentinel1 = ObsGeo.from_companion_polarizations(
-        incident, cp_sentinel1, degrees=False
+        incident, cp_sentinel1, ascending=ascending, degrees=False
     )
     return ObsGeoTrio(obs_geo_concordia, obs_geo_discordia, obs_geo_sentinel1)</code></pre></details>
 </main>

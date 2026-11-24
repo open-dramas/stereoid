@@ -26,9 +26,11 @@
 <pre class="signature"><code>def read_scenario_swath(scene_file: str, par) -&gt; Tuple[dict, float]</code></pre>
 <p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios.py#L126"><code>stereoid/oceans/scene_preparation/read_scenarios.py</code></a>, line 126</p>
 <section class="docstring">
-<p>Reads the inputs from a given input scene and swath parameters and returns a dictionary variables in the form that the workbench expects. Follows the conventions in &#x27;red_scenario_med&#x27;</p>
+<p>Reads the inputs from a given input scene and swath parameters and returns a dictionary variables in the form that the workbench expects. Follows the conventions in &#x27;read_scenario_med&#x27;</p>
 <h3 class="doc-section">Parameters</h3>
 <dl class="fields">
+<dt><span class="pname">scene_file</span> <span class="type">str</span></dt>
+<dd><p>Not used; the path is taken from <code>par.scene_file</code>.</p></dd>
 <dt><span class="pname">par</span> <span class="type">cfg</span></dt>
 <dd><p>input config object</p></dd>
 </dl>
@@ -50,10 +52,12 @@
     par
     ) -&gt; Tuple[dict, float]:
     &quot;&quot;&quot;Reads the inputs from a given input scene and swath parameters and returns a dictionary variables in the form
-    that the workbench expects. Follows the conventions in &#x27;red_scenario_med&#x27;
+    that the workbench expects. Follows the conventions in &#x27;read_scenario_med&#x27;
 
     Parameters
     ----------
+    scene_file : str
+        Not used; the path is taken from ``par.scene_file``.
     par : cfg
         input config object
 

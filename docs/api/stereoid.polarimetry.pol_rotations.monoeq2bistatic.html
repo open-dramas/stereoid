@@ -24,9 +24,9 @@
 <h1><span class="kind">function</span> monoeq2bistatic</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=None, txpol=&#x27;V&#x27;, ascending=True, method=&#x27;fp&#x27;, rxpol=&#x27;IO&#x27;, dphase_vv_r=None, dphase_hh_r=None, dphase_s=None, dphase_cp=None)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/polarimetry/pol_rotations.py#L262"><code>stereoid/polarimetry/pol_rotations.py</code></a>, line 262</p>
+<p class="source-loc">Defined in <a href="../../stereoid/polarimetry/pol_rotations.py#L270"><code>stereoid/polarimetry/pol_rotations.py</code></a>, line 270</p>
 <section class="docstring">
-<p>Short summary.</p>
+<p>Bistatic covariance from monostatic-equivalent NRCS.</p>
 <h3 class="doc-section">Parameters</h3>
 <dl class="fields">
 <dt><span class="pname">sigma_vv_r</span> <span class="type">float or np.ndarray</span></dt>
@@ -38,7 +38,7 @@
 <dt><span class="pname">theta_i</span> <span class="type">float or np.ndarray</span></dt>
 <dd><p>Angle of incidence of transmitted signal, in radians</p></dd>
 <dt><span class="pname">polgeo</span> <span class="type">CompanionPolarizations</span></dt>
-<dd><p>Intance of CompanionPolarizations, which contains all relevant geometry.</p></dd>
+<dd><p>Instance of CompanionPolarizations, which contains all relevant geometry.</p></dd>
 <dt><span class="pname">sigma_hh_r</span> <span class="type">float or np.ndarray</span></dt>
 <dd><p>optional and delicate (Bragg-like) NRCS for the equivalent monostatic case assuming HH polarization.</p></dd>
 <dt><span class="pname">txpol</span> <span class="type">string</span></dt>
@@ -47,6 +47,8 @@
 <dd><p>True for ascending orbit.</p></dd>
 <dt><span class="pname">method</span></dt>
 <dd><p>string &quot;dp&quot; for dual-pol approach, which should be quicker, &quot;fp&quot; (default) for full-pol approach. fp is forced if tx pol is neither &#x27;h&#x27; nor &#x27;v&#x27;</p></dd>
+<dt><span class="pname">rxpol</span> <span class="type">string</span></dt>
+<dd><p>Receive basis: &#x27;mM&#x27; for the minor-major basis, anything else for the in-plane/out-of-plane (IO) basis.</p></dd>
 <dt><span class="pname">dphase_vv_r</span> <span class="type">float or np.ndarray, optional</span></dt>
 <dd><p>Doppler phase of the regular (Bragg-like) NRCS for the equivalent monostatic case</p></dd>
 <dt><span class="pname">dphase_hh_r</span> <span class="type">float or np.ndarray, optional</span></dt>
@@ -59,19 +61,19 @@
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
 <dt><span class="pname">np.ndarray</span></dt>
-<dd><p>The the polarimetric covariance matrix of the received signal in I-O basis. The output will have dimenions consistent with sigma_r, sigma_vv_r and theta_i, with two dimenions added (2x2 or 4x4) for the covariance.</p></dd>
+<dd><p>The polarimetric covariance matrix of the received signal in I-O basis. The output will have dimensions consistent with sigma_r, sigma_vv_r and theta_i, with two dimensions added (2x2 or 4x4) for the covariance.</p></dd>
 </dl>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.polarimetry.pol_rotations.monoeq2bistatic.html"><code>monoeq2bistatic</code></a></li></ul>
 <h2 id="calls">Calls</h2>
-<ul class="rel"><li><a href="stereoid.polarimetry.pol_rotations.monoeq2bistatic_dp.html"><code>stereoid.polarimetry.pol_rotations.monoeq2bistatic_dp</code></a><span class="sum">Short summary.</span></li><li><a href="stereoid.polarimetry.pol_rotations.monoeq2bistatic_fp.html"><code>stereoid.polarimetry.pol_rotations.monoeq2bistatic_fp</code></a><span class="sum">Short summary.</span></li></ul>
+<ul class="rel"><li><a href="stereoid.polarimetry.pol_rotations.monoeq2bistatic_dp.html"><code>stereoid.polarimetry.pol_rotations.monoeq2bistatic_dp</code></a><span class="sum">Bistatic covariance from monostatic-equivalent NRCS, dual-pol approach.</span></li><li><a href="stereoid.polarimetry.pol_rotations.monoeq2bistatic_fp.html"><code>stereoid.polarimetry.pol_rotations.monoeq2bistatic_fp</code></a><span class="sum">Bistatic covariance from monostatic-equivalent NRCS, full-pol approach.</span></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.func_spectrum.html"><code>stereoid.oceans.forward_models.SAR_spectra.func_spectrum</code></a><span class="sum">Simulate SAR co- and cross-spectra for one bistatic companion.</span></li><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler</code></a><span class="sum">Simulate polarimetric bistatic backscatter, covariance, and Doppler.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=None, txpol=&#x27;V&#x27;, ascending=True, method=&#x27;fp&#x27;, rxpol=&#x27;IO&#x27;,
                     dphase_vv_r=None, dphase_hh_r=None, dphase_s=None, dphase_cp=None):
-    &quot;&quot;&quot;Short summary.
+    &quot;&quot;&quot;Bistatic covariance from monostatic-equivalent NRCS.
 
     Parameters
     ----------
@@ -84,7 +86,7 @@
     theta_i : float or np.ndarray
         Angle of incidence of transmitted signal, in radians
     polgeo : CompanionPolarizations
-        Intance of CompanionPolarizations, which contains all relevant geometry.
+        Instance of CompanionPolarizations, which contains all relevant geometry.
     sigma_hh_r : float or np.ndarray
         optional and delicate (Bragg-like) NRCS for the equivalent monostatic case assuming HH polarization.
     txpol : string
@@ -95,6 +97,9 @@
     method: string
       &quot;dp&quot; for dual-pol approach, which should be quicker, &quot;fp&quot; (default) for full-pol
       approach. fp is forced if tx pol is neither &#x27;h&#x27; nor &#x27;v&#x27;
+    rxpol : string
+        Receive basis: &#x27;mM&#x27; for the minor-major basis, anything else for the
+        in-plane/out-of-plane (IO) basis.
     dphase_vv_r : float or np.ndarray, optional
         Doppler phase of the regular (Bragg-like) NRCS for the equivalent monostatic case
     dphase_hh_r : float or np.ndarray, optional
@@ -107,9 +112,9 @@
     Returns
     -------
     np.ndarray
-        The the polarimetric covariance matrix of the received signal in I-O basis.
-        The output will have dimenions consistent with sigma_r, sigma_vv_r and
-        theta_i, with two dimenions added (2x2 or 4x4) for the covariance.
+        The polarimetric covariance matrix of the received signal in I-O basis.
+        The output will have dimensions consistent with sigma_r, sigma_vv_r and
+        theta_i, with two dimensions added (2x2 or 4x4) for the covariance.
 
     &quot;&quot;&quot;
     if not (txpol in [&#x27;v&#x27;, &#x27;V&#x27;, &#x27;h&#x27;, &quot;H&quot;]):

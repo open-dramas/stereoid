@@ -31,10 +31,14 @@
 <dl class="fields">
 <dt><span class="pname">nrcs_v</span> <span class="type">ndarray</span></dt>
 <dd><p>NRCS values, last dimension should have two or three elements, corresonding to the Sentinel-1 and one or two companions.</p></dd>
+<dt><span class="pname">go_to_pow</span> <span class="type">bool, default=False</span></dt>
+<dd><p>Whether to apply the noise in the power domain.</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
-<dt><span class="pname">ndarray</span></dt>
+<dt><span class="pname">nrcs_noisy</span> <span class="type">ndarray</span></dt>
+<dd><p>Noisy NRCS, with same dimensions as nrcs_v.</p></dd>
+<dt><span class="pname">sigma_nrcs</span> <span class="type">ndarray</span></dt>
 <dd><p>NRCS measurement uncertainties, with same dimensions as nrcs_v.</p></dd>
 </dl>
 </section>
@@ -52,10 +56,14 @@
         nrcs_v : ndarray
             NRCS values, last dimension should have two or three elements,
             corresonding to the Sentinel-1 and one or two companions.
+        go_to_pow : bool, default=False
+            Whether to apply the noise in the power domain.
 
         Returns
         -------
-        ndarray
+        nrcs_noisy : ndarray
+            Noisy NRCS, with same dimensions as nrcs_v.
+        sigma_nrcs : ndarray
             NRCS measurement uncertainties, with same dimensions as nrcs_v.
         &quot;&quot;&quot;
         

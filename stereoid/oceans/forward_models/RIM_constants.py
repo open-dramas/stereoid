@@ -39,7 +39,7 @@ class constants:
     c_b_w_K = 1.2E-2  # empirical constant (below eq. 20, Kudry et al., 2005)
     c_b_w = 2.7E-2 # empirical constant (below eq. A3, Kudry et al., 2014)
     c_b_w_Y = 4.5E-3  # empirical constant (below eq. A4, Kudry et al., 2014)
-    B_wb = 1E-2 # Kudry et al. (2019)
+    B_wb = 1E-2 # (Kudryavtsev et al. 2019)
     m_k = -9/2 # Hansen et al. (2012)
     c_sn=4.5E-3 # cross-pol parameter for Bragg scattering (eq. A4, Kudryavtsev et al. 2019)
     Cm_b = 0.04  # mean value of C_b over transition interval (below A14, Yurovskaya et al. (2013))

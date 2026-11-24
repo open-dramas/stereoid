@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> fit_cut_off</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def fit_cut_off(y, *p)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/SAR_spectra.py#L1541"><code>stereoid/oceans/forward_models/SAR_spectra.py</code></a>, line 1541</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/SAR_spectra.py#L1575"><code>stereoid/oceans/forward_models/SAR_spectra.py</code></a>, line 1575</p>
 <section class="docstring">
 <p>Gaussian model of a normalized correlation function for cut-off fitting.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -44,7 +44,7 @@
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs.html"><code>cutoff_and_macs</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.fit_cut_off.html"><code>fit_cut_off</code></a></li></ul>
 <h2 id="called-by">Called by</h2>
-<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs.html"><code>stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs</code></a><span class="sum">Parameters ---------- waves: long waves dictionnary, contains key S, k_x, k_y obsgeo compute_macs compute_cutoff</span></li></ul>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs.html"><code>stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs</code></a><span class="sum">Compute the azimuth cut-off and MACS from a long-wave spectrum.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def fit_cut_off(y, *p):
     &quot;&quot;&quot;Gaussian model of a normalized correlation function for cut-off fitting.
 

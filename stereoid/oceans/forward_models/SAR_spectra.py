@@ -82,20 +82,26 @@ def run_spectra_SWB(
         radar wavenumber (rad/m)
     k_p: float
         spectral peak wavenumber (rad/m)
-    cross = True: bool
-        compute cross-spectra or not (1, 0)
-    noise = True: bool
-        add noise to the spectra or not (1, 0)
-    polbase = ['m', 'M']: list[bool]
-        polarisation label for companions
-    nord = 5: int
-        Number of order
-    fetch = 100e3: float
-        Fetch length in m
+    cross : bool, default=True
+        Whether to compute cross-spectra.
+    noise : bool, default=True
+        Whether to add noise to the spectra.
+    pol : str, default='V'
+        Transmit polarization.
+    polbase : list of str, default=['m', 'M']
+        Polarization labels of the companions.
+    nord : int, default=5
+        Number of orders in the spectral expansion.
+    short_wave_spec_type : str, default='polar'
+        ``'polar'`` or Cartesian short-wave spectrum.
 
     Returns
     -------
-
+    tuple of dict
+        Co-spectra, cross-spectra, their noise standard deviations, and the
+        noise-free co-spectra and cross-spectra, each indexed by satellite and
+        polarization. With ``cross=False`` only the three co-spectrum
+        dictionaries are returned.
     """
     SHP = long_waves["S"].shape
 
@@ -137,7 +143,7 @@ def run_spectra_SWB(
 
     # ######### monostatic ##########
     # ranges for the monostatic and the transmit bistatic
-    Rt = obs_geo_concordia.swth_geo.inc2r_t(inc_m)
+    Rt = obs_geo_concordia.swth_geo.inc2r_t(inc_m, ascending=obs_geo_concordia.ascending)
 
     # get the spectral content (wave spectrum/wave numbers and direction)
     obsgeo_angles = ObsGeoAngles(inc_m, None, 0)
@@ -224,7 +230,7 @@ def run_spectra_SWB(
         shp = S.shape
         dy = long_waves["k_y"][1, 0] - long_waves["k_y"][0, 0]
         dx = long_waves["k_x"][0, 1] - long_waves["k_x"][0, 0]
-        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy,grg_res=dx)
+        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy, grg_res=dx, ascending=obsgeo.sentinel1.ascending)
 
         Sc, sigma_SV = SNM.add_noise_correlated(MV, kx, ky, num_looks, inc_m)
         # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
@@ -461,10 +467,10 @@ def func_spectrum(
         dks_ku = short_waves["dks"]
 
     # angles and ranges
-    Rr = obs_geo_x.swth_geo.inc2r_r(inc_m)
-    inc_me_x = obs_geo_x.swth_geo.inc2me_inc(inc_m)
-    inc_b_x = obs_geo_x.swth_geo.inc2slave_inc(inc_m)
-    bist_ang_x = obs_geo_x.swth_geo.inc2bistatic_angle_az(inc_m)
+    Rr = obs_geo_x.swth_geo.inc2r_r(inc_m, ascending=obs_geo_x.ascending)
+    inc_me_x = obs_geo_x.swth_geo.inc2me_inc(inc_m, ascending=obs_geo_x.ascending)
+    inc_b_x = obs_geo_x.swth_geo.inc2slave_inc(inc_m, ascending=obs_geo_x.ascending)
+    bist_ang_x = obs_geo_x.swth_geo.inc2bistatic_angle_az(inc_m, ascending=obs_geo_x.ascending)
     alpha_rot_x = np.arctan2(np.sin(bist_ang_x) * np.sin(inc_b_x),
                              (np.sin(inc_m) + np.cos(bist_ang_x) * np.sin(inc_b_x)))
 
@@ -478,7 +484,7 @@ def func_spectrum(
         S_ku_rot = S_ku_rot.reshape(S_ku.shape)
     
     obsgeo_me = ObsGeoAngles(inc_me_x, None, alpha_rot_x)
-    k_rx = k_r * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m)
+    k_rx = k_r * obs_geo_x.swth_geo.inc2me_k_scaling(inc_m, ascending=obs_geo_x.ascending)
 
     s_me, d_bi = wrappers.backscatter_Doppler_monoeq_polar(
         S_ku_rot, 
@@ -523,6 +529,12 @@ def func_spectrum(
     T_r_MM      = s_me['Bragg']
     T_r_mm      = s_me['Bragg']
     T_s         = s_me["specular"] + s_me["wave_breaking"]
+    # FIXME: the cross-pol Bragg term (s_me["Bragg_cross"]) is left out here, while the
+    # L1b NRCS/Doppler in backscatter_doppler includes it, so the m-pol SAR spectra are not
+    # consistent with the m-pol NRCS. Including it needs a cross-pol Bragg RAR transfer
+    # function in transfer_func_RAR_bist_polar (the Bragg one with the cross-pol tilt MTF,
+    # see backscatter_crosspol_polar(..., return_dsigmadth=True)). The inversion uses
+    # only the M-pol spectra, where cross-pol enters only through sin(phi_p)**2.
     T_cp        = s_me["wave_breaking_cross"]
     
     dphase_vv_r = np.absolute(T_br_vv) / magic_num
@@ -539,6 +551,7 @@ def func_spectrum(
         inc_m,
         obs_geo_x.swth_geo,
         sigma_hh_r=T_r_mm,  # PLD: This should work, buit it is evil.
+        ascending=obs_geo_x.ascending,
         txpol=pol,
         rxpol=rxpol,
         method="fp",
@@ -575,7 +588,7 @@ def func_spectrum(
         shp = S.shape
         dy = long_waves["k_y"][1, 0] - long_waves["k_y"][0, 0]
         dx = long_waves["k_x"][0, 1] - long_waves["k_x"][0, 0]
-        SNM = SpectralNoiseModel(obs_geo_x.swth_geo, az_res=dy, grg_res=dx)
+        SNM = SpectralNoiseModel(obs_geo_x.swth_geo, az_res=dy, grg_res=dx, ascending=obs_geo_x.ascending)
 
         Sc, sigma_Sm = SNM.add_noise_correlated(Bm, kx, ky, n, inc_m)
         sigma_Sm = np.real(sigma_Sm)
@@ -638,18 +651,28 @@ def func_spectrum(
 
 # ensures the noise is flipped and conjugated
 def compute_noise(sigma_n):
-    """
+    """Draw a conjugate-symmetric complex Gaussian noise realization.
 
     Parameters
     ----------
-    sigma_n:
-    spectral grid of noise standard deviations from Spectral Noise Model
+    sigma_n : ndarray
+        Spectral grid of noise standard deviations from the Spectral Noise
+        Model, unshifted (DC at ``[0, 0]``).
 
     Returns
     -------
-    N:
-    realization of noise to be added to the spectra
-    for cross-spectra divide by sqrt(2) and add to both real and imaginary values
+    N : ndarray of complex
+        Noise realization with total standard deviation ``sigma_n``
+        (``sigma_n / sqrt(2)`` in each of the real and imaginary parts).
+        The kx > 0 half is mirrored and conjugated onto kx < 0, so
+        ``N(-k) = conj(N(k))`` everywhere except on the kx = 0 column, which
+        is left unsymmetrized. Values with ``|N| < 1e-6`` are set to zero.
+        Add directly to the spectrum; no further scaling is needed.
+
+    Notes
+    -----
+    The half-plane mirroring assumes an odd-sized grid along kx; an even
+    size raises a shape mismatch.
     """
     
     epsilon = 1e-6
@@ -1437,19 +1460,30 @@ def cutoff_and_macs(
     vtx: Optional[np.ndarray] = np.zeros((3, 3)),
     wts: Optional[np.ndarray] = np.zeros((3, 3))
 ):
-    """
+    """Compute the azimuth cut-off and MACS from a long-wave spectrum.
+
     Parameters
     ----------
-    waves: long waves dictionnary, contains key S, k_x, k_y
-    obsgeo
-    compute_macs
-    compute_cutoff
+    waves : dict
+        Long-wave spectrum with keys ``S``, ``k_x`` and ``k_y``.
+    obsgeo : ObsGeoAngles
+        Observation angles.
+    compute_macs : bool, default=True
+        Whether to compute the MACS.
+    compute_cutoff : bool, default=True
+        Whether to compute the cut-off.
+    vtx, wts : numpy.ndarray, optional
+        Precomputed interpolation vertices and weights of the spectrum
+        rotation. They are computed here when left at their defaults.
 
     Returns
     -------
-    cutoff
-    macs
-
+    cutoff : float
+        Azimuth cut-off wavelength in metres.
+    macs : complex or float
+        Mean cross-spectrum.
+    mask : numpy.ndarray
+        Mask used in the MACS computation.
     """
     macs = 0
     cutoff = 0

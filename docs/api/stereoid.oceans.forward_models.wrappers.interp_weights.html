@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> interp_weights</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def interp_weights(xy, uv, d=2)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/wrappers.py#L534"><code>stereoid/oceans/forward_models/wrappers.py</code></a>, line 534</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/wrappers.py#L543"><code>stereoid/oceans/forward_models/wrappers.py</code></a>, line 543</p>
 <section class="docstring">
 <p>Compute barycentric weights for repeated linear interpolation.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -49,7 +49,7 @@
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs.html"><code>cutoff_and_macs</code></a> → <a href="stereoid.oceans.forward_models.wrappers.interp_weights.html"><code>interp_weights</code></a></li></ul>
 <h2 id="called-by">Called by</h2>
-<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs.html"><code>stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs</code></a><span class="sum">Parameters ---------- waves: long waves dictionnary, contains key S, k_x, k_y obsgeo compute_macs compute_cutoff</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.func_spectrum.html"><code>stereoid.oceans.forward_models.SAR_spectra.func_spectrum</code></a><span class="sum">Simulate SAR co- and cross-spectra for one bistatic companion.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.rotation_cutoff.html"><code>stereoid.oceans.forward_models.spectrum_tools.rotation_cutoff</code></a><span class="sum">Precompute interpolation weights for rotating a spectrum into the bistatic frame.</span></li></ul>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs.html"><code>stereoid.oceans.forward_models.SAR_spectra.cutoff_and_macs</code></a><span class="sum">Compute the azimuth cut-off and MACS from a long-wave spectrum.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.func_spectrum.html"><code>stereoid.oceans.forward_models.SAR_spectra.func_spectrum</code></a><span class="sum">Simulate SAR co- and cross-spectra for one bistatic companion.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.rotation_cutoff.html"><code>stereoid.oceans.forward_models.spectrum_tools.rotation_cutoff</code></a><span class="sum">Precompute interpolation weights for rotating a spectrum into the bistatic frame.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def interp_weights(xy, uv,d=2):
     &quot;&quot;&quot;Compute barycentric weights for repeated linear interpolation.
 

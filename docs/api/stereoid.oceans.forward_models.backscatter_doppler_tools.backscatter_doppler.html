@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> backscatter_doppler</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def backscatter_doppler(ws, model, obs_geo_trio, wn, fetch, par)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/backscatter_doppler_tools.py#L61"><code>stereoid/oceans/forward_models/backscatter_doppler_tools.py</code></a>, line 61</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/backscatter_doppler_tools.py#L58"><code>stereoid/oceans/forward_models/backscatter_doppler_tools.py</code></a>, line 58</p>
 <section class="docstring">
 <p>Simulate polarimetric bistatic backscatter, covariance, and Doppler.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -35,27 +35,25 @@
 <dd><p>Prepared wind, current, location, and gradient scene fields.</p></dd>
 <dt><span class="pname">obs_geo_trio</span> <span class="type">ObsGeoTrio</span></dt>
 <dd><p>Sentinel-1 and companion observation geometries.</p></dd>
-<dt><span class="pname">mod_transfer</span> <span class="type">dict</span></dt>
-<dd><p>Short-wave modulation transfer functions.</p></dd>
 <dt><span class="pname">wn</span> <span class="type">dict</span></dt>
 <dd><p>Wavenumber grid used to evaluate each local spectrum.</p></dd>
 <dt><span class="pname">fetch</span> <span class="type">float or None</span></dt>
 <dd><p>Fetch override for LUT runs; regular runs estimate fetch from the input wave spectrum.</p></dd>
 <dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
-<dd><p>Forward-model settings, including polarizations and spectral choices.</p></dd>
+<dd><p>Forward-model settings, including polarizations, spectral choices and the orbit direction (<code>ascending</code>, default True).</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
 <dt><span class="pname">xarray.Dataset</span></dt>
 <dd><p>Noise-free L1b variables and coordinates, including NRCS, covariance, Doppler, wave-breaking fraction, and estimated fetch and wave height.</p></dd>
 </dl>
-<p>The function evaluates a local wave spectrum at each valid scene pixel, applies monostatic and bistatic scattering models, and assembles L1b data.</p>
+<p>The function evaluates a local wave spectrum at each valid scene pixel, applies monostatic and bistatic scattering models, and assembles L1b data. The cross-pol NRCS and Doppler contain wave breaking and Bragg scattering. <code>xdop</code> is the phase of the cross-channel term relative to the channel covariance, so a negative covariance does not add pi. <code>dop</code> and <code>xdop</code> include the current Doppler; <code>wave_dop</code> and <code>wave_xdop</code> do not.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a></li></ul>
 <h2 id="calls">Calls</h2>
-<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.get_angles_at_index.html"><code>stereoid.instrument.radar_model.ObsGeo.get_angles_at_index</code></a><span class="sum">Return the observation angles at an array index.</span></li><li><a href="stereoid.oceans.forward_models.RIM_constants.constants.html"><code>stereoid.oceans.forward_models.RIM_constants.constants</code></a><span class="sum">Physical and empirical constants for the Kudryavtsev spectrum and RIM model.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.html"><code>stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator</code></a><span class="sum">Parameters ---------- ws : xarray.Dataset Dataset containing: - ws.lat - ws.lon - ws.efth(station, ...) k : int Number of nearest neighbors to use.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.__init__.html"><code>stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.__init__</code></a><span class="sum">Parameters ---------- ws : xarray.Dataset Dataset containing: - ws.lat - ws.lon - ws.efth(station, ...) k : int Number of nearest neighbors to use.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>stereoid.oceans.forward_models.spectrum_tools.compute_spec</code></a><span class="sum">Combine the local long- and short-wave contributions into a spectrum.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar</code></a><span class="sum">Evaluate monostatic backscatter and Doppler for a polar wave spectrum.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_monoeq_polar.html"><code>stereoid.oceans.forward_models.wrappers.backscatter_Doppler_monoeq_polar</code></a><span class="sum">Evaluate monostatic-equivalent backscatter and Doppler for a polar spectrum.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.make_grids_bistatic.html"><code>stereoid.oceans.forward_models.wrappers.make_grids_bistatic</code></a><span class="sum">Allocate bistatic backscatter and Doppler component grids.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.make_grids_mono.html"><code>stereoid.oceans.forward_models.wrappers.make_grids_mono</code></a><span class="sum">Allocate monostatic backscatter and Doppler component grids.</span></li><li><a href="stereoid.oceans.tools.observation_tools.compute_rotation_polar.html"><code>stereoid.oceans.tools.observation_tools.compute_rotation_polar</code></a><span class="sum">Rotate a polar spectrum in direction.</span></li><li><a href="stereoid.oceans.tools.observation_tools.set_polarization.html"><code>stereoid.oceans.tools.observation_tools.set_polarization</code></a><span class="sum">Resolve the receive polarization basis.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.fetch_from_kp.html"><code>stereoid.oceans.waves.wave_spectra.fetch_from_kp</code></a><span class="sum">Estimate fetch from the spectral peak wavenumber.</span></li><li><a href="stereoid.polarimetry.pol_rotations.monoeq2bistatic.html"><code>stereoid.polarimetry.pol_rotations.monoeq2bistatic</code></a><span class="sum">Short summary.</span></li><li><a href="stereoid.utils.tools.print_info_spec.html"><code>stereoid.utils.tools.print_info_spec</code></a><span class="sum">Log which spectral components are used for a spectrum type.</span></li><li><a href="stereoid.utils.tools.progress.html"><code>stereoid.utils.tools.progress</code></a><span class="sum">Return an iterable over a range, with a progress bar if requested.</span></li></ul>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.get_angles_at_index.html"><code>stereoid.instrument.radar_model.ObsGeo.get_angles_at_index</code></a><span class="sum">Return the observation angles at an array index.</span></li><li><a href="stereoid.oceans.forward_models.RIM_constants.constants.html"><code>stereoid.oceans.forward_models.RIM_constants.constants</code></a><span class="sum">Physical and empirical constants for the Kudryavtsev spectrum and RIM model.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.html"><code>stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator</code></a><span class="sum">Parameters ---------- ws : xarray.Dataset Dataset containing: - ws.lat - ws.lon - ws.efth(station, ...) k : int Number of nearest neighbors to use.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.__init__.html"><code>stereoid.oceans.forward_models.spectrum_tools.SpectralInterpolator.__init__</code></a><span class="sum">Parameters ---------- ws : xarray.Dataset Dataset containing: - ws.lat - ws.lon - ws.efth(station, ...) k : int Number of nearest neighbors to use.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.compute_spec.html"><code>stereoid.oceans.forward_models.spectrum_tools.compute_spec</code></a><span class="sum">Combine the local long- and short-wave contributions into a spectrum.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar</code></a><span class="sum">Evaluate monostatic backscatter and Doppler for a polar wave spectrum.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_monoeq_polar.html"><code>stereoid.oceans.forward_models.wrappers.backscatter_Doppler_monoeq_polar</code></a><span class="sum">Evaluate monostatic-equivalent backscatter and Doppler for a polar spectrum.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.make_grids_bistatic.html"><code>stereoid.oceans.forward_models.wrappers.make_grids_bistatic</code></a><span class="sum">Allocate bistatic backscatter and Doppler component grids.</span></li><li><a href="stereoid.oceans.forward_models.wrappers.make_grids_mono.html"><code>stereoid.oceans.forward_models.wrappers.make_grids_mono</code></a><span class="sum">Allocate monostatic backscatter and Doppler component grids.</span></li><li><a href="stereoid.oceans.tools.observation_tools.compute_rotation_polar.html"><code>stereoid.oceans.tools.observation_tools.compute_rotation_polar</code></a><span class="sum">Rotate a polar spectrum in direction.</span></li><li><a href="stereoid.oceans.tools.observation_tools.set_polarization.html"><code>stereoid.oceans.tools.observation_tools.set_polarization</code></a><span class="sum">Resolve the receive polarization basis.</span></li><li><a href="stereoid.oceans.waves.wave_spectra.fetch_from_kp.html"><code>stereoid.oceans.waves.wave_spectra.fetch_from_kp</code></a><span class="sum">Estimate fetch from the spectral peak wavenumber.</span></li><li><a href="stereoid.polarimetry.pol_rotations.monoeq2bistatic.html"><code>stereoid.polarimetry.pol_rotations.monoeq2bistatic</code></a><span class="sum">Bistatic covariance from monostatic-equivalent NRCS.</span></li><li><a href="stereoid.utils.tools.print_info_spec.html"><code>stereoid.utils.tools.print_info_spec</code></a><span class="sum">Log which spectral components are used for a spectrum type.</span></li><li><a href="stereoid.utils.tools.progress.html"><code>stereoid.utils.tools.progress</code></a><span class="sum">Return an iterable over a range, with a progress bar if requested.</span></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def backscatter_doppler(
@@ -76,15 +74,14 @@
         Prepared wind, current, location, and gradient scene fields.
     obs_geo_trio : ObsGeoTrio
         Sentinel-1 and companion observation geometries.
-    mod_transfer : dict
-        Short-wave modulation transfer functions.
     wn : dict
         Wavenumber grid used to evaluate each local spectrum.
     fetch : float or None
         Fetch override for LUT runs; regular runs estimate fetch from the
         input wave spectrum.
     par : drama.io.cfg.ConfigFile
-        Forward-model settings, including polarizations and spectral choices.
+        Forward-model settings, including polarizations, spectral choices and
+        the orbit direction (``ascending``, default True).
 
     Returns
     -------
@@ -94,6 +91,10 @@
 
     The function evaluates a local wave spectrum at each valid scene pixel,
     applies monostatic and bistatic scattering models, and assembles L1b data.
+    The cross-pol NRCS and Doppler contain wave breaking and Bragg scattering.
+    ``xdop`` is the phase of the cross-channel term relative to the channel
+    covariance, so a negative covariance does not add pi. ``dop`` and ``xdop``
+    include the current Doppler; ``wave_dop`` and ``wave_xdop`` do not.
     &quot;&quot;&quot;
     # TODO: The wrappers should go to the forward_models directory, as they are part of the RIM
     
@@ -105,6 +106,7 @@
     k_l                     = getattr(par,&#x27;k_l&#x27;)
     add_current_Doppler     = getattr(par,&#x27;add_current_Doppler&#x27;)
     progress_bar            = getattr(par,&#x27;progress_bar&#x27;)
+    ascending               = getattr(par,&#x27;ascending&#x27;,True)
 
     # polarimetry for rotations
     # pol=&#x27;V&#x27;
@@ -190,20 +192,20 @@
         inc_tx = obs_geo_c_angles_j.inc_m
         
         # HA/Concordia (leading): monstatic equivalent angles and wavenumbers
-        inc_me_c            = obs_geo_concordia.swth_geo.inc2me_inc(inc_tx)
+        inc_me_c            = obs_geo_concordia.swth_geo.inc2me_inc(inc_tx, ascending=obs_geo_concordia.ascending)
         inc_rx              = obs_geo_c_angles_j.inc_b
         bist_ang            = obs_geo_c_angles_j.bist_ang
         bistatic_angle_me_c = np.arctan2(np.sin(bist_ang) * np.sin(inc_rx), (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
         obs_geo_me_angles_c = ObsGeoAngles(inc_me_c, None, bistatic_angle_me_c)
-        kr_c                = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx)
+        kr_c                = k0 * obs_geo_concordia.swth_geo.inc2me_k_scaling(inc_tx, ascending=obs_geo_concordia.ascending)
         
         # HB/Discordia (trailing): monstatic equivalent angles and wavenumbers
-        inc_me_d            = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx)
+        inc_me_d            = obs_geo_discordia.swth_geo.inc2me_inc(inc_tx, ascending=obs_geo_discordia.ascending)
         inc_rx              = obs_geo_d_angles_j.inc_b
         bist_ang            = obs_geo_d_angles_j.bist_ang
         bistatic_angle_me_d = np.arctan2(np.sin(bist_ang) * np.sin(inc_rx), (np.sin(inc_tx) + np.cos(bist_ang) * np.sin(inc_rx)))
         obs_geo_me_angles_d = ObsGeoAngles(inc_me_d, None, bistatic_angle_me_d)
-        kr_d                = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx)
+        kr_d                = k0 * obs_geo_discordia.swth_geo.inc2me_k_scaling(inc_tx, ascending=obs_geo_discordia.ascending)
 
         for i in valid_i:  # goes over each valid pixel (y-direction)
 
@@ -370,7 +372,8 @@
         # --- HA ---
         sigma_r     = nrcs_me1[&quot;Bragg&quot;][:, j]
         sigma_s     = nrcs_me1[&quot;specular&quot;][:, j] + nrcs_me1[&quot;wave_breaking&quot;][:, j]
-        sigma_cp    = nrcs_me1[&quot;wave_breaking_cross&quot;][:, j]
+        # Cross-pol: wave breaking and Bragg (Kudryavtsev et al. 2019), q already applied
+        sigma_cp    = nrcs_me1[&quot;wave_breaking_cross&quot;][:, j] + nrcs_me1[&quot;Bragg_cross&quot;][:, j]
         cov_bi1     = polrot.monoeq2bistatic(
             sigma_r,
             sigma_s,
@@ -380,6 +383,7 @@
             txpol=txpol,
             rxpol=rxpol,
             method=&quot;fp&quot;,
+            ascending=ascending,
         )
         # PLD: we compute a phasor with the amplitude set by the corresponding NRCS
         # and a small phase proportional to the Doppler velocity of the component
@@ -393,7 +397,8 @@
         dphase_hh_r = dop_me1[&quot;Bragg_hh&quot;][:, j] / 100
         dphase_s    = (nrcs_me1[&quot;specular&quot;][:, j] * dop_me1[&quot;specular&quot;][:, j]  +  
                        nrcs_me1[&quot;wave_breaking&quot;][:, j] * dop_me1[&quot;wave_breaking&quot;][:, j]) / (nrcs_me1[&quot;specular&quot;][:, j] + nrcs_me1[&quot;wave_breaking&quot;][:, j]) / 100
-        dphase_cp   = dop_me1[&quot;wave_breaking_cross&quot;][:, j] / 100
+        dphase_cp   = (nrcs_me1[&quot;wave_breaking_cross&quot;][:, j] * dop_me1[&quot;wave_breaking_cross&quot;][:, j] +
+                       nrcs_me1[&quot;Bragg_cross&quot;][:, j] * dop_me1[&quot;Bragg_cross&quot;][:, j]) / sigma_cp / 100
 
 
         xcov_bi1 = polrot.monoeq2bistatic(
@@ -409,6 +414,7 @@
             dphase_vv_r=dphase_vv_r,
             dphase_s=dphase_s,
             dphase_cp=dphase_cp,
+            ascending=ascending,
         )
 
         # NRCS and Doppler come from the (scattering) covariance matrices
@@ -418,14 +424,18 @@
         nrcsd[&quot;HA&quot;][polbase[1]][:, j]   = cov_bi1[:, 1, 1]
         dopd[&quot;HA&quot;][polbase[0]][:, j]    = np.angle(xcov_bi1[:, 0, 0]) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
         dopd[&quot;HA&quot;][polbase[1]][:, j]    = np.angle(xcov_bi1[:, 1, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
-        xdop[&quot;HA&quot;][:, j]                = np.angle(xcov_bi1[:, 0, 1]) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
+        # The cross term xcov[0,1] ~ cov[0,1] * exp(1j*phi) can have a negative cov[0,1]
+        # (always for HB, whose M/m rotation has the opposite sign). Its angle is then
+        # pi + phi, and pi would be read as Doppler. Taking the phase relative to cov[0,1]
+        # leaves only phi.
+        xdop[&quot;HA&quot;][:, j]                = np.angle(xcov_bi1[:, 0, 1] * np.conj(cov_bi1[:, 0, 1])) * (-100) * kr_c / np.pi * np.sin(inc_me_c)
         covd[&quot;HA&quot;][:, j]                = cov_bi1[:, 0, 1]
 
         # --- HB ---
         # Polarimetry for HB is equivalent to the first (but with different geometry)
         sigma_r     = nrcs_me2[&quot;Bragg&quot;][:, j]
         sigma_s     = nrcs_me2[&quot;specular&quot;][:, j] + nrcs_me2[&quot;wave_breaking&quot;][:, j]
-        sigma_cp    = nrcs_me2[&quot;wave_breaking_cross&quot;][:, j]
+        sigma_cp    = nrcs_me2[&quot;wave_breaking_cross&quot;][:, j] + nrcs_me2[&quot;Bragg_cross&quot;][:, j]
 
         cov_bi2 = polrot.monoeq2bistatic(
             sigma_r,
@@ -436,13 +446,15 @@
             txpol=txpol,
             rxpol=rxpol,
             method=&quot;fp&quot;,
+            ascending=ascending,
         )
         
         dphase_vv_r = dop_me2[&quot;Bragg_vv&quot;][:, j] / 100
         dphase_hh_r = dop_me2[&quot;Bragg_hh&quot;][:, j] / 100
         dphase_s    = (nrcs_me2[&quot;specular&quot;][:, j] * dop_me2[&quot;specular&quot;][:, j]  +  
                        nrcs_me2[&quot;wave_breaking&quot;][:, j] * dop_me2[&quot;wave_breaking&quot;][:, j]) / (nrcs_me2[&quot;specular&quot;][:, j] + nrcs_me2[&quot;wave_breaking&quot;][:, j]) / 100
-        dphase_cp   = dop_me2[&quot;wave_breaking_cross&quot;][:, j] / 100
+        dphase_cp   = (nrcs_me2[&quot;wave_breaking_cross&quot;][:, j] * dop_me2[&quot;wave_breaking_cross&quot;][:, j] +
+                       nrcs_me2[&quot;Bragg_cross&quot;][:, j] * dop_me2[&quot;Bragg_cross&quot;][:, j]) / sigma_cp / 100
         
         xcov_bi2 = polrot.monoeq2bistatic(
             sigma_r,
@@ -457,6 +469,7 @@
             dphase_vv_r=dphase_vv_r,
             dphase_s=dphase_s,
             dphase_cp=dphase_cp,
+            ascending=ascending,
         )
 
         # NRCS and Doppler come from the (scattering) covariance matrices
@@ -464,23 +477,29 @@
         nrcsd[&quot;HB&quot;][polbase[1]][:, j]   = cov_bi2[:, 1, 1]
         dopd[&quot;HB&quot;][polbase[0]][:, j]    = np.angle(xcov_bi2[:, 0, 0]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
         dopd[&quot;HB&quot;][polbase[1]][:, j]    = np.angle(xcov_bi2[:, 1, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
-        xdop[&quot;HB&quot;][:, j]                = np.angle(xcov_bi2[:, 0, 1]) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
+        # Phase relative to cov[0,1], which is negative for HB (see HA above)
+        xdop[&quot;HB&quot;][:, j]                = np.angle(xcov_bi2[:, 0, 1] * np.conj(cov_bi2[:, 0, 1])) * (-100) * kr_d/ np.pi * np.sin(inc_me_d)
         covd[&quot;HB&quot;][:, j]                = cov_bi2[:, 0, 1]
 
         # end for j
 
     # Sentinel-1 NRCS and Doppler
+    # Cross-pol: wave breaking and Bragg, with the Doppler weighted by their NRCS
+    nrcs_cp_s1  = nrcs_mono[&quot;wave_breaking_cross&quot;] * q + nrcs_mono[&quot;Bragg_cross&quot;] * (1 - q)
+    dop_cp_s1   = -(nrcs_mono[&quot;wave_breaking_cross&quot;] * q * dop_mono[&quot;wave_breaking_cross&quot;] +
+                    nrcs_mono[&quot;Bragg_cross&quot;] * (1 - q) * dop_mono[&quot;Bragg_cross&quot;]) / nrcs_cp_s1 \
+                  * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
     if txpol == &quot;V&quot; or txpol == &quot;v&quot;:
-        nrcsd[&quot;S1&quot;][&quot;H&quot;]    = nrcs_mono[&quot;wave_breaking_cross&quot;]*q
+        nrcsd[&quot;S1&quot;][&quot;H&quot;]    = nrcs_cp_s1
         nrcsd[&quot;S1&quot;][&quot;V&quot;]    = (nrcs_mono[&quot;Bragg&quot;] + nrcs_mono[&quot;specular&quot;]) * (1 - q) + nrcs_mono[&quot;wave_breaking&quot;] * q
-        dopd[&quot;S1&quot;][&quot;H&quot;]     = (-dop_mono[&quot;wave_breaking_cross&quot;] * k0 / np.pi * np.sin(obs_geo_concordia._inc_m))
+        dopd[&quot;S1&quot;][&quot;H&quot;]     = dop_cp_s1
         dopd[&quot;S1&quot;][&quot;V&quot;]     = ((-dop_mono[&quot;Bragg&quot;] - dop_mono[&quot;specular&quot;]) - dop_mono[&quot;wave_breaking&quot;])* k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
-        
+
     else:
         print(&#x27;Warning! For now only use V transmission!&#x27;)
-        nrcsd[&quot;S1&quot;][&quot;V&quot;]    = nrcs_mono[&quot;wave_breaking_cross&quot;] * q
+        nrcsd[&quot;S1&quot;][&quot;V&quot;]    = nrcs_cp_s1
         nrcsd[&quot;S1&quot;][&quot;H&quot;]    = (nrcs_mono[&quot;Bragg&quot;] + nrcs_mono[&quot;specular&quot;]) * (1 - q) + nrcs_mono[&quot;wave_breaking&quot;] * q
-        dopd[&quot;S1&quot;][&quot;V&quot;]     = -dop_mono[&quot;wave_breaking_cross&quot;] * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+        dopd[&quot;S1&quot;][&quot;V&quot;]     = dop_cp_s1
         dopd[&quot;S1&quot;][&quot;H&quot;]     = ((-dop_mono[&quot;Bragg&quot;] - dop_mono[&quot;specular&quot;]) - dop_mono[&quot;wave_breaking&quot;]) * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
     
     # Define the output dataset
@@ -511,7 +530,6 @@
     
     # Rotation angles
     # FIXME: I assume these functions use the S1 inc angles as reference but this should be checked
-    ascending   = getattr(par,&#x27;ascending&#x27;,True)
     phi_p_a     = polgeo_a.inc2PTProt(incidence[:,0], ascending=ascending)
     phi_p_b     = polgeo_b.inc2PTProt(incidence[:,0], ascending=ascending)
     f_r_a       = ((polgeo_a.inc2Elfouhailiynorm(incidence[:,0], txpol=&#x27;m&#x27;, ascending=ascending)**2) / 
@@ -521,7 +539,7 @@
     
     # Convert nrcs components back to major-minor pol basis
     # Note: these quantities are not actually used, they are for only for consistency checks
-    # The wave_breaking_cross and Bragg_cross terms contribute to nrcs_Mm (Bragg_cross neglected)
+    # The wave_breaking_cross and Bragg_cross terms contribute to nrcs_Mm
     nrcs_bragg_VM_a = np.cos(phi_p_a)**2 * nrcs_me1[&quot;Bragg&quot;]
     nrcs_bragg_VM_b = np.cos(phi_p_b)**2 * nrcs_me2[&quot;Bragg&quot;]
     nrcs_bragg_Vm_a = np.sin(phi_p_a)**2 * nrcs_me1[&quot;Bragg&quot;] * f_r_a
@@ -532,6 +550,8 @@
     nrcs_wb_Vm_b    = np.sin(phi_p_b)**2 * nrcs_me2[&quot;wave_breaking&quot;]
     nrcs_wbc_Vm_a   = np.cos(phi_p_a)**2 * nrcs_me1[&quot;wave_breaking_cross&quot;]
     nrcs_wbc_Vm_b   = np.cos(phi_p_b)**2 * nrcs_me2[&quot;wave_breaking_cross&quot;]
+    nrcs_brc_Vm_a   = np.cos(phi_p_a)**2 * nrcs_me1[&quot;Bragg_cross&quot;]
+    nrcs_brc_Vm_b   = np.cos(phi_p_b)**2 * nrcs_me2[&quot;Bragg_cross&quot;]
 
     # Note, we use pol incides &#x27;m&#x27; and &#x27;M&#x27; in the dataset, with the understanding that 
     # &#x27;m&#x27; = &#x27;H&#x27; and &#x27;M&#x27; = &#x27;V&#x27; for S-1
@@ -545,6 +565,8 @@
             &#x27;nrcs_wb_cross&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0],SHP[1], 3, 2))),
             &#x27;nrcs_wb_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;nrcs_wb_cross_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
+            &#x27;nrcs_bragg_cross&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0],SHP[1], 3, 2))),
+            &#x27;nrcs_bragg_cross_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;dop&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0],SHP[1], 3, 2))),
             &#x27;xdop&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;wave_dop&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0],SHP[1], 3, 2))),
@@ -554,6 +576,7 @@
             &#x27;dop_specular_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;dop_wb_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;dop_wb_cross_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
+            &#x27;dop_bragg_cross_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;cov_r&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;cov_i&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;q&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), np.zeros((SHP[0],SHP[1]))),
@@ -592,8 +615,8 @@
     l1b_out[&#x27;cov_i&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = np.imag(covd[&quot;HB&quot;])
     
     # Bistatic NRCS components
-    # Note: Bragg_cross is very small and is neglected
     # Quantities not specifically set here default to zero
+    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_mono[&quot;Bragg&quot;]*(1-q)
     l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_bragg_VM_a
     l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_bragg_VM_b
     l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_bragg_Vm_a
@@ -601,12 +624,15 @@
     l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_mono[&quot;wave_breaking&quot;]*q
     l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_wb_VM_a
     l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_wb_VM_b
-    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_mono[&quot;wave_breaking_cross&quot;]*q
+    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_mono[&quot;wave_breaking_cross&quot;]*q
     l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_wb_Vm_a
     l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_wb_Vm_b
     l1b_out[&#x27;nrcs_wb_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_mono[&quot;wave_breaking_cross&quot;]*q
     l1b_out[&#x27;nrcs_wb_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_wbc_Vm_a
     l1b_out[&#x27;nrcs_wb_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_wbc_Vm_b
+    l1b_out[&#x27;nrcs_bragg_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_mono[&quot;Bragg_cross&quot;]*(1-q)
+    l1b_out[&#x27;nrcs_bragg_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_brc_Vm_a
+    l1b_out[&#x27;nrcs_bragg_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_brc_Vm_b
     
     # NRCS monstatic equivalents &amp; components (S1 term is redundant)
     l1b_out[&#x27;nrcs_bragg_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_mono[&quot;Bragg&quot;]*(1-q)
@@ -621,6 +647,9 @@
     l1b_out[&#x27;nrcs_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = nrcs_mono[&quot;wave_breaking_cross&quot;]*q
     l1b_out[&#x27;nrcs_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = nrcs_me1[&quot;wave_breaking_cross&quot;]
     l1b_out[&#x27;nrcs_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = nrcs_me2[&quot;wave_breaking_cross&quot;]
+    l1b_out[&#x27;nrcs_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = nrcs_mono[&quot;Bragg_cross&quot;]*(1-q)
+    l1b_out[&#x27;nrcs_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = nrcs_me1[&quot;Bragg_cross&quot;]
+    l1b_out[&#x27;nrcs_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = nrcs_me2[&quot;Bragg_cross&quot;]
     
     # Bistatic Doppler (GDC)   
     l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = dopd[&quot;S1&quot;][&quot;V&quot;]
@@ -650,6 +679,9 @@
     l1b_out[&#x27;dop_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = dop_mono[&quot;wave_breaking_cross&quot;]
     l1b_out[&#x27;dop_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = dop_me1[&quot;wave_breaking_cross&quot;]
     l1b_out[&#x27;dop_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = dop_me2[&quot;wave_breaking_cross&quot;]
+    l1b_out[&#x27;dop_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = dop_mono[&quot;Bragg_cross&quot;]
+    l1b_out[&#x27;dop_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = dop_me1[&quot;Bragg_cross&quot;]
+    l1b_out[&#x27;dop_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = dop_me2[&quot;Bragg_cross&quot;]
     
     # Other variables
     l1b_out[&#x27;q&#x27;] = ([&#x27;az&#x27;, &#x27;grg&#x27;], q)
@@ -675,8 +707,10 @@
         tsc_dop = np.einsum(&#x27;...ij,...j-&gt;...i&#x27;, a, tsc)
 
     l1b_out[&#x27;wave_dop&#x27;]    = l1b_out[&#x27;dop&#x27;]
+    l1b_out[&#x27;wave_xdop&#x27;]   = l1b_out[&#x27;xdop&#x27;]
     l1b_out[&#x27;tsc_dop&#x27;]     = ([&#x27;az&#x27;, &#x27;grg&#x27;, &#x27;sat&#x27;], tsc_dop)
     l1b_out[&#x27;dop&#x27;]         = l1b_out[&#x27;wave_dop&#x27;] + l1b_out[&#x27;tsc_dop&#x27;]
+    l1b_out[&#x27;xdop&#x27;]        = l1b_out[&#x27;wave_xdop&#x27;] + l1b_out[&#x27;tsc_dop&#x27;]
 
     # Pixels masked in the input scene (land, boundaries, low wind) were skipped or
     # only filled by column-wise operations, so explicitly set them to NaN

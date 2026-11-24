@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> backscatter_Doppler_monoeq_polar</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_geo_angles, U_mean, k_p, pol, degrees=True, k_r=0, u10_local=0, S_q=None)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/wrappers.py#L170"><code>stereoid/oceans/forward_models/wrappers.py</code></a>, line 170</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/wrappers.py#L176"><code>stereoid/oceans/forward_models/wrappers.py</code></a>, line 176</p>
 <section class="docstring">
 <p>Evaluate monostatic-equivalent backscatter and Doppler for a polar spectrum.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -43,8 +43,8 @@
 <dd><p>Original bistatic observation angles used to derive polarization terms.</p></dd>
 <dt><span class="pname">U_mean</span> <span class="type">float</span></dt>
 <dd><p>Wind speed used by the scattering model.</p></dd>
-<dt><span class="pname">fetch</span> <span class="type">float</span></dt>
-<dd><p>Fetch length in metres.</p></dd>
+<dt><span class="pname">k_p</span> <span class="type">float</span></dt>
+<dd><p>Spectral peak wavenumber in radians per metre, used by the cross-pol Bragg term.</p></dd>
 <dt><span class="pname">pol</span> <span class="type">str</span></dt>
 <dd><p>Transmit polarization, <code>V</code> or <code>H</code>.</p></dd>
 <dt><span class="pname">degrees</span> <span class="type">bool, default=True</span></dt>
@@ -61,7 +61,7 @@
 <dt><span class="pname">tuple[dict, dict]</span></dt>
 <dd><p>Bistatic-equivalent backscatter and Doppler component dictionaries.</p></dd>
 </dl>
-<p>The wrapper computes the monostatic-equivalent NRCS and Doppler terms before the caller applies the bistatic polarization transformation.</p>
+<p>The wrapper computes the monostatic-equivalent NRCS and Doppler terms, including cross-pol Bragg scattering, before the caller applies the bistatic polarization transformation.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
@@ -89,8 +89,9 @@
         Original bistatic observation angles used to derive polarization terms.
     U_mean : float
         Wind speed used by the scattering model.
-    fetch : float
-        Fetch length in metres.
+    k_p : float
+        Spectral peak wavenumber in radians per metre, used by the cross-pol
+        Bragg term.
     pol : str
         Transmit polarization, ``V`` or ``H``.
     degrees : bool, default=True
@@ -107,8 +108,9 @@
     tuple[dict, dict]
         Bistatic-equivalent backscatter and Doppler component dictionaries.
 
-    The wrapper computes the monostatic-equivalent NRCS and Doppler terms before
-    the caller applies the bistatic polarization transformation.
+    The wrapper computes the monostatic-equivalent NRCS and Doppler terms,
+    including cross-pol Bragg scattering, before the caller applies the
+    bistatic polarization transformation.
     &quot;&quot;&quot;
 
     # for now turn swell and currents off
@@ -149,7 +151,7 @@
         S_q=S_q,
     )
     
-    st_brcr, st_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=inc_me, u_10=U_mean)
+    st_brcr, st_wbcr, Mt_brcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=inc_me, u_10=U_mean, return_dsigmadth=True)
 
     st_sp   = sigma_los[0]
     st_br   = sigma_los[1]
@@ -190,7 +192,8 @@
     db1_br_hh   = (c_br_bar + c_br_hh)
     db1_wb      = (c_wb_bar + c_wb)
     db1_spcr    = 0.0
-    db1_brcr    = 0.0
+    # Cross-pol Bragg: VV long-wave term rescaled to the cross-pol tilt MTF (see the monostatic wrapper)
+    db1_brcr    = c_br_bar + c_br_vv * Mt_brcr / dsigmadth[1]
     db1_wbcr    = (c_wb_bar + c_wb)
     d_bi        = {
         &#x27;Bragg_hh&#x27;: db1_br_hh, 

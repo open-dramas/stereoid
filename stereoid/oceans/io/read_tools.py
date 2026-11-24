@@ -58,9 +58,8 @@ def read_lut(par):
         inverse-wave-age, satellite, and polarization dimensions.
 
     The function removes unused polarization fields and renames coordinates
-    and variables to the conventions used by the retrieval. Currently, the
-    implementation opens a hard-coded LUT path rather than the configured
-    path attributes.
+    and variables to the conventions used by the retrieval. The file opened is
+    ``lut_pattern`` in ``lut_directory``.
     """
     lut_directory   = getattr(par,'lut_directory')
     lut_pattern     = getattr(par,'lut_pattern')
@@ -159,11 +158,10 @@ def read_L1_xr(par):
 
     Parameters
     ----------
-    l1_dir : str
-        Run directory containing the ``L1b`` and ``L1c`` product folders.
     par : drama.io.cfg.ConfigFile
-        Inversion settings for polarization selection and optional L1c
-        filtering.
+        Inversion settings providing the run directory (``run_dir``, holding
+        the ``L1b`` and ``L1c`` folders), the polarization selection and
+        optional L1c filtering.
 
     Returns
     -------

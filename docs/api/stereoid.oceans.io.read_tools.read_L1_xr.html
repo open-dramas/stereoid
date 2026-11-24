@@ -24,15 +24,13 @@
 <h1><span class="kind">function</span> read_L1_xr</h1>
 <div class="tags"><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def read_L1_xr(par)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/read_tools.py#L157"><code>stereoid/oceans/io/read_tools.py</code></a>, line 157</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/read_tools.py#L156"><code>stereoid/oceans/io/read_tools.py</code></a>, line 156</p>
 <section class="docstring">
 <p>Load L1b observations and resample L1c fields onto their grid.</p>
 <h3 class="doc-section">Parameters</h3>
 <dl class="fields">
-<dt><span class="pname">l1_dir</span> <span class="type">str</span></dt>
-<dd><p>Run directory containing the <code>L1b</code> and <code>L1c</code> product folders.</p></dd>
 <dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
-<dd><p>Inversion settings for polarization selection and optional L1c filtering.</p></dd>
+<dd><p>Inversion settings providing the run directory (<code>run_dir</code>, holding the <code>L1b</code> and <code>L1c</code> folders), the polarization selection and optional L1c filtering.</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
@@ -53,11 +51,10 @@
 
     Parameters
     ----------
-    l1_dir : str
-        Run directory containing the ``L1b`` and ``L1c`` product folders.
     par : drama.io.cfg.ConfigFile
-        Inversion settings for polarization selection and optional L1c
-        filtering.
+        Inversion settings providing the run directory (``run_dir``, holding
+        the ``L1b`` and ``L1c`` folders), the polarization selection and
+        optional L1c filtering.
 
     Returns
     -------

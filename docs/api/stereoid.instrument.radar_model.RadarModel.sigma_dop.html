@@ -24,13 +24,15 @@
 <h1><span class="kind">method</span> RadarModel.sigma_dop</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def RadarModel.sigma_dop(self, nrcs_v, f0)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/instrument/radar_model.py#L849"><code>stereoid/instrument/radar_model.py</code></a>, line 849</p>
+<p class="source-loc">Defined in <a href="../../stereoid/instrument/radar_model.py#L853"><code>stereoid/instrument/radar_model.py</code></a>, line 853</p>
 <section class="docstring">
 <p>Compute SNR driven Doppler uncertaity.</p>
 <h3 class="doc-section">Parameters</h3>
 <dl class="fields">
 <dt><span class="pname">nrcs_v</span> <span class="type">ndarray</span></dt>
 <dd><p>NRCS values, last dimension should have two or three elements, corresonding to the Sentinel-1 and one or two companions.</p></dd>
+<dt><span class="pname">f0</span> <span class="type">float</span></dt>
+<dd><p>Radar carrier frequency in Hz.</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
@@ -53,6 +55,8 @@
         nrcs_v : ndarray
             NRCS values, last dimension should have two or three elements,
             corresonding to the Sentinel-1 and one or two companions.
+        f0 : float
+            Radar carrier frequency in Hz.
 
         Returns
         -------

@@ -24,9 +24,29 @@
 <h1><span class="kind">function</span> estimate_tsc_gradients</h1>
 <div class="tags"><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def estimate_tsc_gradients(tsc, latitude, par=None, dx=1000.0, dy=1000.0, weight=(1, 2), f_type=&#x27;tv&#x27;)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/inversion/retrieval_tools.py#L973"><code>stereoid/oceans/inversion/retrieval_tools.py</code></a>, line 973</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/inversion/retrieval_tools.py#L987"><code>stereoid/oceans/inversion/retrieval_tools.py</code></a>, line 987</p>
 <section class="docstring">
-<p class="missing">No docstring is available for this function.</p>
+<p>Estimate vorticity and divergence of the surface current.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">tsc</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Surface current on <code>(az, grg, 2)</code> in metres per second; the last axis holds the ground-range (<code>u</code>) and azimuth (<code>v</code>) components.</p></dd>
+<dt><span class="pname">latitude</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Latitude in degrees on <code>(az, grg)</code>.</p></dd>
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile, optional</span></dt>
+<dd><p>Settings providing <code>l1_resolution</code>, <code>sigma_tsc_grad</code> and <code>filt_tsc_grad</code>. If given, they replace <code>dx</code>, <code>dy</code>, <code>weight</code> and <code>f_type</code>.</p></dd>
+<dt><span class="pname">dx, dy</span> <span class="type">float, default=1e3</span></dt>
+<dd><p>Grid spacing in ground range and azimuth, in metres.</p></dd>
+<dt><span class="pname">weight</span> <span class="type">tuple of float, default=(1, 2)</span></dt>
+<dd><p>Filter strength for the <code>u</code> and <code>v</code> components: the Gaussian sigma or the total-variation weight.</p></dd>
+<dt><span class="pname">f_type</span> <span class="type">str, default=&#x27;tv&#x27;</span></dt>
+<dd><p><code>&#x27;gaussian&#x27;</code> or <code>&#x27;tv&#x27;</code> (total variation).</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">vorticity, divergence</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Fields normalized by the Coriolis frequency, NaN where the current is not finite.</p></dd>
+</dl>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
@@ -36,6 +56,33 @@
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def estimate_tsc_gradients(tsc, latitude, par=None, dx=1e3, dy=1e3, weight=(1,2), f_type=&#x27;tv&#x27;):
+    &quot;&quot;&quot;Estimate vorticity and divergence of the surface current.
+
+    Parameters
+    ----------
+    tsc : numpy.ndarray
+        Surface current on ``(az, grg, 2)`` in metres per second; the last axis
+        holds the ground-range (``u``) and azimuth (``v``) components.
+    latitude : numpy.ndarray
+        Latitude in degrees on ``(az, grg)``.
+    par : drama.io.cfg.ConfigFile, optional
+        Settings providing ``l1_resolution``, ``sigma_tsc_grad`` and
+        ``filt_tsc_grad``. If given, they replace ``dx``, ``dy``, ``weight`` and
+        ``f_type``.
+    dx, dy : float, default=1e3
+        Grid spacing in ground range and azimuth, in metres.
+    weight : tuple of float, default=(1, 2)
+        Filter strength for the ``u`` and ``v`` components: the Gaussian sigma
+        or the total-variation weight.
+    f_type : str, default=&#x27;tv&#x27;
+        ``&#x27;gaussian&#x27;`` or ``&#x27;tv&#x27;`` (total variation).
+
+    Returns
+    -------
+    vorticity, divergence : numpy.ndarray
+        Fields normalized by the Coriolis frequency, NaN where the current is
+        not finite.
+    &quot;&quot;&quot;
     
     if par is not None:
         dx      = getattr(par,&#x27;l1_resolution&#x27;)

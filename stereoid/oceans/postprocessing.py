@@ -145,13 +145,13 @@ def write_report_inv(params_inv,params_fwd):
     
     tnowshort       = datetime.now().strftime("%Y%m%dT%H%M")
     tnowlong        = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    # commit_hash     = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"]).strip().decode()
         
     # Attributes
     dau             = getattr(params_inv,'dau')
     run_name        = getattr(params_inv,'run_name')
     scenario        = getattr(params_fwd,'scenario')
     spec_run        = getattr(params_fwd,'spec_run')
+    ascending       = getattr(params_fwd,'ascending',True)
     
     # Paths
     run_dir         = getattr(params_inv,'run_dir')
@@ -228,12 +228,9 @@ def write_report_inv(params_inv,params_fwd):
         rot_angle = model['rot_angle']
 
     # === Input scene and Estimated L2 ===
-    # The scene is stored as U10s; compare with the L2 wind in the same convention
-    wind_is_u10s = getattr(params_fwd, 'wind_is_u10s', True)
-    wind_label   = 'U10s' if wind_is_u10s else 'U10'
-    if not wind_is_u10s:
-        modelData['wnd_u'] = modelData['wnd_u'] + modelData['tsc_u']
-        modelData['wnd_v'] = modelData['wnd_v'] + modelData['tsc_v']
+    # The input scene is stored as U10s (read_scene converts U10 inputs with
+    # U10s = U10 - TSC) and the L2 wind is always U10s, so compare directly
+    wind_label   = 'U10s'
 
     # Title
     elements.append(Paragraph(f"<b>{wind_label} estimation</b>", styles["Heading2"]))
@@ -251,7 +248,7 @@ def write_report_inv(params_inv,params_fwd):
     modelData["u10s"]   = (['az', 'grg'], np.linalg.norm(u10s, axis=-1))
 
     wnd_model_fig = gplt.geoquiver(modelData, u10s, decim=11, basedata=modelData, bvarname='u10s', sat='S1', figsize=figsize, 
-        vmin=0, vmax=0.01, cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, 
+        vmin=0, vmax=0.01, cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, ascending=ascending,
         txt=f'{wind_label} input scene (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
 
     
@@ -276,7 +273,7 @@ def write_report_inv(params_inv,params_fwd):
 
     # Plot
     wnd_l2_fig = gplt.geoquiver(l2Data, u10s, decim=11, basedata=l2Data, bvarname='u10s', sat='S1', figsize=figsize, 
-        vmin=0, vmax=0.01, cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, 
+        vmin=0, vmax=0.01, cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, ascending=ascending,
         txt=f'{wind_label} estimate (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
 
     # Plot difference map
@@ -285,7 +282,7 @@ def write_report_inv(params_inv,params_fwd):
     u10s_err = np.stack([wnd_err_u, wnd_err_v], axis=-1)
     l2Data["u10s_err"] = (['az', 'grg'], np.linalg.norm(u10s_err, axis=-1))
 
-    wnd_err_fig = gplt.geoplot(l2Data, "u10s_err", cmap='Reds', vmin=0, vmax=5, figsize=figsize,
+    wnd_err_fig = gplt.geoplot(l2Data, "u10s_err", cmap='Reds', vmin=0, vmax=5, figsize=figsize, ascending=ascending,
         lat_range=lat_range, lon_range=lon_range, basedata=None,txt=[f"{wind_label} Error (m/s)"])
 
     
@@ -365,16 +362,16 @@ def write_report_inv(params_inv,params_fwd):
     modelData["tsc_norm"] = (['az', 'grg'], np.linalg.norm(tsc, axis=-1))
 
     tsc_model_fig = gplt.geoquiver(modelData, tsc, decim=11, basedata=modelData, bvarname='tsc_norm', sat='S1', figsize=figsize, 
-        vmin=0, vmax=0.01, cmap="gray", bmin=0, bmax=1.2, bcmap='plasma', alpha=0.5, scale=10, widths=1, 
-        txt='Input scene TSC (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='white', base_is_same=True)
+        vmin=0, vmax=0.01, cmap="gray", bmin=0, bmax=1.2, bcmap='plasma', alpha=0.5, scale=10, widths=1, ascending=ascending,
+        txt='Input scene TSC (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black' , base_is_same=True)
 
     tsc = np.stack([l2Data['tsc_u'], l2Data['tsc_v']], axis=-1)
     tsc = gplt.rot_vect(tsc, northing_rad=-np.radians(90)+np.mean(rot_angle))
     l2Data["tsc_norm"] = (['az', 'grg'], np.linalg.norm(tsc, axis=-1))
 
     tsc_l2_fig = gplt.geoquiver(l2Data, tsc, decim=11, basedata=l2Data, bvarname='tsc_norm', sat='S1', figsize=figsize, 
-        vmin=0, vmax=0.01, cmap="gray", bmin=0, bmax=1.2, bcmap='plasma', alpha=0.5, scale=10, widths=1,
-        txt='TSC estimate (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='white', base_is_same=True)
+        vmin=0, vmax=0.01, cmap="gray", bmin=0, bmax=1.2, bcmap='plasma', alpha=0.5, scale=10, widths=1, ascending=ascending,
+        txt='TSC estimate (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black' , base_is_same=True)
 
     # Plot difference map
     tsc_err_u           = l2Data.tsc_u - modelData.tsc_u
@@ -384,7 +381,7 @@ def write_report_inv(params_inv,params_fwd):
     l2Data["tsc_err"]   = (['az', 'grg'], np.linalg.norm(tsc_err, axis=-1))
 
 
-    tsc_err_fig = gplt.geoplot(l2Data, "tsc_err", cmap='Reds', vmin=0, vmax=1, figsize=figsize,
+    tsc_err_fig = gplt.geoplot(l2Data, "tsc_err", cmap='Reds', vmin=0, vmax=1, figsize=figsize, ascending=ascending,
         lat_range=lat_range, lon_range=lon_range, basedata=None,txt=["TSC Error (m/s)"])
 
     width = np.round(doc.width*0.32).astype(int)
@@ -469,12 +466,12 @@ def write_report_inv(params_inv,params_fwd):
     l2Data['vort_err']  = l2Data['vorticity'] - l2Data["vort_true"]
     l2Data['div_err']   = l2Data['divergence'] - l2Data["div_true"]
     
-    vort_true_fig   = gplt.geoplot(l2Data, "vort_true", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Vort. (fcor)"] ,cblabelcolor='black')
-    vort_est_fig    = gplt.geoplot(l2Data, "vorticity", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Vort. estimate (fcor)"] ,cblabelcolor='black')
-    vort_err_fig    = gplt.geoplot(l2Data, "vort_err", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Vort. error (fcor)"] ,cblabelcolor='black')
-    div_true_fig    = gplt.geoplot(l2Data, "div_true", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Div. (fcor)"] ,cblabelcolor='black')
-    div_est_fig     = gplt.geoplot(l2Data, "divergence", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Div. estimate (fcor)"] ,cblabelcolor='black')
-    div_err_fig     = gplt.geoplot(l2Data, "div_err", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, db=False, txt=["Div. error (fcor)"] ,cblabelcolor='black')
+    vort_true_fig   = gplt.geoplot(l2Data, "vort_true", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, ascending=ascending, db=False, txt=["Vort. (fcor)"] ,cblabelcolor='black')
+    vort_est_fig    = gplt.geoplot(l2Data, "vorticity", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, ascending=ascending, db=False, txt=["Vort. estimate (fcor)"] ,cblabelcolor='black')
+    vort_err_fig    = gplt.geoplot(l2Data, "vort_err", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, ascending=ascending, db=False, txt=["Vort. error (fcor)"] ,cblabelcolor='black')
+    div_true_fig    = gplt.geoplot(l2Data, "div_true", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, ascending=ascending, db=False, txt=["Div. (fcor)"] ,cblabelcolor='black')
+    div_est_fig     = gplt.geoplot(l2Data, "divergence", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, ascending=ascending, db=False, txt=["Div. estimate (fcor)"] ,cblabelcolor='black')
+    div_err_fig     = gplt.geoplot(l2Data, "div_err", cmap='RdBu', vmin=-2, vmax=2, figsize=figsize, ascending=ascending, db=False, txt=["Div. error (fcor)"] ,cblabelcolor='black')
     
     width = np.round(doc.width*0.32).astype(int)
     vort_true_i = add_fig_to_pdf(vort_true_fig, max_width=width)
@@ -518,10 +515,10 @@ def write_report_inv(params_inv,params_fwd):
     
     
     # === Cost functions ===
-    nrcs_cost_fig  = gplt.geoplot(l2Data, "j1a", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["NRCS cost"] ,cblabelcolor='white')
-    imacs_cost_fig = gplt.geoplot(l2Data, "j1b", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["MACS cost"] ,cblabelcolor='white')
-    dop_cost_fig = gplt.geoplot(l2Data, "j1c", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["Doppler cost"] ,cblabelcolor='white')
-    prior_cost_fig = gplt.geoplot(l2Data, "j1d0", cmap='viridis', vmin=0, vmax=3, figsize=figsize, db=True, txt=["Prior cost"] ,cblabelcolor='white')
+    nrcs_cost_fig  = gplt.geoplot(l2Data, "j1a", cmap='viridis', vmin=0, vmax=3, figsize=figsize, ascending=ascending, db=True, txt=["NRCS cost"] ,cblabelcolor='black' )
+    imacs_cost_fig = gplt.geoplot(l2Data, "j1b", cmap='viridis', vmin=0, vmax=3, figsize=figsize, ascending=ascending, db=True, txt=["MACS cost"] ,cblabelcolor='black' )
+    dop_cost_fig = gplt.geoplot(l2Data, "j1c", cmap='viridis', vmin=0, vmax=3, figsize=figsize, ascending=ascending, db=True, txt=["Doppler cost"] ,cblabelcolor='black' )
+    prior_cost_fig = gplt.geoplot(l2Data, "j1d0", cmap='viridis', vmin=0, vmax=3, figsize=figsize, ascending=ascending, db=True, txt=["Prior cost"] ,cblabelcolor='black' )
     
     width = np.round(doc.width*0.32).astype(int)
     nrcs_cost_i     = add_fig_to_pdf(nrcs_cost_fig, max_width=width)
@@ -552,9 +549,9 @@ def write_report_inv(params_inv,params_fwd):
     
     # === Wave Doppler ===
     if 'wave_dop' in l2Data:
-        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler HA"] ,cblabelcolor='white')
-        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler S1"] ,cblabelcolor='white')
-        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='RdBu', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Doppler HB"] ,cblabelcolor='white')
+        wave_dop_ha_fig = gplt.geoplot(l2Data, "wave_dop", sat='HA', cmap='RdBu', vmin=-30, vmax=30, ascending=ascending, figsize=figsize, db=False, txt=["Wave-Doppler HA"] ,cblabelcolor='black')
+        wave_dop_s1_fig = gplt.geoplot(l2Data, "wave_dop", sat='S1', cmap='RdBu', vmin=-30, vmax=30, ascending=ascending, figsize=figsize, db=False, txt=["Wave-Doppler S1"] ,cblabelcolor='black')
+        wave_dop_hb_fig = gplt.geoplot(l2Data, "wave_dop", sat='HB', cmap='RdBu', vmin=-30, vmax=30, ascending=ascending, figsize=figsize, db=False, txt=["Wave-Doppler HB"] ,cblabelcolor='black')
         
         width = np.round(doc.width*0.32).astype(int)
         wave_dop_ha_i   = add_fig_to_pdf(wave_dop_ha_fig, max_width=width)
@@ -587,16 +584,16 @@ def write_report_inv(params_inv,params_fwd):
         int_data['fetch'] = int_data['fetch']/1e3 
         
         # k_p
-        kp      = gplt.geoplot(int_data, "k_p", cmap='viridis', vmin=0, vmax=0.3, figsize=figsize, db=False, txt=["kp (rad/m)"],cblabelcolor='white')
+        kp      = gplt.geoplot(int_data, "k_p", cmap='viridis', vmin=0, vmax=0.3, figsize=figsize, ascending=ascending, db=False, txt=["kp (rad/m)"],cblabelcolor='black')
         
         # Fetch
-        fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=1e3, figsize=figsize, db=False, txt=["Fetch (km)"],cblabelcolor='white')
+        fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=1e3, figsize=figsize, ascending=ascending, db=False, txt=["Fetch (km)"],cblabelcolor='black')
         
         # Wave-breaking
-        q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.1, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
+        q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.1, figsize=figsize, ascending=ascending, db=False, txt=["q"],cblabelcolor='black')
         
         # Significant wave height
-        hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=4, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='white')
+        hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=4, figsize=figsize, ascending=ascending, db=False, txt=["Hs (m)"], cblabelcolor='black')
         
         width   = np.round(doc.width*0.32).astype(int)
         kp_i    = add_fig_to_pdf(kp, max_width=width)
@@ -623,12 +620,12 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(Paragraph("NRCS", styles["Heading2"]))
     
     # Backscatter
-    nrcsHAm     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HA', pol='m', vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "HA (m)"],cblabelcolor='white')
-    nrcsS1m     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='S1', pol='m', vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "S1 (H)"],cblabelcolor='white')
-    nrcsHBm     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HB', pol='m', vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "HB (m)"],cblabelcolor='white')
-    nrcsHAM     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HA', pol='M', vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "HA (M)"],cblabelcolor='white')
-    nrcsS1M     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='S1', pol='M', vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "S1 (V)"],cblabelcolor='white')
-    nrcsHBM     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HB', pol='M', vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "HB (M)"],cblabelcolor='white')
+    nrcsHAm     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HA', pol='m', vmin=-35, vmax=-25, ascending=ascending, figsize=figsize, db=True, txt=["NRCS (dB)", "HA (m)"],cblabelcolor='black')
+    nrcsS1m     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='S1', pol='m', vmin=-35, vmax=-25, ascending=ascending, figsize=figsize, db=True, txt=["NRCS (dB)", "S1 (H)"],cblabelcolor='black')
+    nrcsHBm     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HB', pol='m', vmin=-35, vmax=-25, ascending=ascending, figsize=figsize, db=True, txt=["NRCS (dB)", "HB (m)"],cblabelcolor='black')
+    nrcsHAM     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HA', pol='M', vmin=-20, vmax=-10, ascending=ascending, figsize=figsize, db=True, txt=["NRCS (dB)", "HA (M)"],cblabelcolor='black')
+    nrcsS1M     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='S1', pol='M', vmin=-20, vmax=-10, ascending=ascending, figsize=figsize, db=True, txt=["NRCS (dB)", "S1 (V)"],cblabelcolor='black')
+    nrcsHBM     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HB', pol='M', vmin=-20, vmax=-10, ascending=ascending, figsize=figsize, db=True, txt=["NRCS (dB)", "HB (M)"],cblabelcolor='black')
 
     width = np.round(doc.width*0.31).astype(int)
     nrcsHAm_i = add_fig_to_pdf(nrcsHAm, max_width=width)
@@ -659,16 +656,16 @@ def write_report_inv(params_inv,params_fwd):
         elements.append(Paragraph("NRCS Decomposition", styles["Heading2"]))
         
         # Bragg scattering
-        braggHA     = gplt.geoplot(l2Data, "nrcs_bragg", cmap='gray', sat='HA', vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HA (MM)"],cblabelcolor='white')
-        braggHB     = gplt.geoplot(l2Data, "nrcs_bragg", cmap='gray', sat='HB', vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HB (MM)"],cblabelcolor='white')
+        braggHA     = gplt.geoplot(l2Data, "nrcs_bragg", cmap='gray', sat='HA', vmin=-25, vmax=-10, ascending=ascending, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HA (MM)"],cblabelcolor='black')
+        braggHB     = gplt.geoplot(l2Data, "nrcs_bragg", cmap='gray', sat='HB', vmin=-25, vmax=-10, ascending=ascending, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HB (MM)"],cblabelcolor='black')
         
         # Specular scattering (wave-breaking)
-        sHA         = gplt.geoplot(l2Data, "nrcs_s", cmap='gray', sat='HA', vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HA"],cblabelcolor='white')
-        sHB         = gplt.geoplot(l2Data, "nrcs_s", cmap='gray', sat='HB', vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HB"],cblabelcolor='white')
+        sHA         = gplt.geoplot(l2Data, "nrcs_s", cmap='gray', sat='HA', vmin=-25, vmax=-15, ascending=ascending, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HA"],cblabelcolor='black')
+        sHB         = gplt.geoplot(l2Data, "nrcs_s", cmap='gray', sat='HB', vmin=-25, vmax=-15, ascending=ascending, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HB"],cblabelcolor='black')
         
         # Cross-pol
-        MmHA        = gplt.geoplot(l2Data, "nrcs_Mm", cmap='gray', sat='HA', vmin=-40, vmax=-30, figsize=figsize, db=True, txt=["NRCS cross (dB)", "HA (Mm)"],cblabelcolor='white')
-        MmHB        = gplt.geoplot(l2Data, "nrcs_Mm", cmap='gray', sat='HB', vmin=-40, vmax=-30, figsize=figsize, db=True, txt=["NRCS cross (dB)", "HB (Mm)"],cblabelcolor='white')
+        MmHA        = gplt.geoplot(l2Data, "nrcs_Mm", cmap='gray', sat='HA', vmin=-40, vmax=-30, ascending=ascending, figsize=figsize, db=True, txt=["NRCS cross (dB)", "HA (Mm)"],cblabelcolor='black')
+        MmHB        = gplt.geoplot(l2Data, "nrcs_Mm", cmap='gray', sat='HB', vmin=-40, vmax=-30, ascending=ascending, figsize=figsize, db=True, txt=["NRCS cross (dB)", "HB (Mm)"],cblabelcolor='black')
 
         width = np.round(doc.width*0.31).astype(int)
         braggHA_i   = add_fig_to_pdf(braggHA, max_width=width)
@@ -694,12 +691,12 @@ def write_report_inv(params_inv,params_fwd):
         elements.append(PageBreak())
         elements.append(Paragraph("Polarimetric wave-Doppler estimation", styles["Heading2"]))
         
-        wd_pol_HA_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HA', pol='M', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HA"], cblabelcolor='black')
-        wd_pol_HB_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HB', pol='M', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HB"], cblabelcolor='black')
-        wd_pol_HA = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HA"], cblabelcolor='black')
-        wd_pol_HB = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HB"], cblabelcolor='black')
-        wd_pol_HA_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HA', vmin=-10, vmax=10, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HA"], cblabelcolor='black')
-        wd_pol_HB_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HB', vmin=-10, vmax=10, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HB"], cblabelcolor='black')
+        wd_pol_HA_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HA', pol='M', vmin=-30, vmax=30, ascending=ascending, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB_true = gplt.geoplot(int_data, "wave_dop", cmap='RdBu', sat='HB', pol='M', vmin=-30, vmax=30, ascending=ascending, figsize=figsize, db=False, txt=["Wave-Dop (Hz)", "HB"], cblabelcolor='black')
+        wd_pol_HA = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HA', vmin=-30, vmax=30, ascending=ascending, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB = gplt.geoplot(l2Data, "wave_dop_dp", cmap='RdBu', sat='HB', vmin=-30, vmax=30, ascending=ascending, figsize=figsize, db=False, txt=["Est. wave-Dop (Hz)", "HB"], cblabelcolor='black')
+        wd_pol_HA_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HA', vmin=-10, vmax=10, ascending=ascending, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HA"], cblabelcolor='black')
+        wd_pol_HB_err = gplt.geoplot(l2Data, "wave_dop_err", cmap='RdBu', sat='HB', vmin=-10, vmax=10, ascending=ascending, figsize=figsize, db=False, txt=["Err wave-Dop (Hz)", "HB"], cblabelcolor='black')
 
         wd_pol_HA_i = add_fig_to_pdf(wd_pol_HA, max_width=width)
         wd_pol_HB_i = add_fig_to_pdf(wd_pol_HB, max_width=width)
@@ -730,12 +727,12 @@ def write_report_inv(params_inv,params_fwd):
     
     dop_path    = os.path.join(run_dir,'L1b',dop_file)
     dopData     = xr.open_dataset(dop_path)
-    dopHAm      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HA', pol='m', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HA (m)"])
-    dopS1m      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='S1', pol='m', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "S1 (H)"])
-    dopHBm      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HB', pol='m', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HB (m)"])
-    dopHAM      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HA', pol='M', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HA (M)"])
-    dopS1M      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='S1', pol='M', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "S1 (V)"])
-    dopHBM      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HB', pol='M', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HB (M)"])
+    dopHAm      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HA', pol='m', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HA (m)"], cblabelcolor='black')
+    dopS1m      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='S1', pol='m', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "S1 (H)"], cblabelcolor='black')
+    dopHBm      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HB', pol='m', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HB (m)"], cblabelcolor='black')
+    dopHAM      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HA', pol='M', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HA (M)"], cblabelcolor='black')
+    dopS1M      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='S1', pol='M', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "S1 (V)"], cblabelcolor='black')
+    dopHBM      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HB', pol='M', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HB (M)"], cblabelcolor='black')
 
     width = np.round(doc.width*0.32).astype(int)
     dopHAm_i = add_fig_to_pdf(dopHAm, max_width=width)
@@ -767,9 +764,9 @@ def write_report_inv(params_inv,params_fwd):
     imacsData = xr.open_dataset(imacs_path)
     if 'macs' in imacsData.data_vars:
         imacsData = imacsData.assign({'imacs': (('az','grg','sat','pol'), imacsData.imacs.values['i'])})
-    imacsHAM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HA', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HA (M)"])
-    imacsS1M = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='S1', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "S1 (V)"])
-    imacsHBM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HB', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HB (M)"])
+    imacsHAM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HA', pol='M', ascending=ascending, vmin=-4e-6, vmax=4e-6, figsize=figsize, db=False, txt=["IMACS", "HA (M)"], cblabelcolor='black')
+    imacsS1M = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='S1', pol='M', ascending=ascending, vmin=-4e-6, vmax=4e-6, figsize=figsize, db=False, txt=["IMACS", "S1 (V)"], cblabelcolor='black')
+    imacsHBM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HB', pol='M', ascending=ascending, vmin=-4e-6, vmax=4e-6, figsize=figsize, db=False, txt=["IMACS", "HB (M)"], cblabelcolor='black')
 
     imacsHAM_i = add_fig_to_pdf(imacsHAM, max_width=width)
     imacsS1M_i = add_fig_to_pdf(imacsS1M, max_width=width)
@@ -797,9 +794,9 @@ def write_report_inv(params_inv,params_fwd):
     if 'cutoff' in cutoffData:
             cutoffData = cutoffData.rename_vars({'cutoff':'cut_off'})
     
-    cutoffHAM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (M)"])
-    cutoffS1M = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (V)"])
-    cutoffHBM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (M)"])
+    cutoffHAM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', ascending=ascending, vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA (M)"], cblabelcolor='black')
+    cutoffS1M = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', ascending=ascending, vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1 (V)"], cblabelcolor='black')
+    cutoffHBM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', ascending=ascending, vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB (M)"], cblabelcolor='black')
 
     cutoffHAM_i = add_fig_to_pdf(cutoffHAM, max_width=width)
     cutoffS1M_i = add_fig_to_pdf(cutoffS1M, max_width=width)
@@ -825,8 +822,8 @@ def write_report_inv(params_inv,params_fwd):
         elements.append(Paragraph("Residuals", styles['Heading1']))
         
         elements.append(Paragraph("Prior", styles['Heading2']))
-        u0_err_fig = gplt.geoplot(l2Data, "u0_err", cmap='RdBu', vmin=-1, vmax=1, figsize=figsize, basedata=None,txt=["U0 residual (m/s)"])
-        v0_err_fig = gplt.geoplot(l2Data, "v0_err", cmap='RdBu', vmin=-1, vmax=1, figsize=figsize, basedata=None,txt=["V0 residual (m/s)"])
+        u0_err_fig = gplt.geoplot(l2Data, "u0_err", cmap='RdBu', vmin=-1, vmax=1, ascending=ascending, figsize=figsize, basedata=None,txt=["U0 residual (m/s)"], cblabelcolor='black')
+        v0_err_fig = gplt.geoplot(l2Data, "v0_err", cmap='RdBu', vmin=-1, vmax=1, ascending=ascending, figsize=figsize, basedata=None,txt=["V0 residual (m/s)"], cblabelcolor='black')
         u0_err_i = add_fig_to_pdf(u0_err_fig, max_width=width)
         v0_err_i = add_fig_to_pdf(v0_err_fig, max_width=width)
         
@@ -845,9 +842,9 @@ def write_report_inv(params_inv,params_fwd):
     
         elements.append(PageBreak())
         elements.append(Paragraph("NRCS", styles['Heading2']))
-        nrcsHA_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HA', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HA"])
-        nrcsS1_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='S1', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "S1"])
-        nrcsHB_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HB', cmap='RdBu', vmin=-0.01, vmax=0.01, figsize=figsize, basedata=None, txt=["NRCS residual", "HB"])
+        nrcsHA_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HA', cmap='RdBu', vmin=-0.01, vmax=0.01, ascending=ascending, figsize=figsize, basedata=None, txt=["NRCS residual", "HA"], cblabelcolor='black')
+        nrcsS1_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='S1', cmap='RdBu', vmin=-0.01, vmax=0.01, ascending=ascending, figsize=figsize, basedata=None, txt=["NRCS residual", "S1"], cblabelcolor='black')
+        nrcsHB_err_fig = gplt.geoplot(l2Data, "nrcs_err", sat='HB', cmap='RdBu', vmin=-0.01, vmax=0.01, ascending=ascending, figsize=figsize, basedata=None, txt=["NRCS residual", "HB"], cblabelcolor='black')
         nrcsHA_err_i = add_fig_to_pdf(nrcsHA_err_fig, max_width=width)
         nrcsS1_err_i = add_fig_to_pdf(nrcsS1_err_fig, max_width=width)
         nrcsHB_err_i = add_fig_to_pdf(nrcsHB_err_fig, max_width=width)
@@ -866,9 +863,9 @@ def write_report_inv(params_inv,params_fwd):
         elements.append(table)
         
         elements.append(Paragraph("Doppler", styles['Heading2']))
-        dopHA_err_fig = gplt.geoplot(l2Data, "dop_err", sat='HA', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "HA (Hz)"])
-        dopS1_err_fig = gplt.geoplot(l2Data, "dop_err", sat='S1', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "S1 (Hz)"])
-        dopHB_err_fig = gplt.geoplot(l2Data, "dop_err", sat='HB', cmap='RdBu', vmin=-20, vmax=20, figsize=figsize, basedata=None, txt=["Doppler residual", "HB (Hz)"])
+        dopHA_err_fig = gplt.geoplot(l2Data, "dop_err", sat='HA', cmap='RdBu', vmin=-20, vmax=20, ascending=ascending, figsize=figsize, basedata=None, txt=["Doppler residual", "HA (Hz)"], cblabelcolor='black')
+        dopS1_err_fig = gplt.geoplot(l2Data, "dop_err", sat='S1', cmap='RdBu', vmin=-20, vmax=20, ascending=ascending, figsize=figsize, basedata=None, txt=["Doppler residual", "S1 (Hz)"], cblabelcolor='black')
+        dopHB_err_fig = gplt.geoplot(l2Data, "dop_err", sat='HB', cmap='RdBu', vmin=-20, vmax=20, ascending=ascending, figsize=figsize, basedata=None, txt=["Doppler residual", "HB (Hz)"], cblabelcolor='black')
         dopHA_err_i = add_fig_to_pdf(dopHA_err_fig, max_width=width)
         dopS1_err_i = add_fig_to_pdf(dopS1_err_fig, max_width=width)
         dopHB_err_i = add_fig_to_pdf(dopHB_err_fig, max_width=width)
@@ -888,9 +885,9 @@ def write_report_inv(params_inv,params_fwd):
         
         elements.append(PageBreak())
         elements.append(Paragraph("MACS", styles['Heading2']))
-        macsHA_err_fig = gplt.geoplot(l2Data, "macs_err", sat='HA', cmap='RdBu', vmin=-0.5, vmax=0.5, figsize=figsize, basedata=None, txt=["MACS residual", "HA (m/s)"])
-        macsS1_err_fig = gplt.geoplot(l2Data, "macs_err", sat='S1', cmap='RdBu', vmin=-0.5, vmax=0.5, figsize=figsize, basedata=None, txt=["MACS residual", "S1 (m/s)"])
-        macsHB_err_fig = gplt.geoplot(l2Data, "macs_err", sat='HB', cmap='RdBu', vmin=-0.5, vmax=0.5, figsize=figsize, basedata=None, txt=["MACS residual", "HB (m/s)"])
+        macsHA_err_fig = gplt.geoplot(l2Data, "macs_err", sat='HA', cmap='RdBu', vmin=-0.5, vmax=0.5, ascending=ascending, figsize=figsize, basedata=None, txt=["MACS residual", "HA (m/s)"], cblabelcolor='black')
+        macsS1_err_fig = gplt.geoplot(l2Data, "macs_err", sat='S1', cmap='RdBu', vmin=-0.5, vmax=0.5, ascending=ascending, figsize=figsize, basedata=None, txt=["MACS residual", "S1 (m/s)"], cblabelcolor='black')
+        macsHB_err_fig = gplt.geoplot(l2Data, "macs_err", sat='HB', cmap='RdBu', vmin=-0.5, vmax=0.5, ascending=ascending, figsize=figsize, basedata=None, txt=["MACS residual", "HB (m/s)"], cblabelcolor='black')
         macsHA_err_i = add_fig_to_pdf(macsHA_err_fig, max_width=width)
         macsS1_err_i = add_fig_to_pdf(macsS1_err_fig, max_width=width)
         macsHB_err_i = add_fig_to_pdf(macsHB_err_fig, max_width=width)
@@ -909,9 +906,9 @@ def write_report_inv(params_inv,params_fwd):
         elements.append(table)
         
         elements.append(Paragraph("Cutoff", styles['Heading2']))
-        coffHA_err_fig = gplt.geoplot(l2Data, "coff_err", sat='HA', cmap='RdBu', vmin=-50, vmax=50, figsize=figsize, basedata=None, txt=["Cutoff residual", "HA (m/s)"])
-        coffS1_err_fig = gplt.geoplot(l2Data, "coff_err", sat='S1', cmap='RdBu', vmin=-50, vmax=50, figsize=figsize, basedata=None, txt=["Cutoff residual", "S1 (m/s)"])
-        coffHB_err_fig = gplt.geoplot(l2Data, "coff_err", sat='HB', cmap='RdBu', vmin=-50, vmax=50, figsize=figsize, basedata=None, txt=["Cutoff residual", "HB (m/s)"])
+        coffHA_err_fig = gplt.geoplot(l2Data, "coff_err", sat='HA', cmap='RdBu', vmin=-50, vmax=50, ascending=ascending, figsize=figsize, basedata=None, txt=["Cutoff residual", "HA (m/s)"], cblabelcolor='black')
+        coffS1_err_fig = gplt.geoplot(l2Data, "coff_err", sat='S1', cmap='RdBu', vmin=-50, vmax=50, ascending=ascending, figsize=figsize, basedata=None, txt=["Cutoff residual", "S1 (m/s)"], cblabelcolor='black')
+        coffHB_err_fig = gplt.geoplot(l2Data, "coff_err", sat='HB', cmap='RdBu', vmin=-50, vmax=50, ascending=ascending, figsize=figsize, basedata=None, txt=["Cutoff residual", "HB (m/s)"], cblabelcolor='black')
         coffHA_err_i = add_fig_to_pdf(coffHA_err_fig, max_width=width)
         coffS1_err_i = add_fig_to_pdf(coffS1_err_fig, max_width=width)
         coffHB_err_i = add_fig_to_pdf(coffHB_err_fig, max_width=width)
@@ -987,13 +984,17 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(Paragraph("Forward model parameters", styles['Heading2']))
     if getattr(params_fwd,'spec_file') is None:
         setattr(params_fwd,'spec_file','None')
+    if getattr(params_fwd,'wind_is_u10s','True'):
+        wind_type = 'U10s'
+    else:
+        wind_type = 'U10'
     data_table = [
         ["Parameter", "Value"],
         [Paragraph("main_path", normal), Paragraph(getattr(params_fwd,'main_path'), normal)],
         [Paragraph("mission_config_file", normal), Paragraph(getattr(params_fwd,'mission_config_file'), normal)],
         [Paragraph("spec_file", normal), Paragraph(getattr(params_fwd,'spec_file'), normal)],
         [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
-        [Paragraph("wind_is_u10s", normal), Paragraph(getattr(params_fwd,'wind_is_u10s','True'), normal)],
+        [Paragraph("wind_type", normal), Paragraph(wind_type, normal)],
         [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
         [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
         [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
@@ -1048,7 +1049,7 @@ def write_report_inv(params_inv,params_fwd):
         [Paragraph("lut_directory", normal), Paragraph(getattr(params_inv,'lut_directory'), normal)],
         [Paragraph("lut_pattern", normal), Paragraph(getattr(params_inv,'lut_pattern'), normal)],
         [Paragraph("fwd_config_file", normal), Paragraph(getattr(params_inv,'fwd_config_file'), normal)],
-        [Paragraph("input_wind_type", normal), Paragraph(l2Data.attrs['wind_type'], normal)],
+        [Paragraph("input_wind_type", normal), Paragraph('U10s' if getattr(params_fwd,'wind_is_u10s',True) else 'U10', normal)],
         [Paragraph("pol", normal), Paragraph(getattr(params_inv,'pol'), normal)],
         [Paragraph("sigma_imacs", normal), Paragraph(f'{getattr(params_inv,'sigma_imacs')}', normal)],
         [Paragraph("sigma_norm0", normal), Paragraph(f'{getattr(params_inv,'sigma_norm0')}', normal)],
@@ -1102,7 +1103,9 @@ def write_report_fwd(params_fwd):
         The PDF report is written to the configured run directory.
 
     The function reads available input and L1 product files and assembles them
-    with configuration details into a processing report.
+    with configuration details into a processing report. NRCS and Doppler are
+    read from the noisy ``L1b`` products. The Bragg and wave-breaking NRCS
+    components are plotted when the intermediate file exists.
     """
     
     # Note: this is unneccessary if you are also running the inversion, as it will have all the same information
@@ -1119,6 +1122,7 @@ def write_report_fwd(params_fwd):
     run_name        = getattr(params_fwd,'run_name')
     scenario        = getattr(params_fwd,'scenario')
     spec_run        = getattr(params_fwd,'spec_run')
+    ascending       = getattr(params_fwd,'ascending',True)
     
     # Paths
     run_dir         = getattr(params_fwd,'run_dir')
@@ -1130,8 +1134,8 @@ def write_report_fwd(params_fwd):
     int_path        = os.path.join(run_dir,'intermediate',int_file)
     
     # Level 1
-    nrcs_file       = f'NRCS_nonoise_{pattern}.nc'
-    # nrcs_file       = f'NRCS_{pattern}.nc'
+    # nrcs_file       = f'NRCS_nonoise_{pattern}.nc'
+    nrcs_file       = f'NRCS_{pattern}.nc'
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
@@ -1213,7 +1217,7 @@ def write_report_fwd(params_fwd):
     modelData["u10s"]   = (['az', 'grg'], np.linalg.norm(u10s, axis=-1))
 
     wnd_model_fig = gplt.geoquiver(modelData, u10s, decim=11, basedata=modelData, bvarname='u10s', sat='S1', figsize=figsize, 
-        vmin=0, vmax=0.01, cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, 
+        vmin=0, vmax=0.01, cmap="gray_r", bmin=0, bmax=15, bcmap='cividis', alpha=0.5, scale=300, widths=1, ascending=ascending,
         txt='U10s input scene (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
 
     wnd_model_i = add_fig_to_pdf(wnd_model_fig, max_width=width)
@@ -1225,8 +1229,8 @@ def write_report_fwd(params_fwd):
     modelData["tsc_norm"] = (['az', 'grg'], np.linalg.norm(tsc, axis=-1))
 
     tsc_model_fig = gplt.geoquiver(modelData, tsc, decim=11, basedata=modelData, bvarname='tsc_norm', sat='S1', figsize=figsize, 
-        vmin=0, vmax=0.01, cmap="gray", bmin=0, bmax=1.2, bcmap='plasma', alpha=0.5, scale=10, widths=1, 
-        txt='Input scene TSC (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='white', base_is_same=True)
+        vmin=0, vmax=0.01, cmap="gray", bmin=0, bmax=1.2, bcmap='plasma', alpha=0.5, scale=10, widths=1, ascending=ascending,
+        txt='Input scene TSC (m/s)', db=False,lon_range=lon_range, lat_range=lat_range, cblabelcolor='black', base_is_same=True)
 
     tsc_model_i = add_fig_to_pdf(tsc_model_fig, max_width=width)
 
@@ -1275,16 +1279,16 @@ def write_report_fwd(params_fwd):
     int_data['fetch'] = int_data['fetch']/1e3 
     
     # k_p
-    kp      = gplt.geoplot(int_data, "k_p", cmap='viridis', vmin=0, vmax=0.3, figsize=figsize, db=False, txt=["kp (rad/m)"],cblabelcolor='white')
+    kp      = gplt.geoplot(int_data, "k_p", cmap='viridis', vmin=0, vmax=0.3, ascending=ascending, figsize=figsize, db=False, txt=["kp (rad/m)"],cblabelcolor='black')
     
     # Fetch
-    fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=1e3, figsize=figsize, db=False, txt=["Fetch (km)"],cblabelcolor='white')
+    fetch   = gplt.geoplot(int_data, "fetch", cmap='plasma', vmin=0, vmax=1e3, ascending=ascending, figsize=figsize, db=False, txt=["Fetch (km)"],cblabelcolor='black')
     
     # Wave-breaking
-    q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.1, figsize=figsize, db=False, txt=["q"],cblabelcolor='white')
+    q       = gplt.geoplot(int_data, "q", cmap='magma', vmin=0, vmax=0.1, ascending=ascending, figsize=figsize, db=False, txt=["q"],cblabelcolor='black')
     
     # Significant wave height
-    hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=4, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='white')
+    hs      = gplt.geoplot(int_data, "Hs", cmap='viridis', vmin=0, vmax=4, ascending=ascending, figsize=figsize, db=False, txt=["Hs (m)"], cblabelcolor='black')
     
     width   = np.round(doc.width*0.32).astype(int)
     kp_i    = add_fig_to_pdf(kp, max_width=width)
@@ -1312,17 +1316,17 @@ def write_report_fwd(params_fwd):
     if 'NRCS' in getattr(params_fwd,'l1_variables'):
         elements.append(Paragraph("NRCS", styles['Heading2']))
     
-        # nrcs_path   = os.path.join(run_dir,'L1b',nrcs_file)
-        nrcs_path   = os.path.join(run_dir,'intermediate',nrcs_file)
+        nrcs_path   = os.path.join(run_dir,'L1b',nrcs_file)
+        # nrcs_path   = os.path.join(run_dir,'intermediate',nrcs_file)
         nrcsData    = xr.open_dataset(nrcs_path)
     
         # Backscatter
-        nrcsHAm     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HA', pol='m', vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "HA (m)"],cblabelcolor='white')
-        nrcsS1m     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='S1', pol='m', vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "S1 (H)"],cblabelcolor='white')
-        nrcsHBm     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HB', pol='m', vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "HB (m)"],cblabelcolor='white')
-        nrcsHAM     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HA', pol='M', vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "HA (M)"],cblabelcolor='white')
-        nrcsS1M     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='S1', pol='M', vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "S1 (V)"],cblabelcolor='white')
-        nrcsHBM     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HB', pol='M', vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "HB (M)"],cblabelcolor='white')
+        nrcsHAm     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HA', pol='m', ascending=ascending, vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "HA (m)"],cblabelcolor='black')
+        nrcsS1m     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='S1', pol='m', ascending=ascending, vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "S1 (H)"],cblabelcolor='black')
+        nrcsHBm     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HB', pol='m', ascending=ascending, vmin=-35, vmax=-25, figsize=figsize, db=True, txt=["NRCS (dB)", "HB (m)"],cblabelcolor='black')
+        nrcsHAM     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HA', pol='M', ascending=ascending, vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "HA (M)"],cblabelcolor='black')
+        nrcsS1M     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='S1', pol='M', ascending=ascending, vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "S1 (V)"],cblabelcolor='black')
+        nrcsHBM     = gplt.geoplot(nrcsData, "nrcs", cmap='gray', sat='HB', pol='M', ascending=ascending, vmin=-20, vmax=-10, figsize=figsize, db=True, txt=["NRCS (dB)", "HB (M)"],cblabelcolor='black')
 
         width = np.round(doc.width*0.32).astype(int)
         nrcsHAm_i = add_fig_to_pdf(nrcsHAm, max_width=width)
@@ -1345,6 +1349,47 @@ def write_report_fwd(params_fwd):
         ]))
         elements.append(table)
 
+    # Intermediate
+    int_file        = f'intermediate_vars_nonoise_{pattern}.nc'
+    int_path        = os.path.join(run_dir,'intermediate',int_file)
+    
+    if os.path.isfile(int_path):
+        elements.append(PageBreak())
+        elements.append(Paragraph("NRCS components", styles["Heading2"]))
+        
+        int_data    = xr.open_dataset(int_path)
+    
+        # Bragg scattering
+        braggS1     = gplt.geoplot(int_data, "nrcs_bragg_me", cmap='gray', sat='S1', pol='M', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "S1 (VV)"],cblabelcolor='black')
+        braggHA     = gplt.geoplot(int_data, "nrcs_bragg", cmap='gray', sat='HA', pol='M', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HA (VM)"],cblabelcolor='black')
+        braggHB     = gplt.geoplot(int_data, "nrcs_bragg", cmap='gray', sat='HB', pol='M', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HB (VM)"],cblabelcolor='black')
+        
+        # Specular scattering (wave-breaking)
+        wbS1        = gplt.geoplot(int_data, "nrcs_wb", cmap='gray', sat='HA', pol='M', ascending=ascending, vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "S1 (VV)"],cblabelcolor='black')
+        wbHA        = gplt.geoplot(int_data, "nrcs_wb", cmap='gray', sat='HA', pol='M', ascending=ascending, vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HA (VM)"],cblabelcolor='black')
+        wbHB        = gplt.geoplot(int_data, "nrcs_wb", cmap='gray', sat='HB', pol='M', ascending=ascending, vmin=-25, vmax=-15, figsize=figsize, db=True, txt=["NRCS spec (dB)", "HB (VM)"],cblabelcolor='black')
+
+        width       = np.round(doc.width*0.32).astype(int)
+        braggHA_i   = add_fig_to_pdf(braggHA, max_width=width)
+        braggS1_i   = add_fig_to_pdf(braggS1, max_width=width)
+        braggHB_i   = add_fig_to_pdf(braggHB, max_width=width)
+        wbHA_i      = add_fig_to_pdf(wbHA, max_width=width)
+        wbS1_i      = add_fig_to_pdf(wbS1, max_width=width)
+        wbHB_i      = add_fig_to_pdf(wbHB, max_width=width)
+        
+        # Create a two row table for nrcs images
+        data = [[braggHA_i, braggS1_i, braggHB_i],[wbHA_i, wbS1_i, wbHB_i]]
+        table = Table(data, colWidths=[width, width, width], hAlign='CENTER', spaceBefore=0, spaceAfter=0)  # same widths as max_width
+        table.setStyle(TableStyle([
+            ('VALIGN', (0,0), (-1,-1), 'TOP'),   # align images to top
+            ('ALIGN', (0,0), (-1,-1), 'CENTER'), # center images in cells
+            ('LEFTPADDING', (0,0), (-1,-1), 0),
+            ('RIGHTPADDING', (0,0), (-1,-1), 0),
+            ('TOPPADDING', (0,0), (-1,-1), 0),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 0),
+        ]))
+        elements.append(table)
+
     # Doppler
     if 'GDC' in getattr(params_fwd,'l1_variables'):
         elements.append(PageBreak())
@@ -1352,12 +1397,12 @@ def write_report_fwd(params_fwd):
     
         dop_path    = os.path.join(run_dir,'L1b',dop_file)
         dopData     = xr.open_dataset(dop_path)
-        dopHAm      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HA', pol='m', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HA (m)"])
-        dopS1m      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='S1', pol='m', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "S1 (H)"])
-        dopHBm      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HB', pol='m', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HB (m)"])
-        dopHAM      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HA', pol='M', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HA (M)"])
-        dopS1M      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='S1', pol='M', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "S1 (V)"])
-        dopHBM      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HB', pol='M', vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HB (M)"])
+        dopHAm      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HA', pol='m', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HA (m)"], cblabelcolor='black')
+        dopS1m      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='S1', pol='m', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "S1 (H)"], cblabelcolor='black')
+        dopHBm      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HB', pol='m', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HB (m)"], cblabelcolor='black')
+        dopHAM      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HA', pol='M', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HA (M)"], cblabelcolor='black')
+        dopS1M      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='S1', pol='M', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "S1 (V)"], cblabelcolor='black')
+        dopHBM      = gplt.geoplot(dopData, "dop", cmap='RdBu', sat='HB', pol='M', ascending=ascending, vmin=-40, vmax=40, figsize=figsize, db=False, txt=["Doppler (Hz)", "HB (M)"], cblabelcolor='black')
 
         width = np.round(doc.width*0.32).astype(int)
         dopHAm_i = add_fig_to_pdf(dopHAm, max_width=width)
@@ -1389,9 +1434,9 @@ def write_report_fwd(params_fwd):
         imacsData = xr.open_dataset(imacs_path)
         if 'macs' in imacsData.data_vars:
             imacsData = imacsData.assign({'imacs': (('az','grg','sat','pol'), imacsData.imacs.values['i'])})
-        imacsHAM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HA', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HA (M)"])
-        imacsS1M = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='S1', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "S1 (V)"])
-        imacsHBM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HB', pol='M', vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HB (M)"])
+        imacsHAM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HA', pol='M', ascending=ascending, vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HA (M)"], cblabelcolor='black')
+        imacsS1M = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='S1', pol='M', ascending=ascending, vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "S1 (V)"], cblabelcolor='black')
+        imacsHBM = gplt.geoplot(imacsData, "imacs", cmap='RdBu', sat='HB', pol='M', ascending=ascending, vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=["IMACS", "HB (M)"], cblabelcolor='black')
 
         imacsHAM_i = add_fig_to_pdf(imacsHAM, max_width=width)
         imacsS1M_i = add_fig_to_pdf(imacsS1M, max_width=width)
@@ -1421,9 +1466,9 @@ def write_report_fwd(params_fwd):
         if 'cutoff' in cutoffData:
             cutoffData = cutoffData.rename_vars({'cutoff':'cut_off'})
     
-        cutoffHAM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA"])
-        cutoffS1M = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1"])
-        cutoffHBM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB"])
+        cutoffHAM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HA', pol='M', ascending=ascending, vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HA"], cblabelcolor='black')
+        cutoffS1M = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='S1', pol='M', ascending=ascending, vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "S1"], cblabelcolor='black')
+        cutoffHBM = gplt.geoplot(cutoffData, "cut_off", cmap='plasma', sat='HB', pol='M', ascending=ascending, vmin=50, vmax=250, figsize=figsize, db=False, txt=["Cut-off", "HB"], cblabelcolor='black')
 
         cutoffHAM_i = add_fig_to_pdf(cutoffHAM, max_width=width)
         cutoffS1M_i = add_fig_to_pdf(cutoffS1M, max_width=width)
@@ -1495,6 +1540,11 @@ def write_report_fwd(params_fwd):
     normal = styles["BodyText"]
     elements.append(Paragraph("Forward model parameters", styles['Heading2']))
     
+    if getattr(params_fwd,'wind_is_u10s','True'):
+        wind_type = 'U10s'
+    else:
+        wind_type = 'U10'
+    
     if getattr(params_fwd,'model_reader') == 'swath':
         if getattr(params_fwd,'spec_file') is None:
             setattr(params_fwd,'spec_file','None')
@@ -1505,7 +1555,7 @@ def write_report_fwd(params_fwd):
             [Paragraph("mission_config_file", normal), Paragraph(getattr(params_fwd,'mission_config_file'), normal)],
             [Paragraph("spec_file", normal), Paragraph(getattr(params_fwd,'spec_file'), normal)],
             [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
-            [Paragraph("wind_is_u10s", normal), Paragraph(getattr(params_fwd,'wind_is_u10s','True'), normal)],
+            [Paragraph("wind_type", normal), Paragraph(wind_type, normal)],
             [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
             [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
             [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
@@ -1546,6 +1596,7 @@ def write_report_fwd(params_fwd):
             [Paragraph("spec_file", normal), Paragraph(getattr(params_fwd,'spec_file'), normal)],
             [Paragraph("scene_file", normal), Paragraph(getattr(params_fwd,'scene_file'), normal)],
             [Paragraph("run_name", normal), Paragraph(getattr(params_fwd,'run_name'), normal)],
+            [Paragraph("wind_type", normal), Paragraph(wind_type, normal)],
             [Paragraph("l1_variables", normal), Paragraph(f'{getattr(params_fwd,'l1_variables')}', normal)],
             [Paragraph("rx_ipc_name", normal), Paragraph(getattr(params_fwd,'rx_ipc_name'), normal)],
             [Paragraph("rx_cpc_name", normal), Paragraph(getattr(params_fwd,'rx_cpc_name'), normal)],

@@ -46,25 +46,30 @@
 <dd><p>float radar wavenumber (rad/m)</p></dd>
 <dt><span class="pname">k_p</span></dt>
 <dd><p>float spectral peak wavenumber (rad/m)</p></dd>
-<dt><span class="pname">cross = True: bool</span></dt>
-<dd><p>compute cross-spectra or not (1, 0)</p></dd>
-<dt><span class="pname">noise = True: bool</span></dt>
-<dd><p>add noise to the spectra or not (1, 0)</p></dd>
-<dt><span class="pname">polbase = [&#x27;m&#x27;, &#x27;M&#x27;]: list[bool]</span></dt>
-<dd><p>polarisation label for companions</p></dd>
-<dt><span class="pname">nord = 5: int</span></dt>
-<dd><p>Number of order</p></dd>
-<dt><span class="pname">fetch = 100e3: float</span></dt>
-<dd><p>Fetch length in m</p></dd>
+<dt><span class="pname">cross</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether to compute cross-spectra.</p></dd>
+<dt><span class="pname">noise</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether to add noise to the spectra.</p></dd>
+<dt><span class="pname">pol</span> <span class="type">str, default=&#x27;V&#x27;</span></dt>
+<dd><p>Transmit polarization.</p></dd>
+<dt><span class="pname">polbase</span> <span class="type">list of str, default=[&#x27;m&#x27;, &#x27;M&#x27;]</span></dt>
+<dd><p>Polarization labels of the companions.</p></dd>
+<dt><span class="pname">nord</span> <span class="type">int, default=5</span></dt>
+<dd><p>Number of orders in the spectral expansion.</p></dd>
+<dt><span class="pname">short_wave_spec_type</span> <span class="type">str, default=&#x27;polar&#x27;</span></dt>
+<dd><p><code>&#x27;polar&#x27;</code> or Cartesian short-wave spectrum.</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
-
+<dl class="fields">
+<dt><span class="pname">tuple of dict</span></dt>
+<dd><p>Co-spectra, cross-spectra, their noise standard deviations, and the noise-free co-spectra and cross-spectra, each indexed by satellite and polarization. With <code>cross=False</code> only the three co-spectrum dictionaries are returned.</p></dd>
+</dl>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>make_SAR_spectra</code></a> → <a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>run_spectra_SWB</code></a></li></ul>
 <h2 id="calls">Calls</h2>
-<ul class="rel"><li><a href="stereoid.instrument.radar_model.SpectralNoiseModel.html"><code>stereoid.instrument.radar_model.SpectralNoiseModel</code></a><span class="sum">Noise model for simulated SAR image spectra.</span></li><li><a href="stereoid.instrument.radar_model.SpectralNoiseModel.__init__.html"><code>stereoid.instrument.radar_model.SpectralNoiseModel.__init__</code></a><span class="sum">Noise model for simulated SAR image spectra.</span></li><li><a href="stereoid.instrument.radar_model.SpectralNoiseModel.add_noise_correlated.html"><code>stereoid.instrument.radar_model.SpectralNoiseModel.add_noise_correlated</code></a><span class="sum"># S: SAR spectrum # kx,ky: across-track and along-track wave numbers # n: number of independent looks # inc_m: radians</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.SAR_spec_bist.html"><code>stereoid.oceans.forward_models.SAR_spectra.SAR_spec_bist</code></a><span class="sum">Compute a SAR image spectrum from the bistatic covariance functions.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.compute_noise.html"><code>stereoid.oceans.forward_models.SAR_spectra.compute_noise</code></a><span class="sum">Parameters ---------- sigma_n: spectral grid of noise standard deviations from Spectral Noise Model</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.corr_func_bist.html"><code>stereoid.oceans.forward_models.SAR_spectra.corr_func_bist</code></a><span class="sum">this is the bistatic equivalent of corr_func (Kleinherenbrink et al(2022)) waves: dict[&quot;S&quot;, &quot;k_x&quot;, &quot;k_y&quot;] two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional) T_I: float RAR transfer function theta_t: float incidence angle theta_r: float incidence angle alpha: float angle R_t: float range R_r: float range V: float platform velocity dT: float effective time between looks</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.func_spectrum.html"><code>stereoid.oceans.forward_models.SAR_spectra.func_spectrum</code></a><span class="sum">Simulate SAR co- and cross-spectra for one bistatic companion.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.transfer_func_RAR_bist_polar.html"><code>stereoid.oceans.forward_models.SAR_spectra.transfer_func_RAR_bist_polar</code></a><span class="sum">Transfer function for RAR bistatic kx: array Wave number in range ky: array Wave number in azimuth theta_t: float angle in rad theta_r: float angle in rad alpha: float rotation angle in rad mtf = &#x27;Schulz&#x27;: str MTF type choose between Schulz, RIM, Fresnel phi_w = 0: float Wind direction in rad u10 = 15: float Waves? S_ky = 0: float kx_ku = 0: float ky_ku = 0: float dks_ku = 0: float fetch = 100E3: float</span></li><li><a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar</code></a><span class="sum">Evaluate monostatic backscatter and Doppler for a polar wave spectrum.</span></li></ul>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.SpectralNoiseModel.html"><code>stereoid.instrument.radar_model.SpectralNoiseModel</code></a><span class="sum">Noise model for simulated SAR image spectra.</span></li><li><a href="stereoid.instrument.radar_model.SpectralNoiseModel.__init__.html"><code>stereoid.instrument.radar_model.SpectralNoiseModel.__init__</code></a><span class="sum">Noise model for simulated SAR image spectra.</span></li><li><a href="stereoid.instrument.radar_model.SpectralNoiseModel.add_noise_correlated.html"><code>stereoid.instrument.radar_model.SpectralNoiseModel.add_noise_correlated</code></a><span class="sum"># S: SAR spectrum # kx,ky: across-track and along-track wave numbers # n: number of independent looks # inc_m: radians</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.SAR_spec_bist.html"><code>stereoid.oceans.forward_models.SAR_spectra.SAR_spec_bist</code></a><span class="sum">Compute a SAR image spectrum from the bistatic covariance functions.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.compute_noise.html"><code>stereoid.oceans.forward_models.SAR_spectra.compute_noise</code></a><span class="sum">Draw a conjugate-symmetric complex Gaussian noise realization.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.corr_func_bist.html"><code>stereoid.oceans.forward_models.SAR_spectra.corr_func_bist</code></a><span class="sum">this is the bistatic equivalent of corr_func (Kleinherenbrink et al(2022)) waves: dict[&quot;S&quot;, &quot;k_x&quot;, &quot;k_y&quot;] two-dimensional directional wave spectrum (Krogstad 1992: it is not symmetrical, but directional) T_I: float RAR transfer function theta_t: float incidence angle theta_r: float incidence angle alpha: float angle R_t: float range R_r: float range V: float platform velocity dT: float effective time between looks</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.func_spectrum.html"><code>stereoid.oceans.forward_models.SAR_spectra.func_spectrum</code></a><span class="sum">Simulate SAR co- and cross-spectra for one bistatic companion.</span></li><li><a href="stereoid.oceans.forward_models.SAR_spectra.transfer_func_RAR_bist_polar.html"><code>stereoid.oceans.forward_models.SAR_spectra.transfer_func_RAR_bist_polar</code></a><span class="sum">Transfer function for RAR bistatic kx: array Wave number in range ky: array Wave number in azimuth theta_t: float angle in rad theta_r: float angle in rad alpha: float rotation angle in rad mtf = &#x27;Schulz&#x27;: str MTF type choose between Schulz, RIM, Fresnel phi_w = 0: float Wind direction in rad u10 = 15: float Waves? S_ky = 0: float kx_ku = 0: float ky_ku = 0: float dks_ku = 0: float fetch = 100E3: float</span></li><li><a href="stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar.html"><code>stereoid.oceans.forward_models.wrappers.backscatter_Doppler_mono_polar</code></a><span class="sum">Evaluate monostatic backscatter and Doppler for a polar wave spectrum.</span></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def run_spectra_SWB(
@@ -106,20 +111,26 @@
         radar wavenumber (rad/m)
     k_p: float
         spectral peak wavenumber (rad/m)
-    cross = True: bool
-        compute cross-spectra or not (1, 0)
-    noise = True: bool
-        add noise to the spectra or not (1, 0)
-    polbase = [&#x27;m&#x27;, &#x27;M&#x27;]: list[bool]
-        polarisation label for companions
-    nord = 5: int
-        Number of order
-    fetch = 100e3: float
-        Fetch length in m
+    cross : bool, default=True
+        Whether to compute cross-spectra.
+    noise : bool, default=True
+        Whether to add noise to the spectra.
+    pol : str, default=&#x27;V&#x27;
+        Transmit polarization.
+    polbase : list of str, default=[&#x27;m&#x27;, &#x27;M&#x27;]
+        Polarization labels of the companions.
+    nord : int, default=5
+        Number of orders in the spectral expansion.
+    short_wave_spec_type : str, default=&#x27;polar&#x27;
+        ``&#x27;polar&#x27;`` or Cartesian short-wave spectrum.
 
     Returns
     -------
-
+    tuple of dict
+        Co-spectra, cross-spectra, their noise standard deviations, and the
+        noise-free co-spectra and cross-spectra, each indexed by satellite and
+        polarization. With ``cross=False`` only the three co-spectrum
+        dictionaries are returned.
     &quot;&quot;&quot;
     SHP = long_waves[&quot;S&quot;].shape
 
@@ -161,7 +172,7 @@
 
     # ######### monostatic ##########
     # ranges for the monostatic and the transmit bistatic
-    Rt = obs_geo_concordia.swth_geo.inc2r_t(inc_m)
+    Rt = obs_geo_concordia.swth_geo.inc2r_t(inc_m, ascending=obs_geo_concordia.ascending)
 
     # get the spectral content (wave spectrum/wave numbers and direction)
     obsgeo_angles = ObsGeoAngles(inc_m, None, 0)
@@ -248,7 +259,7 @@
         shp = S.shape
         dy = long_waves[&quot;k_y&quot;][1, 0] - long_waves[&quot;k_y&quot;][0, 0]
         dx = long_waves[&quot;k_x&quot;][0, 1] - long_waves[&quot;k_x&quot;][0, 0]
-        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy,grg_res=dx)
+        SNM = SpectralNoiseModel(obsgeo.sentinel1.swth_geo, az_res=dy, grg_res=dx, ascending=obsgeo.sentinel1.ascending)
 
         Sc, sigma_SV = SNM.add_noise_correlated(MV, kx, ky, num_looks, inc_m)
         # PC: There is a tiny (1e-37) imaginary component, this keeps things clean

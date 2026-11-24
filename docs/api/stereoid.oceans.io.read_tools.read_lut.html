@@ -37,7 +37,7 @@
 <dt><span class="pname">xarray.Dataset</span></dt>
 <dd><p>Lookup table with normalized incidence, wind-direction, wind-speed, inverse-wave-age, satellite, and polarization dimensions.</p></dd>
 </dl>
-<p>The function removes unused polarization fields and renames coordinates and variables to the conventions used by the retrieval. Currently, the implementation opens a hard-coded LUT path rather than the configured path attributes.</p>
+<p>The function removes unused polarization fields and renames coordinates and variables to the conventions used by the retrieval. The file opened is <code>lut_pattern</code> in <code>lut_directory</code>.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
@@ -60,9 +60,8 @@
         inverse-wave-age, satellite, and polarization dimensions.
 
     The function removes unused polarization fields and renames coordinates
-    and variables to the conventions used by the retrieval. Currently, the
-    implementation opens a hard-coded LUT path rather than the configured
-    path attributes.
+    and variables to the conventions used by the retrieval. The file opened is
+    ``lut_pattern`` in ``lut_directory``.
     &quot;&quot;&quot;
     lut_directory   = getattr(par,&#x27;lut_directory&#x27;)
     lut_pattern     = getattr(par,&#x27;lut_pattern&#x27;)

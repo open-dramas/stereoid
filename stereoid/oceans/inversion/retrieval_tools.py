@@ -634,27 +634,30 @@ def filter_nrcs(
         covariance, and Doppler arrays, in that order.
 
     The function applies NaN-aware Gaussian filtering and converts the prior
-    wind vector to filtered speed and direction before decimation.
+    wind vector to filtered speed and direction before decimation. The Gaussian
+    filter has a full width at half maximum of ``rfac`` pixels, the decimated
+    pixel size.
     """
+    sigma = float(tools.fwhm_to_sigma(rfac))
 
-    tmp = tools.nan_gaussian_filter(nrcs, sigma=(rfac/3), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(nrcs, sigma=sigma, axes=(0,1))
     lr_nrcs = tmp[::rfac, ::rfac, ...]
     
     if np.iscomplexobj(imacs):
-        tmp_r = tools.nan_gaussian_filter(np.real(imacs), sigma=(rfac/3), axes=(0,1))
-        tmp_i = tools.nan_gaussian_filter(np.imag(imacs), sigma=(rfac/3), axes=(0,1))
+        tmp_r = tools.nan_gaussian_filter(np.real(imacs), sigma=sigma, axes=(0,1))
+        tmp_i = tools.nan_gaussian_filter(np.imag(imacs), sigma=sigma, axes=(0,1))
         lr_imacs = tmp_r[::rfac, ::rfac, ...] + 1j*tmp_i[::rfac, ::rfac, ...]
     else: 
-        tmp = tools.nan_gaussian_filter(imacs, sigma=(rfac/3), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(imacs, sigma=sigma, axes=(0,1))
         lr_imacs = tmp[::rfac, ::rfac, ...]
 
-    tmp = tools.nan_gaussian_filter(cut_off, sigma=(rfac/3), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(cut_off, sigma=sigma, axes=(0,1))
     lr_cut_off = tmp[::rfac, ::rfac, ...]
 
     wnd_u = wnd_norm * np.cos(wnd_dir)
     wnd_v = wnd_norm * np.sin(wnd_dir)
-    tmp_u = tools.nan_gaussian_filter(wnd_u, sigma=(rfac/3), axes=(0,1))
-    tmp_v = tools.nan_gaussian_filter(wnd_v, sigma=(rfac/3), axes=(0,1))
+    tmp_u = tools.nan_gaussian_filter(wnd_u, sigma=sigma, axes=(0,1))
+    tmp_v = tools.nan_gaussian_filter(wnd_v, sigma=sigma, axes=(0,1))
     
     tmp_n = np.sqrt(tmp_u**2+tmp_v**2)
     lr_wnd_norm = tmp_n[::rfac, ::rfac]
@@ -665,13 +668,13 @@ def filter_nrcs(
     lr_incm = incm[::rfac]
     
     if cov is not None:
-        tmp = tools.nan_gaussian_filter(cov, sigma=(rfac/3), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(cov, sigma=sigma, axes=(0,1))
         lr_cov = tmp[::rfac, ::rfac]
     else:
         lr_cov = None        
     
     if dop is not None:
-        tmp = tools.nan_gaussian_filter(dop, sigma=(rfac/3), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(dop, sigma=sigma, axes=(0,1))
         lr_dop = tmp[::rfac, ::rfac]
     else:
         lr_dop = None
@@ -894,8 +897,8 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     inc : numpy.ndarray
         Incidence angle in radians.
     par : drama.io.cfg.ConfigFile
-        Settings providing ``mission_config_file``, ``dau``, ``ascending`` and
-        ``dop_lut_file``.
+        Settings providing ``mission_config_file``, ``dau``, ``ascending``,
+        ``dop_lut_file`` and the optional ``dual_pol_filter_fwhm`` (default 2).
 
     Returns
     -------
@@ -906,6 +909,10 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     the scattering-component fractions from ``pol_decomposition_nrcs`` and by
     Doppler ratios ``k_r`` and ``k_s`` from the Doppler LUT. Fetch is derived
     from the inverse wave age, and LUT coordinates are clipped to its range.
+    The LUT is sampled at the nearest grid point, and ``k_s`` also uses the wind
+    speed when the LUT has a ``wind_speed`` dimension. The scalar and cross-polar
+    NRCS components and the Doppler of both channels are first smoothed with a
+    Gaussian of full width at half maximum ``dual_pol_filter_fwhm`` pixels.
     """
     # Estimate the wave-Doppler using both pol channels
     
@@ -918,21 +925,21 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     ascending       = getattr(par,'ascending')
     phi_p_a         = polgeo_a.inc2PTProt(inc, ascending=ascending)
     phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
+    sigma           = tools.fwhm_to_sigma(getattr(par,'dual_pol_filter_fwhm',2))
         
     # Filter NRCS inputs for the wave-Doppler estimation
     nrcs_Vm_a       = nrcs[...,1,0]
     nrcs_Vm_b       = nrcs[...,2,0]
     nrcs_VM_a       = nrcs[...,1,1]
     nrcs_VM_b       = nrcs[...,2,1]
-    nrcs_Mm_a       = tools.nan_gaussian_filter(nrcs_Mm[...,0], sigma=3)
-    nrcs_Mm_b       = tools.nan_gaussian_filter(nrcs_Mm[...,1], sigma=3)
-    nrcs_s_a        = tools.nan_gaussian_filter(nrcs_s[...,0],  sigma=3)
-    nrcs_s_b        = tools.nan_gaussian_filter(nrcs_s[...,1],  sigma=3)
+    nrcs_Mm_a       = tools.nan_gaussian_filter(nrcs_Mm[...,0], sigma=sigma)
+    nrcs_Mm_b       = tools.nan_gaussian_filter(nrcs_Mm[...,1], sigma=sigma)
+    nrcs_s_a        = tools.nan_gaussian_filter(nrcs_s[...,0],  sigma=sigma)
+    nrcs_s_b        = tools.nan_gaussian_filter(nrcs_s[...,1],  sigma=sigma)
     
     # Doppler difference between receive polarizations
-    # We do not need to filter the ATI Dopplers because they have very good quality
-    d_dop_a         = dop[:,:,1,0] - dop[:,:,1,1]
-    d_dop_b         = dop[:,:,2,0] - dop[:,:,2,1]
+    d_dop_a         = tools.nan_gaussian_filter(dop[:,:,1,0], sigma=sigma) - tools.nan_gaussian_filter(dop[:,:,1,1], sigma=sigma)
+    d_dop_b         = tools.nan_gaussian_filter(dop[:,:,2,0], sigma=sigma) - tools.nan_gaussian_filter(dop[:,:,2,1], sigma=sigma)
     
     # Backscatter ratios
     fs_Vm_a         = (np.sin(phi_p_a)**2 * nrcs_s_a + np.cos(phi_p_a)**2 * nrcs_Mm_a) / nrcs_Vm_a
@@ -946,7 +953,7 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
 
     # Pointwise LUT lookup: inc/fetch are broadcast onto a shared 'point' dim so
     # xarray does not build an outer-product grid between the two coordinates
-    inc_b, fetch_b  = np.broadcast_arrays(inc, fetch)
+    inc_b, fetch_b, u10_b = np.broadcast_arrays(inc, fetch, u10)
 
     # Doppler ratios
     dop_lut         = xr.open_dataset(getattr(par,'dop_lut_file'))
@@ -954,14 +961,21 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     # interp() returns NaN for query points outside the LUT coordinate range;
     # clip to the LUT bounds so out-of-range/invalid fetch estimates don't propagate NaNs
     inc_clip        = np.clip(inc_b, dop_lut['incidence'].values.min(), dop_lut['incidence'].values.max())
-    fetch_clip      = np.clip(np.nan_to_num(fetch_b, nan=0.0, posinf=dop_lut['fetch'].values.max(), neginf=0.0),
-                               dop_lut['fetch'].values.min(), dop_lut['fetch'].values.max())
+    fetch_clip      = np.clip(np.nan_to_num(fetch_b, nan=0.0, posinf=dop_lut['fetch'].values.max(), neginf=0.0), dop_lut['fetch'].values.min(), dop_lut['fetch'].values.max())
     inc_pt          = xr.DataArray(inc_clip.ravel(), dims='point')
     fetch_pt        = xr.DataArray(fetch_clip.ravel(), dims='point')
-    k_r_a           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HA').values.reshape(inc_b.shape)
-    k_r_b           = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HB').values.reshape(inc_b.shape)
-    k_s_a           = dop_lut['k_s_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HA').values.reshape(inc_b.shape)
-    k_s_b           = dop_lut['k_s_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='linear').sel(sat='HB').values.reshape(inc_b.shape)
+    k_r             = dop_lut['k_r_median'].interp(incidence=inc_pt, fetch=fetch_pt, method='nearest')
+    k_r_a           = k_r.sel(sat='HA').values.reshape(inc_b.shape)
+    k_r_b           = k_r.sel(sat='HB').values.reshape(inc_b.shape)
+
+    # Newer LUTs also tabulate k_s against wind speed
+    ks_coords       = dict(incidence=inc_pt, fetch=fetch_pt)
+    if 'wind_speed' in dop_lut['k_s_median'].dims:
+        u10_clip    = np.clip(u10_b, dop_lut['wind_speed'].values.min(), dop_lut['wind_speed'].values.max())
+        ks_coords['wind_speed'] = xr.DataArray(u10_clip.ravel(), dims='point')
+    k_s             = dop_lut['k_s_median'].interp(**ks_coords, method='nearest')
+    k_s_a           = k_s.sel(sat='HA').values.reshape(inc_b.shape)
+    k_s_b           = k_s.sel(sat='HB').values.reshape(inc_b.shape)
     
     # Wave-Dop estimation       
     wave_dop_a      = (1 + fs_VM_a*(k_s_a-1))/((fs_Vm_a-fs_VM_a)*k_s_a + k_r_a - 1 - k_r_a*fs_Vm_a + fs_VM_a) * d_dop_a
@@ -971,6 +985,33 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     return wave_dop
 
 def estimate_tsc_gradients(tsc, latitude, par=None, dx=1e3, dy=1e3, weight=(1,2), f_type='tv'):
+    """Estimate vorticity and divergence of the surface current.
+
+    Parameters
+    ----------
+    tsc : numpy.ndarray
+        Surface current on ``(az, grg, 2)`` in metres per second; the last axis
+        holds the ground-range (``u``) and azimuth (``v``) components.
+    latitude : numpy.ndarray
+        Latitude in degrees on ``(az, grg)``.
+    par : drama.io.cfg.ConfigFile, optional
+        Settings providing ``l1_resolution``, ``sigma_tsc_grad`` and
+        ``filt_tsc_grad``. If given, they replace ``dx``, ``dy``, ``weight`` and
+        ``f_type``.
+    dx, dy : float, default=1e3
+        Grid spacing in ground range and azimuth, in metres.
+    weight : tuple of float, default=(1, 2)
+        Filter strength for the ``u`` and ``v`` components: the Gaussian sigma
+        or the total-variation weight.
+    f_type : str, default='tv'
+        ``'gaussian'`` or ``'tv'`` (total variation).
+
+    Returns
+    -------
+    vorticity, divergence : numpy.ndarray
+        Fields normalized by the Coriolis frequency, NaN where the current is
+        not finite.
+    """
     
     if par is not None:
         dx      = getattr(par,'l1_resolution')

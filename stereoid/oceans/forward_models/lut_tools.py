@@ -15,7 +15,8 @@ def prepare_lut(lut_in, par):
         GMF with wind direction, wind speed, incidence, inverse wave age,
         satellite, and polarization coordinates.
     par : drama.io.cfg.ConfigFile
-        Inversion configuration supplying Cartesian wind and axis step sizes.
+        Inversion configuration supplying Cartesian wind and axis step sizes,
+        and the orbit direction of the scene (``ascending``, default True).
 
     Returns
     -------
@@ -24,7 +25,10 @@ def prepare_lut(lut_in, par):
         inverse wave age, satellite, and polarization.
 
     Each lookup variable is transformed from polar wind coordinates, then the
-    transformed data are assembled into one dataset for retrieval.
+    transformed data are assembled into one dataset for retrieval. If the
+    scene's orbit direction differs from the LUT's (``ascending`` attribute of
+    the LUT, assumed ascending if absent), the LUT is converted with
+    ``mirror_lut_orbit``.
     """
 
     wind_dir    = lut_in['wind_direction'].values
@@ -111,10 +115,63 @@ def prepare_lut(lut_in, par):
 
         lut_interp[var_name] = var_da
 
+    # A LUT computed for one orbit direction serves the other one through
+    # the azimuth mirror symmetry of the formation (see mirror_lut_orbit)
+    lut_ascending   = bool(lut_in.attrs.get('ascending', 1))
+    ascending       = bool(getattr(par, 'ascending', True))
+    if ascending != lut_ascending:
+        lut_interp  = mirror_lut_orbit(lut_interp)
+
     order       = ['w_v','w_u','incidence','iwa','sat','pol']
     lut_interp  = lut_interp.transpose(*order)
     
     return lut_interp
+
+def mirror_lut_orbit(lut):
+    """Convert a Cartesian LUT between ascending and descending geometry.
+
+    Parameters
+    ----------
+    lut : xarray.Dataset
+        LUT from ``prepare_lut`` with ``w_u`` (ground range) and ``w_v``
+        (azimuth) wind axes and a ``sat`` dimension with 'HA' and 'HB'.
+
+    Returns
+    -------
+    xarray.Dataset
+        LUT for the opposite orbit direction.
+
+    At a given S1 incidence, the companion geometry for one orbit direction is
+    the azimuth mirror image of the other, with the companions exchanged:
+    HA descending sees from the receiver incidence of HB ascending, with a
+    bistatic angle of opposite sign (and vice versa). Mirroring the geometry
+    and the wind together leaves the scattering unchanged, so
+    ``f_dsc(HA, u, v) = f_asc(HB, u, -v)``. The mirror is exact to within
+    ~0.1 deg in the companion geometry. NRCS, Doppler, cutoff and MACS ratio
+    are even under the mirror; the m-M cross-correlation ``cov`` is odd
+    because the polarization rotation angle changes sign. S1 is monostatic
+    and therefore unchanged.
+    """
+    w_v = lut['w_v'].values
+    if not np.allclose(w_v, -w_v[::-1]):
+        raise ValueError('Mirroring the LUT requires a w_v grid symmetric about zero')
+
+    # Mirror the azimuth wind component: f(u, v) -> f(u, -v)
+    mirrored    = lut.isel(w_v=slice(None, None, -1)).assign_coords(w_v=w_v)
+
+    # Exchange the companions
+    sat_order   = lut['sat'].values
+    swapped     = [{'HA': 'HB', 'HB': 'HA'}.get(str(s), str(s)) for s in sat_order]
+    mirrored    = mirrored.assign_coords(sat=swapped).sel(sat=sat_order)
+
+    # Variables that are odd under the azimuth mirror
+    if 'cov' in mirrored:
+        mirrored['cov'] = -mirrored['cov']
+
+    # Keep S1 as is (monostatic, so unaffected by the orbit direction)
+    companions  = lut['sat'].isin(['HA', 'HB'])
+    out         = xr.Dataset({v: xr.where(companions, mirrored[v], lut[v]) for v in lut.data_vars})
+    return out.transpose(*lut.dims)
 
 def lut_pol2cart(
     lut_in,

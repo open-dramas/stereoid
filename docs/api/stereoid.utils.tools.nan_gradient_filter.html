@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> nan_gradient_filter</h1>
 <div class="tags"><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def nan_gradient_filter(data, sigma, dx=1.0, dy=1.0, keep_nans=True)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/utils/tools.py#L291"><code>stereoid/utils/tools.py</code></a>, line 291</p>
+<p class="source-loc">Defined in <a href="../../stereoid/utils/tools.py#L300"><code>stereoid/utils/tools.py</code></a>, line 300</p>
 <section class="docstring">
 <p>Estimate the gradient of noisy data that may contain NaNs.</p>
 <p>Fits a plane to each pixel&#x27;s Gaussian-weighted neighbourhood by least squares, using only finite samples. Away from NaNs this is the derivative-of-Gaussian filter normalized as in <code>drama.utils.filtering.GradientFilter</code>, i.e. kernel <code>w*x / sum(w*x**2)</code>. Near NaNs and edges the joint x/y fit keeps the estimate unbiased for linear trends, which smoothing followed by differencing does not.</p>
@@ -52,7 +52,7 @@
 <h2 id="calls">Calls</h2>
 <ul class="rel"><li><a href="stereoid.utils.tools.nan_gaussian_filter.html"><code>stereoid.utils.tools.nan_gaussian_filter</code></a><span class="sum">Apply Gaussian smoothing without treating missing values as zeros.</span></li></ul>
 <h2 id="called-by">Called by</h2>
-<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients</code></a><span class="sum"></span></li></ul>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients</code></a><span class="sum">Estimate vorticity and divergence of the surface current.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def nan_gradient_filter(data, sigma, dx=1.0, dy=1.0, keep_nans=True):
     &quot;&quot;&quot;Estimate the gradient of noisy data that may contain NaNs.
 

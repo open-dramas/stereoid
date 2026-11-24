@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> resample_l1</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def resample_l1(data, osr)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/backscatter_doppler_tools.py#L924"><code>stereoid/oceans/forward_models/backscatter_doppler_tools.py</code></a>, line 924</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/backscatter_doppler_tools.py#L986"><code>stereoid/oceans/forward_models/backscatter_doppler_tools.py</code></a>, line 986</p>
 <section class="docstring">
 <p>Upsample an L1 field in azimuth and ground range.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -43,6 +43,7 @@
 <dt><span class="pname">d_az_new</span> <span class="type">float</span></dt>
 <dd><p>New azimuth posting in metres.</p></dd>
 </dl>
+<p>Each input pixel is split into <code>osr</code> samples per dimension, centred on the input pixel centre, so the fine grid stays registered to the input grid. The outer half pixel is linearly extrapolated.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
@@ -68,20 +69,23 @@
         New ground-range posting in metres.
     d_az_new : float
         New azimuth posting in metres.
+
+    Each input pixel is split into ``osr`` samples per dimension, centred on the
+    input pixel centre, so the fine grid stays registered to the input grid. The
+    outer half pixel is linearly extrapolated.
     &quot;&quot;&quot;
     grg             = data.grg.to_numpy()
     az              = data.az.to_numpy()
     d_grg_new       = (grg[1] - grg[0]) / osr
     d_az_new        = (az[1] - az[0]) / osr
-    
-    data_resampled  = data.to_numpy()
-    data_resampled  = zoom(data.values, (osr,osr,1,1), order=1)
 
-    az_new  = np.linspace(az.min(), az.max(), data_resampled.shape[0]) # type: ignore
-    grg_new = np.linspace(grg.min(), grg.max(), data_resampled.shape[1]) # type: ignore
+    offsets = np.arange(osr) - (osr - 1) / 2
+    az_new  = (az[:, np.newaxis] + offsets * d_az_new).ravel()
+    grg_new = (grg[:, np.newaxis] + offsets * d_grg_new).ravel()
 
-    da_resampled    = data.interp(grg=grg_new, az=az_new, method=&quot;linear&quot;, kwargs={&quot;fill_value&quot;: &quot;extrapolate&quot;})
-    da_resampled[:] = data_resampled
+    extrap          = {&quot;fill_value&quot;: &quot;extrapolate&quot;}
+    da_resampled    = (data.interp(az=az_new, method=&quot;linear&quot;, kwargs=extrap)
+                           .interp(grg=grg_new, method=&quot;linear&quot;, kwargs=extrap))
 
     da_resampled = da_resampled.assign_attrs(
         resolution=(az[1] - az[0]), resolution_units=&quot;m&quot;, posting=d_az_new, posting_units=&quot;m&quot;

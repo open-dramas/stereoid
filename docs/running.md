@@ -43,7 +43,6 @@ For both forward and inversion, the script call and corresponding CLI command en
 ## Other registered commands
 
 - `compute_lut /path/to/lut_params.cfg` runs the LUT workflow.
-- `partition_swan /path/to/params.cfg [--partition]` is intended for preparing smaller SWAN test datasets. Check the current implementation before relying on it; the CLI currently dispatches this command through an obsolete function path.
-- `convert_to_netcdf INPUT_FILE [PARAMS_FILE]` is a legacy conversion command. Its implementation references APIs that are not currently present, so it should not be considered supported without repair and testing.
+- `partition_swan` and `convert_to_netcdf` are still registered in `pyproject.toml`, but `stereoid/cli.py` no longer contains the functions they point to, so both commands fail on start. `stereoid.oceans.scene_preparation.scene_tools.partition_swan_spectra` can be called from Python instead.
 
 The `--debug` option is accepted by the forward, inversion, and LUT commands.
