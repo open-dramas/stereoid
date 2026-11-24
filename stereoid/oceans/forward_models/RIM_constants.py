@@ -39,16 +39,7 @@ class constants:
     c_b_w_K = 1.2E-2  # empirical constant (below eq. 20, Kudry et al., 2005)
     c_b_w = 2.7E-2 # empirical constant (below eq. A3, Kudry et al., 2014)
     c_b_w_Y = 4.5E-3  # empirical constant (below eq. A4, Kudry et al., 2014)
-    # Saturation level of the Bragg-scale roughness inside breaking zones, which sets the
-    # cross-pol wave-breaking NRCS (eq. 12, Kudryavtsev et al. 2019). Kudryavtsev et al. (2019)
-    # use 1E-2, fitted together with their own breaking fraction q (wind exponent 2.4). With the
-    # q of this model, which reproduces their empirical co-pol breaking NRCS (eqs. 6-10), 1E-2
-    # leaves the cross-pol breaking NRCS 2.3-4.2 dB below their empirical CP_wb (eqs. 6-10),
-    # so B_wb is re-fitted to it here. Residual about +-1 dB, since a constant B_wb cannot
-    # reproduce the stronger wind and weaker incidence dependence of CP_wb. 2.2E-2 is about 25x
-    # the Bragg saturation of the non-breaking surface, within the "order (or more) of
-    # magnitude" Kudryavtsev et al. (2019) require.
-    B_wb = 2.2E-2 # re-fitted (was 1E-2, Kudryavtsev et al. 2019)
+    B_wb = 1E-2 # (Kudryavtsev et al. 2019)
     m_k = -9/2 # Hansen et al. (2012)
     c_sn=4.5E-3 # cross-pol parameter for Bragg scattering (eq. A4, Kudryavtsev et al. 2019)
     Cm_b = 0.04  # mean value of C_b over transition interval (below A14, Yurovskaya et al. (2013))
