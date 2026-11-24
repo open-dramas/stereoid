@@ -125,6 +125,12 @@ class TOPSAcquisitions:
             maximum is determined by the number of bursts within the
             acquisition.
 
+        demarc : bool, default=True
+            Whether to set the demarcation lines at the burst edges to NaN.
+
+        data_var_name : str, default='nrcs'
+            Not used; ``nrcs`` and ``dop`` are always masked.
+
         Returns
         -------
         xarray.Dataset

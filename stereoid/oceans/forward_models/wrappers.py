@@ -91,8 +91,9 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, 
         Monostatic observation angles.
     U_mean : float
         Wind speed used by the scattering model.
-    fetch : float
-        Fetch length in metres.
+    k_p : float
+        Spectral peak wavenumber in radians per metre, used by the cross-pol
+        Bragg term.
     k_r : float
         Radar wavenumber in radians per metre.
     degrees : bool, default=True
@@ -111,7 +112,9 @@ def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, 
         fraction.
 
     The wrapper combines the selected polarimetric backscatter and DopRIM
-    models into component dictionaries for one monostatic observation.
+    models into component dictionaries for one monostatic observation. The
+    cross-pol Bragg Doppler is the Bragg phase speed plus the VV long-wave
+    term rescaled to the cross-pol tilt MTF.
     """
 
     # monostatic backscatter (RIM)
@@ -189,8 +192,9 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
         Original bistatic observation angles used to derive polarization terms.
     U_mean : float
         Wind speed used by the scattering model.
-    fetch : float
-        Fetch length in metres.
+    k_p : float
+        Spectral peak wavenumber in radians per metre, used by the cross-pol
+        Bragg term.
     pol : str
         Transmit polarization, ``V`` or ``H``.
     degrees : bool, default=True
@@ -207,8 +211,9 @@ def backscatter_Doppler_monoeq_polar(S, k, phi, phi_w, obs_geo_me_angles, obs_ge
     tuple[dict, dict]
         Bistatic-equivalent backscatter and Doppler component dictionaries.
 
-    The wrapper computes the monostatic-equivalent NRCS and Doppler terms before
-    the caller applies the bistatic polarization transformation.
+    The wrapper computes the monostatic-equivalent NRCS and Doppler terms,
+    including cross-pol Bragg scattering, before the caller applies the
+    bistatic polarization transformation.
     """
 
     # for now turn swell and currents off

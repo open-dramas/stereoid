@@ -1103,7 +1103,9 @@ def write_report_fwd(params_fwd):
         The PDF report is written to the configured run directory.
 
     The function reads available input and L1 product files and assembles them
-    with configuration details into a processing report.
+    with configuration details into a processing report. NRCS and Doppler are
+    read from the noisy ``L1b`` products. The Bragg and wave-breaking NRCS
+    components are plotted when the intermediate file exists.
     """
     
     # Note: this is unneccessary if you are also running the inversion, as it will have all the same information

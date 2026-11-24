@@ -897,8 +897,8 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     inc : numpy.ndarray
         Incidence angle in radians.
     par : drama.io.cfg.ConfigFile
-        Settings providing ``mission_config_file``, ``dau``, ``ascending`` and
-        ``dop_lut_file``.
+        Settings providing ``mission_config_file``, ``dau``, ``ascending``,
+        ``dop_lut_file`` and the optional ``dual_pol_filter_fwhm`` (default 2).
 
     Returns
     -------
@@ -909,6 +909,10 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     the scattering-component fractions from ``pol_decomposition_nrcs`` and by
     Doppler ratios ``k_r`` and ``k_s`` from the Doppler LUT. Fetch is derived
     from the inverse wave age, and LUT coordinates are clipped to its range.
+    The LUT is sampled at the nearest grid point, and ``k_s`` also uses the wind
+    speed when the LUT has a ``wind_speed`` dimension. The scalar and cross-polar
+    NRCS components and the Doppler of both channels are first smoothed with a
+    Gaussian of full width at half maximum ``dual_pol_filter_fwhm`` pixels.
     """
     # Estimate the wave-Doppler using both pol channels
     
@@ -981,6 +985,33 @@ def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
     return wave_dop
 
 def estimate_tsc_gradients(tsc, latitude, par=None, dx=1e3, dy=1e3, weight=(1,2), f_type='tv'):
+    """Estimate vorticity and divergence of the surface current.
+
+    Parameters
+    ----------
+    tsc : numpy.ndarray
+        Surface current on ``(az, grg, 2)`` in metres per second; the last axis
+        holds the ground-range (``u``) and azimuth (``v``) components.
+    latitude : numpy.ndarray
+        Latitude in degrees on ``(az, grg)``.
+    par : drama.io.cfg.ConfigFile, optional
+        Settings providing ``l1_resolution``, ``sigma_tsc_grad`` and
+        ``filt_tsc_grad``. If given, they replace ``dx``, ``dy``, ``weight`` and
+        ``f_type``.
+    dx, dy : float, default=1e3
+        Grid spacing in ground range and azimuth, in metres.
+    weight : tuple of float, default=(1, 2)
+        Filter strength for the ``u`` and ``v`` components: the Gaussian sigma
+        or the total-variation weight.
+    f_type : str, default='tv'
+        ``'gaussian'`` or ``'tv'`` (total variation).
+
+    Returns
+    -------
+    vorticity, divergence : numpy.ndarray
+        Fields normalized by the Coriolis frequency, NaN where the current is
+        not finite.
+    """
     
     if par is not None:
         dx      = getattr(par,'l1_resolution')

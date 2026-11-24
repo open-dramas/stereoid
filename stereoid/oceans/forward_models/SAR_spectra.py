@@ -82,20 +82,26 @@ def run_spectra_SWB(
         radar wavenumber (rad/m)
     k_p: float
         spectral peak wavenumber (rad/m)
-    cross = True: bool
-        compute cross-spectra or not (1, 0)
-    noise = True: bool
-        add noise to the spectra or not (1, 0)
-    polbase = ['m', 'M']: list[bool]
-        polarisation label for companions
-    nord = 5: int
-        Number of order
-    fetch = 100e3: float
-        Fetch length in m
+    cross : bool, default=True
+        Whether to compute cross-spectra.
+    noise : bool, default=True
+        Whether to add noise to the spectra.
+    pol : str, default='V'
+        Transmit polarization.
+    polbase : list of str, default=['m', 'M']
+        Polarization labels of the companions.
+    nord : int, default=5
+        Number of orders in the spectral expansion.
+    short_wave_spec_type : str, default='polar'
+        ``'polar'`` or Cartesian short-wave spectrum.
 
     Returns
     -------
-
+    tuple of dict
+        Co-spectra, cross-spectra, their noise standard deviations, and the
+        noise-free co-spectra and cross-spectra, each indexed by satellite and
+        polarization. With ``cross=False`` only the three co-spectrum
+        dictionaries are returned.
     """
     SHP = long_waves["S"].shape
 
@@ -645,18 +651,28 @@ def func_spectrum(
 
 # ensures the noise is flipped and conjugated
 def compute_noise(sigma_n):
-    """
+    """Draw a conjugate-symmetric complex Gaussian noise realization.
 
     Parameters
     ----------
-    sigma_n:
-    spectral grid of noise standard deviations from Spectral Noise Model
+    sigma_n : ndarray
+        Spectral grid of noise standard deviations from the Spectral Noise
+        Model, unshifted (DC at ``[0, 0]``).
 
     Returns
     -------
-    N:
-    realization of noise to be added to the spectra
-    for cross-spectra divide by sqrt(2) and add to both real and imaginary values
+    N : ndarray of complex
+        Noise realization with total standard deviation ``sigma_n``
+        (``sigma_n / sqrt(2)`` in each of the real and imaginary parts).
+        The kx > 0 half is mirrored and conjugated onto kx < 0, so
+        ``N(-k) = conj(N(k))`` everywhere except on the kx = 0 column, which
+        is left unsymmetrized. Values with ``|N| < 1e-6`` are set to zero.
+        Add directly to the spectrum; no further scaling is needed.
+
+    Notes
+    -----
+    The half-plane mirroring assumes an odd-sized grid along kx; an even
+    size raises a shape mismatch.
     """
     
     epsilon = 1e-6
@@ -1444,19 +1460,30 @@ def cutoff_and_macs(
     vtx: Optional[np.ndarray] = np.zeros((3, 3)),
     wts: Optional[np.ndarray] = np.zeros((3, 3))
 ):
-    """
+    """Compute the azimuth cut-off and MACS from a long-wave spectrum.
+
     Parameters
     ----------
-    waves: long waves dictionnary, contains key S, k_x, k_y
-    obsgeo
-    compute_macs
-    compute_cutoff
+    waves : dict
+        Long-wave spectrum with keys ``S``, ``k_x`` and ``k_y``.
+    obsgeo : ObsGeoAngles
+        Observation angles.
+    compute_macs : bool, default=True
+        Whether to compute the MACS.
+    compute_cutoff : bool, default=True
+        Whether to compute the cut-off.
+    vtx, wts : numpy.ndarray, optional
+        Precomputed interpolation vertices and weights of the spectrum
+        rotation. They are computed here when left at their defaults.
 
     Returns
     -------
-    cutoff
-    macs
-
+    cutoff : float
+        Azimuth cut-off wavelength in metres.
+    macs : complex or float
+        Mean cross-spectrum.
+    mask : numpy.ndarray
+        Mask used in the MACS computation.
     """
     macs = 0
     cutoff = 0

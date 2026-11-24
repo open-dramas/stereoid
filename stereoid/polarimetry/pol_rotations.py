@@ -49,7 +49,7 @@ def fullpol_rotation_matrix(dphi_p, dphi_q):
 
 def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=None, txpol='V', ascending=True, rxpol='IO',
                        dphase_vv_r=None, dphase_hh_r=None, dphase_s=None, dphase_cp=None):
-    """Short summary.
+    """Bistatic covariance from monostatic-equivalent NRCS, full-pol approach.
 
     Parameters
     ----------
@@ -62,12 +62,17 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_
     theta_i : float or np.ndarray
         Angle of incidence of transmitted signal, in radians
     polgeo : CompanionPolarizations
-        Intance of CompanionPolarizations, which contains all relevant geometry.
+        Instance of CompanionPolarizations, which contains all relevant geometry.
+    sigma_hh_r : float or np.ndarray, optional
+        regular (Bragg-like) NRCS assuming HH polarization. Defaults to sigma_vv_r.
     txpol : string
         This can be 'v' (default). 'h' or 'H', or anything else, which will be interpreted
         as full-pol.
     ascending : bool
         True for ascending orbit.
+    rxpol : string
+        Receive basis: 'mM' for the minor-major basis, anything else for the
+        in-plane/out-of-plane (IO) basis.
     dphase_vv_r : float or np.ndarray, optional
         Doppler phase of the regular (Bragg-like) NRCS for the equivalent monostatic case
     dphase_hh_r : float or np.ndarray, optional
@@ -76,12 +81,13 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_
         Doppler phase of the scalar (specular-like) NRCS for the equivalent monostatic case
     dphase_cp : float or np.ndarray, optional
         Doppler phase of the cross-pol  NRCS for the equivalent monostatic case
+
     Returns
     -------
     np.ndarray
-        The the polarimetric covariance matrix of the received signal in I-O basis.
-        The output will have dimenions consistent with sigma_r, sigma_vv_r and
-        theta_i, with two dimenions added (2x2 or 4x4) for the covariance.
+        The polarimetric covariance matrix of the received signal in I-O basis.
+        The output will have dimensions consistent with sigma_r, sigma_vv_r and
+        theta_i, with two dimensions added (2x2 or 4x4) for the covariance.
 
     """
 
@@ -178,7 +184,7 @@ def monoeq2bistatic_fp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_
 
 def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V', ascending=True,
                        dphase_vv_r=None, dphase_hh_r=None, dphase_s=None, dphase_cp=None):
-    """Short summary.
+    """Bistatic covariance from monostatic-equivalent NRCS, dual-pol approach.
 
     Parameters
     ----------
@@ -191,18 +197,20 @@ def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
     theta_i : float or np.ndarray
         Angle of incidence of transmitted signal, in radians
     polgeo : CompanionPolarizations
-        Intance of CompanionPolarizations, which contains all relevant geometry.
+        Instance of CompanionPolarizations, which contains all relevant geometry.
     txpol : string
         This can be 'v' (default) or 'h' or 'H'.
     ascending : bool
         True for ascending orbit.
+    dphase_vv_r, dphase_hh_r, dphase_s, dphase_cp : optional
+        Not used by this approach.
 
     Returns
     -------
     np.ndarray
-        The the polarimetric covariance matrix of the received signal in I-O basis.
-        The output will have dimenions consistent with sigma_r, sigma_vv_r and
-        theta_i, with two dimenions added (2x2) for the covariance.
+        The polarimetric covariance matrix of the received signal in I-O basis.
+        The output will have dimensions consistent with sigma_r, sigma_vv_r and
+        theta_i, with two dimensions added (2x2) for the covariance.
 
     """
 
@@ -261,7 +269,7 @@ def monoeq2bistatic_dp(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, txpol='V'
 
 def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=None, txpol='V', ascending=True, method='fp', rxpol='IO',
                     dphase_vv_r=None, dphase_hh_r=None, dphase_s=None, dphase_cp=None):
-    """Short summary.
+    """Bistatic covariance from monostatic-equivalent NRCS.
 
     Parameters
     ----------
@@ -274,7 +282,7 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=N
     theta_i : float or np.ndarray
         Angle of incidence of transmitted signal, in radians
     polgeo : CompanionPolarizations
-        Intance of CompanionPolarizations, which contains all relevant geometry.
+        Instance of CompanionPolarizations, which contains all relevant geometry.
     sigma_hh_r : float or np.ndarray
         optional and delicate (Bragg-like) NRCS for the equivalent monostatic case assuming HH polarization.
     txpol : string
@@ -285,6 +293,9 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=N
     method: string
       "dp" for dual-pol approach, which should be quicker, "fp" (default) for full-pol
       approach. fp is forced if tx pol is neither 'h' nor 'v'
+    rxpol : string
+        Receive basis: 'mM' for the minor-major basis, anything else for the
+        in-plane/out-of-plane (IO) basis.
     dphase_vv_r : float or np.ndarray, optional
         Doppler phase of the regular (Bragg-like) NRCS for the equivalent monostatic case
     dphase_hh_r : float or np.ndarray, optional
@@ -297,9 +308,9 @@ def monoeq2bistatic(sigma_vv_r, sigma_s, sigma_cp, theta_i, polgeo, sigma_hh_r=N
     Returns
     -------
     np.ndarray
-        The the polarimetric covariance matrix of the received signal in I-O basis.
-        The output will have dimenions consistent with sigma_r, sigma_vv_r and
-        theta_i, with two dimenions added (2x2 or 4x4) for the covariance.
+        The polarimetric covariance matrix of the received signal in I-O basis.
+        The output will have dimensions consistent with sigma_r, sigma_vv_r and
+        theta_i, with two dimensions added (2x2 or 4x4) for the covariance.
 
     """
     if not (txpol in ['v', 'V', 'h', "H"]):

@@ -128,10 +128,12 @@ def read_scenario_swath(
     par
     ) -> Tuple[dict, float]:
     """Reads the inputs from a given input scene and swath parameters and returns a dictionary variables in the form
-    that the workbench expects. Follows the conventions in 'red_scenario_med'
+    that the workbench expects. Follows the conventions in 'read_scenario_med'
 
     Parameters
     ----------
+    scene_file : str
+        Not used; the path is taken from ``par.scene_file``.
     par : cfg
         input config object
 

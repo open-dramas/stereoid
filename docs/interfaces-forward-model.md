@@ -28,7 +28,7 @@ The scene supplies the 10 m wind and the total surface current (TSC). `model_rea
 
 **Conventions the readers assume**
 
-- **Wind:** the workbench works with the 10 m stress-equivalent wind, U10S, which is relative to the moving sea surface. Set `wind_is_u10s = True` (the default) when the scene wind is U10S. Set `wind_is_u10s = False` when it is the 10 m wind U10; it is then converted on read with U10S = U10 − TSC, and the L2 wind is converted back (see [Inversion interfaces](interfaces-inversion.md#l2-product)). The `California` reader derives its wind from wind stress, which gives U10S, so use `wind_is_u10s = True` with it.
+- **Wind:** the workbench works with the 10 m stress-equivalent wind, U10S, which is relative to the moving sea surface. Set `wind_is_u10s = True` (the default) when the scene wind is U10S. Set `wind_is_u10s = False` when it is the 10 m wind U10; it is then converted on read with U10S = U10 − TSC. The L2 wind is always U10S (see [Inversion interfaces](interfaces-inversion.md#l2-product)). The `California` reader derives its wind from wind stress, which gives U10S, so use `wind_is_u10s = True` with it.
 - **Vector components:** components in lat/lon inputs are geographic: `u`/`uwnd` eastward and `v`/`vwnd` northward, in m/s. With `rot_angle = 0` the scene is used unrotated, so `az` runs north and `grg` runs east. A non-zero `rot_angle` (degrees, counter-clockwise) rotates both the grid and the vectors.
 - **Missing currents:** when `u`/`v` are absent, the `swath` and `Med` readers set the current to zero.
 - **Land and low-wind masking:** after reading, every pixel with current magnitude below `1e-6` m/s is treated as land, and every pixel with wind speed below 2 m/s is masked. Masked pixels are NaN in all products. A scene without currents is therefore masked entirely; if you have no current data, use a small non-zero current.
@@ -123,7 +123,8 @@ The noise-free products are always written. The noisy ones are written to `L1b/`
 | `dop` | `(az, grg, sat, pol)` | GDC | Total geophysical Doppler, Hz: `wave_dop + tsc_dop`, plus instrument noise and the clock-synchronization error in noisy products |
 | `wave_dop` | `(az, grg, sat, pol)` | GDC | Doppler from wave motion only, Hz |
 | `tsc_dop` | `(az, grg, sat)` | GDC | Doppler from the surface current, Hz (zero when `add_current_Doppler = False`) |
-| `xdop` | `(az, grg, sat)` | GDC | Doppler of the `m`–`M` cross-channel correlation, Hz |
+| `xdop` | `(az, grg, sat)` | GDC | Doppler of the `m`–`M` cross-channel correlation, Hz: `wave_xdop + tsc_dop`, plus noise in noisy products. Phase relative to the channel covariance |
+| `wave_xdop` | `(az, grg, sat)` | GDC | `xdop` from wave motion only, Hz |
 | `std_dop` | `(az, grg, sat, pol)` | GDC | Standard deviation of the Doppler noise (noisy products) |
 | `cov_r`, `cov_i` | `(az, grg, sat)` | COV | Real and imaginary parts of the `m`–`M` channel covariance, linear |
 | `std_cov` | `(az, grg, sat)` | COV | Standard deviation of the covariance noise (noisy products) |
@@ -131,11 +132,11 @@ The noise-free products are always written. The noisy ones are written to `L1b/`
 | `fetch` | `(az, grg)` | all | Fetch estimated from the spectral peak, m (diagnostic only) |
 
 The intermediate dataset additionally holds the scattering components that make up `nrcs` and `dop`:
-- `nrcs_bragg`, `nrcs_wb`, `nrcs_wb_cross`;
-- the monostatic-equivalent `*_me` terms for Bragg, specular and wave-breaking scattering;
+- `nrcs_bragg`, `nrcs_wb`, and the cross-pol terms `nrcs_wb_cross` and `nrcs_bragg_cross`;
+- the monostatic-equivalent `*_me` terms for Bragg, specular, wave-breaking and cross-pol Bragg scattering, for NRCS and Doppler (`dop_*_me`);
 - `k_p` (peak wavenumber) and `Hs` (significant wave height, m).
 
-If a matching `intermediate_vars_nonoise_*` file exists, a later run reuses it instead of recomputing L1b.
+If a matching `intermediate_vars_nonoise_*` file exists, a later run reuses it instead of recomputing L1b. Likewise, L1c is not recomputed when all requested L1c files exist.
 
 ### L1c products
 

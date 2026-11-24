@@ -73,15 +73,14 @@ def backscatter_doppler(
         Prepared wind, current, location, and gradient scene fields.
     obs_geo_trio : ObsGeoTrio
         Sentinel-1 and companion observation geometries.
-    mod_transfer : dict
-        Short-wave modulation transfer functions.
     wn : dict
         Wavenumber grid used to evaluate each local spectrum.
     fetch : float or None
         Fetch override for LUT runs; regular runs estimate fetch from the
         input wave spectrum.
     par : drama.io.cfg.ConfigFile
-        Forward-model settings, including polarizations and spectral choices.
+        Forward-model settings, including polarizations, spectral choices and
+        the orbit direction (``ascending``, default True).
 
     Returns
     -------
@@ -91,6 +90,10 @@ def backscatter_doppler(
 
     The function evaluates a local wave spectrum at each valid scene pixel,
     applies monostatic and bistatic scattering models, and assembles L1b data.
+    The cross-pol NRCS and Doppler contain wave breaking and Bragg scattering.
+    ``xdop`` is the phase of the cross-channel term relative to the channel
+    covariance, so a negative covariance does not add pi. ``dop`` and ``xdop``
+    include the current Doppler; ``wave_dop`` and ``wave_xdop`` do not.
     """
     # TODO: The wrappers should go to the forward_models directory, as they are part of the RIM
     
@@ -734,8 +737,14 @@ def add_noise(l1b_in, par, dic_geom: dict):
     xarray.Dataset
         L1b dataset with simulated noise and error variables.
 
-    The function selects the configured acquisition-error model and applies
-    its errors to the NRCS and Doppler observations.
+    In wave mode the errors of ``RadarModel`` are applied at the L1b posting.
+    In the other modes the bursts are simulated with ``TOPSAcquisitions`` at a
+    200 m posting, stitched, and filtered back to the L1b grid with a Gaussian
+    whose full width at half maximum is one L1b pixel; the standard deviations
+    are scaled by the same filter. Both modes add the clock-synchronization
+    error and return the same variables. Noise is then added to the M-m
+    covariance (``add_cov_noise``) and the cross-pol Doppler
+    (``add_xdop_noise``). ``l1b_in`` is modified in place.
     """
     
     if "bist_ang" not in l1b_in.coords or "bist_ang" not in l1b_in:

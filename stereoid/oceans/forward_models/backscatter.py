@@ -483,8 +483,10 @@ def backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=35, u_10=20, return_ds
         Wave direction samples in radians.
     k_r : float
         Radar wavenumber in radians per metre.
-    theta : float, default=35
-        Incidence angle in degrees, as expected by this model.
+    k_p : float
+        Spectral peak wavenumber in radians per metre.
+    theta : float
+        Incidence angle in radians.
     u_10 : float, default=20
         Wind speed in metres per second.
     return_dsigmadth : bool, default=False

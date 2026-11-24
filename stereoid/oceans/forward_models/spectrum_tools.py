@@ -304,16 +304,10 @@ def compute_spec(
         Spectral model selection, such as ``SWAN_noneq`` or ``LUT``.
     spec_model : str
         Source of the long-wave spectrum (for example, SWAN or WW3).
-    mod_transfer : dict
-        Short-wave modulation transfer functions.
     ind : tuple[int, int]
         Azimuth and range index of the local scene pixel.
     fetch : float, optional
         Local fetch length in metres.
-    swell : bool, optional
-        Whether to include a separately modelled swell contribution.
-    short_wave_spec_type : str, optional
-        Short-wave spectral coordinate representation.
     k_l : float, optional
         Wavenumber separating long- and short-wave spectra.
 
@@ -598,8 +592,6 @@ def make_SAR_spectra(
         Prepared scene fields, including winds, currents, and gradients.
     obs_geo_trio : ObsGeoTrio
         Sentinel-1 and companion observation geometries.
-    mod_transfer : dict
-        Short-wave modulation transfer functions.
     wn : dict
         Wavenumber grid for the SAR spectrum calculation.
     par : drama.io.cfg.ConfigFile

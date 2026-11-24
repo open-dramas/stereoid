@@ -40,7 +40,9 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
 
     The routine prepares geometry, scene and wave spectra, computes requested
     backscatter/Doppler and SAR-spectrum products, and optionally adds noise
-    and writes a processing report.
+    and writes a processing report. An existing noise-free intermediate file is
+    reused, and the L1c step is skipped when every requested L1c product
+    already exists in the run directory.
     """
     
     # -- Read parameter config file
@@ -244,7 +246,9 @@ def compute_lut(lut_cfg_path):
     spectral parameterization over a user-specified range of
     incidence angles, wind speeds and inverse wave ages to create
     a look-up table used in the inversion for L2 product generation.
-    Calls worker_lut() to compute LUT result for one set of inputs:
+    Calls worker_lut() to compute LUT result for one set of inputs, in a
+    multiprocessing pool of nprocessor workers. The orbit direction follows
+    the 'ascending' setting (default True) and is stored in the LUT attributes.
     -----------
     Parameters:
     lut_cfg_path: string
@@ -659,12 +663,17 @@ def read_inv_config(inv_config, overrides=None):
     ----------
     inv_config : str or os.PathLike
         Path to the inversion configuration file.
+    overrides : dict, optional
+        Configuration attributes to replace after loading the file.
 
     Returns
     -------
-    drama.io.cfg.ConfigFile
-        Inversion configuration populated with formation separation, radar
-        frequency, azimuth direction, and run directory.
+    params_inv : drama.io.cfg.ConfigFile
+        Inversion configuration populated with formation separation, ATI
+        baseline, radar frequency, orbit direction, L1 resolution and run
+        directory.
+    params_fwd : drama.io.cfg.ConfigFile
+        Linked forward configuration.
 
     The function reads the linked forward configuration to obtain mission
     context, then resolves the inversion output directory.
@@ -717,6 +726,20 @@ def read_inv_config(inv_config, overrides=None):
     return params_inv, params_fwd
 
 def read_lut_cfg(lut_cfg_path):
+    """Load the LUT configuration and derive its mission parameters and paths.
+
+    Parameters
+    ----------
+    lut_cfg_path : str or os.PathLike
+        Path to the LUT configuration file.
+
+    Returns
+    -------
+    drama.io.cfg.ConfigFile
+        LUT configuration with ``dau``, ``b_ati`` (twice the azimuth spacing of
+        the ``rx_cpc_name`` section), ``f0``, resolutions and output directory
+        set. Current Doppler is switched off.
+    """
 
     par = cfg.ConfigFile(lut_cfg_path)
 

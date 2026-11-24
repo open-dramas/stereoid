@@ -138,6 +138,22 @@ def set_attributes():
     return dic_attr
 
 def save_lut(data_out, filename, var_out, par):
+    """Write one LUT run (one wind speed and inverse wave age) to NetCDF.
+
+    Parameters
+    ----------
+    data_out : xarray.Dataset
+        Simulated LUT variables.
+    filename : str
+        Output path without the product suffix and extension.
+    var_out : list of str
+        Products to write.
+    par : drama.io.cfg.ConfigFile
+        LUT configuration, the source of the global attributes.
+
+    The ``ascending`` attribute records the orbit direction of the LUT as 1 or
+    0. ``prepare_lut`` uses it to decide whether the LUT must be mirrored.
+    """
     
     txpol           = getattr(par,'txpol')
     dau             = getattr(par,'dau')

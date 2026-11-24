@@ -736,10 +736,14 @@ class RadarModel(object):
         nrcs_v : ndarray
             NRCS values, last dimension should have two or three elements,
             corresonding to the Sentinel-1 and one or two companions.
+        go_to_pow : bool, default=False
+            Whether to apply the noise in the power domain.
 
         Returns
         -------
-        ndarray
+        nrcs_noisy : ndarray
+            Noisy NRCS, with same dimensions as nrcs_v.
+        sigma_nrcs : ndarray
             NRCS measurement uncertainties, with same dimensions as nrcs_v.
         """
         
@@ -854,6 +858,8 @@ class RadarModel(object):
         nrcs_v : ndarray
             NRCS values, last dimension should have two or three elements,
             corresonding to the Sentinel-1 and one or two companions.
+        f0 : float
+            Radar carrier frequency in Hz.
 
         Returns
         -------
@@ -901,6 +907,8 @@ class RadarModel(object):
         nrcs_v : ndarray
             NRCS values, last dimension should have two or three elements,
             corresonding to the Sentinel-1 and one or two companions.
+        f0 : float
+            Radar carrier frequency in Hz.
 
         Returns
         -------

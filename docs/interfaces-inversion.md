@@ -66,13 +66,15 @@ To run without an informative prior, make `sigma_norm0` large.
 
 `prepare_lut` then converts the speed/direction axes to Cartesian wind components with spacing `duv` (m/s), and interpolates incidence and inverse wave age to steps `dinc` (degrees) and `diwa`. The LUT must be computed for the same mission configuration, companion separation and transmit polarization as the L1 data.
 
+The orbit direction may differ. The LUT files carry an `ascending` attribute (1 or 0; assumed ascending if absent), and when it differs from the scene's, `prepare_lut` mirrors the LUT in azimuth with the companions exchanged and the sign of `cov_r` (renamed `cov`) reversed. This needs a `w_v` grid symmetric about zero. The mirror is exact to within about 0.1 degrees in the companion geometry.
+
 ### Doppler-ratio LUT (dual-pol)
 
-With `pol = dual`, the wave Doppler is separated using the two companion channels. This needs `dop_lut_file`, which is not in the checked-in template, so add it to your configuration. It is a NetCDF file with:
+With `pol = dual`, the wave Doppler is separated using the two companion channels. This needs `dop_lut_file`, a NetCDF file with:
 - `k_r_median` and `k_s_median`, the Doppler ratios of the regular (Bragg) and scalar scattering components;
-- dimensions `incidence`, `fetch` (m) and `sat` (with `HA`, `HB`).
+- dimensions `incidence`, `fetch` (m) and `sat` (with `HA`, `HB`), and optionally `wind_speed` (m/s) for `k_s_median`.
 
-Query points outside the table are clipped to its range.
+The table is sampled at the nearest grid point, and query points outside it are clipped to its range. The NRCS components and the Doppler of both channels are first smoothed with a Gaussian of full width at half maximum `dual_pol_filter_fwhm` pixels (default 2).
 
 ## Output data structure
 
@@ -86,8 +88,9 @@ Query points outside the table are clipped to its range.
 
 | Variable | Dims | Description |
 | --- | --- | --- |
-| `wnd_u`, `wnd_v` | `(az, grg)` | Retrieved wind, m/s, radar frame (`u` along `grg`, `v` along `az`). U10S, or U10 = U10S + TSC when the forward configuration has `wind_is_u10s = False`; the `wind_type` attribute says which |
+| `wnd_u`, `wnd_v` | `(az, grg)` | Retrieved wind, m/s, radar frame (`u` along `grg`, `v` along `az`). Always U10S, also when the input scene wind was U10 |
 | `tsc_u`, `tsc_v` | `(az, grg)` | Retrieved total surface current, m/s, radar frame |
+| `vorticity`, `divergence` | `(az, grg)` | Vorticity and divergence of the retrieved current, divided by the Coriolis frequency |
 | `j1a` | `(az, grg)` | NRCS cost at the solution |
 | `j1b` | `(az, grg)` | MACS cost |
 | `j1c` | `(az, grg)` | Doppler cost |
@@ -115,9 +118,9 @@ The costs are from the final pyramid level. Pixels whose costs exceed `threshold
 | `nrcs_Mm` | `(az, grg, sat)` | Cross-polar NRCS component |
 | `wave_dop_dp` | `(az, grg, sat)` | Wave Doppler from the dual-pol decomposition, Hz; used for the current retrieval in dual-pol runs |
 
-**Global attributes**: `dau`, `run_name`, `wind_type` (`U10S` or `U10`), `created_time`, `description`.
+**Global attributes**: `dau`, `run_name`, `wind_type` (`U10s`), `created_time`, `description`.
 
-The current is retrieved by subtracting the wave Doppler from the observed Doppler in the `M` channel and solving the linear Doppler geometry for `tsc_u`, `tsc_v`. In dual-pol runs, only the companions are used. The wind is retrieved as U10S. When the forward configuration (`fwd_config_file`) has `wind_is_u10s = False`, the retrieved current is added to it, so that the L2 wind is U10 like the input scene.
+The current is retrieved by subtracting the wave Doppler from the observed Doppler in the `M` channel and solving the linear Doppler geometry for `tsc_u`, `tsc_v`. In dual-pol runs, only the companions are used. The wind is retrieved and stored as U10S.
 
 ### Report
 
