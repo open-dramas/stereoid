@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> save_l1b</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def save_l1b(l1b, par, noise)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/write_tools.py#L298"><code>stereoid/oceans/io/write_tools.py</code></a>, line 298</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/io/write_tools.py#L319"><code>stereoid/oceans/io/write_tools.py</code></a>, line 319</p>
 <section class="docstring">
 <p>Write selected L1b variables to the configured run directory.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -138,7 +138,7 @@
     
     # Dop dataset
     if &#x27;GDC&#x27; in l1_variables:        
-        vars_to_keep = [&quot;dop&quot;, &quot;xdop&quot;,&quot;std_dop&quot;, &quot;wave_dop&quot;, &quot;tsc_dop&quot;, &quot;q&quot;, &quot;fetch&quot;]
+        vars_to_keep = [&quot;dop&quot;, &quot;xdop&quot;,&quot;std_dop&quot;, &quot;wave_dop&quot;, &quot;wave_xdop&quot;, &quot;tsc_dop&quot;, &quot;q&quot;, &quot;fetch&quot;]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         dop_out = l1b[list_to_keep]
         encoding = {

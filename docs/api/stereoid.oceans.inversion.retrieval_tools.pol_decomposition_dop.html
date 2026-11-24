@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> pol_decomposition_dop</h1>
 <div class="tags"><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/inversion/retrieval_tools.py#L876"><code>stereoid/oceans/inversion/retrieval_tools.py</code></a>, line 876</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/inversion/retrieval_tools.py#L879"><code>stereoid/oceans/inversion/retrieval_tools.py</code></a>, line 879</p>
 <section class="docstring">
 <p>Estimate the wave Doppler from the two companion receive polarizations.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -44,20 +44,20 @@
 <dt><span class="pname">inc</span> <span class="type">numpy.ndarray</span></dt>
 <dd><p>Incidence angle in radians.</p></dd>
 <dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
-<dd><p>Settings providing <code>mission_config_file</code>, <code>dau</code>, <code>ascending</code> and <code>dop_lut_file</code>.</p></dd>
+<dd><p>Settings providing <code>mission_config_file</code>, <code>dau</code>, <code>ascending</code>, <code>dop_lut_file</code> and the optional <code>dual_pol_filter_fwhm</code> (default 2).</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
 <dt><span class="pname">numpy.ndarray</span></dt>
 <dd><p>Wave Doppler for each companion, last axis <code>(HA, HB)</code>.</p></dd>
 </dl>
-<p>The Doppler difference between the <code>m</code> and <code>M</code> channels is scaled by the scattering-component fractions from <a class="sym" href="stereoid.oceans.inversion.retrieval_tools.pol_decomposition_nrcs.html"><code>pol_decomposition_nrcs</code></a> and by Doppler ratios <code>k_r</code> and <code>k_s</code> from the Doppler LUT. Fetch is derived from the inverse wave age, and LUT coordinates are clipped to its range.</p>
+<p>The Doppler difference between the <code>m</code> and <code>M</code> channels is scaled by the scattering-component fractions from <a class="sym" href="stereoid.oceans.inversion.retrieval_tools.pol_decomposition_nrcs.html"><code>pol_decomposition_nrcs</code></a> and by Doppler ratios <code>k_r</code> and <code>k_s</code> from the Doppler LUT. Fetch is derived from the inverse wave age, and LUT coordinates are clipped to its range. The LUT is sampled at the nearest grid point, and <code>k_s</code> also uses the wind speed when the LUT has a <code>wind_speed</code> dimension. The scalar and cross-polar NRCS components and the Doppler of both channels are first smoothed with a Gaussian of full width at half maximum <code>dual_pol_filter_fwhm</code> pixels.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>retrieve_wind</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>retrieval_3</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.pol_decomposition_dop.html"><code>pol_decomposition_dop</code></a></li></ul>
 <h2 id="calls">Calls</h2>
-<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.iwa_to_fetch.html"><code>stereoid.oceans.inversion.retrieval_tools.iwa_to_fetch</code></a><span class="sum">Invert Elfouhaily&#x27;s Omega_c(X) relation to recover fetch from inverse wave age.</span></li><li><a href="stereoid.utils.tools.nan_gaussian_filter.html"><code>stereoid.utils.tools.nan_gaussian_filter</code></a><span class="sum">Apply Gaussian smoothing without treating missing values as zeros.</span></li></ul>
+<ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.iwa_to_fetch.html"><code>stereoid.oceans.inversion.retrieval_tools.iwa_to_fetch</code></a><span class="sum">Invert Elfouhaily&#x27;s Omega_c(X) relation to recover fetch from inverse wave age.</span></li><li><a href="stereoid.utils.tools.fwhm_to_sigma.html"><code>stereoid.utils.tools.fwhm_to_sigma</code></a><span class="sum">Standard deviation of a Gaussian with full width at half maximum `<code>fwhm</code>`.</span></li><li><a href="stereoid.utils.tools.nan_gaussian_filter.html"><code>stereoid.utils.tools.nan_gaussian_filter</code></a><span class="sum">Apply Gaussian smoothing without treating missing values as zeros.</span></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieval_3.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieval_3</code></a><span class="sum">Find per-pixel wind and inverse wave age by minimizing GMF residuals.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def pol_decomposition_dop(dop, nrcs, nrcs_s, nrcs_Mm, iwa, u10, inc, par):
@@ -81,8 +81,8 @@
     inc : numpy.ndarray
         Incidence angle in radians.
     par : drama.io.cfg.ConfigFile
-        Settings providing ``mission_config_file``, ``dau``, ``ascending`` and
-        ``dop_lut_file``.
+        Settings providing ``mission_config_file``, ``dau``, ``ascending``,
+        ``dop_lut_file`` and the optional ``dual_pol_filter_fwhm`` (default 2).
 
     Returns
     -------
@@ -93,6 +93,10 @@
     the scattering-component fractions from ``pol_decomposition_nrcs`` and by
     Doppler ratios ``k_r`` and ``k_s`` from the Doppler LUT. Fetch is derived
     from the inverse wave age, and LUT coordinates are clipped to its range.
+    The LUT is sampled at the nearest grid point, and ``k_s`` also uses the wind
+    speed when the LUT has a ``wind_speed`` dimension. The scalar and cross-polar
+    NRCS components and the Doppler of both channels are first smoothed with a
+    Gaussian of full width at half maximum ``dual_pol_filter_fwhm`` pixels.
     &quot;&quot;&quot;
     # Estimate the wave-Doppler using both pol channels
     
@@ -105,21 +109,21 @@
     ascending       = getattr(par,&#x27;ascending&#x27;)
     phi_p_a         = polgeo_a.inc2PTProt(inc, ascending=ascending)
     phi_p_b         = polgeo_b.inc2PTProt(inc, ascending=ascending)
+    sigma           = tools.fwhm_to_sigma(getattr(par,&#x27;dual_pol_filter_fwhm&#x27;,2))
         
     # Filter NRCS inputs for the wave-Doppler estimation
     nrcs_Vm_a       = nrcs[...,1,0]
     nrcs_Vm_b       = nrcs[...,2,0]
     nrcs_VM_a       = nrcs[...,1,1]
     nrcs_VM_b       = nrcs[...,2,1]
-    nrcs_Mm_a       = tools.nan_gaussian_filter(nrcs_Mm[...,0], sigma=3)
-    nrcs_Mm_b       = tools.nan_gaussian_filter(nrcs_Mm[...,1], sigma=3)
-    nrcs_s_a        = tools.nan_gaussian_filter(nrcs_s[...,0],  sigma=3)
-    nrcs_s_b        = tools.nan_gaussian_filter(nrcs_s[...,1],  sigma=3)
+    nrcs_Mm_a       = tools.nan_gaussian_filter(nrcs_Mm[...,0], sigma=sigma)
+    nrcs_Mm_b       = tools.nan_gaussian_filter(nrcs_Mm[...,1], sigma=sigma)
+    nrcs_s_a        = tools.nan_gaussian_filter(nrcs_s[...,0],  sigma=sigma)
+    nrcs_s_b        = tools.nan_gaussian_filter(nrcs_s[...,1],  sigma=sigma)
     
     # Doppler difference between receive polarizations
-    # We do not need to filter the ATI Dopplers because they have very good quality
-    d_dop_a         = dop[:,:,1,0] - dop[:,:,1,1]
-    d_dop_b         = dop[:,:,2,0] - dop[:,:,2,1]
+    d_dop_a         = tools.nan_gaussian_filter(dop[:,:,1,0], sigma=sigma) - tools.nan_gaussian_filter(dop[:,:,1,1], sigma=sigma)
+    d_dop_b         = tools.nan_gaussian_filter(dop[:,:,2,0], sigma=sigma) - tools.nan_gaussian_filter(dop[:,:,2,1], sigma=sigma)
     
     # Backscatter ratios
     fs_Vm_a         = (np.sin(phi_p_a)**2 * nrcs_s_a + np.cos(phi_p_a)**2 * nrcs_Mm_a) / nrcs_Vm_a
@@ -133,7 +137,7 @@
 
     # Pointwise LUT lookup: inc/fetch are broadcast onto a shared &#x27;point&#x27; dim so
     # xarray does not build an outer-product grid between the two coordinates
-    inc_b, fetch_b  = np.broadcast_arrays(inc, fetch)
+    inc_b, fetch_b, u10_b = np.broadcast_arrays(inc, fetch, u10)
 
     # Doppler ratios
     dop_lut         = xr.open_dataset(getattr(par,&#x27;dop_lut_file&#x27;))
@@ -141,14 +145,21 @@
     # interp() returns NaN for query points outside the LUT coordinate range;
     # clip to the LUT bounds so out-of-range/invalid fetch estimates don&#x27;t propagate NaNs
     inc_clip        = np.clip(inc_b, dop_lut[&#x27;incidence&#x27;].values.min(), dop_lut[&#x27;incidence&#x27;].values.max())
-    fetch_clip      = np.clip(np.nan_to_num(fetch_b, nan=0.0, posinf=dop_lut[&#x27;fetch&#x27;].values.max(), neginf=0.0),
-                               dop_lut[&#x27;fetch&#x27;].values.min(), dop_lut[&#x27;fetch&#x27;].values.max())
+    fetch_clip      = np.clip(np.nan_to_num(fetch_b, nan=0.0, posinf=dop_lut[&#x27;fetch&#x27;].values.max(), neginf=0.0), dop_lut[&#x27;fetch&#x27;].values.min(), dop_lut[&#x27;fetch&#x27;].values.max())
     inc_pt          = xr.DataArray(inc_clip.ravel(), dims=&#x27;point&#x27;)
     fetch_pt        = xr.DataArray(fetch_clip.ravel(), dims=&#x27;point&#x27;)
-    k_r_a           = dop_lut[&#x27;k_r_median&#x27;].interp(incidence=inc_pt, fetch=fetch_pt, method=&#x27;linear&#x27;).sel(sat=&#x27;HA&#x27;).values.reshape(inc_b.shape)
-    k_r_b           = dop_lut[&#x27;k_r_median&#x27;].interp(incidence=inc_pt, fetch=fetch_pt, method=&#x27;linear&#x27;).sel(sat=&#x27;HB&#x27;).values.reshape(inc_b.shape)
-    k_s_a           = dop_lut[&#x27;k_s_median&#x27;].interp(incidence=inc_pt, fetch=fetch_pt, method=&#x27;linear&#x27;).sel(sat=&#x27;HA&#x27;).values.reshape(inc_b.shape)
-    k_s_b           = dop_lut[&#x27;k_s_median&#x27;].interp(incidence=inc_pt, fetch=fetch_pt, method=&#x27;linear&#x27;).sel(sat=&#x27;HB&#x27;).values.reshape(inc_b.shape)
+    k_r             = dop_lut[&#x27;k_r_median&#x27;].interp(incidence=inc_pt, fetch=fetch_pt, method=&#x27;nearest&#x27;)
+    k_r_a           = k_r.sel(sat=&#x27;HA&#x27;).values.reshape(inc_b.shape)
+    k_r_b           = k_r.sel(sat=&#x27;HB&#x27;).values.reshape(inc_b.shape)
+
+    # Newer LUTs also tabulate k_s against wind speed
+    ks_coords       = dict(incidence=inc_pt, fetch=fetch_pt)
+    if &#x27;wind_speed&#x27; in dop_lut[&#x27;k_s_median&#x27;].dims:
+        u10_clip    = np.clip(u10_b, dop_lut[&#x27;wind_speed&#x27;].values.min(), dop_lut[&#x27;wind_speed&#x27;].values.max())
+        ks_coords[&#x27;wind_speed&#x27;] = xr.DataArray(u10_clip.ravel(), dims=&#x27;point&#x27;)
+    k_s             = dop_lut[&#x27;k_s_median&#x27;].interp(**ks_coords, method=&#x27;nearest&#x27;)
+    k_s_a           = k_s.sel(sat=&#x27;HA&#x27;).values.reshape(inc_b.shape)
+    k_s_b           = k_s.sel(sat=&#x27;HB&#x27;).values.reshape(inc_b.shape)
     
     # Wave-Dop estimation       
     wave_dop_a      = (1 + fs_VM_a*(k_s_a-1))/((fs_Vm_a-fs_VM_a)*k_s_a + k_r_a - 1 - k_r_a*fs_Vm_a + fs_VM_a) * d_dop_a

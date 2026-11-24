@@ -33,6 +33,10 @@
 <dd><p>Dataset representing the subswath from which to extract the burst.</p></dd>
 <dt><span class="pname">burst_nr</span> <span class="type">int</span></dt>
 <dd><p>The number of the burst to retrieve. The minimum is 1 and the maximum is determined by the number of bursts within the acquisition.</p></dd>
+<dt><span class="pname">demarc</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether to set the demarcation lines at the burst edges to NaN.</p></dd>
+<dt><span class="pname">data_var_name</span> <span class="type">str, default=&#x27;nrcs&#x27;</span></dt>
+<dd><p>Not used; <code>nrcs</code> and <code>dop</code> are always masked.</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
@@ -70,6 +74,12 @@
             The number of the burst to retrieve. The minimum is 1 and the
             maximum is determined by the number of bursts within the
             acquisition.
+
+        demarc : bool, default=True
+            Whether to set the demarcation lines at the burst edges to NaN.
+
+        data_var_name : str, default=&#x27;nrcs&#x27;
+            Not used; ``nrcs`` and ``dop`` are always masked.
 
         Returns
         -------

@@ -99,6 +99,12 @@
             maximum is determined by the number of bursts within the
             acquisition.
 
+        demarc : bool, default=True
+            Whether to set the demarcation lines at the burst edges to NaN.
+
+        data_var_name : str, default=&#x27;nrcs&#x27;
+            Not used; ``nrcs`` and ``dop`` are always masked.
+
         Returns
         -------
         xarray.Dataset
@@ -309,6 +315,7 @@
                 b_drop_nan[&#x27;inc&#x27;].sel(sat=&quot;S1&quot;).values,
                 b_drop_nan[&#x27;inc&#x27;].sel(sat=&quot;HA&quot;).values,
                 b_drop_nan[&#x27;bist_ang&#x27;].sel(sat=&quot;HA&quot;).values,
+                ascending=getattr(par, &#x27;ascending&#x27;, True),
             )
 
             zero_doppler_time = b_drop_nan.azimuth_time - np.median(b_drop_nan.azimuth_time)
@@ -333,8 +340,7 @@
             # b_nrcs = b_drop_nan.nrcs + np.random.randn(*b_drop_nan.nrcs.shape) * sigma_nrcs
             # burst[&quot;nrcs&quot;][~burst.mask_demarc] = b_nrcs
 
-            sigma_nrcs, nesz, nrcs_noisy = radarm.sigma_nrcs(b_drop_nan.nrcs)
-            nesz = np.squeeze(nesz)
+            sigma_nrcs, _, nrcs_noisy = radarm.sigma_nrcs(b_drop_nan.nrcs)
             burst[&quot;nrcs&quot;][~burst.mask_demarc] = nrcs_noisy
 
             # Save the nrcs error
@@ -342,7 +348,7 @@
             burst[&#x27;std_nrcs&#x27;][~burst.mask_demarc] = sigma_nrcs
 
             # Estimate DCA/ATI performance
-            coh, std_dop, tau_ati = radarm.tops_dop_error(b_drop_nan, aasr, nesz, obs_geo_normal.concordia, par)
+            coh, std_dop, tau_ati = radarm.tops_dop_error(b_drop_nan, aasr, obs_geo_normal, par)
             b_dop = b_drop_nan.dop + np.random.randn(*b_drop_nan.dop.shape) * std_dop
             burst[&#x27;dop&#x27;][~burst.mask_demarc] = b_dop
 

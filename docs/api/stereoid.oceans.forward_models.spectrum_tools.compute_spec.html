@@ -41,16 +41,10 @@
 <dd><p>Spectral model selection, such as <code>SWAN_noneq</code> or <code>LUT</code>.</p></dd>
 <dt><span class="pname">spec_model</span> <span class="type">str</span></dt>
 <dd><p>Source of the long-wave spectrum (for example, SWAN or WW3).</p></dd>
-<dt><span class="pname">mod_transfer</span> <span class="type">dict</span></dt>
-<dd><p>Short-wave modulation transfer functions.</p></dd>
 <dt><span class="pname">ind</span> <span class="type">tuple[int, int]</span></dt>
 <dd><p>Azimuth and range index of the local scene pixel.</p></dd>
 <dt><span class="pname">fetch</span> <span class="type">float, optional</span></dt>
 <dd><p>Local fetch length in metres.</p></dd>
-<dt><span class="pname">swell</span> <span class="type">bool, optional</span></dt>
-<dd><p>Whether to include a separately modelled swell contribution.</p></dd>
-<dt><span class="pname">short_wave_spec_type</span> <span class="type">str, optional</span></dt>
-<dd><p>Short-wave spectral coordinate representation.</p></dd>
 <dt><span class="pname">k_l</span> <span class="type">float, optional</span></dt>
 <dd><p>Wavenumber separating long- and short-wave spectra.</p></dd>
 </dl>
@@ -96,16 +90,10 @@
         Spectral model selection, such as ``SWAN_noneq`` or ``LUT``.
     spec_model : str
         Source of the long-wave spectrum (for example, SWAN or WW3).
-    mod_transfer : dict
-        Short-wave modulation transfer functions.
     ind : tuple[int, int]
         Azimuth and range index of the local scene pixel.
     fetch : float, optional
         Local fetch length in metres.
-    swell : bool, optional
-        Whether to include a separately modelled swell contribution.
-    short_wave_spec_type : str, optional
-        Short-wave spectral coordinate representation.
     k_l : float, optional
         Wavenumber separating long- and short-wave spectra.
 

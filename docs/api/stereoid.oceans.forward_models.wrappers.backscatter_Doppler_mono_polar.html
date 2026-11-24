@@ -41,8 +41,8 @@
 <dd><p>Monostatic observation angles.</p></dd>
 <dt><span class="pname">U_mean</span> <span class="type">float</span></dt>
 <dd><p>Wind speed used by the scattering model.</p></dd>
-<dt><span class="pname">fetch</span> <span class="type">float</span></dt>
-<dd><p>Fetch length in metres.</p></dd>
+<dt><span class="pname">k_p</span> <span class="type">float</span></dt>
+<dd><p>Spectral peak wavenumber in radians per metre, used by the cross-pol Bragg term.</p></dd>
 <dt><span class="pname">k_r</span> <span class="type">float</span></dt>
 <dd><p>Radar wavenumber in radians per metre.</p></dd>
 <dt><span class="pname">degrees</span> <span class="type">bool, default=True</span></dt>
@@ -59,7 +59,7 @@
 <dt><span class="pname">tuple[dict, dict, float]</span></dt>
 <dd><p>Backscatter components, Doppler components, and wave-breaking fraction.</p></dd>
 </dl>
-<p>The wrapper combines the selected polarimetric backscatter and DopRIM models into component dictionaries for one monostatic observation.</p>
+<p>The wrapper combines the selected polarimetric backscatter and DopRIM models into component dictionaries for one monostatic observation. The cross-pol Bragg Doppler is the Bragg phase speed plus the VV long-wave term rescaled to the cross-pol tilt MTF.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
@@ -67,7 +67,7 @@
 <h2 id="calls">Calls</h2>
 <ul class="rel"><li><a href="stereoid.oceans.forward_models.Doppler.DopRIM2023_DP_polar.html"><code>stereoid.oceans.forward_models.Doppler.DopRIM2023_DP_polar</code></a><span class="sum">Compute dual-polarization DopRIM components for a polar wave spectrum.</span></li><li><a href="stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar.html"><code>stereoid.oceans.forward_models.backscatter.backscatter_Kudry2023_polar</code></a><span class="sum">Compute Kudryavtsev-2023 monostatic-equivalent NRCS in polar coordinates.</span></li><li><a href="stereoid.oceans.forward_models.backscatter.backscatter_crosspol_polar.html"><code>stereoid.oceans.forward_models.backscatter.backscatter_crosspol_polar</code></a><span class="sum">Compute cross-polarized Bragg and breaking-wave NRCS components.</span></li></ul>
 <h2 id="called-by">Called by</h2>
-<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB</code></a><span class="sum">Parameters ---------- obsgeo: ObsGeo inc_m: float Incidence angle in rad long_waves: dict Long wave spectrum dictionnary with S, k_x, k_y S has the same size as the SAR spectrum short_waves: dict short-wave Kudryavtsev spectrum with S(2D), k_x(2D), k_y(2D) or S(1D), k(1D), phi(1D) u10: float this is a non-local mean wind direction (maybe a 20 km x 20 km average) phi_w: float this is a non-local mean wind direction num_looks: int number of looks k_r: float radar wavenumber (rad/m) k_p: float spectral peak wavenumber (rad/m) cross = True: bool compute cross-spectra or not (1, 0) noise = True: bool add noise to the spectra or not (1, 0) polbase = [&#x27;m&#x27;, &#x27;M&#x27;]: list[bool] polarisation label for companions nord = 5: int Number of order fetch = 100e3: float Fetch length in m</span></li><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler</code></a><span class="sum">Simulate polarimetric bistatic backscatter, covariance, and Doppler.</span></li></ul>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB.html"><code>stereoid.oceans.forward_models.SAR_spectra.run_spectra_SWB</code></a><span class="sum">Parameters ---------- obsgeo: ObsGeo inc_m: float Incidence angle in rad long_waves: dict Long wave spectrum dictionnary with S, k_x, k_y S has the same size as the SAR spectrum short_waves: dict short-wave Kudryavtsev spectrum with S(2D), k_x(2D), k_y(2D) or S(1D), k(1D), phi(1D) u10: float this is a non-local mean wind direction (maybe a 20 km x 20 km average) phi_w: float this is a non-local mean wind direction num_looks: int number of looks k_r: float radar wavenumber (rad/m) k_p: float spectral peak wavenumber (rad/m) cross : bool, default=True Whether to compute cross-spectra. noise : bool, default=True Whether to add noise to the spectra. pol : str, default=&#x27;V&#x27; Transmit polarization. polbase : list of str, default=[&#x27;m&#x27;, &#x27;M&#x27;] Polarization labels of the companions. nord : int, default=5 Number of orders in the spectral expansion. short_wave_spec_type : str, default=&#x27;polar&#x27; `<code>&#x27;polar&#x27;</code>` or Cartesian short-wave spectrum.</span></li><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler</code></a><span class="sum">Simulate polarimetric bistatic backscatter, covariance, and Doppler.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def backscatter_Doppler_mono_polar(S, k, phi, phi_w, obs_geo, U_mean, k_p, k_r, degrees=True, u10_local=0, pol=&quot;V&quot;, S_q=None):
     &quot;&quot;&quot;Evaluate monostatic backscatter and Doppler for a polar wave spectrum.
 
@@ -85,8 +85,9 @@
         Monostatic observation angles.
     U_mean : float
         Wind speed used by the scattering model.
-    fetch : float
-        Fetch length in metres.
+    k_p : float
+        Spectral peak wavenumber in radians per metre, used by the cross-pol
+        Bragg term.
     k_r : float
         Radar wavenumber in radians per metre.
     degrees : bool, default=True
@@ -105,13 +106,15 @@
         fraction.
 
     The wrapper combines the selected polarimetric backscatter and DopRIM
-    models into component dictionaries for one monostatic observation.
+    models into component dictionaries for one monostatic observation. The
+    cross-pol Bragg Doppler is the Bragg phase speed plus the VV long-wave
+    term rescaled to the cross-pol tilt MTF.
     &quot;&quot;&quot;
 
     # monostatic backscatter (RIM)
     # Radar Imaging Model (RIM)
     sigma_los, dsigmadth, qt = backscatter_Kudry2023_polar(S, k, phi, phi_w=phi_w, theta=obs_geo.inc_m, u_10=U_mean, k_r=k_r, S_q=S_q)
-    s_brcr, s_wbcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=obs_geo.inc_m, u_10=U_mean)
+    s_brcr, s_wbcr, Mt_brcr = backscatter.backscatter_crosspol_polar(S, k, phi, k_r, k_p, theta=obs_geo.inc_m, u_10=U_mean, return_dsigmadth=True)
 
     s_sp=sigma_los[0]
     s_br=sigma_los[1] if pol.upper() == &quot;V&quot; else sigma_los[2]
@@ -149,7 +152,10 @@
     d_br        = rat[ 1 ] * (c_br_bar + c_br_pol)
     d_wb        = rat[ 2 ] * (c_wb_bar + c_wb)
     d_wbcr      = (c_wb_bar + c_wb)
-    d_brcr      = 0.0
+    # Cross-pol Bragg: Bragg phase speed plus the long-wave term of DopRIM with the
+    # cross-pol tilt MTF. The long-wave term scales linearly with the tilt MTF, so it
+    # is the VV term rescaled by Mt_brcr / Mt_br_vv (dsigmadth[1])
+    d_brcr      = c_br_bar + c_br_vv * Mt_brcr / dsigmadth[1]
     d_mono      = {
         &#x27;Bragg&#x27;: d_br, 
         &#x27;specular&#x27;: d_sp, 

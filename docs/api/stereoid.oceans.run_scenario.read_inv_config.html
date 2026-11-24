@@ -24,18 +24,22 @@
 <h1><span class="kind">function</span> read_inv_config</h1>
 <div class="tags"><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def read_inv_config(inv_config, overrides=None)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/run_scenario.py#L646"><code>stereoid/oceans/run_scenario.py</code></a>, line 646</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/run_scenario.py#L659"><code>stereoid/oceans/run_scenario.py</code></a>, line 659</p>
 <section class="docstring">
 <p>Load inversion settings and derive their run and mission parameters.</p>
 <h3 class="doc-section">Parameters</h3>
 <dl class="fields">
 <dt><span class="pname">inv_config</span> <span class="type">str or os.PathLike</span></dt>
 <dd><p>Path to the inversion configuration file.</p></dd>
+<dt><span class="pname">overrides</span> <span class="type">dict, optional</span></dt>
+<dd><p>Configuration attributes to replace after loading the file.</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
-<dt><span class="pname">drama.io.cfg.ConfigFile</span></dt>
-<dd><p>Inversion configuration populated with formation separation, radar frequency, azimuth direction, and run directory.</p></dd>
+<dt><span class="pname">params_inv</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Inversion configuration populated with formation separation, ATI baseline, radar frequency, orbit direction, L1 resolution and run directory.</p></dd>
+<dt><span class="pname">params_fwd</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Linked forward configuration.</p></dd>
 </dl>
 <p>The function reads the linked forward configuration to obtain mission context, then resolves the inversion output directory.</p>
 </section>
@@ -51,12 +55,17 @@
     ----------
     inv_config : str or os.PathLike
         Path to the inversion configuration file.
+    overrides : dict, optional
+        Configuration attributes to replace after loading the file.
 
     Returns
     -------
-    drama.io.cfg.ConfigFile
-        Inversion configuration populated with formation separation, radar
-        frequency, azimuth direction, and run directory.
+    params_inv : drama.io.cfg.ConfigFile
+        Inversion configuration populated with formation separation, ATI
+        baseline, radar frequency, orbit direction, L1 resolution and run
+        directory.
+    params_fwd : drama.io.cfg.ConfigFile
+        Linked forward configuration.
 
     The function reads the linked forward configuration to obtain mission
     context, then resolves the inversion output directory.

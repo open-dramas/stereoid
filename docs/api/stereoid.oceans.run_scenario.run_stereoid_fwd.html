@@ -39,7 +39,7 @@
 <dt><span class="pname">None</span></dt>
 <dd><p>Results are written to the configured run directory.</p></dd>
 </dl>
-<p>The routine prepares geometry, scene and wave spectra, computes requested backscatter/Doppler and SAR-spectrum products, and optionally adds noise and writes a processing report.</p>
+<p>The routine prepares geometry, scene and wave spectra, computes requested backscatter/Doppler and SAR-spectrum products, and optionally adds noise and writes a processing report. An existing noise-free intermediate file is reused, and the L1c step is skipped when every requested L1c product already exists in the run directory.</p>
 </section>
 <h2 id="calls">Calls</h2>
 <ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.set_swath.html"><code>stereoid.instrument.radar_model.ObsGeo.set_swath</code></a><span class="sum">Sets the observation geometry for a set of ground range points with respect to the swath&#x27;s near-range incident angle.</span></li><li><a href="stereoid.oceans.forward_models.RIM_constants.constants.html"><code>stereoid.oceans.forward_models.RIM_constants.constants</code></a><span class="sum">Physical and empirical constants for the Kudryavtsev spectrum and RIM model.</span></li><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.add_noise</code></a><span class="sum">Add the configured instrument and acquisition errors to L1b data.</span></li><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler</code></a><span class="sum">Simulate polarimetric bistatic backscatter, covariance, and Doppler.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra.html"><code>stereoid.oceans.forward_models.spectrum_tools.make_SAR_spectra</code></a><span class="sum">Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</span></li><li><a href="stereoid.oceans.forward_models.spectrum_tools.wave_number_grids_polar.html"><code>stereoid.oceans.forward_models.spectrum_tools.wave_number_grids_polar</code></a><span class="sum">Create a logarithmic polar wavenumber grid from wavelength limits.</span></li><li><a href="stereoid.oceans.io.write_tools.save_config.html"><code>stereoid.oceans.io.write_tools.save_config</code></a><span class="sum">Save a forward-model configuration alongside its run outputs.</span></li><li><a href="stereoid.oceans.io.write_tools.save_l1b.html"><code>stereoid.oceans.io.write_tools.save_l1b</code></a><span class="sum">Write selected L1b variables to the configured run directory.</span></li><li><a href="stereoid.oceans.io.write_tools.save_l1c.html"><code>stereoid.oceans.io.write_tools.save_l1c</code></a><span class="sum">Write selected L1c SAR-spectrum products to the run directory.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>stereoid.oceans.postprocessing.write_report_fwd</code></a><span class="sum">Create a PDF summary report for a completed forward-model run.</span></li><li><a href="stereoid.oceans.run_scenario.read_fwd_config.html"><code>stereoid.oceans.run_scenario.read_fwd_config</code></a><span class="sum">Load and complete a forward-model configuration.</span></li><li><a href="stereoid.oceans.scene_preparation.scene_tools.construct_swan_filepath.html"><code>stereoid.oceans.scene_preparation.scene_tools.construct_swan_filepath</code></a><span class="sum">Constructs the path to the SWAN netCDF file.</span></li><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_swan_spectra.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_swan_spectra</code></a><span class="sum">Read a SWAN spectrum and select the model area used by the scene.</span></li><li><a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>stereoid.oceans.tools.observation_tools.build_geometry</code></a><span class="sum">Build observation geometries for the two companions and Sentinel-1.</span></li><li><a href="stereoid.oceans.tools.observation_tools.build_performance_file.html"><code>stereoid.oceans.tools.observation_tools.build_performance_file</code></a><span class="sum">Load radar-performance file references for the forward-model sensors.</span></li></ul>
@@ -63,7 +63,9 @@
 
     The routine prepares geometry, scene and wave spectra, computes requested
     backscatter/Doppler and SAR-spectrum products, and optionally adds noise
-    and writes a processing report.
+    and writes a processing report. An existing noise-free intermediate file is
+    reused, and the L1c step is skipped when every requested L1c product
+    already exists in the run directory.
     &quot;&quot;&quot;
     
     # -- Read parameter config file
@@ -94,7 +96,7 @@
 
     # -- Observation geometry
     print(&quot;Build observation and geometry&quot;)
-    obs_geo = obs_tools.build_geometry(getattr(par,&#x27;mission_config_file&#x27;), inc_near, dau=dau)
+    obs_geo = obs_tools.build_geometry(getattr(par,&#x27;mission_config_file&#x27;), inc_near, dau=dau, ascending=getattr(par,&#x27;ascending&#x27;,True))
 
     # -- Radar performance model
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   
@@ -218,7 +220,23 @@
     
     
     # -- SAR co-spectra, cross-spectra imacs and cutoff
-    if any(item in getattr(par,&#x27;l1_variables&#x27;) for item in [&quot;ICSM&quot;, &quot;MACS&quot;, &quot;cutoff&quot;]):
+    # Check which requested L1c products already exist
+    run_dir  = getattr(par,&#x27;run_dir&#x27;)
+    scenario = getattr(par,&#x27;scenario&#x27;)
+    spec_run = getattr(par,&#x27;spec_run&#x27;)
+    run_name = getattr(par,&#x27;run_name&#x27;)
+    pattern  = f&#x27;{scenario}_{spec_run}_{run_name}_{int(dau/1000):03d}&#x27;
+    l1c_files = {
+        &#x27;ICSM&#x27;:   os.path.join(run_dir,&#x27;L1c&#x27;,f&#x27;ICSM_{pattern}.nc&#x27;),
+        &#x27;MACS&#x27;:   os.path.join(run_dir,&#x27;L1c&#x27;,f&#x27;MACS_{pattern}.nc&#x27;),
+        &#x27;cutoff&#x27;: os.path.join(run_dir,&#x27;L1c&#x27;,f&#x27;cut_off_{pattern}.nc&#x27;),
+    }
+    l1c_requested = [v for v in l1c_files if v in getattr(par,&#x27;l1_variables&#x27;)]
+    l1c_missing   = [v for v in l1c_requested if not os.path.isfile(l1c_files[v])]
+
+    if l1c_requested and not l1c_missing:
+        print(f&quot;L1c products {l1c_requested} found.&quot;)
+    elif l1c_missing:
         print(&quot;Simulating SAR co-spectra, cross-spectra, MACS and cut-off (L1c)&quot;)
         l1c_out = spectrum_tools.make_SAR_spectra(
             ws,

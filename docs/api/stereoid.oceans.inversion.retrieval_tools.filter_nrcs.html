@@ -41,13 +41,13 @@
 <dt><span class="pname">tuple</span></dt>
 <dd><p>Decimated NRCS, wind direction, wind speed, MACS, incidence, cutoff, covariance, and Doppler arrays, in that order.</p></dd>
 </dl>
-<p>The function applies NaN-aware Gaussian filtering and converts the prior wind vector to filtered speed and direction before decimation.</p>
+<p>The function applies NaN-aware Gaussian filtering and converts the prior wind vector to filtered speed and direction before decimation. The Gaussian filter has a full width at half maximum of <code>rfac</code> pixels, the decimated pixel size.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>retrieve_wind</code></a> → <a href="stereoid.oceans.inversion.retrieval_tools.filter_nrcs.html"><code>filter_nrcs</code></a></li></ul>
 <h2 id="calls">Calls</h2>
-<ul class="rel"><li><a href="stereoid.utils.tools.nan_gaussian_filter.html"><code>stereoid.utils.tools.nan_gaussian_filter</code></a><span class="sum">Apply Gaussian smoothing without treating missing values as zeros.</span></li></ul>
+<ul class="rel"><li><a href="stereoid.utils.tools.fwhm_to_sigma.html"><code>stereoid.utils.tools.fwhm_to_sigma</code></a><span class="sum">Standard deviation of a Gaussian with full width at half maximum `<code>fwhm</code>`.</span></li><li><a href="stereoid.utils.tools.nan_gaussian_filter.html"><code>stereoid.utils.tools.nan_gaussian_filter</code></a><span class="sum">Apply Gaussian smoothing without treating missing values as zeros.</span></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieve_wind</code></a><span class="sum">Retrieve wind vectors and wave Doppler from L1 observations and a GMF.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def filter_nrcs(
@@ -80,27 +80,30 @@
         covariance, and Doppler arrays, in that order.
 
     The function applies NaN-aware Gaussian filtering and converts the prior
-    wind vector to filtered speed and direction before decimation.
+    wind vector to filtered speed and direction before decimation. The Gaussian
+    filter has a full width at half maximum of ``rfac`` pixels, the decimated
+    pixel size.
     &quot;&quot;&quot;
+    sigma = float(tools.fwhm_to_sigma(rfac))
 
-    tmp = tools.nan_gaussian_filter(nrcs, sigma=(rfac/3), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(nrcs, sigma=sigma, axes=(0,1))
     lr_nrcs = tmp[::rfac, ::rfac, ...]
     
     if np.iscomplexobj(imacs):
-        tmp_r = tools.nan_gaussian_filter(np.real(imacs), sigma=(rfac/3), axes=(0,1))
-        tmp_i = tools.nan_gaussian_filter(np.imag(imacs), sigma=(rfac/3), axes=(0,1))
+        tmp_r = tools.nan_gaussian_filter(np.real(imacs), sigma=sigma, axes=(0,1))
+        tmp_i = tools.nan_gaussian_filter(np.imag(imacs), sigma=sigma, axes=(0,1))
         lr_imacs = tmp_r[::rfac, ::rfac, ...] + 1j*tmp_i[::rfac, ::rfac, ...]
     else: 
-        tmp = tools.nan_gaussian_filter(imacs, sigma=(rfac/3), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(imacs, sigma=sigma, axes=(0,1))
         lr_imacs = tmp[::rfac, ::rfac, ...]
 
-    tmp = tools.nan_gaussian_filter(cut_off, sigma=(rfac/3), axes=(0,1))
+    tmp = tools.nan_gaussian_filter(cut_off, sigma=sigma, axes=(0,1))
     lr_cut_off = tmp[::rfac, ::rfac, ...]
 
     wnd_u = wnd_norm * np.cos(wnd_dir)
     wnd_v = wnd_norm * np.sin(wnd_dir)
-    tmp_u = tools.nan_gaussian_filter(wnd_u, sigma=(rfac/3), axes=(0,1))
-    tmp_v = tools.nan_gaussian_filter(wnd_v, sigma=(rfac/3), axes=(0,1))
+    tmp_u = tools.nan_gaussian_filter(wnd_u, sigma=sigma, axes=(0,1))
+    tmp_v = tools.nan_gaussian_filter(wnd_v, sigma=sigma, axes=(0,1))
     
     tmp_n = np.sqrt(tmp_u**2+tmp_v**2)
     lr_wnd_norm = tmp_n[::rfac, ::rfac]
@@ -111,13 +114,13 @@
     lr_incm = incm[::rfac]
     
     if cov is not None:
-        tmp = tools.nan_gaussian_filter(cov, sigma=(rfac/3), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(cov, sigma=sigma, axes=(0,1))
         lr_cov = tmp[::rfac, ::rfac]
     else:
         lr_cov = None        
     
     if dop is not None:
-        tmp = tools.nan_gaussian_filter(dop, sigma=(rfac/3), axes=(0,1))
+        tmp = tools.nan_gaussian_filter(dop, sigma=sigma, axes=(0,1))
         lr_dop = tmp[::rfac, ::rfac]
     else:
         lr_dop = None

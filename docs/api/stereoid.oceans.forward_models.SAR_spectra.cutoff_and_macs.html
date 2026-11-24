@@ -24,21 +24,30 @@
 <h1><span class="kind">function</span> cutoff_and_macs</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def cutoff_and_macs(waves: dict, obsgeo, compute_macs: Optional[bool] = True, compute_cutoff: Optional[bool] = True, vtx: Optional[np.ndarray] = np.zeros((3, 3)), wts: Optional[np.ndarray] = np.zeros((3, 3)))</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/SAR_spectra.py#L1432"><code>stereoid/oceans/forward_models/SAR_spectra.py</code></a>, line 1432</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/SAR_spectra.py#L1455"><code>stereoid/oceans/forward_models/SAR_spectra.py</code></a>, line 1455</p>
 <section class="docstring">
+<p>Compute the azimuth cut-off and MACS from a long-wave spectrum.</p>
 <h3 class="doc-section">Parameters</h3>
 <dl class="fields">
-<dt><span class="pname">waves</span></dt>
-<dd><p>long waves dictionnary, contains key S, k_x, k_y</p></dd>
-<dt><span class="pname">obsgeo</span></dt>
-<dd><p>compute_macs</p></dd>
-<dt><span class="pname">compute_cutoff</span></dt>
-<dd></dd>
+<dt><span class="pname">waves</span> <span class="type">dict</span></dt>
+<dd><p>Long-wave spectrum with keys <code>S</code>, <code>k_x</code> and <code>k_y</code>.</p></dd>
+<dt><span class="pname">obsgeo</span> <span class="type">ObsGeoAngles</span></dt>
+<dd><p>Observation angles.</p></dd>
+<dt><span class="pname">compute_macs</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether to compute the MACS.</p></dd>
+<dt><span class="pname">compute_cutoff</span> <span class="type">bool, default=True</span></dt>
+<dd><p>Whether to compute the cut-off.</p></dd>
+<dt><span class="pname">vtx, wts</span> <span class="type">numpy.ndarray, optional</span></dt>
+<dd><p>Precomputed interpolation vertices and weights of the spectrum rotation. They are computed here when left at their defaults.</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
-<dt><span class="pname">cutoff</span></dt>
-<dd><p>macs</p></dd>
+<dt><span class="pname">cutoff</span> <span class="type">float</span></dt>
+<dd><p>Azimuth cut-off wavelength in metres.</p></dd>
+<dt><span class="pname">macs</span> <span class="type">complex or float</span></dt>
+<dd><p>Mean cross-spectrum.</p></dd>
+<dt><span class="pname">mask</span> <span class="type">numpy.ndarray</span></dt>
+<dd><p>Mask used in the MACS computation.</p></dd>
 </dl>
 </section>
 <h2 id="call-path">Call path</h2>
@@ -56,19 +65,30 @@
     vtx: Optional[np.ndarray] = np.zeros((3, 3)),
     wts: Optional[np.ndarray] = np.zeros((3, 3))
 ):
-    &quot;&quot;&quot;
+    &quot;&quot;&quot;Compute the azimuth cut-off and MACS from a long-wave spectrum.
+
     Parameters
     ----------
-    waves: long waves dictionnary, contains key S, k_x, k_y
-    obsgeo
-    compute_macs
-    compute_cutoff
+    waves : dict
+        Long-wave spectrum with keys ``S``, ``k_x`` and ``k_y``.
+    obsgeo : ObsGeoAngles
+        Observation angles.
+    compute_macs : bool, default=True
+        Whether to compute the MACS.
+    compute_cutoff : bool, default=True
+        Whether to compute the cut-off.
+    vtx, wts : numpy.ndarray, optional
+        Precomputed interpolation vertices and weights of the spectrum
+        rotation. They are computed here when left at their defaults.
 
     Returns
     -------
-    cutoff
-    macs
-
+    cutoff : float
+        Azimuth cut-off wavelength in metres.
+    macs : complex or float
+        Mean cross-spectrum.
+    mask : numpy.ndarray
+        Mask used in the MACS computation.
     &quot;&quot;&quot;
     macs = 0
     cutoff = 0

@@ -32,20 +32,20 @@
 <dt><span class="pname">lut_in</span> <span class="type">xarray.Dataset</span></dt>
 <dd><p>GMF with wind direction, wind speed, incidence, inverse wave age, satellite, and polarization coordinates.</p></dd>
 <dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
-<dd><p>Inversion configuration supplying Cartesian wind and axis step sizes.</p></dd>
+<dd><p>Inversion configuration supplying Cartesian wind and axis step sizes, and the orbit direction of the scene (<code>ascending</code>, default True).</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
 <dt><span class="pname">xarray.Dataset</span></dt>
 <dd><p>Interpolated GMF indexed by Cartesian wind components, incidence, inverse wave age, satellite, and polarization.</p></dd>
 </dl>
-<p>Each lookup variable is transformed from polar wind coordinates, then the transformed data are assembled into one dataset for retrieval.</p>
+<p>Each lookup variable is transformed from polar wind coordinates, then the transformed data are assembled into one dataset for retrieval. If the scene&#x27;s orbit direction differs from the LUT&#x27;s (<code>ascending</code> attribute of the LUT, assumed ascending if absent), the LUT is converted with <a class="sym" href="stereoid.oceans.forward_models.lut_tools.mirror_lut_orbit.html"><code>mirror_lut_orbit</code></a>.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.forward_models.lut_tools.prepare_lut.html"><code>prepare_lut</code></a></li></ul>
 <h2 id="calls">Calls</h2>
-<ul class="rel"><li><a href="stereoid.oceans.forward_models.lut_tools.lut_pol2cart.html"><code>stereoid.oceans.forward_models.lut_tools.lut_pol2cart</code></a><span class="sum">Transform a polar wind LUT to Cartesian coordinates and resample its axes.</span></li></ul>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.lut_tools.lut_pol2cart.html"><code>stereoid.oceans.forward_models.lut_tools.lut_pol2cart</code></a><span class="sum">Transform a polar wind LUT to Cartesian coordinates and resample its axes.</span></li><li><a href="stereoid.oceans.forward_models.lut_tools.mirror_lut_orbit.html"><code>stereoid.oceans.forward_models.lut_tools.mirror_lut_orbit</code></a><span class="sum">Convert a Cartesian LUT between ascending and descending geometry.</span></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_inversion.html"><code>stereoid.oceans.run_scenario.run_inversion</code></a><span class="sum">Run the L2 wind and current retrieval.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def prepare_lut(lut_in, par):
@@ -57,7 +57,8 @@
         GMF with wind direction, wind speed, incidence, inverse wave age,
         satellite, and polarization coordinates.
     par : drama.io.cfg.ConfigFile
-        Inversion configuration supplying Cartesian wind and axis step sizes.
+        Inversion configuration supplying Cartesian wind and axis step sizes,
+        and the orbit direction of the scene (``ascending``, default True).
 
     Returns
     -------
@@ -66,7 +67,10 @@
         inverse wave age, satellite, and polarization.
 
     Each lookup variable is transformed from polar wind coordinates, then the
-    transformed data are assembled into one dataset for retrieval.
+    transformed data are assembled into one dataset for retrieval. If the
+    scene&#x27;s orbit direction differs from the LUT&#x27;s (``ascending`` attribute of
+    the LUT, assumed ascending if absent), the LUT is converted with
+    ``mirror_lut_orbit``.
     &quot;&quot;&quot;
 
     wind_dir    = lut_in[&#x27;wind_direction&#x27;].values
@@ -152,6 +156,13 @@
         )
 
         lut_interp[var_name] = var_da
+
+    # A LUT computed for one orbit direction serves the other one through
+    # the azimuth mirror symmetry of the formation (see mirror_lut_orbit)
+    lut_ascending   = bool(lut_in.attrs.get(&#x27;ascending&#x27;, 1))
+    ascending       = bool(getattr(par, &#x27;ascending&#x27;, True))
+    if ascending != lut_ascending:
+        lut_interp  = mirror_lut_orbit(lut_interp)
 
     order       = [&#x27;w_v&#x27;,&#x27;w_u&#x27;,&#x27;incidence&#x27;,&#x27;iwa&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;]
     lut_interp  = lut_interp.transpose(*order)

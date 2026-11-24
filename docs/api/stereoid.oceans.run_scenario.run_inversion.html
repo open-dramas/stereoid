@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> run_inversion</h1>
 <div class="tags"><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def run_inversion(inv_config_path, overrides=None)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/run_scenario.py#L446"><code>stereoid/oceans/run_scenario.py</code></a>, line 446</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/run_scenario.py#L466"><code>stereoid/oceans/run_scenario.py</code></a>, line 466</p>
 <section class="docstring">
 <p>Run the L2 wind and current retrieval.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -42,7 +42,7 @@
 <p>The function reads L1 products and a GMF LUT, obtains a wind prior from the coupled input scene, retrieves wind and surface currents, and saves L2 outputs and a report.</p>
 </section>
 <h2 id="calls">Calls</h2>
-<ul class="rel"><li><a href="stereoid.oceans.forward_models.lut_tools.prepare_lut.html"><code>stereoid.oceans.forward_models.lut_tools.prepare_lut</code></a><span class="sum">Interpolate a polar wind GMF onto a Cartesian wind-vector grid.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients</code></a><span class="sum"></span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieve_tsc.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieve_tsc</code></a><span class="sum">Estimate surface currents from Doppler residuals.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieve_wind</code></a><span class="sum">Retrieve wind vectors and wave Doppler from L1 observations and a GMF.</span></li><li><a href="stereoid.oceans.io.read_tools.read_L1_xr.html"><code>stereoid.oceans.io.read_tools.read_L1_xr</code></a><span class="sum">Load L1b observations and resample L1c fields onto their grid.</span></li><li><a href="stereoid.oceans.io.read_tools.read_lut.html"><code>stereoid.oceans.io.read_tools.read_lut</code></a><span class="sum">Load the geophysical model function lookup table.</span></li><li><a href="stereoid.oceans.io.write_tools.save_L2.html"><code>stereoid.oceans.io.write_tools.save_L2</code></a><span class="sum">Write retrieved wind/current fields and optional residuals as L2 NetCDF.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li><li><a href="stereoid.oceans.run_scenario.read_inv_config.html"><code>stereoid.oceans.run_scenario.read_inv_config</code></a><span class="sum">Load inversion settings and derive their run and mission parameters.</span></li><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li><li><a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>stereoid.oceans.tools.observation_tools.build_geometry</code></a><span class="sum">Build observation geometries for the two companions and Sentinel-1.</span></li></ul>
+<ul class="rel"><li><a href="stereoid.oceans.forward_models.lut_tools.prepare_lut.html"><code>stereoid.oceans.forward_models.lut_tools.prepare_lut</code></a><span class="sum">Interpolate a polar wind GMF onto a Cartesian wind-vector grid.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients.html"><code>stereoid.oceans.inversion.retrieval_tools.estimate_tsc_gradients</code></a><span class="sum">Estimate vorticity and divergence of the surface current.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieve_tsc.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieve_tsc</code></a><span class="sum">Estimate surface currents from Doppler residuals.</span></li><li><a href="stereoid.oceans.inversion.retrieval_tools.retrieve_wind.html"><code>stereoid.oceans.inversion.retrieval_tools.retrieve_wind</code></a><span class="sum">Retrieve wind vectors and wave Doppler from L1 observations and a GMF.</span></li><li><a href="stereoid.oceans.io.read_tools.read_L1_xr.html"><code>stereoid.oceans.io.read_tools.read_L1_xr</code></a><span class="sum">Load L1b observations and resample L1c fields onto their grid.</span></li><li><a href="stereoid.oceans.io.read_tools.read_lut.html"><code>stereoid.oceans.io.read_tools.read_lut</code></a><span class="sum">Load the geophysical model function lookup table.</span></li><li><a href="stereoid.oceans.io.write_tools.save_L2.html"><code>stereoid.oceans.io.write_tools.save_L2</code></a><span class="sum">Write retrieved wind/current fields and optional residuals as L2 NetCDF.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li><li><a href="stereoid.oceans.run_scenario.read_inv_config.html"><code>stereoid.oceans.run_scenario.read_inv_config</code></a><span class="sum">Load inversion settings and derive their run and mission parameters.</span></li><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li><li><a href="stereoid.oceans.tools.observation_tools.build_geometry.html"><code>stereoid.oceans.tools.observation_tools.build_geometry</code></a><span class="sum">Build observation geometries for the two companions and Sentinel-1.</span></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.cli.run_harmony_inv.html"><code>stereoid.cli.run_harmony_inv</code></a><span class="sum">Parse the inversion command line and run the Harmony workbench.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def run_inversion(inv_config_path, overrides=None):
@@ -123,7 +123,7 @@
 
     # -- Compute Geometry
     print(&#x27;Compute geometry&#x27;)
-    obs_geo = obs_tools.build_geometry(getattr(par,&#x27;mission_config_file&#x27;), incidence, dau=getattr(par,&#x27;dau&#x27;))
+    obs_geo = obs_tools.build_geometry(getattr(par,&#x27;mission_config_file&#x27;), incidence, dau=getattr(par,&#x27;dau&#x27;), ascending=getattr(par,&#x27;ascending&#x27;,True))
 
     # -- Retrieve wind
     print(&#x27;Retrieve wind&#x27;)
@@ -142,13 +142,6 @@
     # Current gradients
     vort, div = retrieval_tools.estimate_tsc_gradients(np.stack((tsc_u,tsc_v),axis=-1), latitude, par)
 
-    # -- Convert the retrieved stress-equivalent wind back to U10 (U10 = U10s + TSC)
-    # if that is what the forward-model scene provided
-    wind_is_u10s = getattr(par_fwd, &#x27;wind_is_u10s&#x27;, True)
-    if not wind_is_u10s:
-        wnd_u = wnd_u + tsc_u
-        wnd_v = wnd_v + tsc_v
-
     # -- Save output
     # Note some ouput fields are already set by retrieve_wind()
     print(&#x27;Saving outputs&#x27;)
@@ -165,7 +158,7 @@
     l2_out[&#x27;scenario&#x27;]  = getattr(par_fwd,&#x27;scenario&#x27;)
     l2_out[&#x27;spec_run&#x27;]  = getattr(par_fwd,&#x27;spec_run&#x27;)
     l2_out[&#x27;phi_r&#x27;]     = l1[&#x27;phi_r&#x27;].values
-    l2_out[&#x27;wind_type&#x27;] = &#x27;U10s&#x27; if wind_is_u10s else &#x27;U10&#x27;
+    l2_out[&#x27;wind_type&#x27;] = &#x27;U10s&#x27;
 
     write_tools.save_L2(l2_out, par)
     postprocessing.write_report_inv(par,par_fwd)</code></pre></details>
