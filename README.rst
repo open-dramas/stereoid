@@ -18,7 +18,7 @@ Create a new environment using:
 
 ``mamba env create -f swb-setup.yml``
 
-Ensure that the drama package is installed (https://gitlab.tudelft.nl/drama/drama). Then run the following commands:
+Ensure that the drama package is installed (https://github.com/open-dramas/drama). Then run the following commands:
 
 ``cd /path/to/drama
 git switch develop
