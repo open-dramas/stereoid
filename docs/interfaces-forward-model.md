@@ -48,7 +48,7 @@ The scene supplies the 10 m wind and the total surface current (TSC). `model_rea
 | Time | If `time` has more than one value, the step given by the `time` key (`%Y-%m-%dT%H:%M`) is selected |
 | Rotation | Directions are rotated by `rot_angle`, or by the mean swath rotation for the `swath` reader |
 
-**SWAN** (`spec_model = SWAN`): `spec_file` is SWAN output read as NetCDF (`swan_as_nc = True`) or as SWAN ASCII via the optional `wavespectra` package (`swan_as_nc = False`). With `read_from_netcdf = True`, a pre-cropped NetCDF file in `swan_dir` is used instead, named `<spec_file stem>_x_<rmin>_<rmax>_y_<azmin>_<azmax>.nc` with bounds in km.
+**SWAN** (`spec_model = SWAN`): `spec_file` is SWAN output read as NetCDF (`swan_as_nc = True`, the default) or as SWAN ASCII via the optional `wavespectra` package (`swan_as_nc = False`). With `read_from_netcdf = True` (default `False`), a pre-cropped NetCDF file in `swan_dir` is used instead, named `<spec_file stem>_x_<rmin>_<rmax>_y_<azmin>_<azmax>.nc` with bounds in km.
 
 | Item | Expected |
 | --- | --- |
