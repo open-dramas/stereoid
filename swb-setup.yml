@@ -1,23 +1,38 @@
+# Conda environment for stereoid. Create it, install drama, then install
+# stereoid itself (its dependencies are listed in pyproject.toml):
+#   mamba env create -f swb-setup.yml
+#   mamba activate swb-june26
+#   pip install -e /path/to/drama
+#   pip install -e /path/to/stereoid
+# Everything stereoid needs is installed here from conda-forge, so pip only
+# adds drama and stereoid.
 name: swb-june26
 channels:
   - conda-forge
 channel_priority: strict
 dependencies:
   - python = 3.12
-  - dask
-  - gdal
-  - fiona
-  - shapely
-  - cartopy
-  - matplotlib = 3.10.5
-  - pandas
+  # stereoid core (pyproject.toml dependencies)
   - numpy
   - scipy
-  - jupyterlab
   - xarray
-  - geopandas
-  - rasterio
   - netcdf4
   - h5netcdf
-  - numba
+  - dask
+  - matplotlib = 3.10.5
+  - cartopy
+  - scikit-image
+  - psutil
+  - reportlab
+  - tqdm
+  # optional extras (pyproject.toml optional-dependencies)
+  - wavespectra
+  - gdal
+  - shapely
+  - mpmath
+  - h5py
+  - pandas
+  # notebooks
+  - jupyterlab
+  - geopandas
   - astropy
