@@ -14,10 +14,14 @@ Usage
 
 The first form writes the HTML manual next to this script: ``index.html``,
 one ``.html`` file per guide page, ``api/`` for the function reference, and
-``assets/``. The second writes GitLab wiki Markdown into a clone of the
-project wiki (``home.md``, the guide pages, ``API.md``, ``API/`` and
-``_sidebar.md``); commit and push that clone to publish. Pages under ``API/``
+``assets/``. The second writes GitHub wiki Markdown into a clone of the
+project wiki (``Home.md``, the guide pages, ``API.md``, ``API/`` and
+``_Sidebar.md``); commit and push that clone to publish. Pages under ``API/``
 are regenerated on each run; other wiki pages are left untouched.
+
+GitHub wiki page names are flat: a page is addressed by its file name alone,
+whatever folder it sits in. API pages are therefore named by their dotted
+path (``stereoid.cli.run_harmony_fwd``) and linked by that name.
 """
 
 import ast
@@ -997,19 +1001,20 @@ def write(path, text):
 
 
 # --------------------------------------------------------------------------
-# GitLab wiki output (Markdown)
+# GitHub wiki output (Markdown)
 # --------------------------------------------------------------------------
 
-# Wiki page names for the guide pages; GitLab shows hyphens as spaces.
+# Wiki page names for the guide pages; GitHub shows hyphens as spaces. Names
+# must be unique across the whole wiki, folders included.
 WIKI_GUIDE_NAMES = {
-    "index.md": "home",
+    "index.md": "Home",
     "running.md": "Running-Stereoid",
     "forward-model.md": "Forward-Model",
     "inversion.md": "Inversion",
     "configuration.md": "Configuration",
     "interfaces.md": "Interfaces",
-    "interfaces-forward-model.md": "Interfaces/Forward-Model",
-    "interfaces-inversion.md": "Interfaces/Inversion",
+    "interfaces-forward-model.md": "Interfaces-Forward-Model",
+    "interfaces-inversion.md": "Interfaces-Inversion",
     "function-reference.md": "Function-Reference",
 }
 WIKI_API = "API"
@@ -1026,17 +1031,22 @@ def default_repo_url():
 
 
 def wiki_page(sym):
-    """Wiki path of a symbol page, e.g. ``API/stereoid/cli/run_harmony_fwd``.
+    """Wiki page name of a symbol, e.g. ``stereoid.cli.run_harmony_fwd``.
 
     Constructors are documented on their class page.
     """
     if sym.kind == "method" and sym.name == "__init__":
         sym = sym.cls
-    return "/".join([WIKI_API] + sym.module.name.split(".") + sym.qualname.split("."))
+    return f"{sym.module.name}.{sym.qualname}"
 
 
 def wiki_module_page(modname):
-    return "/".join([WIKI_API] + modname.split("."))
+    return modname
+
+
+def wiki_api_file(wiki_dir, page):
+    """File of an API page; the ``API/`` folder only keeps the wiki tidy."""
+    return os.path.join(wiki_dir, WIKI_API, page + ".md")
 
 
 def md_escape(text):
@@ -1044,7 +1054,7 @@ def md_escape(text):
 
 
 def md_inline(text, linker):
-    """Docstring/guide text to GitLab Markdown, linking known code names."""
+    """Docstring/guide text to GitHub Markdown, linking known code names."""
     text = rst_to_md(text)
     out = []
     pos = 0
@@ -1105,7 +1115,7 @@ def make_wiki_linker(used):
 
     def linker(code):
         page = html_linker(code)
-        return "/" + wiki_page(by_page[page]) if page else None
+        return wiki_page(by_page[page]) if page else None
     return linker
 
 
@@ -1114,13 +1124,13 @@ def wiki_tags(sym):
 
 
 def wiki_link(sym, label=None):
-    return f"[`{label or sym.qualname}`](/{wiki_page(sym)})"
+    return f"[`{label or sym.qualname}`]({wiki_page(sym)})"
 
 
 def render_wiki_symbol(sym, used, linker, source_url):
     lineno = sym.node.lineno
     end = getattr(sym.node, "end_lineno", lineno)
-    crumbs = [f"[API](/{WIKI_API})", f"[{sym.module.name}](/{wiki_module_page(sym.module.name)})"]
+    crumbs = [f"[API]({WIKI_API})", f"[{sym.module.name}]({wiki_module_page(sym.module.name)})"]
     if sym.cls is not None and sym.cls.id in used:
         crumbs.append(wiki_link(sym.cls, sym.cls.name))
     out = [" / ".join(crumbs)]
@@ -1206,13 +1216,13 @@ def render_wiki_api_index(used, linker):
         out.append(f"- **{title}:** {n} entries, starting at {links}")
     for modname in sorted(by_mod):
         syms = sorted(by_mod[modname], key=lambda s: s.node.lineno)
-        out.append(f"## [{modname}](/{wiki_module_page(modname)})")
+        out.append(f"## [{modname}]({wiki_module_page(modname)})")
         out.append(_wiki_table(syms, linker))
     return "\n\n".join(out) + "\n"
 
 
 def render_wiki_module(modname, syms, linker, source_url, relpath):
-    out = [f"[API](/{WIKI_API}) / `{modname}`"]
+    out = [f"[API]({WIKI_API}) / `{modname}`"]
     if source_url:
         out.append(f"Source: [`{relpath}`]({source_url(relpath)})")
     out.append(_wiki_table(sorted(syms, key=lambda s: s.node.lineno), linker))
@@ -1222,7 +1232,7 @@ def render_wiki_module(modname, syms, linker, source_url, relpath):
 def make_wiki_guide_link_fixer(repo_url, ref):
     """Rewrite guide links for the wiki.
 
-    Guide pages map to wiki pages; other repository files map to their GitLab
+    Guide pages map to wiki pages; other repository files map to their GitHub
     view, or to the raw file when ``raw`` is set (for images).
     """
     def fix(href, raw=False):
@@ -1231,12 +1241,12 @@ def make_wiki_guide_link_fixer(repo_url, ref):
         path, _, frag = href.partition("#")
         frag = "#" + frag if frag else ""
         if path in WIKI_GUIDE_NAMES:
-            return f"/{WIKI_GUIDE_NAMES[path]}{frag}"
+            return f"{WIKI_GUIDE_NAMES[path]}{frag}"
         target = os.path.normpath(os.path.join(DOCS_DIR, path))
         rel = os.path.relpath(target, REPO_DIR)
         if repo_url and os.path.exists(target) and not rel.startswith(".."):
             kind = "tree" if os.path.isdir(target) else ("raw" if raw else "blob")
-            return f"{repo_url}/-/{kind}/{ref}/{rel.replace(os.sep, '/')}{frag}"
+            return f"{repo_url}/{kind}/{ref}/{rel.replace(os.sep, '/')}{frag}"
         return href
     return fix
 
@@ -1263,7 +1273,7 @@ def render_wiki_guide(md, linker, fix_link):
             return f"{bang}[{label}]({fix_link(href, raw=bool(bang))}{title})"
         out.append(pattern.sub(sub, line))
     text = "\n".join(out)
-    # GitLab shows the page name as the title, so drop a leading H1.
+    # GitHub shows the page name as the title, so drop a leading H1.
     return re.sub(r"\A# [^\n]*\n+", "", text)
 
 
@@ -1274,24 +1284,33 @@ def build_wiki(used, wiki_dir, repo_url, ref):
     def source_url(relpath, line=None):
         if not repo_url:
             return None
-        return f"{repo_url}/-/blob/{ref}/{relpath}" + (f"#L{line}" if line else "")
+        return f"{repo_url}/blob/{ref}/{relpath}" + (f"#L{line}" if line else "")
+
+    pages = [s for s in used.values() if not (s.kind == "method" and s.name == "__init__")]
+    by_mod = defaultdict(list)
+    for s in _wiki_listed(used):
+        by_mod[s.module.name].append(s)
+
+    # Page names are global in a GitHub wiki (and matched without regard to
+    # case), so a clash would silently send links to the wrong page.
+    names = ([wiki_page(s) for s in pages] + [wiki_module_page(m) for m in by_mod]
+             + [WIKI_API] + list(WIKI_GUIDE_NAMES.values()))
+    seen = {}
+    for name in names:
+        if name.lower() in seen:
+            raise SystemExit(f"Wiki page name clash: {seen[name.lower()]!r} and {name!r}")
+        seen[name.lower()] = name
 
     api_root = os.path.join(wiki_dir, WIKI_API)
     if os.path.isdir(api_root):
         shutil.rmtree(api_root)
 
-    n_pages = 0
-    by_mod = defaultdict(list)
-    for sym in used.values():
-        if sym.kind == "method" and sym.name == "__init__":
-            continue
-        write(os.path.join(wiki_dir, wiki_page(sym) + ".md"),
+    for sym in pages:
+        write(wiki_api_file(wiki_dir, wiki_page(sym)),
               render_wiki_symbol(sym, used, linker, source_url))
-        n_pages += 1
-    for s in _wiki_listed(used):
-        by_mod[s.module.name].append(s)
+    n_pages = len(pages)
     for modname, syms in by_mod.items():
-        write(os.path.join(wiki_dir, wiki_module_page(modname) + ".md"),
+        write(wiki_api_file(wiki_dir, wiki_module_page(modname)),
               render_wiki_module(modname, syms, linker, source_url, syms[0].module.relpath))
     write(os.path.join(wiki_dir, WIKI_API + ".md"), render_wiki_api_index(used, linker))
 
@@ -1306,15 +1325,15 @@ def build_wiki(used, wiki_dir, repo_url, ref):
                 f"- **{title}:** start at {wiki_link(used[roots[-1]], used[roots[-1]].name)} "
                 f"({sum(key in s.workflows for s in used.values())} documented functions)"
                 for key, title, roots in WORKFLOWS if roots[-1] in used
-            ) + f"\n- [All API pages](/{WIKI_API}), grouped by module\n"
+            ) + f"\n- [All API pages]({WIKI_API}), grouped by module\n"
         write(os.path.join(wiki_dir, name + ".md"), text.rstrip("\n") + "\n")
 
     sidebar = ["### Stereoid manual", ""]
-    sidebar += [f"{'  ' * level}- [{label}](/{WIKI_GUIDE_NAMES[md]})"
+    sidebar += [f"{'  ' * level}- [{label}]({WIKI_GUIDE_NAMES[md]})"
                 for md, label, level in GUIDE_PAGES if md in WIKI_GUIDE_NAMES]
-    sidebar += [f"- [API pages](/{WIKI_API})", "", "### Entry points", ""]
+    sidebar += [f"- [API pages]({WIKI_API})", "", "### Entry points", ""]
     sidebar += [f"- {wiki_link(used[r], used[r].name)}" for _, _, roots in WORKFLOWS for r in roots[-1:] if r in used]
-    write(os.path.join(wiki_dir, "_sidebar.md"), "\n".join(sidebar) + "\n")
+    write(os.path.join(wiki_dir, "_Sidebar.md"), "\n".join(sidebar) + "\n")
 
     print(f"Wrote {n_pages} API pages, {len(by_mod)} module pages and the guide to {wiki_dir}")
 
@@ -1323,7 +1342,7 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="Build the Stereoid user manual.")
     parser.add_argument("--wiki", metavar="DIR",
-                        help="write GitLab wiki Markdown into DIR (a clone of the project wiki) "
+                        help="write GitHub wiki Markdown into DIR (a clone of the project wiki) "
                              "instead of the HTML manual")
     parser.add_argument("--repo-url", default=default_repo_url(),
                         help="repository web URL used for source links (default: from pyproject.toml)")

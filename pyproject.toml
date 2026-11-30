@@ -42,8 +42,8 @@ carto = ["matplotlib", "cartopy"]
 spectra = ["wavespectra"]
 
 [project.urls]
-Repository = "https://gitlab.tudelft.nl/drama/stereoid.git"
-"Bug Tracker" = "https://gitlab.tudelft.nl/drama/stereoid/-/issues"
+Repository = "https://github.com/open-dramas/stereoid.git"
+"Bug Tracker" = "https://github.com/open-dramas/stereoid/issues"
 
 [project.scripts]
 harmulator_fwd = "stereoid.cli:run_harmony_fwd"

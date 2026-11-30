@@ -7,7 +7,7 @@ and analysis of the Harmony satellite mission, collectively called the Harmony S
 
 **Documentation:** the user manual, with guides for running the forward model
 and inversion, data interfaces, and a page for every function, is in the
-`project wiki <https://gitlab.tudelft.nl/drama/stereoid/-/wikis/home>`_.
+`project wiki <https://github.com/open-dramas/stereoid/wiki>`_.
 
 =======================================================
 Setting up your development environment to run stereoid
@@ -76,7 +76,7 @@ Running stereoid
 ================
 
 Browse the user manual in the
-`project wiki <https://gitlab.tudelft.nl/drama/stereoid/-/wikis/home>`_. It
+`project wiki <https://github.com/open-dramas/stereoid/wiki>`_. It
 covers setup, the forward model, inversion, configuration, data interfaces,
 and the function reference.
 
