@@ -6,19 +6,19 @@ build-backend = "setuptools.build_meta"
 name = "stereoid"
 version = "0.4"
 dependencies = [
-    "numba",
+    "drama",  # not on PyPI: install it from its own repository first
     "numpy",
     "scipy",
-    "numexpr",
-    "netcdf4",
     "xarray",
-    "drama",
-    "tqdm",
-    "reportlab",
-    "cartopy",
+    "netcdf4",
     "h5netcdf",
     "dask",
-    "matplotlib"
+    "matplotlib",
+    "cartopy",
+    "scikit-image",
+    "psutil",
+    "reportlab",
+    "tqdm",
 ]
 authors = [
   {name = "Paco Lopez Dekker", email = "F.LopezDekker@tudelft.nl"},
@@ -40,6 +40,11 @@ classifiers = [
 plot = ["matplotlib"]
 carto = ["matplotlib", "cartopy"]
 spectra = ["wavespectra"]
+# Modules outside the oceans forward model and inversion. land_ice also uses
+# rippl, and sar_performance uses sesame; neither is on PyPI.
+land-ice = ["gdal", "shapely", "mpmath"]
+sea-ice = ["h5py"]
+mission = ["pandas"]
 
 [project.urls]
 Repository = "https://github.com/open-dramas/stereoid.git"
