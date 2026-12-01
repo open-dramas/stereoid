@@ -132,6 +132,31 @@ def _magnitude_direction_rmse(true_u, true_v, est_u, est_v):
     dir_rmse = np.sqrt(np.nanmean(dir_err**2))
     return mag_rmse, dir_rmse
 
+def _side_by_side_tables(left_rows, right_rows):
+    """Two compact Parameter/Value tables placed next to each other, centred."""
+    compact_style = TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("LEADING", (0, 0), (-1, -1), 9.5),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+    ])
+    tables = [Table([["Parameter", "Value"]] + rows, style=compact_style)
+              for rows in (left_rows, right_rows)]
+    table = Table([tables], hAlign='CENTER', colWidths=[t.wrap(0, 0)[0] + 12 for t in tables])
+    table.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 6),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+        ('TOPPADDING', (0, 0), (-1, -1), 0),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+    ]))
+    return table
+
 def _density_heatmap(x, y, bins, rmse, ax=None, units='m/s'):
     """Plot y against x as a log-count 2D histogram with a small inset colorbar (bottom-right).
 
@@ -384,20 +409,12 @@ def write_report_inv(params_inv,params_fwd):
     print(f'{wind_label} magnitude RMSE: {wind_mag_rmse:.3f} m/s')
     print(f'{wind_label} direction RMSE: {wind_dir_rmse:.2f} deg')
 
-    data_table = [
-        ["Parameter", "Value"],
-        [f"Mean {wind_label} sim", f"{wind_mean_sim:.3f}"],
-        [f"Mean {wind_label} est", f"{wind_mean_est:.3f}"],
-        [f"{wind_label} RMSE", f"{wind_rmse:.3f}"],
-        [f"{wind_label} magnitude RMSE (m/s)", f"{wind_mag_rmse:.3f}"],
-        [f"{wind_label} direction RMSE (deg)", f"{wind_dir_rmse:.2f}"],
-    ]
-    table = Table(data_table)
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-    ]))
+    table = _side_by_side_tables(
+        [[f"Mean {wind_label} sim (m/s)", f"{wind_mean_sim:.3f}"],
+         [f"Mean {wind_label} est (m/s)", f"{wind_mean_est:.3f}"]],
+        [[f"{wind_label} RMSE (m/s)", f"{wind_rmse:.3f}"],
+         [f"{wind_label} magnitude RMSE (m/s)", f"{wind_mag_rmse:.3f}"],
+         [f"{wind_label} direction RMSE (deg)", f"{wind_dir_rmse:.2f}"]])
     elements.append(Spacer(1, 5))
     elements.append(table)
 
@@ -489,18 +506,10 @@ def write_report_inv(params_inv,params_fwd):
     print(f'Mean TSC est:   {tsc_mean_est:.3f} m/s')
     print(f'TSC RMSE:       {tsc_rmse:.3f} m/s')
 
-    data_table = [
-        ["Parameter", "Value"],
-        ["Mean TSC sim", f"{tsc_mean_sim:.3f}"],
-        ["Mean TSC est", f"{tsc_mean_est:.3f}"],
-        ["TSC RMSE", f"{tsc_rmse:.3f}"],
-    ]
-    table = Table(data_table)
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-    ]))
+    table = _side_by_side_tables(
+        [["Mean TSC sim (m/s)", f"{tsc_mean_sim:.3f}"],
+         ["Mean TSC est (m/s)", f"{tsc_mean_est:.3f}"]],
+        [["TSC RMSE (m/s)", f"{tsc_rmse:.3f}"]])
     elements.append(Spacer(1, 5))
     elements.append(table)
     
