@@ -59,7 +59,7 @@ for ax, sat in zip(axes, ['HA','HB']):
     ds_sat = ds.sel(sat=sat)
 
     # HH/VV Doppler ratio
-    ratio = (ds_sat["dop_bragg_hh_me"]/ds_sat["dop_bragg_vv_me"])
+    ratio = (ds_sat["dop_vel_bragg_hh_me"]/ds_sat["dop_vel_bragg_vv_me"])
 
     # Flatten point dimension
     ratio = ratio.data

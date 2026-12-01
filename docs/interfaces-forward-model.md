@@ -105,9 +105,8 @@ L1b holds backscatter, Doppler and channel covariance on the `l1_resolution` gri
 
 | File | Selected by | Folder |
 | --- | --- | --- |
-| `NRCS_<pattern>.nc` | `NRCS` | `L1b/` (noisy), `intermediate/` with prefix `nonoise_` (noise-free) |
+| `COV_<pattern>.nc` | `COV` | `L1b/` (noisy), `intermediate/` with prefix `nonoise_` (noise-free) |
 | `GDC_<pattern>.nc` | `GDC` | same |
-| `COV_<pattern>.nc` | `COV` | same |
 | `intermediate_vars_nonoise_<pattern>.nc` | `save_intermediate_vars = True` | `intermediate/` |
 
 The noise-free products are always written. The noisy ones are written to `L1b/` only when `noise = True`; the inversion reads from `L1b/`, so it needs a run with noise enabled.
@@ -118,14 +117,15 @@ The noise-free products are always written. The noisy ones are written to `L1b/`
 
 | Variable | Dims | File | Description |
 | --- | --- | --- | --- |
-| `nrcs` | `(az, grg, sat, pol)` | NRCS, COV | Normalized radar cross section, linear |
-| `std_nrcs` | `(az, grg, sat, pol)` | NRCS, COV | Standard deviation of the NRCS noise (noisy products) |
+| `nrcs` | `(az, grg, sat, pol)` | COV | Normalized radar cross section, linear |
+| `std_nrcs` | `(az, grg, sat, pol)` | COV | Standard deviation of the NRCS noise (noisy products) |
 | `dop` | `(az, grg, sat, pol)` | GDC | Total geophysical Doppler, Hz: `wave_dop + tsc_dop`, plus instrument noise and the clock-synchronization error in noisy products |
 | `wave_dop` | `(az, grg, sat, pol)` | GDC | Doppler from wave motion only, Hz |
 | `tsc_dop` | `(az, grg, sat)` | GDC | Doppler from the surface current, Hz (zero when `add_current_Doppler = False`) |
 | `xdop` | `(az, grg, sat)` | GDC | Doppler of the `m`–`M` cross-channel correlation, Hz: `wave_xdop + tsc_dop`, plus noise in noisy products. Phase relative to the channel covariance |
 | `wave_xdop` | `(az, grg, sat)` | GDC | `xdop` from wave motion only, Hz |
 | `std_dop` | `(az, grg, sat, pol)` | GDC | Standard deviation of the Doppler noise (noisy products) |
+| `xdop_std` | `(az, grg, sat)` | GDC | Standard deviation of the `xdop` noise (noisy products) |
 | `cov_r`, `cov_i` | `(az, grg, sat)` | COV | Real and imaginary parts of the `m`–`M` channel covariance, linear |
 | `std_cov` | `(az, grg, sat)` | COV | Standard deviation of the covariance noise (noisy products) |
 | `q` | `(az, grg)` | all | Wave-breaking fraction |
@@ -133,7 +133,7 @@ The noise-free products are always written. The noisy ones are written to `L1b/`
 
 The intermediate dataset additionally holds the scattering components that make up `nrcs` and `dop`:
 - `nrcs_bragg`, `nrcs_wb`, and the cross-pol terms `nrcs_wb_cross` and `nrcs_bragg_cross`;
-- the monostatic-equivalent `*_me` terms for Bragg, specular, wave-breaking and cross-pol Bragg scattering, for NRCS and Doppler (`dop_*_me`);
+- the monostatic-equivalent `*_me` terms for Bragg, specular, wave-breaking and cross-pol Bragg scattering, for NRCS (`nrcs_*_me`) and Doppler velocity (`dop_vel_*_me`, m/s, each term on its own, not NRCS weighted; Bragg as `dop_vel_bragg_vv_me` and `dop_vel_bragg_hh_me`);
 - `k_p` (peak wavenumber) and `Hs` (significant wave height, m).
 
 If a matching `intermediate_vars_nonoise_*` file exists, a later run reuses it instead of recomputing L1b. Likewise, L1c is not recomputed when all requested L1c files exist.

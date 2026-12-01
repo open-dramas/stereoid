@@ -380,33 +380,9 @@ def save_l1b(l1b, par, noise):
         l1b = l1b.set_coords('phi_s')
        
     # -- Prepare datasets
-    # NRCS dataset
-    if 'NRCS' in l1_variables:
-        vars_to_keep = ["nrcs", "std_nrcs", "q", "fetch"]
-        list_to_keep = [v for v in vars_to_keep if v in l1b]
-        nrcs_out = l1b[list_to_keep]
-        encoding = {
-            v: {"dtype": "float32", "zlib": True, "complevel": 6}
-            for v in list_to_keep
-            }
-        nrcs_out.attrs = dict(
-            dau=dau,
-            spec_run=spec_run,
-            spec_samp=spec_samp,
-            txpol=txpol,
-            swell=swell,
-            spec_type_l1b=spec_type_l1b,
-            spec_type_l1c=spec_type_l1c,
-            run_name=run_name,
-            scenario=scenario,
-            created_time=created_time,
-            description=description,
-            noise=noise)
-        nrcs_out.to_netcdf(os.path.join(l1b_path,f'NRCS_{pattern}.nc'),encoding=encoding,engine='h5netcdf')
-    
     # Dop dataset
     if 'GDC' in l1_variables:        
-        vars_to_keep = ["dop", "xdop","std_dop", "wave_dop", "wave_xdop", "tsc_dop", "q", "fetch"]
+        vars_to_keep = ["dop", "xdop", "std_dop", "xdop_std", "wave_dop", "wave_xdop", "tsc_dop", "q", "fetch"]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         dop_out = l1b[list_to_keep]
         encoding = {
@@ -428,7 +404,7 @@ def save_l1b(l1b, par, noise):
             noise=noise)
         dop_out.to_netcdf(os.path.join(l1b_path,f'GDC_{pattern}.nc'),encoding=encoding,engine='h5netcdf')
     
-    # COV dataset
+    # COV dataset (also holds the NRCS; there is no separate NRCS file)
     if 'COV' in l1_variables:        
         vars_to_keep = ["nrcs", "std_nrcs", "cov_r", "cov_i", "std_cov", "q", "fetch"]
         list_to_keep = [v for v in vars_to_keep if v in l1b]

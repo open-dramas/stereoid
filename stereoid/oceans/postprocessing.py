@@ -163,7 +163,7 @@ def write_report_inv(params_inv,params_fwd):
     int_path        = os.path.join(run_dir,'intermediate',int_file)
     
     # Level 1
-    nrcs_file       = f'NRCS_{pattern}.nc'
+    nrcs_file       = f'COV_{pattern}.nc'
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
@@ -1134,8 +1134,7 @@ def write_report_fwd(params_fwd):
     int_path        = os.path.join(run_dir,'intermediate',int_file)
     
     # Level 1
-    # nrcs_file       = f'NRCS_nonoise_{pattern}.nc'
-    nrcs_file       = f'NRCS_{pattern}.nc'
+    nrcs_file       = f'COV_{pattern}.nc'
     dop_file        = f'GDC_{pattern}.nc'
     imacs_file      = f'MACS_{pattern}.nc'
     cutoff_file     = f'cut_off_{pattern}.nc'
@@ -1313,7 +1312,7 @@ def write_report_fwd(params_fwd):
     elements.append(PageBreak())
     elements.append(Paragraph("L1 data", styles['Heading1']))
     
-    if 'NRCS' in getattr(params_fwd,'l1_variables'):
+    if 'COV' in getattr(params_fwd,'l1_variables'):
         elements.append(Paragraph("NRCS", styles['Heading2']))
     
         nrcs_path   = os.path.join(run_dir,'L1b',nrcs_file)
@@ -1360,7 +1359,7 @@ def write_report_fwd(params_fwd):
         int_data    = xr.open_dataset(int_path)
     
         # Bragg scattering
-        braggS1     = gplt.geoplot(int_data, "nrcs_bragg_me", cmap='gray', sat='S1', pol='M', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "S1 (VV)"],cblabelcolor='black')
+        braggS1     = gplt.geoplot(int_data, "nrcs_bragg_me", cmap='gray', sat='S1', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "S1 (VV)"],cblabelcolor='black')
         braggHA     = gplt.geoplot(int_data, "nrcs_bragg", cmap='gray', sat='HA', pol='M', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HA (VM)"],cblabelcolor='black')
         braggHB     = gplt.geoplot(int_data, "nrcs_bragg", cmap='gray', sat='HB', pol='M', ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=["NRCS Bragg (dB)", "HB (VM)"],cblabelcolor='black')
         
