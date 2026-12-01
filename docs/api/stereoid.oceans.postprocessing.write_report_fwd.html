@@ -91,8 +91,7 @@
     int_path        = os.path.join(run_dir,&#x27;intermediate&#x27;,int_file)
     
     # Level 1
-    # nrcs_file       = f&#x27;NRCS_nonoise_{pattern}.nc&#x27;
-    nrcs_file       = f&#x27;NRCS_{pattern}.nc&#x27;
+    nrcs_file       = f&#x27;COV_{pattern}.nc&#x27;
     dop_file        = f&#x27;GDC_{pattern}.nc&#x27;
     imacs_file      = f&#x27;MACS_{pattern}.nc&#x27;
     cutoff_file     = f&#x27;cut_off_{pattern}.nc&#x27;
@@ -270,7 +269,7 @@
     elements.append(PageBreak())
     elements.append(Paragraph(&quot;L1 data&quot;, styles[&#x27;Heading1&#x27;]))
     
-    if &#x27;NRCS&#x27; in getattr(params_fwd,&#x27;l1_variables&#x27;):
+    if &#x27;COV&#x27; in getattr(params_fwd,&#x27;l1_variables&#x27;):
         elements.append(Paragraph(&quot;NRCS&quot;, styles[&#x27;Heading2&#x27;]))
     
         nrcs_path   = os.path.join(run_dir,&#x27;L1b&#x27;,nrcs_file)
@@ -317,7 +316,7 @@
         int_data    = xr.open_dataset(int_path)
     
         # Bragg scattering
-        braggS1     = gplt.geoplot(int_data, &quot;nrcs_bragg_me&quot;, cmap=&#x27;gray&#x27;, sat=&#x27;S1&#x27;, pol=&#x27;M&#x27;, ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=[&quot;NRCS Bragg (dB)&quot;, &quot;S1 (VV)&quot;],cblabelcolor=&#x27;black&#x27;)
+        braggS1     = gplt.geoplot(int_data, &quot;nrcs_bragg_me&quot;, cmap=&#x27;gray&#x27;, sat=&#x27;S1&#x27;, ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=[&quot;NRCS Bragg (dB)&quot;, &quot;S1 (VV)&quot;],cblabelcolor=&#x27;black&#x27;)
         braggHA     = gplt.geoplot(int_data, &quot;nrcs_bragg&quot;, cmap=&#x27;gray&#x27;, sat=&#x27;HA&#x27;, pol=&#x27;M&#x27;, ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=[&quot;NRCS Bragg (dB)&quot;, &quot;HA (VM)&quot;],cblabelcolor=&#x27;black&#x27;)
         braggHB     = gplt.geoplot(int_data, &quot;nrcs_bragg&quot;, cmap=&#x27;gray&#x27;, sat=&#x27;HB&#x27;, pol=&#x27;M&#x27;, ascending=ascending, vmin=-25, vmax=-10, figsize=figsize, db=True, txt=[&quot;NRCS Bragg (dB)&quot;, &quot;HB (VM)&quot;],cblabelcolor=&#x27;black&#x27;)
         

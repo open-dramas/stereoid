@@ -76,11 +76,8 @@
     l1c_dir     = os.path.join(run_dir,&#x27;L1c&#x27;)
     contents    = os.listdir(l1b_dir)
 
-    # -- NRCS/COV
-    if getattr(par,&#x27;pol&#x27;) == &#x27;dual&#x27;:
-        idx     = next(i for i, s in enumerate(contents) if s.startswith(&#x27;COV&#x27;))
-    else:
-        idx     = next(i for i, s in enumerate(contents) if s.startswith(&#x27;NRCS&#x27;))
+    # -- NRCS/COV (the COV file holds the NRCS)
+    idx         = next(i for i, s in enumerate(contents) if s.startswith(&#x27;COV&#x27;))
     nrcs_file   = contents[idx]
     l1          = xr.merge([l1,xr.open_dataset(os.path.join(l1b_dir,nrcs_file))],compat=&#x27;override&#x27;,combine_attrs=&#x27;override&#x27;)
     shape_l1b   = [l1.sizes[&#x27;az&#x27;],l1.sizes[&#x27;grg&#x27;]]

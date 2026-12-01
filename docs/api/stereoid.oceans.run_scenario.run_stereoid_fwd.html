@@ -111,7 +111,7 @@
         sizer       = getattr(par,&#x27;sizer&#x27;)
         rot_angle   = getattr(par,&#x27;rot_angle&#x27;)
         
-        if getattr(par,&#x27;read_from_netcdf&#x27;):
+        if getattr(par,&#x27;read_from_netcdf&#x27;,False):
             swan_nc_file = scene_tools.construct_swan_filepath(getattr(par,&#x27;spec_file&#x27;), getattr(par,&#x27;swan_dir&#x27;), sizeaz, sizer)
             print(f&quot;Read SWAN spectra from netCDF file at {swan_nc_file}&quot;)
             ws = xr.open_dataset(swan_nc_file)
@@ -120,7 +120,7 @@
             plt.imshow(ws.efth.isel(station=1,time=0).values)
         else:
             print(f&quot;Read SWAN spectra from {getattr(par,&#x27;spec_file&#x27;)}&quot;)
-            ws = scene_tools.read_swan_spectra(getattr(par,&#x27;spec_file&#x27;), sizeaz, sizer,getattr(par,&#x27;swan_as_nc&#x27;), rot_angle)
+            ws = scene_tools.read_swan_spectra(getattr(par,&#x27;spec_file&#x27;), sizeaz, sizer,getattr(par,&#x27;swan_as_nc&#x27;,True), rot_angle)
             ind = np.isnan(ws[&#x27;efth&#x27;][0, :, 0, 0].values)
             ws[&#x27;efth&#x27;][0, ind, :, :] = ws[&#x27;efth&#x27;][0, 0, :, :]
             # find the index of the first element that is not nan
@@ -177,7 +177,7 @@
     wn = spec_tools.wave_number_grids_polar(lambda_min, lambda_max, n_k)
     
     # -- Bistatic backscatter, covariances and Doppler
-    if any(item in getattr(par,&#x27;l1_variables&#x27;) for item in (&quot;COV&quot;, &quot;NRCS&quot;, &quot;GDC&quot;)): 
+    if any(item in getattr(par,&#x27;l1_variables&#x27;) for item in (&quot;COV&quot;, &quot;GDC&quot;)): 
         
         # Check if a result already exists
         run_dir  = getattr(par,&#x27;run_dir&#x27;)

@@ -23,8 +23,8 @@
 <p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.forward_models.wrappers">stereoid.oceans.forward_models.wrappers</a></p>
 <h1><span class="kind">function</span> make_grids_mono</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
-<pre class="signature"><code>def make_grids_mono(shape: np.ndarray, list_key: Optional[list] = LIST_MONO)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/wrappers.py#L18"><code>stereoid/oceans/forward_models/wrappers.py</code></a>, line 18</p>
+<pre class="signature"><code>def make_grids_mono(shape: np.ndarray, list_key: Optional[list] = LIST_MONO, dop_list_key: Optional[list] = LIST_MONO_DOP)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/wrappers.py#L19"><code>stereoid/oceans/forward_models/wrappers.py</code></a>, line 19</p>
 <section class="docstring">
 <p>Allocate monostatic backscatter and Doppler component grids.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -32,7 +32,9 @@
 <dt><span class="pname">shape</span> <span class="type">sequence[int]</span></dt>
 <dd><p>Scene dimensions for each output grid.</p></dd>
 <dt><span class="pname">list_key</span> <span class="type">list[str], optional</span></dt>
-<dd><p>Component names to allocate; defaults to <code>LIST_MONO</code>.</p></dd>
+<dd><p>Backscatter component names to allocate; defaults to <code>LIST_MONO</code>.</p></dd>
+<dt><span class="pname">dop_list_key</span> <span class="type">list[str], optional</span></dt>
+<dd><p>Doppler component names to allocate; defaults to <code>LIST_MONO_DOP</code>.</p></dd>
 </dl>
 <h3 class="doc-section">Returns</h3>
 <dl class="fields">
@@ -46,7 +48,7 @@
 <ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>backscatter_doppler</code></a> → <a href="stereoid.oceans.forward_models.wrappers.make_grids_mono.html"><code>make_grids_mono</code></a></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler.html"><code>stereoid.oceans.forward_models.backscatter_doppler_tools.backscatter_doppler</code></a><span class="sum">Simulate polarimetric bistatic backscatter, covariance, and Doppler.</span></li></ul>
-<details class="source"><summary>Show source</summary><pre><code>def make_grids_mono(shape:np.ndarray, list_key: Optional[list]=LIST_MONO):
+<details class="source"><summary>Show source</summary><pre><code>def make_grids_mono(shape:np.ndarray, list_key: Optional[list]=LIST_MONO, dop_list_key: Optional[list]=LIST_MONO_DOP):
     &quot;&quot;&quot;Allocate monostatic backscatter and Doppler component grids.
 
     Parameters
@@ -54,7 +56,9 @@
     shape : sequence[int]
         Scene dimensions for each output grid.
     list_key : list[str], optional
-        Component names to allocate; defaults to ``LIST_MONO``.
+        Backscatter component names to allocate; defaults to ``LIST_MONO``.
+    dop_list_key : list[str], optional
+        Doppler component names to allocate; defaults to ``LIST_MONO_DOP``.
 
     Returns
     -------
@@ -68,8 +72,9 @@
     d_grd = {}
     # monostatic (completely unnecessary, but okay)
     for key in list_key:
-        d_grd[key] = np.zeros(shape)
         s_grd[key] = np.zeros(shape)
+    for key in dop_list_key:
+        d_grd[key] = np.zeros(shape)
     q = np.zeros(shape)  # fraction of surface covered by breakers
     return s_grd, d_grd, q</code></pre></details>
 </main>

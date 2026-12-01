@@ -21,8 +21,7 @@ The inversion works on a forward-model run directory, `<fwd_model_dir>/<run_name
 
 | Folder | Prefix | Used for | Needed when |
 | --- | --- | --- | --- |
-| `L1b/` | `NRCS` | `nrcs` | `pol = M` or `m` |
-| `L1b/` | `COV` | `nrcs`, `cov_r`, `cov_i` | `pol = dual` |
+| `L1b/` | `COV` | `nrcs`; `cov_r`, `cov_i` with `pol = dual` | always |
 | `L1b/` | `GDC` | `dop` | always |
 | `L1c/` | `cut_off` | `cutoff` (or `cut_off`) | always |
 | `L1c/` | `MACS` | `rmacs`, `imacs` (or a compound `macs` with fields `r`/`i`) | always |

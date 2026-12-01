@@ -112,33 +112,9 @@
         l1b = l1b.set_coords(&#x27;phi_s&#x27;)
        
     # -- Prepare datasets
-    # NRCS dataset
-    if &#x27;NRCS&#x27; in l1_variables:
-        vars_to_keep = [&quot;nrcs&quot;, &quot;std_nrcs&quot;, &quot;q&quot;, &quot;fetch&quot;]
-        list_to_keep = [v for v in vars_to_keep if v in l1b]
-        nrcs_out = l1b[list_to_keep]
-        encoding = {
-            v: {&quot;dtype&quot;: &quot;float32&quot;, &quot;zlib&quot;: True, &quot;complevel&quot;: 6}
-            for v in list_to_keep
-            }
-        nrcs_out.attrs = dict(
-            dau=dau,
-            spec_run=spec_run,
-            spec_samp=spec_samp,
-            txpol=txpol,
-            swell=swell,
-            spec_type_l1b=spec_type_l1b,
-            spec_type_l1c=spec_type_l1c,
-            run_name=run_name,
-            scenario=scenario,
-            created_time=created_time,
-            description=description,
-            noise=noise)
-        nrcs_out.to_netcdf(os.path.join(l1b_path,f&#x27;NRCS_{pattern}.nc&#x27;),encoding=encoding,engine=&#x27;h5netcdf&#x27;)
-    
     # Dop dataset
     if &#x27;GDC&#x27; in l1_variables:        
-        vars_to_keep = [&quot;dop&quot;, &quot;xdop&quot;,&quot;std_dop&quot;, &quot;wave_dop&quot;, &quot;wave_xdop&quot;, &quot;tsc_dop&quot;, &quot;q&quot;, &quot;fetch&quot;]
+        vars_to_keep = [&quot;dop&quot;, &quot;xdop&quot;, &quot;std_dop&quot;, &quot;xdop_std&quot;, &quot;wave_dop&quot;, &quot;wave_xdop&quot;, &quot;tsc_dop&quot;, &quot;q&quot;, &quot;fetch&quot;]
         list_to_keep = [v for v in vars_to_keep if v in l1b]
         dop_out = l1b[list_to_keep]
         encoding = {
@@ -160,7 +136,7 @@
             noise=noise)
         dop_out.to_netcdf(os.path.join(l1b_path,f&#x27;GDC_{pattern}.nc&#x27;),encoding=encoding,engine=&#x27;h5netcdf&#x27;)
     
-    # COV dataset
+    # COV dataset (also holds the NRCS; there is no separate NRCS file)
     if &#x27;COV&#x27; in l1_variables:        
         vars_to_keep = [&quot;nrcs&quot;, &quot;std_nrcs&quot;, &quot;cov_r&quot;, &quot;cov_i&quot;, &quot;std_cov&quot;, &quot;q&quot;, &quot;fetch&quot;]
         list_to_keep = [v for v in vars_to_keep if v in l1b]

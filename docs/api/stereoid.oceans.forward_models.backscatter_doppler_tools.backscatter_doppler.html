@@ -126,12 +126,12 @@
     dopd  = {&quot;S1&quot;: {}, &quot;HA&quot;: {}, &quot;HB&quot;: {}}
     geom  = {&quot;S1&quot;: {}, &quot;HA&quot;: {}, &quot;HB&quot;: {}}
     covd  = {
-        &quot;S1&quot;: np.full(SHP, np.nan + 1j*np.nan, dtype=complex),
+        &quot;S1&quot;: np.zeros(SHP, dtype=complex),     # S1 has no M-m covariance
         &quot;HA&quot;: np.full(SHP, np.nan + 1j*np.nan, dtype=complex),
         &quot;HB&quot;: np.full(SHP, np.nan + 1j*np.nan, dtype=complex),
     }
     xdop = {
-        &quot;S1&quot;: np.full(SHP, np.nan),
+        &quot;S1&quot;: np.zeros(SHP),                    # S1 has no cross-pol Doppler
         &quot;HA&quot;: np.full(SHP, np.nan),
         &quot;HB&quot;: np.full(SHP, np.nan),
     }
@@ -285,6 +285,7 @@
             
             for key in nrcs_mono.keys():
                 nrcs_mono[key][i, j] = ij_smono[key]
+            for key in dop_mono.keys():
                 dop_mono[key][i, j] = ij_dmono[key]
             q[i, j] = qij
 
@@ -489,18 +490,26 @@
     dop_cp_s1   = -(nrcs_mono[&quot;wave_breaking_cross&quot;] * q * dop_mono[&quot;wave_breaking_cross&quot;] +
                     nrcs_mono[&quot;Bragg_cross&quot;] * (1 - q) * dop_mono[&quot;Bragg_cross&quot;]) / nrcs_cp_s1 \
                   * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+    # Co-pol: specular, Bragg (of the transmit polarization) and wave breaking,
+    # with the Doppler weighted by their NRCS
+    dop_br_s1   = dop_mono[&quot;Bragg_vv&quot;] if txpol.upper() == &quot;V&quot; else dop_mono[&quot;Bragg_hh&quot;]
+    nrcs_co_s1  = (nrcs_mono[&quot;Bragg&quot;] + nrcs_mono[&quot;specular&quot;]) * (1 - q) + nrcs_mono[&quot;wave_breaking&quot;] * q
+    dop_co_s1   = -(nrcs_mono[&quot;specular&quot;] * (1 - q) * dop_mono[&quot;specular&quot;] +
+                    nrcs_mono[&quot;Bragg&quot;] * (1 - q) * dop_br_s1 +
+                    nrcs_mono[&quot;wave_breaking&quot;] * q * dop_mono[&quot;wave_breaking&quot;]) / nrcs_co_s1 \
+                  * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
     if txpol == &quot;V&quot; or txpol == &quot;v&quot;:
         nrcsd[&quot;S1&quot;][&quot;H&quot;]    = nrcs_cp_s1
-        nrcsd[&quot;S1&quot;][&quot;V&quot;]    = (nrcs_mono[&quot;Bragg&quot;] + nrcs_mono[&quot;specular&quot;]) * (1 - q) + nrcs_mono[&quot;wave_breaking&quot;] * q
+        nrcsd[&quot;S1&quot;][&quot;V&quot;]    = nrcs_co_s1
         dopd[&quot;S1&quot;][&quot;H&quot;]     = dop_cp_s1
-        dopd[&quot;S1&quot;][&quot;V&quot;]     = ((-dop_mono[&quot;Bragg&quot;] - dop_mono[&quot;specular&quot;]) - dop_mono[&quot;wave_breaking&quot;])* k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+        dopd[&quot;S1&quot;][&quot;V&quot;]     = dop_co_s1
 
     else:
         print(&#x27;Warning! For now only use V transmission!&#x27;)
         nrcsd[&quot;S1&quot;][&quot;V&quot;]    = nrcs_cp_s1
-        nrcsd[&quot;S1&quot;][&quot;H&quot;]    = (nrcs_mono[&quot;Bragg&quot;] + nrcs_mono[&quot;specular&quot;]) * (1 - q) + nrcs_mono[&quot;wave_breaking&quot;] * q
+        nrcsd[&quot;S1&quot;][&quot;H&quot;]    = nrcs_co_s1
         dopd[&quot;S1&quot;][&quot;V&quot;]     = dop_cp_s1
-        dopd[&quot;S1&quot;][&quot;H&quot;]     = ((-dop_mono[&quot;Bragg&quot;] - dop_mono[&quot;specular&quot;]) - dop_mono[&quot;wave_breaking&quot;]) * k0 / np.pi * np.sin(obs_geo_concordia._inc_m)
+        dopd[&quot;S1&quot;][&quot;H&quot;]     = dop_co_s1
     
     # Define the output dataset
     incidence = np.stack((
@@ -559,7 +568,7 @@
         data_vars={
             &#x27;nrcs&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0], SHP[1], 3, 2))),
             &#x27;nrcs_bragg&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0], SHP[1], 3, 2))),
-            &#x27;nrcs_bragg_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0], SHP[1], 3, 2))),
+            &#x27;nrcs_bragg_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;nrcs_specular_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;nrcs_wb&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0],SHP[1], 3, 2))),
             &#x27;nrcs_wb_cross&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0],SHP[1], 3, 2))),
@@ -570,13 +579,12 @@
             &#x27;dop&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0],SHP[1], 3, 2))),
             &#x27;xdop&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;wave_dop&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), np.zeros((SHP[0],SHP[1], 3, 2))),
-            &#x27;dop_bragg_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
-            &#x27;dop_bragg_vv_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
-            &#x27;dop_bragg_hh_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
-            &#x27;dop_specular_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
-            &#x27;dop_wb_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
-            &#x27;dop_wb_cross_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
-            &#x27;dop_bragg_cross_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
+            &#x27;dop_vel_bragg_vv_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
+            &#x27;dop_vel_bragg_hh_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
+            &#x27;dop_vel_specular_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
+            &#x27;dop_vel_wb_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
+            &#x27;dop_vel_wb_cross_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
+            &#x27;dop_vel_bragg_cross_me&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;cov_r&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;cov_i&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;), np.zeros((SHP[0],SHP[1], 3))),
             &#x27;q&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;), np.zeros((SHP[0],SHP[1]))),
@@ -599,95 +607,100 @@
     )
     
     # Bistatic NRCS    
-    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcsd[&quot;S1&quot;][&quot;V&quot;]
-    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcsd[&quot;S1&quot;][&quot;H&quot;]
-    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcsd[&quot;HA&quot;][polbase[1]]
-    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcsd[&quot;HA&quot;][polbase[0]]
-    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcsd[&quot;HB&quot;][polbase[1]]
-    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcsd[&quot;HB&quot;][polbase[0]]
+    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]             = nrcsd[&quot;S1&quot;][&quot;V&quot;]                  # VV
+    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]             = nrcsd[&quot;S1&quot;][&quot;H&quot;]                  # VH
+    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]             = nrcsd[&quot;HA&quot;][polbase[1]]           # VM
+    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]             = nrcsd[&quot;HA&quot;][polbase[0]]           # Vm
+    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]             = nrcsd[&quot;HB&quot;][polbase[1]]           # VM
+    l1b_out[&#x27;nrcs&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]             = nrcsd[&quot;HB&quot;][polbase[0]]           # Vm
     
     # COV
-    l1b_out[&#x27;cov_r&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = np.real(covd[&quot;S1&quot;])
-    l1b_out[&#x27;cov_i&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = np.imag(covd[&quot;S1&quot;])
-    l1b_out[&#x27;cov_r&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = np.real(covd[&quot;HA&quot;])
-    l1b_out[&#x27;cov_i&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = np.imag(covd[&quot;HA&quot;])
-    l1b_out[&#x27;cov_r&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = np.real(covd[&quot;HB&quot;])
-    l1b_out[&#x27;cov_i&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = np.imag(covd[&quot;HB&quot;])
+    l1b_out[&#x27;cov_r&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]                      = np.real(covd[&quot;S1&quot;])
+    l1b_out[&#x27;cov_i&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]                      = np.imag(covd[&quot;S1&quot;])
+    l1b_out[&#x27;cov_r&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]                      = np.real(covd[&quot;HA&quot;])
+    l1b_out[&#x27;cov_i&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]                      = np.imag(covd[&quot;HA&quot;])
+    l1b_out[&#x27;cov_r&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]                      = np.real(covd[&quot;HB&quot;])
+    l1b_out[&#x27;cov_i&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]                      = np.imag(covd[&quot;HB&quot;])
     
     # Bistatic NRCS components
+    # Note: bistatic companion quantities already have &#x27;q&#x27; applied
     # Quantities not specifically set here default to zero
-    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_mono[&quot;Bragg&quot;]*(1-q)
-    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_bragg_VM_a
-    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_bragg_VM_b
-    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_bragg_Vm_a
-    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_bragg_Vm_b
-    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_mono[&quot;wave_breaking&quot;]*q
-    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_wb_VM_a
-    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_wb_VM_b
-    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_mono[&quot;wave_breaking_cross&quot;]*q
-    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_wb_Vm_a
-    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_wb_Vm_b
-    l1b_out[&#x27;nrcs_wb_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_mono[&quot;wave_breaking_cross&quot;]*q
-    l1b_out[&#x27;nrcs_wb_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_wbc_Vm_a
-    l1b_out[&#x27;nrcs_wb_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_wbc_Vm_b
-    l1b_out[&#x27;nrcs_bragg_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_mono[&quot;Bragg_cross&quot;]*(1-q)
-    l1b_out[&#x27;nrcs_bragg_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_brc_Vm_a
-    l1b_out[&#x27;nrcs_bragg_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_brc_Vm_b
+    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]       = nrcs_mono[&quot;Bragg&quot;]*(1-q)           # VV
+    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]       = nrcs_bragg_VM_a                    # VV term in VM
+    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]       = nrcs_bragg_VM_b                    # VV term in VM
+    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]       = nrcs_mono[&quot;Bragg_cross&quot;]*(1-q)     # VH 
+    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]       = nrcs_bragg_Vm_a                    # VV term in Vm
+    l1b_out[&#x27;nrcs_bragg&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]       = nrcs_bragg_Vm_b                    # VV term in Vm
+    l1b_out[&#x27;nrcs_bragg_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_mono[&quot;Bragg_cross&quot;]*(1-q)     # VH (duplicate)
+    l1b_out[&#x27;nrcs_bragg_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_brc_Vm_a                      # VH term in Vm
+    l1b_out[&#x27;nrcs_bragg_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = nrcs_brc_Vm_b                      # VH term in Vm
+    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]          = nrcs_mono[&quot;wave_breaking&quot;]*q       # VV
+    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]          = nrcs_wb_VM_a                       # VV term in VM
+    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]          = nrcs_wb_VM_b                       # VV term in VM
+    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]          = nrcs_mono[&quot;wave_breaking_cross&quot;]*q # VH
+    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]          = nrcs_wb_Vm_a                       # VV term in Vm
+    l1b_out[&#x27;nrcs_wb&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]          = nrcs_wb_Vm_b                       # VV term in Vm
+    l1b_out[&#x27;nrcs_wb_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]    = nrcs_mono[&quot;wave_breaking_cross&quot;]*q # VH (duplicate)
+    l1b_out[&#x27;nrcs_wb_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]    = nrcs_wbc_Vm_a                      # VH term in Vm
+    l1b_out[&#x27;nrcs_wb_cross&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]    = nrcs_wbc_Vm_b                      # VH term in Vm
+    
     
     # NRCS monstatic equivalents &amp; components (S1 term is redundant)
-    l1b_out[&#x27;nrcs_bragg_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_mono[&quot;Bragg&quot;]*(1-q)
-    l1b_out[&#x27;nrcs_bragg_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_me1[&quot;Bragg&quot;]
-    l1b_out[&#x27;nrcs_bragg_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = nrcs_me2[&quot;Bragg&quot;]
-    l1b_out[&#x27;nrcs_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = nrcs_mono[&quot;specular&quot;]*(1-q)
-    l1b_out[&#x27;nrcs_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = nrcs_me1[&quot;specular&quot;]
-    l1b_out[&#x27;nrcs_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = nrcs_me2[&quot;specular&quot;]
-    l1b_out[&#x27;nrcs_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = nrcs_mono[&quot;wave_breaking&quot;]*q
-    l1b_out[&#x27;nrcs_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = nrcs_me1[&quot;wave_breaking&quot;]
-    l1b_out[&#x27;nrcs_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = nrcs_me2[&quot;wave_breaking&quot;]
-    l1b_out[&#x27;nrcs_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = nrcs_mono[&quot;wave_breaking_cross&quot;]*q
-    l1b_out[&#x27;nrcs_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = nrcs_me1[&quot;wave_breaking_cross&quot;]
-    l1b_out[&#x27;nrcs_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = nrcs_me2[&quot;wave_breaking_cross&quot;]
-    l1b_out[&#x27;nrcs_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = nrcs_mono[&quot;Bragg_cross&quot;]*(1-q)
-    l1b_out[&#x27;nrcs_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = nrcs_me1[&quot;Bragg_cross&quot;]
-    l1b_out[&#x27;nrcs_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = nrcs_me2[&quot;Bragg_cross&quot;]
+    l1b_out[&#x27;nrcs_bragg_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]              = nrcs_mono[&quot;Bragg&quot;]*(1-q)           # VV
+    l1b_out[&#x27;nrcs_bragg_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]              = nrcs_me1[&quot;Bragg&quot;]                  # VV
+    l1b_out[&#x27;nrcs_bragg_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]              = nrcs_me2[&quot;Bragg&quot;]                  # VV
+    l1b_out[&#x27;nrcs_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]           = nrcs_mono[&quot;specular&quot;]*(1-q)        # VV
+    l1b_out[&#x27;nrcs_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]           = nrcs_me1[&quot;specular&quot;]               # VV
+    l1b_out[&#x27;nrcs_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]           = nrcs_me2[&quot;specular&quot;]               # VV
+    l1b_out[&#x27;nrcs_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]                 = nrcs_mono[&quot;wave_breaking&quot;]*q       # VV
+    l1b_out[&#x27;nrcs_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]                 = nrcs_me1[&quot;wave_breaking&quot;]          # VV
+    l1b_out[&#x27;nrcs_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]                 = nrcs_me2[&quot;wave_breaking&quot;]          # VV
+    l1b_out[&#x27;nrcs_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]           = nrcs_mono[&quot;wave_breaking_cross&quot;]*q # VH
+    l1b_out[&#x27;nrcs_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]           = nrcs_me1[&quot;wave_breaking_cross&quot;]    # VH
+    l1b_out[&#x27;nrcs_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]           = nrcs_me2[&quot;wave_breaking_cross&quot;]    # VH
+    l1b_out[&#x27;nrcs_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]        = nrcs_mono[&quot;Bragg_cross&quot;]*(1-q)     # VH
+    l1b_out[&#x27;nrcs_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]        = nrcs_me1[&quot;Bragg_cross&quot;]            # VH
+    l1b_out[&#x27;nrcs_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]        = nrcs_me2[&quot;Bragg_cross&quot;]            # VH
     
     # Bistatic Doppler (GDC)   
-    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = dopd[&quot;S1&quot;][&quot;V&quot;]
-    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = dopd[&quot;S1&quot;][&quot;H&quot;]
-    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = dopd[&quot;HA&quot;][polbase[1]]
-    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = dopd[&quot;HA&quot;][polbase[0]]
-    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}] = dopd[&quot;HB&quot;][polbase[1]]
-    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}] = dopd[&quot;HB&quot;][polbase[0]]
+    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]          = dopd[&quot;S1&quot;][&quot;V&quot;]                        # VV
+    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]          = dopd[&quot;S1&quot;][&quot;H&quot;]                        # VH
+    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]          = dopd[&quot;HA&quot;][polbase[1]]                 # VM
+    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]          = dopd[&quot;HA&quot;][polbase[0]]                 # Vm
+    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;M&#x27;}]          = dopd[&quot;HB&quot;][polbase[1]]                 # VM
+    l1b_out[&#x27;dop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;,&#x27;pol&#x27;:&#x27;m&#x27;}]          = dopd[&quot;HB&quot;][polbase[0]]                 # Vm
     
     # Cross-pol GDC (xGDC)
-    l1b_out[&#x27;xdop&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = xdop[&quot;S1&quot;]
-    l1b_out[&#x27;xdop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = xdop[&quot;HA&quot;]
-    l1b_out[&#x27;xdop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = xdop[&quot;HB&quot;]
+    l1b_out[&#x27;xdop&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]                   = xdop[&quot;S1&quot;]
+    l1b_out[&#x27;xdop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]                   = xdop[&quot;HA&quot;]
+    l1b_out[&#x27;xdop&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]                   = xdop[&quot;HB&quot;]
     
     # Doppler monostatic equivalents/components
-    l1b_out[&#x27;dop_bragg_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = dop_mono[&quot;Bragg&quot;]
-    l1b_out[&#x27;dop_bragg_vv_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = dop_me1[&quot;Bragg_vv&quot;]
-    l1b_out[&#x27;dop_bragg_vv_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = dop_me2[&quot;Bragg_vv&quot;]
-    l1b_out[&#x27;dop_bragg_hh_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = dop_me1[&quot;Bragg_hh&quot;]
-    l1b_out[&#x27;dop_bragg_hh_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = dop_me2[&quot;Bragg_hh&quot;]
-    l1b_out[&#x27;dop_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = dop_mono[&quot;specular&quot;]
-    l1b_out[&#x27;dop_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = dop_me1[&quot;specular&quot;]
-    l1b_out[&#x27;dop_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = dop_me2[&quot;specular&quot;]
-    l1b_out[&#x27;dop_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = dop_mono[&quot;wave_breaking&quot;]
-    l1b_out[&#x27;dop_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = dop_me1[&quot;wave_breaking&quot;]
-    l1b_out[&#x27;dop_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = dop_me2[&quot;wave_breaking&quot;]
-    l1b_out[&#x27;dop_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = dop_mono[&quot;wave_breaking_cross&quot;]
-    l1b_out[&#x27;dop_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = dop_me1[&quot;wave_breaking_cross&quot;]
-    l1b_out[&#x27;dop_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = dop_me2[&quot;wave_breaking_cross&quot;]
-    l1b_out[&#x27;dop_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = dop_mono[&quot;Bragg_cross&quot;]
-    l1b_out[&#x27;dop_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = dop_me1[&quot;Bragg_cross&quot;]
-    l1b_out[&#x27;dop_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = dop_me2[&quot;Bragg_cross&quot;]
+    # These are the velocities of each scattering term on its own (not NRCS weighted)
+    l1b_out[&#x27;dop_vel_bragg_vv_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]    = dop_mono[&quot;Bragg_vv&quot;]                   # VV
+    l1b_out[&#x27;dop_vel_bragg_vv_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]    = dop_me1[&quot;Bragg_vv&quot;]                    # VV
+    l1b_out[&#x27;dop_vel_bragg_vv_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]    = dop_me2[&quot;Bragg_vv&quot;]                    # VV
+    l1b_out[&#x27;dop_vel_bragg_hh_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]    = dop_mono[&quot;Bragg_hh&quot;]                   # HH
+    l1b_out[&#x27;dop_vel_bragg_hh_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]    = dop_me1[&quot;Bragg_hh&quot;]                    # HH
+    l1b_out[&#x27;dop_vel_bragg_hh_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]    = dop_me2[&quot;Bragg_hh&quot;]                    # HH
+    l1b_out[&#x27;dop_vel_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]    = dop_mono[&quot;specular&quot;]                   # VV
+    l1b_out[&#x27;dop_vel_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]    = dop_me1[&quot;specular&quot;]                    # VV
+    l1b_out[&#x27;dop_vel_specular_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]    = dop_me2[&quot;specular&quot;]                    # VV
+    l1b_out[&#x27;dop_vel_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]          = dop_mono[&quot;wave_breaking&quot;]              # VV
+    l1b_out[&#x27;dop_vel_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]          = dop_me1[&quot;wave_breaking&quot;]               # VV
+    l1b_out[&#x27;dop_vel_wb_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]          = dop_me2[&quot;wave_breaking&quot;]               # VV
+    l1b_out[&#x27;dop_vel_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}]    = dop_mono[&quot;wave_breaking_cross&quot;]        # VH
+    l1b_out[&#x27;dop_vel_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}]    = dop_me1[&quot;wave_breaking_cross&quot;]         # VH
+    l1b_out[&#x27;dop_vel_wb_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}]    = dop_me2[&quot;wave_breaking_cross&quot;]         # VH
+    l1b_out[&#x27;dop_vel_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;S1&#x27;}] = dop_mono[&quot;Bragg_cross&quot;]                # VH
+    l1b_out[&#x27;dop_vel_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HA&#x27;}] = dop_me1[&quot;Bragg_cross&quot;]                 # VH
+    l1b_out[&#x27;dop_vel_bragg_cross_me&#x27;].loc[{&#x27;sat&#x27;:&#x27;HB&#x27;}] = dop_me2[&quot;Bragg_cross&quot;]                 # VH
     
     # Other variables
-    l1b_out[&#x27;q&#x27;] = ([&#x27;az&#x27;, &#x27;grg&#x27;], q)
-    l1b_out[&#x27;fetch&#x27;] = ([&#x27;az&#x27;, &#x27;grg&#x27;], fetch)
-    l1b_out[&#x27;Hs&#x27;] = ([&#x27;az&#x27;, &#x27;grg&#x27;], Hs)
-    l1b_out[&#x27;k_p&#x27;] = ([&#x27;az&#x27;, &#x27;grg&#x27;], k_p)
+    l1b_out[&#x27;q&#x27;]                                        = ([&#x27;az&#x27;, &#x27;grg&#x27;], q)
+    l1b_out[&#x27;fetch&#x27;]                                    = ([&#x27;az&#x27;, &#x27;grg&#x27;], fetch)
+    l1b_out[&#x27;Hs&#x27;]                                       = ([&#x27;az&#x27;, &#x27;grg&#x27;], Hs)
+    l1b_out[&#x27;k_p&#x27;]                                      = ([&#x27;az&#x27;, &#x27;grg&#x27;], k_p)
 
     # The Doppler velocity from the currents are added here
     # We assume it doesn&#x27;t carry any polarimetric signature

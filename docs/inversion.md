@@ -21,7 +21,7 @@ An inversion run expects a run directory with compatible L1b and L1c products, a
 ![Retrieval processing chain](images/L2_flowchart.jpg)
 
 1. `read_inv_config` loads inversion settings and derives mission and run-directory values. The orchestration also loads the linked forward configuration.
-2. `read_L1_xr` loads NRCS (or covariance in dual-pol mode), Doppler, MACS, and cutoff data from the run's `L1b/` and `L1c/` folders. It resamples L1c fields to the L1b grid and applies configured filtering if enabled.
+2. `read_L1_xr` loads the NRCS and covariance (COV file), Doppler, MACS, and cutoff data from the run's `L1b/` and `L1c/` folders. It resamples L1c fields to the L1b grid and applies configured filtering if enabled.
 3. `read_lut` loads and normalizes the GMF. `prepare_lut` converts the polar wind-speed/direction grid to Cartesian wind components, interpolates incidence and inverse-wave-age axes, and mirrors the LUT (`mirror_lut_orbit`) when the scene has the other orbit direction.
 4. The initial wind prior is read from `input_scene/input_scene.nc` if present. Otherwise, the scene is regenerated from the linked forward configuration. If needed, the prior scene is interpolated to the L1 grid.
 5. `build_geometry` constructs Sentinel-1 and companion observation geometries. `retrieve_wind` performs the configured coarse-to-fine/pyramidal retrieval, estimating wind, wave Doppler, costs, and residuals.

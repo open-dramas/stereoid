@@ -32,7 +32,7 @@ The checked-in [`forward template`](../PAR/fwd_params_template.cfg) uses placeho
 2. `build_geometry` creates Sentinel-1 and the two companion geometries for the orbit direction given by `ascending`. `build_performance_file` resolves radar-performance inputs for the noise model.
 3. `read_scene` selects the configured scene reader, crops and resamples scene fields, derives wind/current quantities and gradients, and optionally saves `input_scene/input_scene.nc`.
 4. The selected wave-spectrum branch reads SWAN or WW3 data. The observation geometries are set to the scene swath. `spectrum_short_waves` prepares a short-wave spectrum and current-modulation transfer functions.
-5. When `l1_variables` requests `COV`, `NRCS`, or `GDC`, `backscatter_doppler` computes the noise-free L1b dataset. `save_l1b` writes the requested products. If `noise=True`, `add_noise` simulates instrument/acquisition errors (TOPS bursts in IWS mode, per-pixel noise in WM mode) and `save_l1b` writes the noisy products.
+5. When `l1_variables` requests `COV` or `GDC`, `backscatter_doppler` computes the noise-free L1b dataset. `save_l1b` writes the requested products. If `noise=True`, `add_noise` simulates instrument/acquisition errors (TOPS bursts in IWS mode, per-pixel noise in WM mode) and `save_l1b` writes the noisy products.
 6. When `l1_variables` requests `ICSM`, `MACS`, or `cutoff`, `make_SAR_spectra` computes L1c products and `save_l1c` writes them. This step is skipped when all requested L1c files already exist in the run directory.
 7. If `save_report=True`, `write_report_fwd` creates a PDF processing report.
 8. The effective forward configuration and a copy of its mission configuration are saved in the run directory's `cfg/` folder.
