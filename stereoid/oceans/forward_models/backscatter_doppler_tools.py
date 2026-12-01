@@ -568,7 +568,6 @@ def backscatter_doppler(
             'nrcs': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
             'nrcs_bragg': (('az','grg','sat','pol'), np.zeros((SHP[0], SHP[1], 3, 2))),
             'nrcs_bragg_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
-            'nrcs_specular_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'nrcs_wb': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'nrcs_wb_cross': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'nrcs_wb_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
@@ -580,7 +579,6 @@ def backscatter_doppler(
             'wave_dop': (('az','grg','sat','pol'), np.zeros((SHP[0],SHP[1], 3, 2))),
             'dop_vel_bragg_vv_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop_vel_bragg_hh_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
-            'dop_vel_specular_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop_vel_wb_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop_vel_wb_cross_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
             'dop_vel_bragg_cross_me': (('az','grg','sat'), np.zeros((SHP[0],SHP[1], 3))),
@@ -643,14 +641,10 @@ def backscatter_doppler(
     l1b_out['nrcs_wb_cross'].loc[{'sat':'HA','pol':'m'}]    = nrcs_wbc_Vm_a                      # VH term in Vm
     l1b_out['nrcs_wb_cross'].loc[{'sat':'HB','pol':'m'}]    = nrcs_wbc_Vm_b                      # VH term in Vm
     
-    
     # NRCS monstatic equivalents & components (S1 term is redundant)
     l1b_out['nrcs_bragg_me'].loc[{'sat':'S1'}]              = nrcs_mono["Bragg"]*(1-q)           # VV
     l1b_out['nrcs_bragg_me'].loc[{'sat':'HA'}]              = nrcs_me1["Bragg"]                  # VV
     l1b_out['nrcs_bragg_me'].loc[{'sat':'HB'}]              = nrcs_me2["Bragg"]                  # VV
-    l1b_out['nrcs_specular_me'].loc[{'sat':'S1'}]           = nrcs_mono["specular"]*(1-q)        # VV
-    l1b_out['nrcs_specular_me'].loc[{'sat':'HA'}]           = nrcs_me1["specular"]               # VV
-    l1b_out['nrcs_specular_me'].loc[{'sat':'HB'}]           = nrcs_me2["specular"]               # VV
     l1b_out['nrcs_wb_me'].loc[{'sat':'S1'}]                 = nrcs_mono["wave_breaking"]*q       # VV
     l1b_out['nrcs_wb_me'].loc[{'sat':'HA'}]                 = nrcs_me1["wave_breaking"]          # VV
     l1b_out['nrcs_wb_me'].loc[{'sat':'HB'}]                 = nrcs_me2["wave_breaking"]          # VV
@@ -662,44 +656,41 @@ def backscatter_doppler(
     l1b_out['nrcs_bragg_cross_me'].loc[{'sat':'HB'}]        = nrcs_me2["Bragg_cross"]            # VH
     
     # Bistatic Doppler (GDC)   
-    l1b_out['dop'].loc[{'sat':'S1','pol':'M'}]          = dopd["S1"]["V"]                        # VV
-    l1b_out['dop'].loc[{'sat':'S1','pol':'m'}]          = dopd["S1"]["H"]                        # VH
-    l1b_out['dop'].loc[{'sat':'HA','pol':'M'}]          = dopd["HA"][polbase[1]]                 # VM
-    l1b_out['dop'].loc[{'sat':'HA','pol':'m'}]          = dopd["HA"][polbase[0]]                 # Vm
-    l1b_out['dop'].loc[{'sat':'HB','pol':'M'}]          = dopd["HB"][polbase[1]]                 # VM
-    l1b_out['dop'].loc[{'sat':'HB','pol':'m'}]          = dopd["HB"][polbase[0]]                 # Vm
+    l1b_out['dop'].loc[{'sat':'S1','pol':'M'}]              = dopd["S1"]["V"]                    # VV
+    l1b_out['dop'].loc[{'sat':'S1','pol':'m'}]              = dopd["S1"]["H"]                    # VH
+    l1b_out['dop'].loc[{'sat':'HA','pol':'M'}]              = dopd["HA"][polbase[1]]             # VM
+    l1b_out['dop'].loc[{'sat':'HA','pol':'m'}]              = dopd["HA"][polbase[0]]             # Vm
+    l1b_out['dop'].loc[{'sat':'HB','pol':'M'}]              = dopd["HB"][polbase[1]]             # VM
+    l1b_out['dop'].loc[{'sat':'HB','pol':'m'}]              = dopd["HB"][polbase[0]]             # Vm
     
     # Cross-pol GDC (xGDC)
-    l1b_out['xdop'].loc[{'sat':'S1'}]                   = xdop["S1"]
-    l1b_out['xdop'].loc[{'sat':'HA'}]                   = xdop["HA"]
-    l1b_out['xdop'].loc[{'sat':'HB'}]                   = xdop["HB"]
+    l1b_out['xdop'].loc[{'sat':'S1'}]                       = xdop["S1"]
+    l1b_out['xdop'].loc[{'sat':'HA'}]                       = xdop["HA"]
+    l1b_out['xdop'].loc[{'sat':'HB'}]                       = xdop["HB"]
     
     # Doppler monostatic equivalents/components
     # These are the velocities of each scattering term on its own (not NRCS weighted)
-    l1b_out['dop_vel_bragg_vv_me'].loc[{'sat':'S1'}]    = dop_mono["Bragg_vv"]                   # VV
-    l1b_out['dop_vel_bragg_vv_me'].loc[{'sat':'HA'}]    = dop_me1["Bragg_vv"]                    # VV
-    l1b_out['dop_vel_bragg_vv_me'].loc[{'sat':'HB'}]    = dop_me2["Bragg_vv"]                    # VV
-    l1b_out['dop_vel_bragg_hh_me'].loc[{'sat':'S1'}]    = dop_mono["Bragg_hh"]                   # HH
-    l1b_out['dop_vel_bragg_hh_me'].loc[{'sat':'HA'}]    = dop_me1["Bragg_hh"]                    # HH
-    l1b_out['dop_vel_bragg_hh_me'].loc[{'sat':'HB'}]    = dop_me2["Bragg_hh"]                    # HH
-    l1b_out['dop_vel_specular_me'].loc[{'sat':'S1'}]    = dop_mono["specular"]                   # VV
-    l1b_out['dop_vel_specular_me'].loc[{'sat':'HA'}]    = dop_me1["specular"]                    # VV
-    l1b_out['dop_vel_specular_me'].loc[{'sat':'HB'}]    = dop_me2["specular"]                    # VV
-    l1b_out['dop_vel_wb_me'].loc[{'sat':'S1'}]          = dop_mono["wave_breaking"]              # VV
-    l1b_out['dop_vel_wb_me'].loc[{'sat':'HA'}]          = dop_me1["wave_breaking"]               # VV
-    l1b_out['dop_vel_wb_me'].loc[{'sat':'HB'}]          = dop_me2["wave_breaking"]               # VV
-    l1b_out['dop_vel_wb_cross_me'].loc[{'sat':'S1'}]    = dop_mono["wave_breaking_cross"]        # VH
-    l1b_out['dop_vel_wb_cross_me'].loc[{'sat':'HA'}]    = dop_me1["wave_breaking_cross"]         # VH
-    l1b_out['dop_vel_wb_cross_me'].loc[{'sat':'HB'}]    = dop_me2["wave_breaking_cross"]         # VH
-    l1b_out['dop_vel_bragg_cross_me'].loc[{'sat':'S1'}] = dop_mono["Bragg_cross"]                # VH
-    l1b_out['dop_vel_bragg_cross_me'].loc[{'sat':'HA'}] = dop_me1["Bragg_cross"]                 # VH
-    l1b_out['dop_vel_bragg_cross_me'].loc[{'sat':'HB'}] = dop_me2["Bragg_cross"]                 # VH
+    l1b_out['dop_vel_bragg_vv_me'].loc[{'sat':'S1'}]        = dop_mono["Bragg_vv"]               # VV
+    l1b_out['dop_vel_bragg_vv_me'].loc[{'sat':'HA'}]        = dop_me1["Bragg_vv"]                # VV
+    l1b_out['dop_vel_bragg_vv_me'].loc[{'sat':'HB'}]        = dop_me2["Bragg_vv"]                # VV
+    l1b_out['dop_vel_bragg_hh_me'].loc[{'sat':'S1'}]        = dop_mono["Bragg_hh"]               # HH
+    l1b_out['dop_vel_bragg_hh_me'].loc[{'sat':'HA'}]        = dop_me1["Bragg_hh"]                # HH
+    l1b_out['dop_vel_bragg_hh_me'].loc[{'sat':'HB'}]        = dop_me2["Bragg_hh"]                # HH
+    l1b_out['dop_vel_wb_me'].loc[{'sat':'S1'}]              = dop_mono["wave_breaking"]          # VV
+    l1b_out['dop_vel_wb_me'].loc[{'sat':'HA'}]              = dop_me1["wave_breaking"]           # VV
+    l1b_out['dop_vel_wb_me'].loc[{'sat':'HB'}]              = dop_me2["wave_breaking"]           # VV
+    l1b_out['dop_vel_wb_cross_me'].loc[{'sat':'S1'}]        = dop_mono["wave_breaking_cross"]    # VH
+    l1b_out['dop_vel_wb_cross_me'].loc[{'sat':'HA'}]        = dop_me1["wave_breaking_cross"]     # VH
+    l1b_out['dop_vel_wb_cross_me'].loc[{'sat':'HB'}]        = dop_me2["wave_breaking_cross"]     # VH
+    l1b_out['dop_vel_bragg_cross_me'].loc[{'sat':'S1'}]     = dop_mono["Bragg_cross"]            # VH
+    l1b_out['dop_vel_bragg_cross_me'].loc[{'sat':'HA'}]     = dop_me1["Bragg_cross"]             # VH
+    l1b_out['dop_vel_bragg_cross_me'].loc[{'sat':'HB'}]     = dop_me2["Bragg_cross"]             # VH
     
     # Other variables
-    l1b_out['q']                                        = (['az', 'grg'], q)
-    l1b_out['fetch']                                    = (['az', 'grg'], fetch)
-    l1b_out['Hs']                                       = (['az', 'grg'], Hs)
-    l1b_out['k_p']                                      = (['az', 'grg'], k_p)
+    l1b_out['q']                                            = (['az', 'grg'], q)
+    l1b_out['fetch']                                        = (['az', 'grg'], fetch)
+    l1b_out['Hs']                                           = (['az', 'grg'], Hs)
+    l1b_out['k_p']                                          = (['az', 'grg'], k_p)
 
     # The Doppler velocity from the currents are added here
     # We assume it doesn't carry any polarimetric signature
