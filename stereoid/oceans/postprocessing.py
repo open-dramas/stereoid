@@ -383,7 +383,7 @@ def write_report_inv(params_inv,params_fwd):
     plt.yticks(wind_ticks)
     plt.gca().set_aspect('equal', adjustable='box')
     scatter_width = 2.8 * width
-    wnd_scat_i   = add_fig_to_pdf(wnd_scat, max_width=scatter_width, left=0.15)
+    wnd_scat_i   = add_fig_to_pdf(wnd_scat, max_width=scatter_width, left=0.15, dpi=300)
     data = [[wnd_scat_i]]
     table = Table(data, colWidths=scatter_width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
     table.setStyle(TableStyle([
@@ -485,7 +485,7 @@ def write_report_inv(params_inv,params_fwd):
     plt.gca().set_aspect('equal', adjustable='box')
    
     scatter_width = 2.8 * width
-    tsc_scat_i = add_fig_to_pdf(tsc_scat, max_width=scatter_width, max_height=3*width, left=0.15)
+    tsc_scat_i = add_fig_to_pdf(tsc_scat, max_width=scatter_width, max_height=3*width, left=0.15, dpi=300)
     data = [[tsc_scat_i]]
     table = Table(data, colWidths=scatter_width, hAlign='CENTER', spaceBefore=0, spaceAfter=0)
     table.setStyle(TableStyle([
