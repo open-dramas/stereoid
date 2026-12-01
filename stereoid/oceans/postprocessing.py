@@ -123,17 +123,26 @@ def _mission_config_table(mission_config_file, params_fwd, doc, styles):
     ]))
     return table
 
-def _density_heatmap(x, y, bins, ax=None, units='m/s'):
+def _magnitude_direction_rmse(true_u, true_v, est_u, est_v):
+    """RMSE of the vector magnitude (same units as input) and of the direction (degrees)."""
+    true_c = np.asarray(true_u) + 1j*np.asarray(true_v)
+    est_c = np.asarray(est_u) + 1j*np.asarray(est_v)
+    mag_rmse = np.sqrt(np.nanmean((np.abs(est_c) - np.abs(true_c))**2))
+    dir_err = np.angle(est_c*np.conj(true_c), deg=True)  # wrapped to [-180, 180]
+    dir_rmse = np.sqrt(np.nanmean(dir_err**2))
+    return mag_rmse, dir_rmse
+
+def _density_heatmap(x, y, bins, rmse, ax=None, units='m/s'):
     """Plot y against x as a log-count 2D histogram with a small inset colorbar (bottom-right).
 
-    RMSE of (y - x) and the squared Pearson correlation r^2 are printed top-left.
+    The given rmse (the report's vector RMSE, so figure and table agree) and the squared
+    Pearson correlation r^2 of x and y are printed top-left.
     """
     ax = ax or plt.gca()
     x = np.asarray(x).ravel()
     y = np.asarray(y).ravel()
     valid = np.isfinite(x) & np.isfinite(y)
     if valid.sum() > 1:
-        rmse = np.sqrt(np.mean((y[valid] - x[valid])**2))
         r2 = np.corrcoef(x[valid], y[valid])[0, 1]**2
         ax.text(0.03, 0.97, f'RMSE = {rmse:.3f} {units}\n$r^2$ = {r2:.3f}', transform=ax.transAxes,
                 ha='left', va='top', fontsize=8,
@@ -335,8 +344,9 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(table)
     
     wnd_scat = plt.figure(figsize=(5,4))
+    wind_rmse = np.sqrt(np.nanmean(np.power(l2Data["u10s_err"],2)))
     _density_heatmap(modelData["u10s"].values, l2Data["u10s"].values,
-                     bins=np.linspace(0, 18, 181))  # 0.1 m/s bins
+                     bins=np.linspace(0, 18, 181), rmse=wind_rmse)  # 0.1 m/s bins
     f=plt.plot(np.linspace(0,20,200),np.linspace(0,20,200),'k--', lw=0.8, alpha=0.6)
     plt.grid(alpha=0.3)
     plt.xlabel('True wind speed (m/s)')
@@ -366,16 +376,21 @@ def write_report_inv(params_inv,params_fwd):
     # Table
     wind_mean_sim = np.nanmean(modelData["u10s"].values)
     wind_mean_est = np.nanmean(l2Data["u10s"].values)
-    wind_rmse = np.sqrt(np.nanmean(np.power(l2Data["u10s_err"],2)))
+    wind_mag_rmse, wind_dir_rmse = _magnitude_direction_rmse(
+        modelData.wnd_u, modelData.wnd_v, l2Data.wnd_u, l2Data.wnd_v)
     print(f'Mean {wind_label} sim: {wind_mean_sim:.3f} m/s')
     print(f'Mean {wind_label} est: {wind_mean_est:.3f} m/s')
     print(f'{wind_label} RMSE:      {wind_rmse:.3f} m/s')
-               
+    print(f'{wind_label} magnitude RMSE: {wind_mag_rmse:.3f} m/s')
+    print(f'{wind_label} direction RMSE: {wind_dir_rmse:.2f} deg')
+
     data_table = [
         ["Parameter", "Value"],
         [f"Mean {wind_label} sim", f"{wind_mean_sim:.3f}"],
         [f"Mean {wind_label} est", f"{wind_mean_est:.3f}"],
         [f"{wind_label} RMSE", f"{wind_rmse:.3f}"],
+        [f"{wind_label} magnitude RMSE (m/s)", f"{wind_mag_rmse:.3f}"],
+        [f"{wind_label} direction RMSE (deg)", f"{wind_dir_rmse:.2f}"],
     ]
     table = Table(data_table)
     table.setStyle(TableStyle([
@@ -438,8 +453,9 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(table)
     
     tsc_scat = plt.figure(figsize=(5,4))
+    tsc_rmse = np.sqrt(np.nanmean(np.power(l2Data["tsc_err"],2)))
     _density_heatmap(modelData["tsc_norm"].values, l2Data["tsc_norm"].values,
-                     bins=np.linspace(0, 1.5, 151))  # 0.01 m/s bins
+                     bins=np.linspace(0, 1.5, 151), rmse=tsc_rmse)  # 0.01 m/s bins
     f=plt.plot(np.linspace(0,1.5,150),np.linspace(0,1.5,150),'k--', lw=0.8, alpha=0.6)
     plt.grid(alpha=0.3)
     plt.xlabel('True TSC (m/s)')
@@ -469,11 +485,10 @@ def write_report_inv(params_inv,params_fwd):
     # Table
     tsc_mean_sim = np.nanmean(modelData["tsc_norm"].values)
     tsc_mean_est = np.nanmean(l2Data["tsc_norm"].values)
-    tsc_rmse = np.sqrt(np.nanmean(np.power(l2Data["tsc_err"],2)))
     print(f'Mean TSC sim:   {tsc_mean_sim:.3f} m/s')
     print(f'Mean TSC est:   {tsc_mean_est:.3f} m/s')
     print(f'TSC RMSE:       {tsc_rmse:.3f} m/s')
-               
+
     data_table = [
         ["Parameter", "Value"],
         ["Mean TSC sim", f"{tsc_mean_sim:.3f}"],
