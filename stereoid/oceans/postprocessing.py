@@ -1,6 +1,7 @@
 import numpy as np
 import xarray as xr
 import matplotlib.pyplot as plt
+from matplotlib.colors import LogNorm
 from datetime import datetime
 import os
 from html import escape
@@ -121,6 +122,34 @@ def _mission_config_table(mission_config_file, params_fwd, doc, styles):
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
     ]))
     return table
+
+def _density_heatmap(x, y, bins, ax=None, units='m/s'):
+    """Plot y against x as a log-count 2D histogram with a small inset colorbar (bottom-right).
+
+    RMSE of (y - x) and the squared Pearson correlation r^2 are printed top-left.
+    """
+    ax = ax or plt.gca()
+    x = np.asarray(x).ravel()
+    y = np.asarray(y).ravel()
+    valid = np.isfinite(x) & np.isfinite(y)
+    if valid.sum() > 1:
+        rmse = np.sqrt(np.mean((y[valid] - x[valid])**2))
+        r2 = np.corrcoef(x[valid], y[valid])[0, 1]**2
+        ax.text(0.03, 0.97, f'RMSE = {rmse:.3f} {units}\n$r^2$ = {r2:.3f}', transform=ax.transAxes,
+                ha='left', va='top', fontsize=8,
+                bbox=dict(boxstyle='round', facecolor='white', edgecolor='0.7', alpha=0.85))
+    counts, _, _, hist_img = ax.hist2d(x[valid], y[valid], bins=[bins, bins],
+                                       cmap='plasma', norm=LogNorm(), cmin=1)
+    if np.isfinite(counts).any():
+        hist_img.set_clim(1, 10**np.ceil(np.log10(np.nanmax(counts))))  # round max up to next decade
+    cax = ax.inset_axes([0.88, 0.06, 0.025, 0.22])
+    cbar = plt.colorbar(hist_img, cax=cax, orientation='vertical')
+    cbar.ax.yaxis.set_ticks_position('left')  # keep tick labels inside the plot
+    cbar.ax.yaxis.set_label_position('right')
+    cbar.set_label('Count', fontsize=8)
+    cbar.ax.tick_params(labelsize=7)
+    cbar.ax.minorticks_off()
+    return hist_img
 
 def write_report_inv(params_inv,params_fwd):
     """Create a PDF summary report for a completed inversion run.
@@ -306,9 +335,10 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(table)
     
     wnd_scat = plt.figure(figsize=(5,4))
-    f=plt.scatter(modelData["u10s"].values.flatten(),l2Data["u10s"].values.flatten(), marker='.')
-    f=plt.plot(np.linspace(0,20,200),np.linspace(0,20,200),'r--')
-    plt.grid()
+    _density_heatmap(modelData["u10s"].values, l2Data["u10s"].values,
+                     bins=np.linspace(0, 18, 181))  # 0.1 m/s bins
+    f=plt.plot(np.linspace(0,20,200),np.linspace(0,20,200),'k--', lw=0.8, alpha=0.6)
+    plt.grid(alpha=0.3)
     plt.xlabel('True wind speed (m/s)')
     plt.ylabel('Estimated wind speed (m/s)')
     plt.xlim([0,18])
@@ -408,9 +438,10 @@ def write_report_inv(params_inv,params_fwd):
     elements.append(table)
     
     tsc_scat = plt.figure(figsize=(5,4))
-    f=plt.scatter(modelData["tsc_norm"].values.flatten(),l2Data["tsc_norm"].values.flatten(), marker='.')
-    f=plt.plot(np.linspace(0,1.5,150),np.linspace(0,1.5,150),'r--')
-    plt.grid()
+    _density_heatmap(modelData["tsc_norm"].values, l2Data["tsc_norm"].values,
+                     bins=np.linspace(0, 1.5, 151))  # 0.01 m/s bins
+    f=plt.plot(np.linspace(0,1.5,150),np.linspace(0,1.5,150),'k--', lw=0.8, alpha=0.6)
+    plt.grid(alpha=0.3)
     plt.xlabel('True TSC (m/s)')
     plt.ylabel('Estimated TSC (m/s)')
     plt.xlim([0,1.5])
