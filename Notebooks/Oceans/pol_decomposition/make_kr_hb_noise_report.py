@@ -1,5 +1,5 @@
 """
-Generates a short PDF report explaining why k_r_b = dop_bragg_hh_me/dop_bragg_vv_me (sat='HB')
+Generates a short PDF report explaining why k_r_b = dop_vel_bragg_hh_me/dop_vel_bragg_vv_me (sat='HB')
 is noisier than k_r_a (sat='HA') in estimate_ks_from_data.ipynb.
 
 Run with the swb-june26 conda environment (matplotlib + xarray + reportlab available).
@@ -22,10 +22,10 @@ def main():
     data = xr.load_dataset(DATA_PATH)
     inc = data['inc'].sel(sat='S1').values
 
-    vv_a = data['dop_bragg_vv_me'].sel(sat='HA').values
-    vv_b = data['dop_bragg_vv_me'].sel(sat='HB').values
-    hh_a = data['dop_bragg_hh_me'].sel(sat='HA').values
-    hh_b = data['dop_bragg_hh_me'].sel(sat='HB').values
+    vv_a = data['dop_vel_bragg_vv_me'].sel(sat='HA').values
+    vv_b = data['dop_vel_bragg_vv_me'].sel(sat='HB').values
+    hh_a = data['dop_vel_bragg_hh_me'].sel(sat='HA').values
+    hh_b = data['dop_vel_bragg_hh_me'].sel(sat='HB').values
 
     k_r_a = hh_a / vv_a
     k_r_b = hh_b / vv_b
@@ -47,12 +47,12 @@ def main():
         body = f"""
 Question
 --------
-The Bragg polarization ratio k_r = dop_bragg_hh_me / dop_bragg_vv_me is much noisier
+The Bragg polarization ratio k_r = dop_vel_bragg_hh_me / dop_vel_bragg_vv_me is much noisier
 for the trailing companion (HB) than for the leading companion (HA).
 
 Finding
 -------
-k_r blows up wherever the denominator (dop_bragg_vv_me) is close to zero. Comparing HA vs HB
+k_r blows up wherever the denominator (dop_vel_bragg_vv_me) is close to zero. Comparing HA vs HB
 across the incidence-angle range shows that HB's vv term passes through a near-null around
 inc = {dip_inc:.3f} rad, while HA's vv term stays well away from zero over the same range:
 
@@ -63,7 +63,7 @@ inc = {dip_inc:.3f} rad, while HA's vv term stays well away from zero over the s
 
 Root cause
 ----------
-dop_bragg_vv_me = c_br_bar + c_br_vv (stereoid/oceans/forward_models/Doppler.py,
+dop_vel_bragg_vv_me = c_br_bar + c_br_vv (stereoid/oceans/forward_models/Doppler.py,
 DopRIM2023_DP_polar), the sum of:
   - c_br_bar: a long/short-wave spectral asymmetry ("advection") term, and
   - c_br_vv:  a tilt-MTF-weighted long-wave Doppler term.
@@ -110,7 +110,7 @@ on the following pages) before regressing k_r_b against incidence angle.
         axs[1].axhline(0, color='k', lw=0.8)
         axs[1].legend(); axs[1].grid(); axs[1].set_title('HB components')
         axs[1].set_xlabel('Incidence angle (rad)')
-        fig.suptitle('Mean dop_bragg_vv_me / dop_bragg_hh_me vs incidence angle')
+        fig.suptitle('Mean dop_vel_bragg_vv_me / dop_vel_bragg_hh_me vs incidence angle')
         pdf.savefig(fig)
         plt.close(fig)
 

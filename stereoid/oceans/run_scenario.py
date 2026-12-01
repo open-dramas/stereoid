@@ -154,7 +154,7 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     wn = spec_tools.wave_number_grids_polar(lambda_min, lambda_max, n_k)
     
     # -- Bistatic backscatter, covariances and Doppler
-    if any(item in getattr(par,'l1_variables') for item in ("COV", "NRCS", "GDC")): 
+    if any(item in getattr(par,'l1_variables') for item in ("COV", "GDC")): 
         
         # Check if a result already exists
         run_dir  = getattr(par,'run_dir')
