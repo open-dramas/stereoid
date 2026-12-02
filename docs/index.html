@@ -25,15 +25,17 @@
 <h2 id="start-here">Start here</h2>
 <ul><li><a href="running.html">Running Stereoid</a>: environment, launch methods, and where to put run configurations.</li><li><a href="forward-model.html">Forward Model</a>: inputs, processing stages, configuration options, and outputs.</li><li><a href="inversion.html">Inversion</a>: required products, retrieval stages, settings, and current caveats.</li><li><a href="configuration.html">Configuration</a>: key parameters and template guidance.</li><li><a href="function-reference.html">Function Reference</a>: entry points and links to the documented implementation.</li></ul>
 <h2 id="workflows-at-a-glance">Workflows at a glance</h2>
-<p><img src="images/L1_flowchart.jpg" alt="Forward model processing chain"></p>
-<p><img src="images/L2_flowchart.jpg" alt="Retrieval processing chain"></p>
+<h3 id="forward-model">Forward model</h3>
+<p><img src="images/L1_flowchart.jpg" alt="Forward model processing chain" width="60%"></p>
+<h3 id="retrieval">Retrieval</h3>
+<p><img src="images/L2_flowchart.jpg" alt="Retrieval processing chain" width="60%"></p>
 <p>The CLI and <code>RUN_SWB_MAIN.py</code> are alternate launchers. For a given workflow they call the same orchestration function, so the computational path is the same.</p>
 <h2 id="configuration-templates">Configuration templates</h2>
 <p>Start from the templates under <a href="../PAR/"><code>PAR/</code></a>:</p>
 <ul><li><a href="../PAR/fwd_params_template.cfg"><code>fwd_params_template.cfg</code></a></li><li><a href="../PAR/fwd_params_wv_mode_ifremer_template.cfg"><code>fwd_params_wv_mode_ifremer_template.cfg</code></a> (Sentinel-1 wave mode imagettes)</li><li><a href="../PAR/inv_params_template.cfg"><code>inv_params_template.cfg</code></a></li><li><a href="../PAR/lut_params_template.cfg"><code>lut_params_template.cfg</code></a></li></ul>
 <p>Copy a template to a project directory that is not version-controlled, then replace its placeholder paths and run-specific values. Do not store site-specific data paths in the checked-in templates.</p><h2 id="browse-the-api">Browse the API</h2><div class="cards"><a class="card card-fwd" href="api/stereoid.oceans.run_scenario.run_stereoid_fwd.html"><span class="card-title">Forward model</span><code>run_stereoid_fwd</code><span class="card-meta">137 documented functions</span></a><a class="card card-inv" href="api/stereoid.oceans.run_scenario.run_inversion.html"><span class="card-title">Inversion</span><code>run_inversion</code><span class="card-meta">60 documented functions</span></a><a class="card" href="api/index.html"><span class="card-title">All API pages</span><code>api/index.html</code><span class="card-meta">grouped by module</span></a></div>
 </main>
-<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#start-here">Start here</a></li><li class="lvl2"><a href="#workflows-at-a-glance">Workflows at a glance</a></li><li class="lvl2"><a href="#configuration-templates">Configuration templates</a></li></ul></nav>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#start-here">Start here</a></li><li class="lvl2"><a href="#workflows-at-a-glance">Workflows at a glance</a></li><li class="lvl3"><a href="#forward-model">Forward model</a></li><li class="lvl3"><a href="#retrieval">Retrieval</a></li><li class="lvl2"><a href="#configuration-templates">Configuration templates</a></li></ul></nav>
 </div>
 <script src="assets/search-index.js"></script>
 <script src="assets/manual.js"></script>

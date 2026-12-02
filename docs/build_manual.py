@@ -393,13 +393,19 @@ esc = html.escape
 
 
 def inline_md(text, linker=None):
-    """Render inline Markdown: code spans, images, links, bold and emphasis."""
+    """Render inline Markdown: code spans, images, links, bold and emphasis.
+
+    A raw ``<img ...>`` tag (used to set an image width) is passed through.
+    """
     out = []
     pos = 0
-    pattern = re.compile(r"`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"([^\"]*)\")?\)")
+    pattern = re.compile(r"`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+\"([^\"]*)\")?\)"
+                         r"|(<img\s[^>]*>)")
     for m in pattern.finditer(text):
         out.append(_emph(esc(text[pos:m.start()])))
-        if m.group(1) is not None:
+        if m.group(7) is not None:
+            out.append(m.group(7))
+        elif m.group(1) is not None:
             code = m.group(1)
             href = linker(code) if linker else None
             span = f"<code>{esc(code)}</code>"
@@ -1255,7 +1261,7 @@ def render_wiki_guide(md, linker, fix_link):
     """Rewrite links in a guide page and link code names to API pages."""
     out = []
     in_fence = False
-    pattern = re.compile(r"`([^`]+)`|(!?)\[([^\]]*)\]\(([^)\s]+)((?:\s+\"[^\"]*\")?)\)")
+    pattern = re.compile(r"`([^`]+)`|(!?)\[([^\]]*)\]\(([^)\s]+)((?:\s+\"[^\"]*\")?)\)|(<img\s[^>]*>)")
     for line in md.splitlines():
         if line.strip().startswith("```"):
             in_fence = not in_fence
@@ -1266,6 +1272,8 @@ def render_wiki_guide(md, linker, fix_link):
             continue
 
         def sub(m):
+            if m.group(6) is not None:  # raw <img> tag: point src at the raw file
+                return re.sub(r'src="([^"]+)"', lambda s: f'src="{fix_link(s.group(1), raw=True)}"', m.group(6))
             if m.group(1) is not None:
                 href = linker(m.group(1))
                 return f"[`{m.group(1)}`]({href})" if href else m.group(0)
