@@ -10,6 +10,7 @@ from datetime import datetime
 
 from drama import constants as cnst
 import stereoid.oceans.scene_preparation.read_scenarios as read_scenarios
+import stereoid.oceans.scene_preparation.read_scenarios_wvmode as read_scenarios_wvmode
 import stereoid.utils.tools as tools
 
 # wavespectra is an optional package
@@ -57,14 +58,21 @@ def read_scene(par):
         "Ifremer": read_scenarios.read_scenario_ifremer,
         "xarray": read_scenarios.read_scenario_xarray,
         "Med": read_scenarios.read_scenario_med,
-        "swath": read_scenarios.read_scenario_swath
+        "swath": read_scenarios.read_scenario_swath,
+        "wv_mode_ifremer": read_scenarios_wvmode.read_scenario_wv_mode_ifremer,
     }
     
     read_function = model_readers[getattr(par,'model_reader')]
+    # Sparse scenes hold unrelated points (one S1 WV imagette per cell), so nothing may
+    # be derived from neighbouring cells
+    sparse = getattr(par,'model_reader') == 'wv_mode_ifremer'
 
     if getattr(par,'model_reader') == 'swath':
         model, dx = read_function(scene_file, par)
-    
+
+    elif sparse:
+        model, dx = read_function(par)
+
     else:
         model_all, dx = read_function(scene_file, smp_out=l1_resolution, rot_angle=rot_angle)
         # crop
@@ -90,24 +98,27 @@ def read_scene(par):
     model["wnd_norm"]   = np.sqrt(model["wnd_u"] ** 2 + model["wnd_v"] ** 2)
     model["wnd_dir"]    = np.arctan2(model["wnd_v"], model["wnd_u"])
     
-    # Filter land areas
-    tsc         = np.sqrt(model['tsc_u']**2 + model['tsc_v']**2)
-    tsc_mask    = tsc < 1e-6
-    model["wnd_u"][tsc_mask]    = np.nan
-    model["wnd_v"][tsc_mask]    = np.nan
-    model["wnd_norm"][tsc_mask] = np.nan
-    model["wnd_dir"][tsc_mask]  = np.nan
-    model["tsc_u"][tsc_mask]    = np.nan
-    model["tsc_v"][tsc_mask]    = np.nan
-    
+    # Filter land areas. Not for the sparse WV scene: its WW3 run has no currents
+    # and the imagettes are over the open ocean.
+    if not sparse:
+        tsc         = np.sqrt(model['tsc_u']**2 + model['tsc_v']**2)
+        tsc_mask    = tsc < 1e-6
+        model["wnd_u"][tsc_mask]    = np.nan
+        model["wnd_v"][tsc_mask]    = np.nan
+        model["wnd_norm"][tsc_mask] = np.nan
+        model["wnd_dir"][tsc_mask]  = np.nan
+        model["tsc_u"][tsc_mask]    = np.nan
+        model["tsc_v"][tsc_mask]    = np.nan
+
     # Mask values with wind speed less than 2
     wnd_mask                    = model["wnd_norm"] < 2
     model["wnd_u"][wnd_mask]    = np.nan
     model["wnd_v"][wnd_mask]    = np.nan
     model["wnd_norm"][wnd_mask] = np.nan
     model["wnd_dir"][wnd_mask]  = np.nan
-    model["tsc_u"][wnd_mask]    = np.nan
-    model["tsc_v"][wnd_mask]    = np.nan
+    if not sparse:  # sparse: NaN currents would spread to unrelated cells through the gradients
+        model["tsc_u"][wnd_mask]    = np.nan
+        model["tsc_v"][wnd_mask]    = np.nan
 
     # Project current to estimate roughly interior currents:
     model["ic_u"], model["ic_v"] = project_deep_currents(model["tsc_u"], model["tsc_v"])
@@ -144,7 +155,7 @@ def read_scene(par):
 
     # Store rotation of the scene as an azimuth angle of the 
     # S-1 grg vector in right-handed convention
-    if getattr(par,'model_reader') == 'swath':
+    if getattr(par,'model_reader') == 'swath' or sparse:
         phi_r = -model['rot_angle']
     else:
         phi_r = -rot_angle * np.pi/180 * np.ones_like(model['wnd_u'])
@@ -176,7 +187,13 @@ def read_scene(par):
         if getattr(par,'model_reader') == 'swath':
             model_out.attrs['track'] = int(getattr(par,'orbit_num'))
             model_out.attrs['ascending'] = int(getattr(par,'ascending'))
-            
+
+        elif sparse:
+            model_out.attrs['ascending'] = int(getattr(par,'ascending'))
+            model_out.attrs['station_file'] = scene_file
+            model_out['station'] = (('az','grg'), model['ws_station'],
+                                    {'long_name': 'station index in station_file, -1 if empty'})
+
         else:
             model_out.attrs['rot_angle'] = getattr(par,'rot_angle')
         
@@ -366,6 +383,7 @@ def construct_swan_filepath(
         filename = os.path.join(swan_dir, input_file_name + "_" + xy + ".nc")
     return filename
 
+
 def read_wave_spectra(par, model=None, rot_angle=None):
     """
     Reads an input directional wave spectra file from either SWAN or WW3, 
@@ -381,9 +399,10 @@ def read_wave_spectra(par, model=None, rot_angle=None):
             swan_nc_file = construct_swan_filepath(getattr(par,'spec_file'), getattr(par,'swan_dir'), sizeaz, sizer)
             print(f"Read SWAN spectra from netCDF file at {swan_nc_file}")
             ws = xr.open_dataset(swan_nc_file)
-            
-            import matplotlib.pyplot as plt
-            plt.imshow(ws.efth.isel(station=1,time=0).values)
+
+            # Plot a spectrum (for debugging)
+            # import matplotlib.pyplot as plt
+            # plt.imshow(ws.efth.isel(station=1,time=0).values)
         else:
             print(f"Read SWAN spectra from {getattr(par,'spec_file')}")
             ws = read_swan_spectra(getattr(par,'spec_file'), sizeaz, sizer,getattr(par,'swan_as_nc',True), rot_angle)

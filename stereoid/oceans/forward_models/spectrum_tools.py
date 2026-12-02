@@ -338,7 +338,12 @@ def compute_spec(
             ws = ws.assign_coords({"dir": (270 - ws.dir) % 360})
             ws = ws.sortby("dir")
             ws_dir = ws.dir
-            if 'lat' in ws.dims:
+            if 'ws_station' in model:
+                # Sparse scene: the cell's own station, rotated into the cell's radar frame
+                # (no wrap to [0, 360): the conversions use the first direction step)
+                E = ws.efth.sel(station=model['ws_station'][i, j]).values
+                ws_dir = ws_dir + np.degrees(model['rot_angle'][i, j])
+            elif 'lat' in ws.dims:
                 E = ws.efth.sel(lat=model['lat'][i,j], lon=model['lon'][i,j], method='nearest').values
             elif 'lat' in ws.coords:
                 interp = SpectralInterpolator(ws, k=3)
@@ -864,7 +869,10 @@ def make_SAR_spectra(
                                 # masked pixels do not contribute to the cell average
                                 if not valid_scene[ia, ja]:
                                     continue
-                                if 'lat' in ws.dims:
+                                if 'ws_station' in model:
+                                    # Sparse scene (spec_samp = [1, 1]): the cell's own station
+                                    E_temp = ws.efth.sel(station=model['ws_station'][ia, ja]).values
+                                elif 'lat' in ws.dims:
                                     E_temp = ws.efth.sel(lat=model['lat'][ia,ja], lon=model['lon'][ia,ja], method='nearest').values
                                 elif 'lat' in ws.coords:
                                     E_temp = interp(model['lat'][ia, ja].item(),model['lon'][ia, ja].item())
@@ -877,12 +885,16 @@ def make_SAR_spectra(
                 if spec_count == 0:
                     continue
                 E = E / spec_count
+                ws_dir_cell = ws_dir.values
+                if 'ws_station' in model:
+                    # rotate into the cell's radar frame (no wrap: the conversion uses the first direction step)
+                    ws_dir_cell = ws_dir_cell + np.degrees(model['rot_angle'][ic, jc])
                 S = spectral_conv.SWAN2Cartesian(
-                    E, 
-                    ws.freq.values, 
-                    ws_dir.values, 
+                    E,
+                    ws.freq.values,
+                    ws_dir_cell,
                     wn_grid["k_x"],
-                    wn_grid["k_y"], 
+                    wn_grid["k_y"],
                     wn_grid["dks"]
                 )
                 S[0, 0] = 0

@@ -78,11 +78,13 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
     # -- Radar performance model
     fstr_dual, fstr_ati, fstr_s1 = obs_tools.build_performance_file(par)   
     
-    # -- Read model data and wave spectra
-    print("Read in model data.")
+    # -- Read model data
+    print("Read model data.")
     model, _ = scene_tools.read_scene(par)
     model_shape = model["wnd_norm"].shape
     
+    # -- Read wave spectra
+    print("Read wave spectra.")
     if getattr(par,'spec_model') == 'SWAN':
         sizeaz      = getattr(par,'sizeaz')
         sizer       = getattr(par,'sizer')
@@ -120,6 +122,10 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         elif 'lat' in ws.coords and 'lon' in ws.coords:
             ws = ws.transpose("station", "freq", "dir")
 
+        # Sparse scene: keep only the stations used by this scene
+        if 'ws_station' in model:
+            ws = ws.sel(station=np.unique(model['ws_station'][model['ws_station'] >= 0]))
+
         # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
         ws["efth"] = ws.efth * np.pi / 180
 
@@ -132,6 +138,10 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
         if getattr(par,'model_reader') == 'swath':
             # Rotation is approximately constant in azimuth, only varies a little in range
             rot_angle = np.nanmean(model['rot_angle'] * 180/np.pi)
+        elif 'ws_station' in model:
+            # Sparse scene: each cell's spectrum is rotated by its own model['rot_angle']
+            # in the spectrum tools
+            rot_angle = 0.0
         else:
             rot_angle = getattr(par,'rot_angle')
 
@@ -225,7 +235,12 @@ def run_stereoid_fwd(fwd_config_path, overrides=None):
             progress_bar=True,
             fetch=0.0
         )
-        
+
+        # Sparse scene: one cell per station (spec_samp = [1, 1])
+        if 'ws_station' in model:
+            l1c_out = l1c_out.assign_coords(station=(('az', 'grg'), model['ws_station']))
+            l1c_out['station'].attrs = {'long_name': 'station index in spec_file, -1 if empty'}
+
         # Save L1c data
         write_tools.save_l1c(l1c_out,par)
 
@@ -632,8 +647,14 @@ def read_fwd_config(fwd_config):
     setattr(par,'az_res',az_res_dct[getattr(par,'mode')])
     setattr(par,'grg_res',5)
     
+    # Sparse WV scene: one cell per imagette, so no averaging over cells
+    if getattr(par,'model_reader') == 'wv_mode_ifremer':
+        if list(getattr(par,'spec_samp')) != [1, 1]:
+            print('Warning: the wv_mode_ifremer reader needs spec_samp = [1, 1], overriding.')
+        setattr(par,'spec_samp',[1,1])
+
     # If wave mode, make sure sampling is correct
-    if getattr(par,'mode') == 'WM':
+    elif getattr(par,'mode') == 'WM':
         if np.abs((getattr(par,'sizer')[1] - getattr(par,'sizer')[0]) - 20e3) > 0.1:
             print('Warning: Wave mode selected but range extent does not match.')
             
