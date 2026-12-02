@@ -442,9 +442,6 @@ def compute_spec(
         # k_l is the locus of the spectral merge
         if k_l is None: 
             k_l = 10*k_p
-            if spec_type == 'WW3':
-                margin = 0.9
-                k_l = _cap_merge_wavenumber(k_l, ws, margin=margin)
         
         B = swave_spectra.merge_spectra_polar(B_lw, B_sw, wn["k"], wn["phi"], k_l)
 
