@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> write_report_fwd</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def write_report_fwd(params_fwd)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/postprocessing.py#L1092"><code>stereoid/oceans/postprocessing.py</code></a>, line 1092</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/postprocessing.py#L1147"><code>stereoid/oceans/postprocessing.py</code></a>, line 1147</p>
 <section class="docstring">
 <p>Create a PDF summary report for a completed forward-model run.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -390,9 +390,9 @@
         imacsData = xr.open_dataset(imacs_path)
         if &#x27;macs&#x27; in imacsData.data_vars:
             imacsData = imacsData.assign({&#x27;imacs&#x27;: ((&#x27;az&#x27;,&#x27;grg&#x27;,&#x27;sat&#x27;,&#x27;pol&#x27;), imacsData.imacs.values[&#x27;i&#x27;])})
-        imacsHAM = gplt.geoplot(imacsData, &quot;imacs&quot;, cmap=&#x27;RdBu&#x27;, sat=&#x27;HA&#x27;, pol=&#x27;M&#x27;, ascending=ascending, vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=[&quot;IMACS&quot;, &quot;HA (M)&quot;], cblabelcolor=&#x27;black&#x27;)
-        imacsS1M = gplt.geoplot(imacsData, &quot;imacs&quot;, cmap=&#x27;RdBu&#x27;, sat=&#x27;S1&#x27;, pol=&#x27;M&#x27;, ascending=ascending, vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=[&quot;IMACS&quot;, &quot;S1 (V)&quot;], cblabelcolor=&#x27;black&#x27;)
-        imacsHBM = gplt.geoplot(imacsData, &quot;imacs&quot;, cmap=&#x27;RdBu&#x27;, sat=&#x27;HB&#x27;, pol=&#x27;M&#x27;, ascending=ascending, vmin=-5e-6, vmax=5e-6, figsize=figsize, db=False, txt=[&quot;IMACS&quot;, &quot;HB (M)&quot;], cblabelcolor=&#x27;black&#x27;)
+        imacsHAM = gplt.geoplot(imacsData, &quot;imacs&quot;, cmap=&#x27;RdBu&#x27;, sat=&#x27;HA&#x27;, pol=&#x27;M&#x27;, ascending=ascending, vmin=-3e-6, vmax=3e-6, figsize=figsize, db=False, txt=[&quot;IMACS&quot;, &quot;HA (M)&quot;], cblabelcolor=&#x27;black&#x27;)
+        imacsS1M = gplt.geoplot(imacsData, &quot;imacs&quot;, cmap=&#x27;RdBu&#x27;, sat=&#x27;S1&#x27;, pol=&#x27;M&#x27;, ascending=ascending, vmin=-3e-6, vmax=3e-6, figsize=figsize, db=False, txt=[&quot;IMACS&quot;, &quot;S1 (V)&quot;], cblabelcolor=&#x27;black&#x27;)
+        imacsHBM = gplt.geoplot(imacsData, &quot;imacs&quot;, cmap=&#x27;RdBu&#x27;, sat=&#x27;HB&#x27;, pol=&#x27;M&#x27;, ascending=ascending, vmin=-3e-6, vmax=3e-6, figsize=figsize, db=False, txt=[&quot;IMACS&quot;, &quot;HB (M)&quot;], cblabelcolor=&#x27;black&#x27;)
 
         imacsHAM_i = add_fig_to_pdf(imacsHAM, max_width=width)
         imacsS1M_i = add_fig_to_pdf(imacsS1M, max_width=width)
@@ -413,7 +413,6 @@
 
     #Cut-off
     if &#x27;cutoff&#x27; in getattr(params_fwd,&#x27;l1_variables&#x27;) and getattr(params_fwd,&#x27;mode&#x27;) == &#x27;IWS&#x27;:
-        elements.append(PageBreak())
         elements.append(Paragraph(&quot;Azimuth cut-off&quot;, styles[&#x27;Heading2&#x27;]))
     
         cutoff_path = os.path.join(run_dir,&#x27;L1c&#x27;,cutoff_file)

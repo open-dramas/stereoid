@@ -20,11 +20,11 @@
 <div class="layout">
 <aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
 <main class="content">
-<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenario_California">stereoid.oceans.scene_preparation.read_scenario_California</a></p>
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenarios">stereoid.oceans.scene_preparation.read_scenarios</a></p>
 <h1><span class="kind">function</span> read_scenario_California</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def read_scenario_California(matfile: str, smp_out=1000.0, rot_angle=0)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenario_California.py#L15"><code>stereoid/oceans/scene_preparation/read_scenario_California.py</code></a>, line 15</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios.py#L553"><code>stereoid/oceans/scene_preparation/read_scenarios.py</code></a>, line 553</p>
 <section class="docstring">
 <p>Read wind, surface-current, and ancillary fields from a California MAT file.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -45,7 +45,7 @@
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
-<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenario_California.read_scenario_California.html"><code>read_scenario_California</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenario_California.read_scenario_California.html"><code>read_scenario_California</code></a></li></ul>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_California.html"><code>read_scenario_California</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios.read_scenario_California.html"><code>read_scenario_California</code></a></li></ul>
 <h2 id="calls">Calls</h2>
 <ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li></ul>
 <h2 id="called-by">Called by</h2>

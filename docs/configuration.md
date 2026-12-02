@@ -11,11 +11,11 @@ The main forward settings are grouped here by purpose:
 | Paths | `main_path`, `mission_config_file`, `scene_file`, `spec_file` | Replace every placeholder with a path available to the run environment. |
 | Run/output | `run_name`, `l1_variables`, `noise`, `save_input_scene`, `save_intermediate_vars`, `save_report` | `l1_variables` controls which L1b/L1c products are generated. |
 | Mission | `mode`, `inc_near`, `txpol`, `rxpolbase`, `rx_cpc_name`, `rx_ipc_name` | Must match the mission configuration and performance data. |
-| Scene | `model_reader`, `scenario`, `sizeaz`, `sizer`, `rot_angle`, `l1_resolution`, `ascending`, `wind_is_u10s` | Reader-specific options determine crop and track handling. `ascending` (default `True`) sets the companion geometry for every reader. `wind_is_u10s` says whether the scene wind is U10S (default) or U10; the retrieved L2 wind is always U10S. |
+| Scene | `model_reader`, `scenario`, `sizeaz`, `sizer`, `rot_angle`, `l1_resolution`, `ascending`, `wind_is_u10s` | Reader-specific options determine crop and track handling. `ascending` (default `True`) sets the companion geometry for every reader. `wind_is_u10s` says whether the scene wind is U10S (default) or U10; the retrieved L2 wind is always U10S. The `wv_mode_ifremer` reader also takes the optional `wv_time_range`. |
 | Spectrum | `spec_model`, `spec_run`, `lambda_min`, `lambda_max`, `n_k`, `fetch` | Select SWAN or WW3 and a compatible input representation. The SWAN-only options `swan_as_nc` (default `True`) and `read_from_netcdf` (default `False`) are left out of the template; set them only to change the SWAN input format. |
 | SAR spectra | `spec_samp`, `SAR_spectra_lambda_max`, `SAR_spectra_looks`, `SAR_spectra_noise`, `compress_icsm` | Finer sampling and full ICSM products can substantially increase runtime and storage. |
 
-See [`fwd_params_template.cfg`](../PAR/fwd_params_template.cfg) for the full current set.
+See [`fwd_params_template.cfg`](../PAR/fwd_params_template.cfg) for the full current set. For Sentinel-1 wave mode imagettes, start from [`fwd_params_wv_mode_ifremer_template.cfg`](../PAR/fwd_params_wv_mode_ifremer_template.cfg) (see [Forward Model](forward-model.md#sentinel-1-wave-mode-imagettes)).
 
 ## Inversion configuration
 

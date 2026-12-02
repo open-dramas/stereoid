@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>prepare_wave_spectrum · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.scene_tools">stereoid.oceans.scene_preparation.scene_tools</a></p>
+<h1><span class="kind">function</span> prepare_wave_spectrum</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def prepare_wave_spectrum(par, model)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/scene_tools.py#L387"><code>stereoid/oceans/scene_preparation/scene_tools.py</code></a>, line 387</p>
+<section class="docstring">
+<p>Read the long-wave spectra and prepare them for the forward model.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Forward-model configuration (<code>spec_model</code>, <code>spec_file</code>, <code>model_reader</code>, <code>rot_angle</code> and, for SWAN, the scene crop).</p></dd>
+<dt><span class="pname">model</span> <span class="type">dict</span></dt>
+<dd><p>Prepared scene fields from <a class="sym" href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a>. Used for the scene rotation of the swath reader and for the stations of a sparse scene (<code>ws_station</code>).</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">xarray.Dataset or None</span></dt>
+<dd><p>Spectra in m^2 Hz^-1 degree^-1 in the nautical convention, rotated to the scene grid; <code>None</code> if <code>spec_model</code> is neither SWAN nor WW3.</p></dd>
+</dl>
+<p>WW3 spectra are converted from m^2 Hz^-1 rad^-1 and the oceanographic convention. For a sparse scene (a set of WV vignettes) only the scene&#x27;s stations are kept and no global rotation is applied: each cell&#x27;s spectrum is rotated by its own <code>model[&#x27;rot_angle&#x27;]</code> in the spectrum tools.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.prepare_wave_spectrum.html"><code>prepare_wave_spectrum</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.construct_swan_filepath.html"><code>stereoid.oceans.scene_preparation.scene_tools.construct_swan_filepath</code></a><span class="sum">Constructs the path to the SWAN netCDF file.</span></li><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_swan_spectra.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_swan_spectra</code></a><span class="sum">Read a SWAN spectrum and select the model area used by the scene.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def prepare_wave_spectrum(par, model):
+    &quot;&quot;&quot;Read the long-wave spectra and prepare them for the forward model.
+
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Forward-model configuration (``spec_model``, ``spec_file``, ``model_reader``,
+        ``rot_angle`` and, for SWAN, the scene crop).
+    model : dict
+        Prepared scene fields from ``read_scene``. Used for the scene rotation of the
+        swath reader and for the stations of a sparse scene (``ws_station``).
+
+    Returns
+    -------
+    xarray.Dataset or None
+        Spectra in m^2 Hz^-1 degree^-1 in the nautical convention, rotated to the
+        scene grid; ``None`` if ``spec_model`` is neither SWAN nor WW3.
+
+    WW3 spectra are converted from m^2 Hz^-1 rad^-1 and the oceanographic convention.
+    For a sparse scene (a set of WV vignettes) only the scene&#x27;s stations are kept and no global rotation is
+    applied: each cell&#x27;s spectrum is rotated by its own ``model[&#x27;rot_angle&#x27;]`` in the
+    spectrum tools.
+    &quot;&quot;&quot;
+    if getattr(par,&#x27;spec_model&#x27;) == &#x27;SWAN&#x27;:
+        sizeaz      = getattr(par,&#x27;sizeaz&#x27;)
+        sizer       = getattr(par,&#x27;sizer&#x27;)
+        rot_angle   = getattr(par,&#x27;rot_angle&#x27;)
+
+        if getattr(par,&#x27;read_from_netcdf&#x27;,False):
+            swan_nc_file = construct_swan_filepath(getattr(par,&#x27;spec_file&#x27;), getattr(par,&#x27;swan_dir&#x27;), sizeaz, sizer)
+            print(f&quot;Read SWAN spectra from netCDF file at {swan_nc_file}&quot;)
+            ws = xr.open_dataset(swan_nc_file)
+
+            import matplotlib.pyplot as plt
+            plt.imshow(ws.efth.isel(station=1,time=0).values)
+        else:
+            print(f&quot;Read SWAN spectra from {getattr(par,&#x27;spec_file&#x27;)}&quot;)
+            ws = read_swan_spectra(getattr(par,&#x27;spec_file&#x27;), sizeaz, sizer,getattr(par,&#x27;swan_as_nc&#x27;,True), rot_angle)
+            ind = np.isnan(ws[&#x27;efth&#x27;][0, :, 0, 0].values)
+            ws[&#x27;efth&#x27;][0, ind, :, :] = ws[&#x27;efth&#x27;][0, 0, :, :]
+            # find the index of the first element that is not nan
+            not_nan_index = (~ind).nonzero()[0][0]
+            # nonzero returns a tuple of an array so index twice
+            ws[&#x27;efth&#x27;][0, ind, :, :] = ws[&#x27;efth&#x27;][0, not_nan_index, :, :]
+
+    elif getattr(par,&#x27;spec_model&#x27;) == &#x27;WW3&#x27;:
+        print(f&quot;Reading WWIII long-wave spectra from {getattr(par,&#x27;spec_file&#x27;)}&quot;)
+        ws = xr.open_dataset(getattr(par,&#x27;spec_file&#x27;))
+
+        # Select time
+        if &#x27;time&#x27; in ws.coords and ws.time.size &gt; 1:
+            time = datetime.strptime(getattr(par,&#x27;time&#x27;),&#x27;%Y-%m-%dT%H:%M&#x27;)
+            ws = ws.sel(time=time).squeeze()
+
+        # Change order of dimensions to match those of SWAN.
+        if &#x27;lat&#x27; in ws.dims and &#x27;lon&#x27; in ws.dims:
+            ws = ws.transpose(&quot;lat&quot;, &quot;lon&quot;, &quot;freq&quot;, &quot;dir&quot;)
+        elif &#x27;lat&#x27; in ws.coords and &#x27;lon&#x27; in ws.coords:
+            ws = ws.transpose(&quot;station&quot;, &quot;freq&quot;, &quot;dir&quot;)
+
+        # Sparse scene: keep only the stations used by this scene
+        if &#x27;ws_station&#x27; in model:
+            ws = ws.sel(station=np.unique(model[&#x27;ws_station&#x27;][model[&#x27;ws_station&#x27;] &gt;= 0]))
+
+        # Convert the spectrum from m^2 Hz^-1 rad^-1 to m^2 Hz^-1 degree^-1
+        ws[&quot;efth&quot;] = ws.efth * np.pi / 180
+
+        # Convert from the oceanographic convention to the nautical to
+        # match our saved SWAN data.
+        ws = ws.assign_coords({&quot;dir&quot;: (ws.dir + 180) % 360})
+        ws = ws.sortby(&quot;dir&quot;)
+
+        # Apply rotation angle to wave spectrum
+        if getattr(par,&#x27;model_reader&#x27;) == &#x27;swath&#x27;:
+            # Rotation is approximately constant in azimuth, only varies a little in range
+            rot_angle = np.nanmean(model[&#x27;rot_angle&#x27;] * 180/np.pi)
+        elif &#x27;ws_station&#x27; in model:
+            # Sparse scene: each cell&#x27;s spectrum is rotated by its own model[&#x27;rot_angle&#x27;]
+            # in the spectrum tools
+            rot_angle = 0.0
+        else:
+            rot_angle = getattr(par,&#x27;rot_angle&#x27;)
+
+        ws = ws.assign_coords({&quot;dir&quot;: (ws.dir - rot_angle) % 360})
+        ws = ws.sortby(&quot;dir&quot;)
+
+    else:
+        ws = None
+
+    return ws</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

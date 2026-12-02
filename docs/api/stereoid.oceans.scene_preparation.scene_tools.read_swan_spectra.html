@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> read_swan_spectra</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def read_swan_spectra(swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True, rot_angle: float = 0)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/scene_tools.py#L550"><code>stereoid/oceans/scene_preparation/scene_tools.py</code></a>, line 550</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/scene_tools.py#L660"><code>stereoid/oceans/scene_preparation/scene_tools.py</code></a>, line 660</p>
 <section class="docstring">
 <p>Read a SWAN spectrum and select the model area used by the scene.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -49,9 +49,9 @@
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
-<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_swan_spectra.html"><code>read_swan_spectra</code></a></li></ul>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.prepare_wave_spectrum.html"><code>prepare_wave_spectrum</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_swan_spectra.html"><code>read_swan_spectra</code></a></li></ul>
 <h2 id="called-by">Called by</h2>
-<ul class="rel"><li><a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>stereoid.oceans.run_scenario.run_stereoid_fwd</code></a><span class="sum">Run the configured forward model and write the requested L1 products.</span></li></ul>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.prepare_wave_spectrum.html"><code>stereoid.oceans.scene_preparation.scene_tools.prepare_wave_spectrum</code></a><span class="sum">Read the long-wave spectra and prepare them for the forward model.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def read_swan_spectra(
     swan_path: str, sizeaz: list, sizer: list, netcdf: bool = True, rot_angle: float = 0
 ):  # -&gt; wavespectra.specdataset.SpecDataset:

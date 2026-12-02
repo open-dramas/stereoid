@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> make_SAR_spectra</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def make_SAR_spectra(ws, model, obs_geo_trio, wn, par, k_r, fetch=None, progress_bar=True)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/spectrum_tools.py#L575"><code>stereoid/oceans/forward_models/spectrum_tools.py</code></a>, line 575</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/forward_models/spectrum_tools.py#L577"><code>stereoid/oceans/forward_models/spectrum_tools.py</code></a>, line 577</p>
 <section class="docstring">
 <p>Compute the requested SAR co-spectra, cross-spectra, MACS, and cutoff.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -355,7 +355,10 @@
                                 # masked pixels do not contribute to the cell average
                                 if not valid_scene[ia, ja]:
                                     continue
-                                if &#x27;lat&#x27; in ws.dims:
+                                if &#x27;ws_station&#x27; in model:
+                                    # Sparse scene (spec_samp = [1, 1]): the cell&#x27;s own station
+                                    E_temp = ws.efth.sel(station=model[&#x27;ws_station&#x27;][ia, ja]).values
+                                elif &#x27;lat&#x27; in ws.dims:
                                     E_temp = ws.efth.sel(lat=model[&#x27;lat&#x27;][ia,ja], lon=model[&#x27;lon&#x27;][ia,ja], method=&#x27;nearest&#x27;).values
                                 elif &#x27;lat&#x27; in ws.coords:
                                     E_temp = interp(model[&#x27;lat&#x27;][ia, ja].item(),model[&#x27;lon&#x27;][ia, ja].item())
@@ -368,12 +371,16 @@
                 if spec_count == 0:
                     continue
                 E = E / spec_count
+                ws_dir_cell = ws_dir.values
+                if &#x27;ws_station&#x27; in model:
+                    # rotate into the cell&#x27;s radar frame (no wrap: the conversion uses the first direction step)
+                    ws_dir_cell = ws_dir_cell + np.degrees(model[&#x27;rot_angle&#x27;][ic, jc])
                 S = spectral_conv.SWAN2Cartesian(
-                    E, 
-                    ws.freq.values, 
-                    ws_dir.values, 
+                    E,
+                    ws.freq.values,
+                    ws_dir_cell,
                     wn_grid[&quot;k_x&quot;],
-                    wn_grid[&quot;k_y&quot;], 
+                    wn_grid[&quot;k_y&quot;],
                     wn_grid[&quot;dks&quot;]
                 )
                 S[0, 0] = 0

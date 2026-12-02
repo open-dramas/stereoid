@@ -24,7 +24,7 @@
 <h1><span class="kind">function</span> read_fwd_config</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span></div>
 <pre class="signature"><code>def read_fwd_config(fwd_config)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/run_scenario.py#L584"><code>stereoid/oceans/run_scenario.py</code></a>, line 584</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/run_scenario.py#L534"><code>stereoid/oceans/run_scenario.py</code></a>, line 534</p>
 <section class="docstring">
 <p>Load and complete a forward-model configuration.</p>
 <h3 class="doc-section">Parameters</h3>
@@ -95,8 +95,14 @@
     setattr(par,&#x27;az_res&#x27;,az_res_dct[getattr(par,&#x27;mode&#x27;)])
     setattr(par,&#x27;grg_res&#x27;,5)
     
+    # Sparse WV scene: one cell per imagette, so no averaging over cells
+    if getattr(par,&#x27;model_reader&#x27;) == &#x27;wv_mode_ifremer&#x27;:
+        if list(getattr(par,&#x27;spec_samp&#x27;)) != [1, 1]:
+            print(&#x27;Warning: the wv_mode_ifremer reader needs spec_samp = [1, 1], overriding.&#x27;)
+        setattr(par,&#x27;spec_samp&#x27;,[1,1])
+
     # If wave mode, make sure sampling is correct
-    if getattr(par,&#x27;mode&#x27;) == &#x27;WM&#x27;:
+    elif getattr(par,&#x27;mode&#x27;) == &#x27;WM&#x27;:
         if np.abs((getattr(par,&#x27;sizer&#x27;)[1] - getattr(par,&#x27;sizer&#x27;)[0]) - 20e3) &gt; 0.1:
             print(&#x27;Warning: Wave mode selected but range extent does not match.&#x27;)
             

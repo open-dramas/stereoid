@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wv_mode_grid · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenarios_wvmode">stereoid.oceans.scene_preparation.read_scenarios_wvmode</a></p>
+<h1><span class="kind">function</span> wv_mode_grid</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def wv_mode_grid(stations: xr.Dataset, ascending: bool, txpol: str, time_range=None) -&gt; np.ndarray</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios_wvmode.py#L27"><code>stereoid/oceans/scene_preparation/read_scenarios_wvmode.py</code></a>, line 27</p>
+<section class="docstring">
+<p>Station labels of the sparse WV scene, shape (n_rows, 2).</p>
+<p>Column 0 holds the wv1 imagettes and column 1 the wv2 imagettes of the selected pass direction and polarization (co-pol of <code>txpol</code>), each in time order. The shorter column is padded with -1.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>read_scenario_wv_mode_ifremer</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_mode_grid.html"><code>wv_mode_grid</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>read_scenario_wv_mode_ifremer</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_mode_grid.html"><code>wv_mode_grid</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer</code></a><span class="sum">Sparse scene with one cell per Sentinel-1 wave mode imagette.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def wv_mode_grid(stations: xr.Dataset, ascending: bool, txpol: str, time_range=None) -&gt; np.ndarray:
+    &quot;&quot;&quot;Station labels of the sparse WV scene, shape (n_rows, 2).
+
+    Column 0 holds the wv1 imagettes and column 1 the wv2 imagettes of the selected
+    pass direction and polarization (co-pol of ``txpol``), each in time order.
+    The shorter column is padded with -1.
+    &quot;&quot;&quot;
+    sel = (stations.ascending.values.astype(bool) == bool(ascending)) &amp; (stations.pol.values == 2 * txpol.lower())
+    if time_range is not None:
+        t = stations.sar_time.values
+        sel &amp;= (t &gt;= time_range[0]) &amp; (t &lt; time_range[1])
+    cols = []
+    for swath in WV_SWATHS:
+        idx = np.flatnonzero(sel &amp; (stations.swath.values == swath))
+        cols.append(stations.station.values[idx[np.argsort(stations.sar_time.values[idx], kind=&#x27;stable&#x27;)]])
+    grid = np.full((max(len(c) for c in cols), len(WV_SWATHS)), -1, dtype=np.int64)
+    for j, c in enumerate(cols):
+        grid[:len(c), j] = c
+    return grid</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>_density_heatmap · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.postprocessing">stereoid.oceans.postprocessing</a></p>
+<h1><span class="kind">function</span> _density_heatmap</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def _density_heatmap(x, y, bins, rmse, ax=None, units=&#x27;m/s&#x27;)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/postprocessing.py#L160"><code>stereoid/oceans/postprocessing.py</code></a>, line 160</p>
+<section class="docstring">
+<p>Plot y against x as a log-count 2D histogram with a small inset colorbar (bottom-right).</p>
+<p>The given rmse (the report&#x27;s vector RMSE, so figure and table agree) and the squared Pearson correlation r^2 of x and y are printed top-left.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>write_report_inv</code></a> → <a href="stereoid.oceans.postprocessing._density_heatmap.html"><code>_density_heatmap</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def _density_heatmap(x, y, bins, rmse, ax=None, units=&#x27;m/s&#x27;):
+    &quot;&quot;&quot;Plot y against x as a log-count 2D histogram with a small inset colorbar (bottom-right).
+
+    The given rmse (the report&#x27;s vector RMSE, so figure and table agree) and the squared
+    Pearson correlation r^2 of x and y are printed top-left.
+    &quot;&quot;&quot;
+    ax = ax or plt.gca()
+    x = np.asarray(x).ravel()
+    y = np.asarray(y).ravel()
+    valid = np.isfinite(x) &amp; np.isfinite(y)
+    if valid.sum() &gt; 1:
+        r2 = np.corrcoef(x[valid], y[valid])[0, 1]**2
+        ax.text(0.03, 0.97, f&#x27;RMSE = {rmse:.3f} {units}\n$r^2$ = {r2:.3f}&#x27;, transform=ax.transAxes,
+                ha=&#x27;left&#x27;, va=&#x27;top&#x27;, fontsize=8,
+                bbox=dict(boxstyle=&#x27;round&#x27;, facecolor=&#x27;white&#x27;, edgecolor=&#x27;0.7&#x27;, alpha=0.85))
+    counts, _, _, hist_img = ax.hist2d(x[valid], y[valid], bins=[bins, bins],
+                                       cmap=&#x27;plasma&#x27;, norm=LogNorm(), cmin=1)
+    if np.isfinite(counts).any():
+        hist_img.set_clim(1, 10**np.ceil(np.log10(np.nanmax(counts))))  # round max up to next decade
+    cax = ax.inset_axes([0.88, 0.06, 0.025, 0.22])
+    cbar = plt.colorbar(hist_img, cax=cax, orientation=&#x27;vertical&#x27;)
+    cbar.ax.yaxis.set_ticks_position(&#x27;left&#x27;)  # keep tick labels inside the plot
+    cbar.ax.yaxis.set_label_position(&#x27;right&#x27;)
+    cbar.set_label(&#x27;Count&#x27;, fontsize=8)
+    cbar.ax.tick_params(labelsize=7)
+    cbar.ax.minorticks_off()
+    return hist_img</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

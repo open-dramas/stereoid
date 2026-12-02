@@ -25,13 +25,14 @@ The scene supplies the 10 m wind and the total surface current (TSC). `model_rea
 | `California` | MATLAB `.mat` | `u`, `v` (current, staggered C-grid), `su`, `sv` (wind stress, N/m²), `sst`, `oclon_u`, `oclat_u` | | Wind speed from stress as `sqrt(τ / 1.22e-3)`. Resampled, rotated by `rot_angle`, cropped |
 | `Ifremer` | Three NetCDF files: MARS-2D, MARS-3D, WaveWatch III | MARS-2D `DELTA_XE`, `U`, `V`; MARS-3D `TEMP`; WW3 `uwnd`, `vwnd`, `hs` | | Regridded to the MARS-2D grid, resampled, rotated, cropped |
 | `DALES` | NetCDF (KNMI DALES LES output) | `U10`, `V10`, `w10`, `latitude`, `longitude`, `cross_track` (km) | | Smoothed and decimated, padded with a margin, rotated |
+| `wv_mode_ifremer` | WW3 station file, one station per Sentinel-1 WV imagette; also used as `spec_file` | On `station`: `u10`, `v10` (WW3 wind, m/s, eastward and northward), `heading` (along-track direction, degrees clockwise from north), `incidence` (degrees), `swath` (`wv1`, `wv2`), `pol` (`vv`, `hh`), `ascending`, `sar_time`, `lat`, `lon`; `efth` on `(station, freq, dir)` | | Sparse `(n, 2)` grid with one imagette per cell, wv1 and wv2 in separate `grg` columns. Wind and spectrum are rotated by each imagette's heading. No currents. See [Forward Model](forward-model.md#sentinel-1-wave-mode-imagettes) |
 
 **Conventions the readers assume**
 
 - **Wind:** the workbench works with the 10 m stress-equivalent wind, U10S, which is relative to the moving sea surface. Set `wind_is_u10s = True` (the default) when the scene wind is U10S. Set `wind_is_u10s = False` when it is the 10 m wind U10; it is then converted on read with U10S = U10 − TSC. The L2 wind is always U10S (see [Inversion interfaces](interfaces-inversion.md#l2-product)). The `California` reader derives its wind from wind stress, which gives U10S, so use `wind_is_u10s = True` with it.
 - **Vector components:** components in lat/lon inputs are geographic: `u`/`uwnd` eastward and `v`/`vwnd` northward, in m/s. With `rot_angle = 0` the scene is used unrotated, so `az` runs north and `grg` runs east. A non-zero `rot_angle` (degrees, counter-clockwise) rotates both the grid and the vectors.
-- **Missing currents:** when `u`/`v` are absent, the `swath` and `Med` readers set the current to zero.
-- **Land and low-wind masking:** after reading, every pixel with current magnitude below `1e-6` m/s is treated as land, and every pixel with wind speed below 2 m/s is masked. Masked pixels are NaN in all products. A scene without currents is therefore masked entirely; if you have no current data, use a small non-zero current.
+- **Missing currents:** when `u`/`v` are absent, the `swath` and `Med` readers set the current to zero. The `wv_mode_ifremer` reader always uses zero current.
+- **Land and low-wind masking:** after reading, every pixel with current magnitude below `1e-6` m/s is treated as land, and every pixel with wind speed below 2 m/s is masked. Masked pixels are NaN in all products. A scene without currents is therefore masked entirely; if you have no current data, use a small non-zero current. The `wv_mode_ifremer` reader is exempt from the land mask, because its imagettes are over the open ocean; its low-wind cells are still masked.
 - **Interior currents and gradients:** interior currents (a 3 × 3 smoothed TSC) and current gradients are derived from the TSC on the `l1_resolution` grid.
 
 ### Wave spectrum
@@ -44,9 +45,9 @@ The scene supplies the 10 m wind and the total surface current (TSC). `model_rea
 | --- | --- |
 | Variable | `efth` in m² Hz⁻¹ rad⁻¹ (WAVEWATCH III default), converted to per degree on read |
 | Coordinates | `freq` (Hz), `dir` (degrees, oceanographic: direction waves travel towards); converted to nautical by adding 180° |
-| Spatial layout | Either a regular grid with `lat`, `lon` dimensions (the nearest spectrum is used for each pixel), or a `station` dimension with `lat`, `lon` coordinates (interpolated from the 3 nearest stations) |
+| Spatial layout | Either a regular grid with `lat`, `lon` dimensions (the nearest spectrum is used for each pixel), or a `station` dimension with `lat`, `lon` coordinates (interpolated from the 3 nearest stations). With the `wv_mode_ifremer` reader, each cell uses its own station |
 | Time | If `time` has more than one value, the step given by the `time` key (`%Y-%m-%dT%H:%M`) is selected |
-| Rotation | Directions are rotated by `rot_angle`, or by the mean swath rotation for the `swath` reader |
+| Rotation | Directions are rotated by `rot_angle`, by the mean swath rotation for the `swath` reader, or per cell by the imagette heading for the `wv_mode_ifremer` reader |
 
 **SWAN** (`spec_model = SWAN`): `spec_file` is SWAN output read as NetCDF (`swan_as_nc = True`, the default) or as SWAN ASCII via the optional `wavespectra` package (`swan_as_nc = False`). With `read_from_netcdf = True` (default `False`), a pre-cropped NetCDF file in `swan_dir` is used instead, named `<spec_file stem>_x_<rmin>_<rmax>_y_<azmin>_<azmax>.nc` with bounds in km.
 
@@ -142,6 +143,8 @@ If a matching `intermediate_vars_nonoise_*` file exists, a later run reuses it i
 
 L1c holds the SAR image spectra and the quantities derived from them. Each spectrum covers a block of `spec_samp` pixels, so the `az`/`grg` coordinates are the block centres, coarser than L1b.
 
+With the `wv_mode_ifremer` reader, each cell is one imagette and `az` is the row index. A `station` coordinate on `(az, grg)` gives the imagette's station index in `spec_file`, or -1 for an empty cell.
+
 | File | Selected by | Variables |
 | --- | --- | --- |
 | `ICSM_<pattern>.nc` | `ICSM` | `cospec_r`, `crspec_r`, `crspec_i` on `(az, grg, sat, pol, kx, ky)` |
@@ -170,7 +173,7 @@ With `compress_icsm = False` the spectra are stored as float16 over the full gri
 
 | File | Contents |
 | --- | --- |
-| `input_scene/input_scene.nc` | Written when `save_input_scene = True`:<br>- `wnd_u`, `wnd_v` (always U10S) and `tsc_u`, `tsc_v` on `(az, grg)`, in m/s in the radar frame;<br>- coordinates `latitude`, `longitude`, `phi_r`;<br>- attributes `scenario`, `wind_type` (`U10S`), plus `track` and `ascending` (swath reader) or `rot_angle`.<br>The inversion uses this file as its wind prior. |
+| `input_scene/input_scene.nc` | Written when `save_input_scene = True`:<br>- `wnd_u`, `wnd_v` (always U10S) and `tsc_u`, `tsc_v` on `(az, grg)`, in m/s in the radar frame;<br>- coordinates `latitude`, `longitude`, `phi_r`;<br>- attributes `scenario`, `wind_type` (`U10S`), plus `track` and `ascending` (swath reader) or `rot_angle`;<br>- with the `wv_mode_ifremer` reader: `station` on `(az, grg)` and attributes `ascending` and `station_file`.<br>The inversion uses this file as its wind prior. |
 | `cfg/fwd_params.cfg` | The effective forward configuration, including derived values |
 | `cfg/mission_config.cfg` | Copy of the mission configuration |
 | `swb_report_fwd_*.pdf` | Processing report, when `save_report = True` |

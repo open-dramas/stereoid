@@ -23,6 +23,7 @@ The CLI and `RUN_SWB_MAIN.py` are alternate launchers. For a given workflow they
 Start from the templates under [`PAR/`](../PAR/):
 
 - [`fwd_params_template.cfg`](../PAR/fwd_params_template.cfg)
+- [`fwd_params_wv_mode_ifremer_template.cfg`](../PAR/fwd_params_wv_mode_ifremer_template.cfg) (Sentinel-1 wave mode imagettes)
 - [`inv_params_template.cfg`](../PAR/inv_params_template.cfg)
 - [`lut_params_template.cfg`](../PAR/lut_params_template.cfg)
 

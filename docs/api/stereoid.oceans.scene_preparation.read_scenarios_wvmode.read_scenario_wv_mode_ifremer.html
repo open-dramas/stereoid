@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>read_scenario_wv_mode_ifremer · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenarios_wvmode">stereoid.oceans.scene_preparation.read_scenarios_wvmode</a></p>
+<h1><span class="kind">function</span> read_scenario_wv_mode_ifremer</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def read_scenario_wv_mode_ifremer(par) -&gt; Tuple[dict, float]</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios_wvmode.py#L78"><code>stereoid/oceans/scene_preparation/read_scenarios_wvmode.py</code></a>, line 78</p>
+<section class="docstring">
+<p>Sparse scene with one cell per Sentinel-1 wave mode imagette.</p>
+<p>Reads a WW3 station file (one station per S1 WV imagette, see <code>build_ww3_station_file.py</code>) and lays the selected imagettes out on an (n_rows, 2) grid: column 0 holds wv1, column 1 wv2. Unused cells are NaN and skipped by the forward model. The ground-range spacing between the two columns is chosen such that the geometry built from <code>inc_near</code> (the wv1 incidence) gives the wv2 incidence in column 1.</p>
+<p>Stations are selected by pass direction (<code>ascending</code>), polarization (co-pol of <code>txpol</code>) and optionally <code>wv_time_range</code>. <code>wv_mode_batches</code> splits the file into one run per day, pass direction and polarization.</p>
+<p>Each imagette is rotated into its own radar frame using its along-track heading: <code>rot_angle</code> is the heading (rad, clockwise from north), as for the swath reader, so that <code>wnd_u</code> is along ground range and <code>wnd_v</code> along azimuth. The WW3 spectrum of each cell is taken from the station <code>ws_station</code> and rotated by the same per-cell angle in the spectrum tools. The WW3 run has no currents.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">par</span> <span class="type">drama.io.cfg.ConfigFile</span></dt>
+<dd><p>Forward-model configuration.</p></dd>
+</dl>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[dict, float]</span></dt>
+<dd><p>Scene dictionary in the workbench format and the ground-range spacing between the wv1 and wv2 columns in metres.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>read_scenario_wv_mode_ifremer</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>read_scenario_wv_mode_ifremer</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode._wv_time_range.html"><code>stereoid.oceans.scene_preparation.read_scenarios_wvmode._wv_time_range</code></a><span class="sum">Optional `<code>wv_time_range = [&#x27;YYYY-MM-DDThh:mm&#x27;, &#x27;YYYY-MM-DDThh:mm&#x27;]</code>` (end exclusive).</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_mode_grid.html"><code>stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_mode_grid</code></a><span class="sum">Station labels of the sparse WV scene, shape (n_rows, 2).</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def read_scenario_wv_mode_ifremer(par) -&gt; Tuple[dict, float]:
+    &quot;&quot;&quot;Sparse scene with one cell per Sentinel-1 wave mode imagette.
+
+    Reads a WW3 station file (one station per S1 WV imagette, see
+    ``build_ww3_station_file.py``) and lays the selected imagettes out on an
+    (n_rows, 2) grid: column 0 holds wv1, column 1 wv2. Unused cells are NaN and
+    skipped by the forward model. The ground-range spacing between the two columns
+    is chosen such that the geometry built from ``inc_near`` (the wv1 incidence)
+    gives the wv2 incidence in column 1.
+
+    Stations are selected by pass direction (``ascending``), polarization (co-pol of
+    ``txpol``) and optionally ``wv_time_range``. ``wv_mode_batches`` splits the
+    file into one run per day, pass direction and polarization.
+
+    Each imagette is rotated into its own radar frame using its along-track heading:
+    ``rot_angle`` is the heading (rad, clockwise from north), as for the swath reader,
+    so that ``wnd_u`` is along ground range and ``wnd_v`` along azimuth. The WW3
+    spectrum of each cell is taken from the station ``ws_station`` and rotated by the
+    same per-cell angle in the spectrum tools. The WW3 run has no currents.
+
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Forward-model configuration.
+
+    Returns
+    -------
+    tuple[dict, float]
+        Scene dictionary in the workbench format and the ground-range spacing
+        between the wv1 and wv2 columns in metres.
+    &quot;&quot;&quot;
+    scene_file  = getattr(par, &#x27;scene_file&#x27;)
+    ascending   = bool(getattr(par, &#x27;ascending&#x27;))
+    txpol       = getattr(par, &#x27;txpol&#x27;)
+    inc_near    = float(getattr(par, &#x27;inc_near&#x27;))
+
+    print(&#x27;Reading WV station data from&#x27;, scene_file)
+    stations = xr.open_dataset(scene_file)
+
+    # Geometry: column 0 at the wv1 incidence (inc_near), column 1 at the wv2 incidence
+    inc = [float(np.unique(stations.incidence.values[stations.swath.values == s])[0]) for s in WV_SWATHS]
+    if abs(inc_near - inc[0]) &gt; 1e-6:
+        raise ValueError(f&quot;inc_near must be the wv1 incidence ({inc[0]} deg) for the WV reader, got {inc_near}&quot;)
+    qgeo = QuickRadarGeometry(693e3, degrees=True)  # same orbit height as ObsGeo&#x27;s default h_orb
+    dx = float(qgeo.inc_to_gr(inc[1]) - qgeo.inc_to_gr(inc[0]))
+
+    # Station layout
+    grid = wv_mode_grid(stations, ascending, txpol, _wv_time_range(par))
+    if not (grid &gt;= 0).any():
+        raise ValueError(&quot;No WV stations selected (check ascending, txpol and wv_time_range)&quot;)
+    if grid.shape[0] &lt; 2:  # the spectrum tools need at least two azimuth rows
+        grid = np.vstack([grid, np.full((1, grid.shape[1]), -1)])
+    valid = grid &gt;= 0
+    pos = np.searchsorted(stations.station.values, grid[valid])  # station labels are sorted
+
+    def to_grid(values):
+        out = np.full(grid.shape, np.nan)
+        out[valid] = np.asarray(values, dtype=float)[pos]
+        return out
+
+    lat     = to_grid(stations.lat.values)
+    lon     = to_grid(stations.lon.values)
+    heading = np.radians(to_grid(stations.heading.values))
+    u10     = to_grid(stations.u10.values)
+    v10     = to_grid(stations.v10.values)
+
+    # (east, north) -&gt; (ground range, azimuth), as in data2swath with rot_angle = northing + pi/2
+    wnd_u = np.cos(heading) * u10 - np.sin(heading) * v10
+    wnd_v = np.sin(heading) * u10 + np.cos(heading) * v10
+
+    n_sel = valid.sum(0)
+    print(f&quot;WV stations: {n_sel[0]} wv1, {n_sel[1]} wv2 &quot;
+          f&quot;({&#x27;ascending&#x27; if ascending else &#x27;descending&#x27;}, {2 * txpol.lower()}), grid {grid.shape}&quot;)
+
+    dic_out = {
+        &#x27;wnd&#x27;: np.stack([wnd_u, wnd_v], axis=-1),
+        # No currents in the WW3 run. Zero everywhere (also in empty cells) so that
+        # current gradients stay finite next to empty cells.
+        &#x27;tsc&#x27;: np.zeros(grid.shape + (2,)),
+        &#x27;lon&#x27;: lon,
+        &#x27;lat&#x27;: lat,
+        &#x27;az&#x27;: np.arange(grid.shape[0], dtype=float),  # row index, not a distance
+        &#x27;grg&#x27;: np.arange(grid.shape[1]) * dx,
+        &#x27;grid_spacing&#x27;: dx,
+        &#x27;rot_angle&#x27;: heading,
+        &#x27;ws_station&#x27;: grid,
+    }
+
+    return dic_out, dx</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

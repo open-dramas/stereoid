@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>_side_by_side_tables · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.postprocessing">stereoid.oceans.postprocessing</a></p>
+<h1><span class="kind">function</span> _side_by_side_tables</h1>
+<div class="tags"><span class="tag tag-inv">Inversion</span></div>
+<pre class="signature"><code>def _side_by_side_tables(left_rows, right_rows)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/postprocessing.py#L135"><code>stereoid/oceans/postprocessing.py</code></a>, line 135</p>
+<section class="docstring">
+<p>Two compact Parameter/Value tables placed next to each other, centred.</p>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>write_report_inv</code></a> → <a href="stereoid.oceans.postprocessing._side_by_side_tables.html"><code>_side_by_side_tables</code></a></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def _side_by_side_tables(left_rows, right_rows):
+    &quot;&quot;&quot;Two compact Parameter/Value tables placed next to each other, centred.&quot;&quot;&quot;
+    compact_style = TableStyle([
+        (&quot;BACKGROUND&quot;, (0, 0), (-1, 0), colors.lightgrey),
+        (&quot;GRID&quot;, (0, 0), (-1, -1), 0.5, colors.grey),
+        (&quot;ALIGN&quot;, (0, 0), (-1, -1), &quot;CENTER&quot;),
+        (&quot;FONTSIZE&quot;, (0, 0), (-1, -1), 8),
+        (&quot;LEADING&quot;, (0, 0), (-1, -1), 9.5),
+        (&quot;TOPPADDING&quot;, (0, 0), (-1, -1), 1.5),
+        (&quot;BOTTOMPADDING&quot;, (0, 0), (-1, -1), 2.5),
+        (&quot;LEFTPADDING&quot;, (0, 0), (-1, -1), 4),
+        (&quot;RIGHTPADDING&quot;, (0, 0), (-1, -1), 4),
+    ])
+    tables = [Table([[&quot;Parameter&quot;, &quot;Value&quot;]] + rows, style=compact_style)
+              for rows in (left_rows, right_rows)]
+    table = Table([tables], hAlign=&#x27;CENTER&#x27;, colWidths=[t.wrap(0, 0)[0] + 12 for t in tables])
+    table.setStyle(TableStyle([
+        (&#x27;VALIGN&#x27;, (0, 0), (-1, -1), &#x27;TOP&#x27;),
+        (&#x27;LEFTPADDING&#x27;, (0, 0), (-1, -1), 6),
+        (&#x27;RIGHTPADDING&#x27;, (0, 0), (-1, -1), 6),
+        (&#x27;TOPPADDING&#x27;, (0, 0), (-1, -1), 0),
+        (&#x27;BOTTOMPADDING&#x27;, (0, 0), (-1, -1), 0),
+    ]))
+    return table</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>
