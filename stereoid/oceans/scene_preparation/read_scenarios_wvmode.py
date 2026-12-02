@@ -16,20 +16,19 @@ from drama.geo import QuickRadarGeometry
 WV_SWATHS = ("wv1", "wv2")  # grid columns of the sparse WV scene
 
 
-def _wv_time_range(par):
-    """Optional ``wv_time_range = ['YYYY-MM-DDThh:mm', 'YYYY-MM-DDThh:mm']`` (end exclusive)."""
-    tr = getattr(par, 'wv_time_range', None)
-    if tr is None or (isinstance(tr, str) and tr.strip() == 'None'):
-        return None
-    return [np.datetime64(datetime.datetime.strptime(str(t).strip().strip("'\""), '%Y-%m-%dT%H:%M')) for t in tr]
+def wv_day(par) -> list:
+    """UTC day selected by ``time`` (``%Y-%m-%dT%H:%M``) as [start, end)."""
+    time = datetime.datetime.strptime(str(getattr(par, 'time')).strip().strip("'\""), '%Y-%m-%dT%H:%M')
+    day = np.datetime64(time.date(), 'D')
+    return [day.astype('datetime64[ns]'), (day + 1).astype('datetime64[ns]')]
 
 
 def wv_mode_grid(stations: xr.Dataset, ascending: bool, txpol: str, time_range=None) -> np.ndarray:
     """Station labels of the sparse WV scene, shape (n_rows, 2).
 
     Column 0 holds the wv1 imagettes and column 1 the wv2 imagettes of the selected
-    pass direction and polarization (co-pol of ``txpol``), each in time order.
-    The shorter column is padded with -1.
+    pass direction, polarization (co-pol of ``txpol``) and, if given, time range
+    [start, end), each in time order. The shorter column is padded with -1.
     """
     sel = (stations.ascending.values.astype(bool) == bool(ascending)) & (stations.pol.values == 2 * txpol.lower())
     if time_range is not None:
@@ -48,31 +47,22 @@ def wv_mode_grid(stations: xr.Dataset, ascending: bool, txpol: str, time_range=N
 def wv_mode_batches(par) -> list:
     """Configuration overrides that together cover every station of the WV station file.
 
-    One run per (UTC day, pass direction, polarization) that has imagettes, restricted
-    to ``wv_time_range`` if set; pass each one to ``run_stereoid_fwd(..., overrides=...)``.
+    One run per (UTC day, pass direction, polarization) that has imagettes; pass each
+    one to ``run_stereoid_fwd(..., overrides=...)``. The day is set through ``time``.
     The run name gets ``_<YYYYMMDD>_<asc|dsc>_tx_<v|h>`` appended, so every run has its
     own run directory (input scene, config, L1c).
     """
     stations = xr.open_dataset(getattr(par, 'scene_file'))
     run_name = getattr(par, 'run_name')
-    t = stations.sar_time.values
-    sel = np.ones(t.shape, bool)
-    tr = _wv_time_range(par)
-    if tr is not None:
-        sel = (t >= tr[0]) & (t < tr[1])
-    keys = sorted(set(zip(t[sel].astype('datetime64[D]'),
-                          stations.ascending.values[sel].astype(bool),
-                          stations.pol.values[sel])), key=lambda k: (k[0], not k[1], k[2] != 'vv'))
-    batches = []
-    for day, ascending, pol in keys:
-        start, end = day.astype('datetime64[m]'), (day + 1).astype('datetime64[m]')
-        if tr is not None:
-            start, end = max(start, tr[0].astype('datetime64[m]')), min(end, tr[1].astype('datetime64[m]'))
-        batches.append({
-            'ascending': bool(ascending), 'txpol': str(pol[0]).upper(),
-            'wv_time_range': [str(start), str(end)],
-            'run_name': f"{run_name}_{str(day).replace('-', '')}_{'asc' if ascending else 'dsc'}_tx_{pol[0]}"})
-    return batches
+    keys = sorted(set(zip(stations.sar_time.values.astype('datetime64[D]'),
+                          stations.ascending.values.astype(bool),
+                          stations.pol.values)), key=lambda k: (k[0], not k[1], k[2] != 'vv'))
+    return [{
+        'time': f"{day}T00:00",
+        'ascending': bool(ascending),
+        'txpol': str(pol[0]).upper(),
+        'run_name': f"{run_name}_{str(day).replace('-', '')}_{'asc' if ascending else 'dsc'}_tx_{pol[0]}",
+    } for day, ascending, pol in keys]
 
 
 def read_scenario_wv_mode_ifremer(par) -> Tuple[dict, float]:
@@ -85,9 +75,9 @@ def read_scenario_wv_mode_ifremer(par) -> Tuple[dict, float]:
     is chosen such that the geometry built from ``inc_near`` (the wv1 incidence)
     gives the wv2 incidence in column 1.
 
-    Stations are selected by pass direction (``ascending``), polarization (co-pol of
-    ``txpol``) and optionally ``wv_time_range``. ``wv_mode_batches`` splits the
-    file into one run per day, pass direction and polarization.
+    Stations are selected by UTC day (the day of ``time``), pass direction
+    (``ascending``) and polarization (co-pol of ``txpol``). ``wv_mode_batches``
+    lists the runs that together cover the whole file.
 
     Each imagette is rotated into its own radar frame using its along-track heading:
     ``rot_angle`` is the heading (rad, clockwise from north), as for the swath reader,
@@ -122,9 +112,9 @@ def read_scenario_wv_mode_ifremer(par) -> Tuple[dict, float]:
     dx = float(qgeo.inc_to_gr(inc[1]) - qgeo.inc_to_gr(inc[0]))
 
     # Station layout
-    grid = wv_mode_grid(stations, ascending, txpol, _wv_time_range(par))
+    grid = wv_mode_grid(stations, ascending, txpol, wv_day(par))
     if not (grid >= 0).any():
-        raise ValueError("No WV stations selected (check ascending, txpol and wv_time_range)")
+        raise ValueError("No WV stations selected (check time, ascending and txpol)")
     if grid.shape[0] < 2:  # the spectrum tools need at least two azimuth rows
         grid = np.vstack([grid, np.full((1, grid.shape[1]), -1)])
     valid = grid >= 0

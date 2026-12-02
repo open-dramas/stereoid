@@ -24,11 +24,11 @@
 <h1><span class="kind">function</span> read_scenario_wv_mode_ifremer</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def read_scenario_wv_mode_ifremer(par) -&gt; Tuple[dict, float]</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios_wvmode.py#L78"><code>stereoid/oceans/scene_preparation/read_scenarios_wvmode.py</code></a>, line 78</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios_wvmode.py#L68"><code>stereoid/oceans/scene_preparation/read_scenarios_wvmode.py</code></a>, line 68</p>
 <section class="docstring">
 <p>Sparse scene with one cell per Sentinel-1 wave mode imagette.</p>
 <p>Reads a WW3 station file (one station per S1 WV imagette, see <code>build_ww3_station_file.py</code>) and lays the selected imagettes out on an (n_rows, 2) grid: column 0 holds wv1, column 1 wv2. Unused cells are NaN and skipped by the forward model. The ground-range spacing between the two columns is chosen such that the geometry built from <code>inc_near</code> (the wv1 incidence) gives the wv2 incidence in column 1.</p>
-<p>Stations are selected by pass direction (<code>ascending</code>), polarization (co-pol of <code>txpol</code>) and optionally <code>wv_time_range</code>. <code>wv_mode_batches</code> splits the file into one run per day, pass direction and polarization.</p>
+<p>Stations are selected by UTC day (the day of <code>time</code>), pass direction (<code>ascending</code>) and polarization (co-pol of <code>txpol</code>). <code>wv_mode_batches</code> lists the runs that together cover the whole file.</p>
 <p>Each imagette is rotated into its own radar frame using its along-track heading: <code>rot_angle</code> is the heading (rad, clockwise from north), as for the swath reader, so that <code>wnd_u</code> is along ground range and <code>wnd_v</code> along azimuth. The WW3 spectrum of each cell is taken from the station <code>ws_station</code> and rotated by the same per-cell angle in the spectrum tools. The WW3 run has no currents.</p>
 <h3 class="doc-section">Parameters</h3>
 <dl class="fields">
@@ -45,7 +45,7 @@
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>read_scenario_wv_mode_ifremer</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>read_scenario_wv_mode_ifremer</code></a></li></ul>
 <h2 id="calls">Calls</h2>
-<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode._wv_time_range.html"><code>stereoid.oceans.scene_preparation.read_scenarios_wvmode._wv_time_range</code></a><span class="sum">Optional `<code>wv_time_range = [&#x27;YYYY-MM-DDThh:mm&#x27;, &#x27;YYYY-MM-DDThh:mm&#x27;]</code>` (end exclusive).</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_mode_grid.html"><code>stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_mode_grid</code></a><span class="sum">Station labels of the sparse WV scene, shape (n_rows, 2).</span></li></ul>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_day.html"><code>stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_day</code></a><span class="sum">UTC day selected by `<code>time</code><code> (</code><code>%Y-%m-%dT%H:%M</code>`) as [start, end).</span></li><li><a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_mode_grid.html"><code>stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_mode_grid</code></a><span class="sum">Station labels of the sparse WV scene, shape (n_rows, 2).</span></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>stereoid.oceans.scene_preparation.scene_tools.read_scene</code></a><span class="sum">Read, align, and derive fields for the configured input scene.</span></li></ul>
 <details class="source"><summary>Show source</summary><pre><code>def read_scenario_wv_mode_ifremer(par) -&gt; Tuple[dict, float]:
@@ -58,9 +58,9 @@
     is chosen such that the geometry built from ``inc_near`` (the wv1 incidence)
     gives the wv2 incidence in column 1.
 
-    Stations are selected by pass direction (``ascending``), polarization (co-pol of
-    ``txpol``) and optionally ``wv_time_range``. ``wv_mode_batches`` splits the
-    file into one run per day, pass direction and polarization.
+    Stations are selected by UTC day (the day of ``time``), pass direction
+    (``ascending``) and polarization (co-pol of ``txpol``). ``wv_mode_batches``
+    lists the runs that together cover the whole file.
 
     Each imagette is rotated into its own radar frame using its along-track heading:
     ``rot_angle`` is the heading (rad, clockwise from north), as for the swath reader,
@@ -95,9 +95,9 @@
     dx = float(qgeo.inc_to_gr(inc[1]) - qgeo.inc_to_gr(inc[0]))
 
     # Station layout
-    grid = wv_mode_grid(stations, ascending, txpol, _wv_time_range(par))
+    grid = wv_mode_grid(stations, ascending, txpol, wv_day(par))
     if not (grid &gt;= 0).any():
-        raise ValueError(&quot;No WV stations selected (check ascending, txpol and wv_time_range)&quot;)
+        raise ValueError(&quot;No WV stations selected (check time, ascending and txpol)&quot;)
     if grid.shape[0] &lt; 2:  # the spectrum tools need at least two azimuth rows
         grid = np.vstack([grid, np.full((1, grid.shape[1]), -1)])
     valid = grid &gt;= 0

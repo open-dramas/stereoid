@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>_wv_time_range · Stereoid Manual</title>
+<title>wv_day · Stereoid Manual</title>
 <link rel="stylesheet" href="../assets/manual.css">
 <script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
@@ -21,24 +21,23 @@
 <aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
 <main class="content">
 <p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.scene_preparation.read_scenarios_wvmode">stereoid.oceans.scene_preparation.read_scenarios_wvmode</a></p>
-<h1><span class="kind">function</span> _wv_time_range</h1>
+<h1><span class="kind">function</span> wv_day</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
-<pre class="signature"><code>def _wv_time_range(par)</code></pre>
+<pre class="signature"><code>def wv_day(par) -&gt; list</code></pre>
 <p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios_wvmode.py#L19"><code>stereoid/oceans/scene_preparation/read_scenarios_wvmode.py</code></a>, line 19</p>
 <section class="docstring">
-<p>Optional <code>wv_time_range = [&#x27;YYYY-MM-DDThh:mm&#x27;, &#x27;YYYY-MM-DDThh:mm&#x27;]</code> (end exclusive).</p>
+<p>UTC day selected by <code>time</code> (<code>%Y-%m-%dT%H:%M</code>) as [start, end).</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
-<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>read_scenario_wv_mode_ifremer</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode._wv_time_range.html"><code>_wv_time_range</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>read_scenario_wv_mode_ifremer</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode._wv_time_range.html"><code>_wv_time_range</code></a></li></ul>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>read_scenario_wv_mode_ifremer</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_day.html"><code>wv_day</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.scene_preparation.scene_tools.read_scene.html"><code>read_scene</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>read_scenario_wv_mode_ifremer</code></a> → <a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.wv_day.html"><code>wv_day</code></a></li></ul>
 <h2 id="called-by">Called by</h2>
 <ul class="rel"><li><a href="stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer.html"><code>stereoid.oceans.scene_preparation.read_scenarios_wvmode.read_scenario_wv_mode_ifremer</code></a><span class="sum">Sparse scene with one cell per Sentinel-1 wave mode imagette.</span></li></ul>
-<details class="source"><summary>Show source</summary><pre><code>def _wv_time_range(par):
-    &quot;&quot;&quot;Optional ``wv_time_range = [&#x27;YYYY-MM-DDThh:mm&#x27;, &#x27;YYYY-MM-DDThh:mm&#x27;]`` (end exclusive).&quot;&quot;&quot;
-    tr = getattr(par, &#x27;wv_time_range&#x27;, None)
-    if tr is None or (isinstance(tr, str) and tr.strip() == &#x27;None&#x27;):
-        return None
-    return [np.datetime64(datetime.datetime.strptime(str(t).strip().strip(&quot;&#x27;\&quot;&quot;), &#x27;%Y-%m-%dT%H:%M&#x27;)) for t in tr]</code></pre></details>
+<details class="source"><summary>Show source</summary><pre><code>def wv_day(par) -&gt; list:
+    &quot;&quot;&quot;UTC day selected by ``time`` (``%Y-%m-%dT%H:%M``) as [start, end).&quot;&quot;&quot;
+    time = datetime.datetime.strptime(str(getattr(par, &#x27;time&#x27;)).strip().strip(&quot;&#x27;\&quot;&quot;), &#x27;%Y-%m-%dT%H:%M&#x27;)
+    day = np.datetime64(time.date(), &#x27;D&#x27;)
+    return [day.astype(&#x27;datetime64[ns]&#x27;), (day + 1).astype(&#x27;datetime64[ns]&#x27;)]</code></pre></details>
 </main>
 <nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
 </div>

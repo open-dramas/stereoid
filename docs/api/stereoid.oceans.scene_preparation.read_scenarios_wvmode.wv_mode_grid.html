@@ -24,10 +24,10 @@
 <h1><span class="kind">function</span> wv_mode_grid</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
 <pre class="signature"><code>def wv_mode_grid(stations: xr.Dataset, ascending: bool, txpol: str, time_range=None) -&gt; np.ndarray</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios_wvmode.py#L27"><code>stereoid/oceans/scene_preparation/read_scenarios_wvmode.py</code></a>, line 27</p>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/scene_preparation/read_scenarios_wvmode.py#L26"><code>stereoid/oceans/scene_preparation/read_scenarios_wvmode.py</code></a>, line 26</p>
 <section class="docstring">
 <p>Station labels of the sparse WV scene, shape (n_rows, 2).</p>
-<p>Column 0 holds the wv1 imagettes and column 1 the wv2 imagettes of the selected pass direction and polarization (co-pol of <code>txpol</code>), each in time order. The shorter column is padded with -1.</p>
+<p>Column 0 holds the wv1 imagettes and column 1 the wv2 imagettes of the selected pass direction, polarization (co-pol of <code>txpol</code>) and, if given, time range [start, end), each in time order. The shorter column is padded with -1.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
@@ -38,8 +38,8 @@
     &quot;&quot;&quot;Station labels of the sparse WV scene, shape (n_rows, 2).
 
     Column 0 holds the wv1 imagettes and column 1 the wv2 imagettes of the selected
-    pass direction and polarization (co-pol of ``txpol``), each in time order.
-    The shorter column is padded with -1.
+    pass direction, polarization (co-pol of ``txpol``) and, if given, time range
+    [start, end), each in time order. The shorter column is padded with -1.
     &quot;&quot;&quot;
     sel = (stations.ascending.values.astype(bool) == bool(ascending)) &amp; (stations.pol.values == 2 * txpol.lower())
     if time_range is not None:

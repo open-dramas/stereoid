@@ -18,8 +18,9 @@ def run_wv_mode_batch(fwd_config_path, batch_index=None):
 
     One batch per day, pass direction and polarization (run name
     ``<run_name>_<YYYYMMDD>_<asc|dsc>_tx_<v|h>``); together they cover every station of
-    the WV station file within ``wv_time_range``. With ``batch_index=None`` only the
-    number of batches is printed and returned, to size the job array.
+    the WV station file. Each batch sets ``time``, ``ascending`` and ``txpol``. With
+    ``batch_index=None`` only the number of batches is printed and returned, to size
+    the job array.
     """
     batches = read_scenarios_wvmode.wv_mode_batches(run_scenario.read_fwd_config(fwd_config_path))
     if batch_index is None:

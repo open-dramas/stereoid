@@ -41,12 +41,12 @@ The orchestration and numerical stages are described in more detail by their doc
 
 ## Sentinel-1 wave mode imagettes
 
-The `wv_mode_ifremer` scene reader runs the forward model on Sentinel-1 wave mode (WV) imagettes, using the WAVEWATCH III spectra and winds that Ifremer colocated with them. Start from [`fwd_params_wv_mode_ifremer_template.cfg`](../PAR/fwd_params_wv_mode_ifremer_template.cfg).
+The `wv_mode_ifremer` scene reader runs the forward model on Sentinel-1 wave mode (WV) imagettes, using the WAVEWATCH III spectra and winds that Ifremer colocated with them. Start from [`fwd_params_wv_mode_batch_template.cfg`](../PAR/fwd_params_wv_mode_batch_template.cfg).
 
 - **Input:** a WW3 station file with one station per imagette, given as both `scene_file` and `spec_file` (see [Forward model interfaces](interfaces-forward-model.md#scene-file)). The WW3 run has no currents.
 - **Sparse scene:** the imagettes are not on a common grid. The scene is an `(n, 2)` grid with one imagette per cell: wv1 imagettes in the first `grg` column, wv2 imagettes in the second, each column in time order. The column spacing is set so that the geometry gives the wv1 incidence (`inc_near = 23`) in the first column and the wv2 incidence (36.5°) in the second. Empty cells are NaN.
 - **Radar frame:** the wind and spectrum of each imagette are rotated into its own radar frame using its along-track heading. Each cell takes its spectrum from its own station, and `spec_samp` is forced to `[1, 1]`.
-- **Selection:** `ascending` selects ascending or descending passes and `txpol` the polarization (`V` for VV imagettes, `H` for HH imagettes). The optional `wv_time_range = ['<start>', '<end>']` (format `%Y-%m-%dT%H:%M`, end excluded) restricts the time window.
+- **Selection:** a run takes the imagettes of one UTC day, the day of `time` (format `%Y-%m-%dT%H:%M`). `ascending` selects ascending or descending passes and `txpol` the polarization (`V` for VV imagettes, `H` for HH imagettes).
 - **Products:** the template requests L1c only (`ICSM`, `MACS`, `cutoff`), so the L1b step is skipped. `save_report` is off, because the report reads the L1b products. The L1c files have a `station` coordinate that links each cell to its imagette.
 - **Batch runs:** `stereoid.oceans.mass_processing.run_wv_mode_batch(config_path, i)` runs number `i` of one run per UTC day, pass direction and polarization, named `<run_name>_<YYYYMMDD>_<asc|dsc>_tx_<v|h>`. Called without `i`, it prints the number of runs, for sizing a job array. Each run holds all of its imagettes in memory: with `SAR_spectra_lambda_max = 2000` and noise on, about 46 MB per grid row, or 4 to 11 GB for one day of imagettes.
 
