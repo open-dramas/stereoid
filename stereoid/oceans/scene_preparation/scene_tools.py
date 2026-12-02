@@ -9,7 +9,6 @@ from scipy.ndimage import rotate
 from datetime import datetime
 
 from drama import constants as cnst
-import stereoid.oceans.scene_preparation.read_scenario_California as read_scenario_California
 import stereoid.oceans.scene_preparation.read_scenarios as read_scenarios
 import stereoid.utils.tools as tools
 
@@ -53,7 +52,7 @@ def read_scene(par):
     l1_resolution   = getattr(par,'l1_resolution')
 
     model_readers = {
-        "California" : read_scenario_California.read_scenario_California,
+        "California" : read_scenarios.read_scenario_California,
         "DALES": read_scenarios.read_scenario_DALES_KNMI,
         "Ifremer": read_scenarios.read_scenario_ifremer,
         "xarray": read_scenarios.read_scenario_xarray,
