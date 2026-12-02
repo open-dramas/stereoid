@@ -50,7 +50,7 @@ def wv_mode_batches(par) -> list:
 
     One run per (UTC day, pass direction, polarization) that has imagettes, restricted
     to ``wv_time_range`` if set; pass each one to ``run_stereoid_fwd(..., overrides=...)``.
-    The run name gets ``_<YYYYMMDD>_<asc|dsc>_<vv|hh>`` appended, so every run has its
+    The run name gets ``_<YYYYMMDD>_<asc|dsc>_tx_<v|h>`` appended, so every run has its
     own run directory (input scene, config, L1c).
     """
     stations = xr.open_dataset(getattr(par, 'scene_file'))
@@ -71,7 +71,7 @@ def wv_mode_batches(par) -> list:
         batches.append({
             'ascending': bool(ascending), 'txpol': str(pol[0]).upper(),
             'wv_time_range': [str(start), str(end)],
-            'run_name': f"{run_name}_{str(day).replace('-', '')}_{'asc' if ascending else 'dsc'}_{pol}"})
+            'run_name': f"{run_name}_{str(day).replace('-', '')}_{'asc' if ascending else 'dsc'}_tx_{pol[0]}"})
     return batches
 
 

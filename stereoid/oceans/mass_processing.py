@@ -17,7 +17,7 @@ def run_wv_mode_batch(fwd_config_path, batch_index=None):
     """Run one batch of a wv_mode_ifremer forward run (e.g. one slurm array task).
 
     One batch per day, pass direction and polarization (run name
-    ``<run_name>_<YYYYMMDD>_<asc|dsc>_<vv|hh>``); together they cover every station of
+    ``<run_name>_<YYYYMMDD>_<asc|dsc>_tx_<v|h>``); together they cover every station of
     the WV station file within ``wv_time_range``. With ``batch_index=None`` only the
     number of batches is printed and returned, to size the job array.
     """

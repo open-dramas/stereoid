@@ -48,7 +48,7 @@ The `wv_mode_ifremer` scene reader runs the forward model on Sentinel-1 wave mod
 - **Radar frame:** the wind and spectrum of each imagette are rotated into its own radar frame using its along-track heading. Each cell takes its spectrum from its own station, and `spec_samp` is forced to `[1, 1]`.
 - **Selection:** `ascending` selects ascending or descending passes and `txpol` the polarization (`V` for VV imagettes, `H` for HH imagettes). The optional `wv_time_range = ['<start>', '<end>']` (format `%Y-%m-%dT%H:%M`, end excluded) restricts the time window.
 - **Products:** the template requests L1c only (`ICSM`, `MACS`, `cutoff`), so the L1b step is skipped. `save_report` is off, because the report reads the L1b products. The L1c files have a `station` coordinate that links each cell to its imagette.
-- **Batch runs:** `stereoid.oceans.mass_processing.run_wv_mode_batch(config_path, i)` runs number `i` of one run per UTC day, pass direction and polarization, named `<run_name>_<YYYYMMDD>_<asc|dsc>_<vv|hh>`. Called without `i`, it prints the number of runs, for sizing a job array. Each run holds all of its imagettes in memory: with `SAR_spectra_lambda_max = 2000` and noise on, about 46 MB per grid row, or 4 to 11 GB for one day of imagettes.
+- **Batch runs:** `stereoid.oceans.mass_processing.run_wv_mode_batch(config_path, i)` runs number `i` of one run per UTC day, pass direction and polarization, named `<run_name>_<YYYYMMDD>_<asc|dsc>_tx_<v|h>`. Called without `i`, it prints the number of runs, for sizing a job array. Each run holds all of its imagettes in memory: with `SAR_spectra_lambda_max = 2000` and noise on, about 46 MB per grid row, or 4 to 11 GB for one day of imagettes.
 
 ## Scattering components
 
