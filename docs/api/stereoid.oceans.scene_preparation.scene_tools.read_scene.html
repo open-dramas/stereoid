@@ -211,9 +211,9 @@
 
         elif sparse:
             model_out.attrs[&#x27;ascending&#x27;] = int(getattr(par,&#x27;ascending&#x27;))
-            model_out.attrs[&#x27;station_file&#x27;] = scene_file
+            model_out.attrs[&#x27;spec_file&#x27;] = getattr(par,&#x27;spec_file&#x27;)
             model_out[&#x27;station&#x27;] = ((&#x27;az&#x27;,&#x27;grg&#x27;), model[&#x27;ws_station&#x27;],
-                                    {&#x27;long_name&#x27;: &#x27;station index in station_file, -1 if empty&#x27;})
+                                    {&#x27;long_name&#x27;: &#x27;station index in spec_file, -1 if empty&#x27;})
 
         else:
             model_out.attrs[&#x27;rot_angle&#x27;] = getattr(par,&#x27;rot_angle&#x27;)

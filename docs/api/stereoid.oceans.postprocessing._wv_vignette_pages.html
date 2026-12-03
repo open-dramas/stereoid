@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>_wv_vignette_pages · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.postprocessing">stereoid.oceans.postprocessing</a></p>
+<h1><span class="kind">function</span> _wv_vignette_pages</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def _wv_vignette_pages(params_fwd, icsm_path, doc, styles, n_per_swath=4, k_lim=0.1)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/postprocessing.py#L1150"><code>stereoid/oceans/postprocessing.py</code></a>, line 1150</p>
+<section class="docstring">
+<p>Report pages for a sparse Sentinel-1 wave mode run (<code>wv_mode_ifremer</code> reader).</p>
+<p>One page per WV swath (wv1, wv2), each with up to <code>n_per_swath</code> imagettes spread evenly over the run. Each imagette is shown as a row: its WW3 efth(f, theta) as a polar plot in the imagette&#x27;s radar frame (0 = range, 90 deg = azimuth, direction waves travel towards) with the wind direction as an arrow, and the magnitude of the HA, S1 and HB image cross-spectra on (kx = ground range, ky = azimuth), received in M for transmit V and in m for transmit H. All are limited to <code>|k| &lt;= k_lim</code> (rad/m), i.e. the corresponding frequency for efth.</p>
+<h3 class="doc-section">Returns</h3>
+<dl class="fields">
+<dt><span class="pname">tuple[list, list]</span></dt>
+<dd><p>ReportLab flowables: a map of the simulated imagettes with the plotted ones highlighted, and the spectra pages.</p></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>write_report_fwd</code></a> → <a href="stereoid.oceans.postprocessing._wv_vignette_pages.html"><code>_wv_vignette_pages</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.instrument.radar_model.ObsGeo.radians.html"><code>stereoid.instrument.radar_model.ObsGeo.radians</code></a><span class="sum">Checks if the class is instantiated with <code>degrees</code> set, potentially converts <code>dd</code> to radians and returns angle <code>dd</code>. The method only converts if we are working in degrees (<code>self.degrees</code> is set), in which case it is assumed that <code>dd</code> is passed in degrees.</span></li><li><a href="stereoid.oceans.io.read_tools.reconstruct_compressed_icsm.html"><code>stereoid.oceans.io.read_tools.reconstruct_compressed_icsm</code></a><span class="sum">Opens ICSM NetCDF file and reconstructs symmetric SAR spectra.</span></li><li><a href="stereoid.oceans.postprocessing.add_fig_to_pdf.html"><code>stereoid.oceans.postprocessing.add_fig_to_pdf</code></a><span class="sum">Convert a Matplotlib figure to a ReportLab Image that fits inside max_width x max_height points, preserving the figure&#x27;s aspect ratio. With `<code>adjust=False</code>` the figure keeps its own layout.</span></li><li><a href="stereoid.oceans.visualization.wave_spectra_plot.plot_polar_efth.html"><code>stereoid.oceans.visualization.wave_spectra_plot.plot_polar_efth</code></a><span class="sum">Creates a polar plot from an xarray dataset with variable &#x27;efth&#x27;, using &#x27;freq&#x27; as radial and &#x27;dir&#x27; as azimuthal dimension.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>stereoid.oceans.postprocessing.write_report_fwd</code></a><span class="sum">Create a PDF summary report for a completed forward-model run.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def _wv_vignette_pages(params_fwd, icsm_path, doc, styles, n_per_swath=4, k_lim=0.1):
+    &quot;&quot;&quot;Report pages for a sparse Sentinel-1 wave mode run (``wv_mode_ifremer`` reader).
+
+    One page per WV swath (wv1, wv2), each with up to ``n_per_swath`` imagettes spread
+    evenly over the run. Each imagette is shown as a row: its WW3 efth(f, theta) as a
+    polar plot in the imagette&#x27;s radar frame (0 = range, 90 deg = azimuth, direction
+    waves travel towards) with the wind direction as an arrow, and the magnitude of the
+    HA, S1 and HB image cross-spectra on (kx = ground range, ky = azimuth), received in
+    M for transmit V and in m for transmit H. All are limited to ``|k| &lt;= k_lim``
+    (rad/m), i.e. the corresponding frequency for efth.
+
+    Returns
+    -------
+    tuple[list, list]
+        ReportLab flowables: a map of the simulated imagettes with the plotted ones
+        highlighted, and the spectra pages.
+    &quot;&quot;&quot;
+    if getattr(params_fwd, &#x27;compress_icsm&#x27;, True):
+        icsm = read_tools.reconstruct_compressed_icsm(icsm_path, vars=[&quot;crspec_r&quot;, &quot;crspec_i&quot;])
+    else:
+        icsm = xr.open_dataset(icsm_path)
+    stations = xr.open_dataset(getattr(params_fwd, &#x27;spec_file&#x27;))
+
+    # Receive polarization M with transmit V, m with transmit H (for S1, M = V and m = H)
+    txpol   = str(getattr(params_fwd, &#x27;txpol&#x27;)).strip().upper()
+    pol     = &#x27;M&#x27; if txpol == &#x27;V&#x27; else &#x27;m&#x27;
+    sats    = (&#x27;HA&#x27;, &#x27;S1&#x27;, &#x27;HB&#x27;)
+    xspec   = np.abs(icsm.crspec_r.sel(pol=pol) + 1j * icsm.crspec_i.sel(pol=pol))   # (az, grg, sat, kx, ky)
+
+    kx, ky  = icsm.kx.values, icsm.ky.values
+
+    station = icsm.station.values                                       # (az, grg), -1 if empty
+    # Masked cells are NaN everywhere; compression also sets NaN outside the cut-off mask
+    valid   = (station &gt;= 0) &amp; np.isfinite(xspec.sel(sat=&#x27;S1&#x27;)).any((&#x27;kx&#x27;, &#x27;ky&#x27;)).values
+
+    # Imagettes to plot: up to n_per_swath per swath, spread evenly over the run
+    swaths  = (&#x27;wv1&#x27;, &#x27;wv2&#x27;)
+    picks   = {}
+    for j in range(len(swaths)):
+        rows = np.flatnonzero(valid[:, j])
+        picks[j] = rows[np.unique(np.round(np.linspace(0, rows.size - 1, min(n_per_swath, rows.size))).astype(int))] \
+            if rows.size else rows
+
+    # Map of the simulated imagettes, plotted ones highlighted
+    fig = plt.figure(figsize=(8, 4.5))
+    ax  = fig.add_subplot(1, 1, 1, projection=ccrs.PlateCarree())
+    sim = stations.sel(station=station[valid])
+    # Zoom to the imagettes, with a margin; global if they span most of the globe
+    lon0, lon1 = float(sim.lon.min()) - 15, float(sim.lon.max()) + 15
+    lat0, lat1 = float(sim.lat.min()) - 15, float(sim.lat.max()) + 15
+    if lon1 - lon0 &gt; 300:
+        ax.set_global()
+    else:
+        ax.set_extent([max(lon0, -180), min(lon1, 180), max(lat0, -90), min(lat1, 90)], crs=ccrs.PlateCarree())
+    ax.add_feature(cfeature.LAND, facecolor=&#x27;lightgrey&#x27;, zorder=0)
+    ax.coastlines(resolution=&#x27;110m&#x27;, linewidth=0.4)
+    ax.gridlines(draw_labels=True, linewidth=0.3, color=&#x27;grey&#x27;, alpha=0.5)
+    ax.scatter(sim.lon, sim.lat, s=4, color=&#x27;tab:blue&#x27;, transform=ccrs.PlateCarree(),
+               label=f&#x27;simulated ({int(valid.sum())})&#x27;, zorder=2)
+    for j, (swath, color) in enumerate(zip(swaths, (&#x27;tab:red&#x27;, &#x27;tab:orange&#x27;))):
+        if picks[j].size == 0:
+            continue
+        sel = stations.sel(station=station[picks[j], j])
+        ax.scatter(sel.lon, sel.lat, s=40, facecolor=&#x27;none&#x27;, edgecolor=color, linewidth=1.5,
+                   transform=ccrs.PlateCarree(), label=f&#x27;plotted {swath.upper()}&#x27;, zorder=3)
+        # WV2 lies on the other side of the track: label wv1 to the right, wv2 to the left
+        dx, ha = (6, &#x27;left&#x27;) if swath == &#x27;wv1&#x27; else (-6, &#x27;right&#x27;)
+        for s, lo, la in zip(sel.station.values, sel.lon.values, sel.lat.values):
+            ax.annotate(str(int(s)), xy=(float(lo), float(la)), xycoords=ccrs.PlateCarree()._as_mpl_transform(ax),
+                        xytext=(dx, 0), textcoords=&#x27;offset points&#x27;, fontsize=6, ha=ha, va=&#x27;center&#x27;,
+                        color=color, zorder=4)
+    ax.legend(loc=&#x27;lower left&#x27;, fontsize=7)
+    ax.set_title(f&quot;Simulated imagettes ({&#x27;ascending&#x27; if str(getattr(params_fwd, &#x27;ascending&#x27;)) == &#x27;True&#x27; else &#x27;descending&#x27;}, &quot;
+                 f&quot;transmit {txpol})&quot;, fontsize=9)
+    map_elements = [Paragraph(&quot;Simulated imagettes&quot;, styles[&#x27;Heading2&#x27;]),
+                    add_fig_to_pdf(fig, max_width=doc.width, max_height=doc.height / 2, adjust=False)]
+
+    elements = []
+    for j, swath in enumerate(swaths):
+        elements.append(PageBreak())
+        elements.append(Paragraph(f&quot;WW3 spectra and ICSM: {swath.upper()}, transmit {txpol}&quot;, styles[&#x27;Heading2&#x27;]))
+        pick = picks[j]
+        if pick.size == 0:
+            elements.append(Paragraph(&quot;No valid imagettes.&quot;, styles[&#x27;BodyText&#x27;]))
+            continue
+
+        f_max   = np.sqrt(9.81 * k_lim) / (2 * np.pi)                  # frequency of k_lim
+        col_w   = [0.28 * doc.width, 0.72 * doc.width]
+        row_gap = 14                                                    # points between rows
+        cell_h  = (doc.height - 60) / n_per_swath - row_gap
+        rows    = []
+        for i in pick:
+            st      = stations.sel(station=station[i, j])
+            freq    = st.freq.values
+            efth    = st.efth.values                                   # m2 s rad-1, going-to, clockwise from N
+            hs      = 4 * np.sqrt(np.sum(efth * np.gradient(freq)[:, None]) * np.radians(np.abs(st.dir.values[1] - st.dir.values[0])))
+            u10     = np.hypot(float(st.u10), float(st.v10))
+            time    = np.datetime_as_string(st.sar_time.values, unit=&#x27;m&#x27;).replace(&#x27;T&#x27;, &#x27; &#x27;)
+
+            # efth and wind in the radar frame (as in make_SAR_spectra): angle from +range
+            # (kx) towards +azimuth (ky); waves travel towards, wind blows towards
+            heading  = float(st.heading)
+            ws_radar = st[[&#x27;efth&#x27;]].assign_coords(dir=(90 - st.dir + heading) % 360).sortby(&#x27;dir&#x27;)
+            wind_to  = np.degrees(np.arctan2(float(st.u10), float(st.v10)))   # clockwise from N
+            efth_fig = wsplt.plot_polar_efth(ws_radar, figsize=(5, 4), rad_lims=(0, f_max),
+                                             vmin=0, vmax=float(efth.max()),
+                                             plotVec=np.radians((90 - wind_to + heading) % 360))
+            ax0, cax = efth_fig.axes[0], efth_fig.axes[1]
+            ax0.set_xticks(np.radians([0, 90, 180, 270]))
+            ax0.set_xticklabels([&#x27;grg&#x27;, &#x27;az&#x27;, &#x27;&#x27;, &#x27;&#x27;])
+            ax0.set_title(f&quot;WW3 efth, station {int(station[i, j])}, {time}\nHs {hs:.1f} m, U10 {u10:.1f} m/s&quot;,
+                          fontsize=9, pad=14)
+            cax.set_ylabel(&#x27;efth (m$^2$ Hz$^{-1}$ rad$^{-1}$)&#x27;)
+            efth_fig.subplots_adjust(top=0.8, bottom=0.05, left=0.05, right=0.8)
+            pos = cax.get_position()                                   # clear of the &#x27;grg&#x27; label
+            cax.set_position((pos.x0 + 0.08, pos.y0, pos.width, pos.height))
+
+            # HA, S1, HB |ICSM| on a shared colour scale, one colour bar on the right
+            spec     = {sat: np.nan_to_num(xspec.sel(sat=sat).isel(az=i, grg=j).values.T) for sat in sats}
+            in_view  = np.ix_((ky &gt;= -k_lim) &amp; (ky &lt;= k_lim), (kx &gt;= -k_lim) &amp; (kx &lt;= k_lim))
+            vmax     = max(float(spec[sat][in_view].max()) for sat in sats)
+            icsm_fig, axes = plt.subplots(1, len(sats), figsize=(10, 3.4), sharey=True)
+            for ax1, sat in zip(axes, sats):
+                mesh = ax1.pcolormesh(kx, ky, spec[sat], shading=&#x27;auto&#x27;, cmap=&#x27;viridis&#x27;, vmin=0, vmax=vmax)
+                # S1 receives in its H/V basis (m = H, M = V); the companions in m/M
+                rx = (&#x27;V&#x27; if pol == &#x27;M&#x27; else &#x27;H&#x27;) if sat == &#x27;S1&#x27; else pol
+                ax1.set_title(f&quot;{sat} |ICSM|, receive {rx}&quot;, fontsize=10)
+                ax1.set_xlim(-k_lim, k_lim)
+                ax1.set_ylim(-k_lim, k_lim)
+                ax1.set_aspect(&#x27;equal&#x27;)
+                ax1.set_xlabel(&#x27;kx, grg (rad/m)&#x27;, fontsize=9)
+                ax1.set_xticks(np.linspace(-k_lim, k_lim, 5))
+                ax1.set_yticks(np.linspace(-k_lim, k_lim, 5))
+                ax1.tick_params(labelsize=7)
+            axes[0].set_ylabel(&#x27;ky, az (rad/m)&#x27;, fontsize=9)
+            icsm_fig.subplots_adjust(left=0.07, right=0.9, bottom=0.15, top=0.88, wspace=0.12)
+            cb = icsm_fig.colorbar(mesh, cax=icsm_fig.add_axes((0.915, 0.15, 0.012, 0.73)))
+            cb.set_label(&#x27;|ICSM|&#x27;, fontsize=9)
+            cb.ax.tick_params(labelsize=7)
+
+            rows.append([add_fig_to_pdf(efth_fig, max_width=col_w[0], max_height=cell_h, adjust=False),
+                         add_fig_to_pdf(icsm_fig, max_width=col_w[1], max_height=cell_h, adjust=False)])
+
+        table = Table(rows, colWidths=col_w, hAlign=&#x27;CENTER&#x27;)
+        table.setStyle(TableStyle([
+            (&#x27;VALIGN&#x27;, (0,0), (-1,-1), &#x27;MIDDLE&#x27;),
+            (&#x27;ALIGN&#x27;, (0,0), (-1,-1), &#x27;CENTER&#x27;),
+            (&#x27;LEFTPADDING&#x27;, (0,0), (-1,-1), 0),
+            (&#x27;RIGHTPADDING&#x27;, (0,0), (-1,-1), 0),
+            (&#x27;TOPPADDING&#x27;, (0,0), (-1,-1), 0),
+            (&#x27;BOTTOMPADDING&#x27;, (0,0), (-1,-1), row_gap),
+        ]))
+        elements.append(table)
+    return map_elements, elements</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>

@@ -34,7 +34,7 @@ The checked-in [`forward template`](../PAR/fwd_params_template.cfg) uses placeho
 4. `prepare_wave_spectrum` reads the SWAN or WW3 spectra, converts them to m² Hz⁻¹ deg⁻¹ in the nautical convention and rotates them to the scene grid. The observation geometries are set to the scene swath. `spectrum_short_waves` prepares a short-wave spectrum and current-modulation transfer functions.
 5. When `l1_variables` requests `COV` or `GDC`, `backscatter_doppler` computes the noise-free L1b dataset. `save_l1b` writes the requested products. If `noise=True`, `add_noise` simulates instrument/acquisition errors (TOPS bursts in IWS mode, per-pixel noise in WM mode) and `save_l1b` writes the noisy products.
 6. When `l1_variables` requests `ICSM`, `MACS`, or `cutoff`, `make_SAR_spectra` computes L1c products and `save_l1c` writes them. This step is skipped when all requested L1c files already exist in the run directory.
-7. If `save_report=True`, `write_report_fwd` creates a PDF processing report.
+7. If `save_report=True`, `write_report_fwd` creates a PDF processing report. In wave mode (`mode = WM`) it holds only the SAR spectra and the configuration tables, with no scene, intermediate or L1b fields.
 8. The effective forward configuration and a copy of its mission configuration are saved in the run directory's `cfg/` folder.
 
 The orchestration and numerical stages are described in more detail by their docstrings; see the [Function Reference](function-reference.md).
@@ -47,7 +47,7 @@ The `wv_mode_ifremer` scene reader runs the forward model on Sentinel-1 wave mod
 - **Sparse scene:** the imagettes are not on a common grid. The scene is an `(n, 2)` grid with one imagette per cell: wv1 imagettes in the first `grg` column, wv2 imagettes in the second, each column in time order. The column spacing is set so that the geometry gives the wv1 incidence (`inc_near = 23`) in the first column and the wv2 incidence (36.5°) in the second. Empty cells are NaN.
 - **Radar frame:** the wind and spectrum of each imagette are rotated into its own radar frame using its along-track heading. Each cell takes its spectrum from its own station, and `spec_samp` is forced to `[1, 1]`.
 - **Selection:** a run takes the imagettes of one UTC day, the day of `time` (format `%Y-%m-%dT%H:%M`). `ascending` selects ascending or descending passes and `txpol` the polarization (`V` for VV imagettes, `H` for HH imagettes).
-- **Products:** the template requests L1c only (`ICSM`, `MACS`, `cutoff`), so the L1b step is skipped. `save_report` is off, because the report reads the L1b products. The L1c files have a `station` coordinate that links each cell to its imagette.
+- **Products:** the template requests L1c only (`ICSM`, `MACS`, `cutoff`), so the L1b step is skipped. With `save_report = True` (and `ICSM` requested), the report starts with a map of the simulated imagettes and shows up to 4 imagettes per WV swath, one page per swath (highlighted on the map): each imagette's WW3 `efth` as a polar plot in its radar frame, with the wind direction, next to the HA, S1 and HB image cross-spectra on one colour scale (HA and HB receive `M` for transmit V and `m` for transmit H; S1 receives V or H). The L1c files have a `station` coordinate that links each cell to its imagette.
 - **Batch runs:** `stereoid.oceans.mass_processing.run_wv_mode_batch(config_path, overrides)` runs one batch: the imagettes on the day of `time` with the pass direction `ascending` and polarization `txpol`, taken from the configuration after the optional `overrides` (for example `{"time": "2014-05-02T00:00", "ascending": false, "txpol": "V"}`, one line of a JSONL file per job). The runs are named `<run_name>_<YYYYMMDD>_<asc|dsc>_tx_<v|h>`. Each run holds all of its imagettes in memory: with `SAR_spectra_lambda_max = 2000` and noise on, about 46 MB per grid row, or 4 to 11 GB for one day of imagettes.
 
 ## Scattering components
@@ -72,7 +72,7 @@ The run directory is created under `main_path/RESULTS/run_name`. Depending on se
 - `cfg/fwd_params.cfg`: the forward configuration used for the run.
 - `cfg/mission_config.cfg`: a copy of the mission configuration used for the run.
 
-An existing noise-free intermediate dataset is reused rather than recomputed, and so are existing L1c products. Remove them, or use a new `run_name`, after changing settings that affect them. The report reads the noisy `L1b` products, so `save_report=True` needs `noise=True`. With `save_intermediate_vars=False`, the full intermediate dataset is not newly saved.
+An existing noise-free intermediate dataset is reused rather than recomputed, and so are existing L1c products. Remove them, or use a new `run_name`, after changing settings that affect them. Outside wave mode the report reads the noisy `L1b` products, so `save_report=True` needs `noise=True`. With `save_intermediate_vars=False`, the full intermediate dataset is not newly saved.
 
 ## Template defaults
 

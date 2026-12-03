@@ -23,29 +23,31 @@
 <p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.postprocessing">stereoid.oceans.postprocessing</a></p>
 <h1><span class="kind">function</span> add_fig_to_pdf</h1>
 <div class="tags"><span class="tag tag-fwd">Forward model</span><span class="tag tag-inv">Inversion</span></div>
-<pre class="signature"><code>def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150, left=0.01)</code></pre>
-<p class="source-loc">Defined in <a href="../../stereoid/oceans/postprocessing.py#L1704"><code>stereoid/oceans/postprocessing.py</code></a>, line 1704</p>
+<pre class="signature"><code>def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150, left=0.01, adjust=True)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/postprocessing.py#L1889"><code>stereoid/oceans/postprocessing.py</code></a>, line 1889</p>
 <section class="docstring">
-<p>Convert a Matplotlib figure to a ReportLab Image that fits inside max_width x max_height points, preserving the figure&#x27;s aspect ratio.</p>
+<p>Convert a Matplotlib figure to a ReportLab Image that fits inside max_width x max_height points, preserving the figure&#x27;s aspect ratio. With <code>adjust=False</code> the figure keeps its own layout.</p>
 </section>
 <h2 id="call-path">Call path</h2>
 <p class="note">Shortest route from the workflow entry point to this function.</p>
 <ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>write_report_fwd</code></a> → <a href="stereoid.oceans.postprocessing.add_fig_to_pdf.html"><code>add_fig_to_pdf</code></a></li><li><strong>Inversion:</strong> <a href="stereoid.oceans.run_scenario.run_inversion.html"><code>run_inversion</code></a> → <a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>write_report_inv</code></a> → <a href="stereoid.oceans.postprocessing.add_fig_to_pdf.html"><code>add_fig_to_pdf</code></a></li></ul>
 <h2 id="called-by">Called by</h2>
-<ul class="rel"><li><a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>stereoid.oceans.postprocessing.write_report_fwd</code></a><span class="sum">Create a PDF summary report for a completed forward-model run.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li></ul>
-<details class="source"><summary>Show source</summary><pre><code>def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150, left=0.01):
+<ul class="rel"><li><a href="stereoid.oceans.postprocessing._wv_vignette_pages.html"><code>stereoid.oceans.postprocessing._wv_vignette_pages</code></a><span class="sum">Report pages for a sparse Sentinel-1 wave mode run (`<code>wv_mode_ifremer</code>` reader).</span></li><li><a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>stereoid.oceans.postprocessing.write_report_fwd</code></a><span class="sum">Create a PDF summary report for a completed forward-model run.</span></li><li><a href="stereoid.oceans.postprocessing.write_report_inv.html"><code>stereoid.oceans.postprocessing.write_report_inv</code></a><span class="sum">Create a PDF summary report for a completed inversion run.</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def add_fig_to_pdf(fig, max_width=200, max_height=500, dpi=150, left=0.01, adjust=True):
     &quot;&quot;&quot;
     Convert a Matplotlib figure to a ReportLab Image that fits inside
     max_width x max_height points, preserving the figure&#x27;s aspect ratio.
+    With ``adjust=False`` the figure keeps its own layout.
     &quot;&quot;&quot;
     # Save figure to in-memory buffer
     buf = io.BytesIO()
-    fig.subplots_adjust(
-        left=left,
-        right=0.8,  # space for colorbar / labels
-        bottom=0.1, # space for x-axis ticks
-        top=0.95     # space for title / top labels
-    )
+    if adjust:
+        fig.subplots_adjust(
+            left=left,
+            right=0.8,  # space for colorbar / labels
+            bottom=0.1, # space for x-axis ticks
+            top=0.95     # space for title / top labels
+        )
     if fig.axes and hasattr(fig.axes[0], &#x27;gridlines&#x27;):
         map_axis = fig.axes[0]
         _, y0, _, axis_height = map_axis.get_position().bounds

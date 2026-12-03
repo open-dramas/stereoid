@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>plot_polar_efth · Stereoid Manual</title>
+<link rel="stylesheet" href="../assets/manual.css">
+<script>try{var t=localStorage.getItem('stereoid-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="topbar">
+  <button class="menu-btn" aria-label="Toggle navigation" onclick="document.body.classList.toggle('nav-open')">&#9776;</button>
+  <a class="brand" href="../index.html">Stereoid <span>User Manual</span></a>
+  <div class="search">
+    <input id="search" type="search" placeholder="Search functions…" autocomplete="off" data-root="../">
+    <ul id="search-results" hidden></ul>
+  </div>
+  <button class="theme-btn" aria-label="Toggle dark mode" onclick="toggleTheme()">&#9680;</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><nav><ul><li><a href="../index.html">Home</a></li><li><a href="../running.html">Running Stereoid</a></li><li><a href="../forward-model.html">Forward Model</a></li><li><a href="../inversion.html">Inversion</a></li><li><a href="../configuration.html">Configuration</a></li><li><a href="../interfaces.html">Interfaces</a></li><li class="sub1"><a href="../interfaces-forward-model.html">Forward Model</a></li><li class="sub1"><a href="../interfaces-inversion.html">Inversion</a></li><li><a href="../function-reference.html">Function Reference</a></li><li><a class="active" href="../api/index.html">API pages</a></li></ul></nav></aside>
+<main class="content">
+<p class="crumbs"><a href="index.html">API</a> / <a href="index.html#stereoid.oceans.visualization.wave_spectra_plot">stereoid.oceans.visualization.wave_spectra_plot</a></p>
+<h1><span class="kind">function</span> plot_polar_efth</h1>
+<div class="tags"><span class="tag tag-fwd">Forward model</span></div>
+<pre class="signature"><code>def plot_polar_efth(ds, time_index=0, lat=None, lon=None, site=None, plotVec=None, figsize=(8, 6), rad_lims=(0, 0.4), vmin=0, vmax=0.2, style=None, db=False)</code></pre>
+<p class="source-loc">Defined in <a href="../../stereoid/oceans/visualization/wave_spectra_plot.py#L14"><code>stereoid/oceans/visualization/wave_spectra_plot.py</code></a>, line 14</p>
+<section class="docstring">
+<p>Creates a polar plot from an xarray dataset with variable &#x27;efth&#x27;, using &#x27;freq&#x27; as radial and &#x27;dir&#x27; as azimuthal dimension.</p>
+<h3 class="doc-section">Parameters</h3>
+<dl class="fields">
+<dt><span class="pname">- ds (xarray.Dataset): Dataset containing &#x27;efth&#x27; with &#x27;freq&#x27; and &#x27;dir&#x27; dimensions.</span></dt>
+<dd><ul><li>time_index (int): Index along the &#x27;time&#x27; dimension to plot.</li></ul></dd>
+<dt><span class="pname">- lat (float): Latitude for selecting data (ww3 spec).</span></dt>
+<dd><ul><li>lon (float): Longitude for selecting data (ww3 spec).</li></ul></dd>
+<dt><span class="pname">- site (int): Site index for selecting data (swan spec).</span></dt>
+<dd><ul><li>style (string): &#x27;nautical&#x27;, &#x27;oceanographic&#x27; or other (standard trigonometric by default).</li></ul></dd>
+</dl>
+</section>
+<h2 id="call-path">Call path</h2>
+<p class="note">Shortest route from the workflow entry point to this function.</p>
+<ul class="paths"><li><strong>Forward model:</strong> <a href="stereoid.oceans.run_scenario.run_stereoid_fwd.html"><code>run_stereoid_fwd</code></a> → <a href="stereoid.oceans.postprocessing.write_report_fwd.html"><code>write_report_fwd</code></a> → <a href="stereoid.oceans.postprocessing._wv_vignette_pages.html"><code>_wv_vignette_pages</code></a> → <a href="stereoid.oceans.visualization.wave_spectra_plot.plot_polar_efth.html"><code>plot_polar_efth</code></a></li></ul>
+<h2 id="calls">Calls</h2>
+<ul class="rel"><li><a href="stereoid.oceans.visualization.wave_spectra_plot._compute_bin_edges.html"><code>stereoid.oceans.visualization.wave_spectra_plot._compute_bin_edges</code></a><span class="sum">Helper to compute bin edges from center values.</span></li></ul>
+<h2 id="called-by">Called by</h2>
+<ul class="rel"><li><a href="stereoid.oceans.postprocessing._wv_vignette_pages.html"><code>stereoid.oceans.postprocessing._wv_vignette_pages</code></a><span class="sum">Report pages for a sparse Sentinel-1 wave mode run (`<code>wv_mode_ifremer</code>` reader).</span></li></ul>
+<details class="source"><summary>Show source</summary><pre><code>def plot_polar_efth(ds, time_index=0, lat=None, lon=None, site=None, plotVec=None, figsize=(8, 6), rad_lims=(0,0.4), vmin=0, vmax=0.2, style=None, db=False):
+    &quot;&quot;&quot;
+    Creates a polar plot from an xarray dataset with variable &#x27;efth&#x27;,
+    using &#x27;freq&#x27; as radial and &#x27;dir&#x27; as azimuthal dimension.
+
+    Parameters:
+    - ds (xarray.Dataset): Dataset containing &#x27;efth&#x27; with &#x27;freq&#x27; and &#x27;dir&#x27; dimensions.
+    - time_index (int): Index along the &#x27;time&#x27; dimension to plot.
+    - lat (float): Latitude for selecting data (ww3 spec).
+    - lon (float): Longitude for selecting data (ww3 spec).
+    - site (int): Site index for selecting data (swan spec).
+    - style (string): &#x27;nautical&#x27;, &#x27;oceanographic&#x27; or other (standard trigonometric by default). 
+    
+    &quot;&quot;&quot;
+
+    efth = ds[&#x27;efth&#x27;]
+
+    # Select time if present
+    if &#x27;time&#x27; in efth.dims:
+        efth = efth.isel(time=time_index)
+
+    # Select by lat/lon if provided
+    if lat is not None and lon is not None:
+        if &#x27;lat&#x27; in efth.dims and &#x27;lon&#x27; in efth.dims:
+            efth = efth.sel(lat=lat, lon=lon, method=&#x27;nearest&#x27;)
+        elif &#x27;latitude&#x27; in efth.dims and &#x27;longitude&#x27; in efth.dims:
+            efth = efth.sel(latitude=lat, longitude=lon, method=&#x27;nearest&#x27;)
+        elif &#x27;lat&#x27; in efth.coords and &#x27;lon&#x27; in efth.coords:
+            idx = ((efth.lat - lat)**2 + (efth.lon - lon)**2).argmin().item()
+            efth = efth.isel(station=idx)
+            lat = ds.lat.isel(station=idx).values
+            lon = ds.lon.isel(station=idx).values
+        elif &#x27;latitude&#x27; in efth.coords and &#x27;longitude&#x27; in efth.coords:
+            efth = efth.isel(station=((efth.latitude - lat)**2 + (efth.longitude - lon)**2).argmin().item())
+        else:
+            raise ValueError(&quot;Dataset must contain &#x27;lat&#x27; and &#x27;lon&#x27; coordinates to select by location.&quot;)
+        
+    if site is not None:
+        if &#x27;site&#x27; in efth.coords:
+            efth = efth.sel(site=site)
+        else:
+            raise ValueError(&quot;Dataset must contain &#x27;site&#x27; number to select by location.&quot;)
+    
+    # After selection, check dimensions
+    if set(efth.dims) != set([&#x27;freq&#x27;, &#x27;dir&#x27;]):
+        raise ValueError(f&quot;Expected dimensions (&#x27;freq&#x27;, &#x27;dir&#x27;), got {efth.dims}&quot;)
+
+    # Ensure correct order of dims
+    efth = efth.transpose(&#x27;freq&#x27;, &#x27;dir&#x27;)
+
+    # Get coordinate values
+    freq = efth[&#x27;freq&#x27;].values
+    dir_deg = efth[&#x27;dir&#x27;].values
+
+    # Compute bin edges
+    freq_edges = _compute_bin_edges(freq)
+    dir_edges = _compute_bin_edges(dir_deg)
+
+    # Convert directions to radians
+    theta_edges = np.deg2rad(dir_edges)
+
+    # Create meshgrid with edges
+    theta_grid, r_grid = np.meshgrid(theta_edges, freq_edges)
+
+    # Plot
+    fig, ax = plt.subplots(subplot_kw={&#x27;projection&#x27;: &#x27;polar&#x27;}, figsize=figsize)
+    if db == True:
+        pcm = ax.pcolormesh(theta_grid, r_grid, 10*np.log10(efth.values), shading=&#x27;auto&#x27;, cmap=&#x27;RdPu&#x27;, vmin=vmin, vmax=vmax)
+    else:
+        pcm = ax.pcolormesh(theta_grid, r_grid, efth.values, shading=&#x27;auto&#x27;, cmap=&#x27;RdPu&#x27;, vmin=vmin, vmax=vmax)
+
+    if style == &#x27;nautical&#x27;:
+        ax.set_theta_zero_location(&quot;N&quot;)
+        ax.set_theta_direction(-1)
+        ax.set_rlabel_position(0)
+    elif style == &#x27;oceanographic&#x27;:
+        ax.set_theta_zero_location(&quot;N&quot;)
+        ax.set_rlabel_position(0)
+    else:
+        ax.set_rlabel_position(90)
+    
+    # Make radial (r) tick labels smaller
+    for label in ax.get_yaxis().get_ticklabels():
+        label.set_fontsize(8)
+    
+    # Add arrow
+    if plotVec is not None:
+        
+        ax.annotate(
+            &quot;&quot;, 
+            xy=(plotVec, rad_lims[1]),    # head position (angle in radians, radius)
+            xytext=(0, 0),        # tail position (center)
+            arrowprops=dict(arrowstyle=&quot;-&gt;&quot;, color=&quot;black&quot;, lw=2)
+        )
+    
+    # Radial axis limits
+    ax.set_ylim(rad_lims)
+    if lat is not None and lon is not None:
+        ax.set_title(f&quot;efth Polar Plot (frequency) \nlat={lat:.3f}, lon={lon:.3f}&quot;, va=&#x27;bottom&#x27;)
+    elif site is not None:
+        ax.set_title(f&quot;efth Polar Plot (frequency) \nsite={site}&quot;, va=&#x27;bottom&#x27;)
+    if db == True:
+        plt.colorbar(pcm, ax=ax, label=&#x27;efth (dB)&#x27;)
+    else:
+        plt.colorbar(pcm, ax=ax, label=&#x27;efth&#x27;)
+    
+    return fig</code></pre></details>
+</main>
+<nav class="toc"><p class="toc-title">On this page</p><ul><li class="lvl2"><a href="#call-path">Call path</a></li><li class="lvl2"><a href="#calls">Calls</a></li><li class="lvl2"><a href="#called-by">Called by</a></li></ul></nav>
+</div>
+<script src="../assets/search-index.js"></script>
+<script src="../assets/manual.js"></script>
+</body>
+</html>
