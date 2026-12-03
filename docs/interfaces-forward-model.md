@@ -173,7 +173,7 @@ With `compress_icsm = False` the spectra are stored as float16 over the full gri
 
 | File | Contents |
 | --- | --- |
-| `input_scene/input_scene.nc` | Written when `save_input_scene = True`:<br>- `wnd_u`, `wnd_v` (always U10S) and `tsc_u`, `tsc_v` on `(az, grg)`, in m/s in the radar frame;<br>- coordinates `latitude`, `longitude`, `phi_r`;<br>- attributes `scenario`, `wind_type` (`U10S`), plus `track` and `ascending` (swath reader) or `rot_angle`;<br>- with the `wv_mode_ifremer` reader: `station` on `(az, grg)` and attributes `ascending` and `station_file`.<br>The inversion uses this file as its wind prior. |
+| `input_scene/input_scene.nc` | Written when `save_input_scene = True`:<br>- `wnd_u`, `wnd_v` (always U10S) and `tsc_u`, `tsc_v` on `(az, grg)`, in m/s in the radar frame;<br>- coordinates `latitude`, `longitude`, `phi_r`;<br>- attributes `scenario`, `wind_type` (`U10S`), plus `track` and `ascending` (swath reader) or `rot_angle`;<br>- with the `wv_mode_ifremer` reader: `station` on `(az, grg)` and attributes `ascending` and `spec_file`.<br>The inversion uses this file as its wind prior. |
 | `cfg/fwd_params.cfg` | The effective forward configuration, including derived values |
 | `cfg/mission_config.cfg` | Copy of the mission configuration |
 | `swb_report_fwd_*.pdf` | Processing report, when `save_report = True` |

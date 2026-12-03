@@ -190,9 +190,9 @@ def read_scene(par):
 
         elif sparse:
             model_out.attrs['ascending'] = int(getattr(par,'ascending'))
-            model_out.attrs['station_file'] = scene_file
+            model_out.attrs['spec_file'] = getattr(par,'spec_file')
             model_out['station'] = (('az','grg'), model['ws_station'],
-                                    {'long_name': 'station index in station_file, -1 if empty'})
+                                    {'long_name': 'station index in spec_file, -1 if empty'})
 
         else:
             model_out.attrs['rot_angle'] = getattr(par,'rot_angle')
