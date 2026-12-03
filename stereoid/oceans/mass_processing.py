@@ -15,25 +15,28 @@ def run_mass_process():
 
 
 def run_wv_mode_batch(fwd_config_path, overrides=None):
-    """Run the wv_mode_ifremer batches of one day (e.g. one slurm array task).
+    """Run one wv_mode_ifremer batch (e.g. one slurm job).
 
-    The day is the UTC day of ``time`` in the forward configuration, after applying
-    ``overrides`` (e.g. one line of a JSONL file such as ``{"time": "2014-05-02T00:00"}``).
-    One run is made for each pass direction and polarization with imagettes on that
-    day, named ``<run_name>_<YYYYMMDD>_<asc|dsc>_tx_<v|h>``; each sets ``time``,
-    ``ascending`` and ``txpol``. Returns the overrides of the runs.
+    A batch is the imagettes of one UTC day, pass direction and polarization: the day
+    of ``time``, ``ascending`` and ``txpol`` from the forward configuration, after
+    applying ``overrides`` (e.g. ``{"time": "2014-05-02T00:00", "ascending": false,
+    "txpol": "V"}``, one line of a JSONL file). The run is named
+    ``<run_name>_<YYYYMMDD>_<asc|dsc>_tx_<v|h>``. Returns the overrides of the run.
     """
     overrides = dict(overrides or {})
     par = run_scenario.read_fwd_config(fwd_config_path)
     for key, value in overrides.items():
         setattr(par, key, value)
     day = read_scenarios_wvmode.wv_day(par)[0]
-    batches = [b for b in read_scenarios_wvmode.wv_mode_batches(par) if np.datetime64(b['time']) == day]
-    if not batches:
-        raise ValueError(f"No WV imagettes on {str(day)[:10]}")
-    for batch in batches:
-        run_scenario.run_stereoid_fwd(fwd_config_path, overrides={**overrides, **batch})
-    return batches
+    ascending = str(getattr(par, 'ascending')).strip().lower() in ('true', '1')
+    txpol = str(getattr(par, 'txpol')).strip().upper()
+    batch = next((b for b in read_scenarios_wvmode.wv_mode_batches(par)
+                  if np.datetime64(b['time']) == day and b['ascending'] == ascending and b['txpol'] == txpol), None)
+    if batch is None:
+        raise ValueError(f"No WV imagettes on {str(day)[:10]} "
+                         f"({'ascending' if ascending else 'descending'}, txpol {txpol})")
+    run_scenario.run_stereoid_fwd(fwd_config_path, overrides={**overrides, **batch})
+    return batch
 
 
 if __name__ == "__main__":
