@@ -231,6 +231,49 @@ def wave_number_grids_sar(scene_size, dx=5, dy=5):
             "omega": omega, "phi": phi, "dks": dks}
 
 
+def spectral_looks(par, model: dict) -> float:
+    """Number of independent looks of one output SAR spectrum.
+
+    Each spectrum is modelled as the periodogram of a tile of
+    ``SAR_spectra_lambda_max`` by ``SAR_spectra_lambda_max`` metres, so the number
+    of looks is the number of such tiles in one output cell:
+    ``n = (L_az / lambda_max) * (L_grg / lambda_max)``, at least 1.
+
+    The cell extent is ``model['cell_size']`` (azimuth, ground range) in metres
+    when the scene reader sets it (sparse scenes such as the S1 wave mode
+    imagettes), otherwise ``spec_samp`` times ``model['grid_spacing']``. Without
+    either (e.g. the LUT, whose grid has no physical spacing) the configured
+    ``SAR_spectra_looks`` is used.
+
+    Parameters
+    ----------
+    par : drama.io.cfg.ConfigFile
+        Configuration with ``spec_samp``, ``SAR_spectra_lambda_max`` and, as
+        fallback, ``SAR_spectra_looks``.
+    model : dict
+        Scene dictionary.
+
+    Returns
+    -------
+    float
+        Number of looks.
+    """
+    lambda_max = getattr(par, 'SAR_spectra_lambda_max')
+    if 'cell_size' in model:
+        cell_size = np.broadcast_to(np.asarray(model['cell_size'], dtype=float), (2,))
+    elif 'grid_spacing' in model:
+        spec_samp = getattr(par, 'spec_samp')
+        cell_size = np.asarray(spec_samp, dtype=float) * float(model['grid_spacing'])
+    else:
+        n = getattr(par, 'SAR_spectra_looks')
+        print(f'Spectral looks: no cell size in the scene, using SAR_spectra_looks = {n}')
+        return n
+    n = max(float(cell_size[0] / lambda_max * cell_size[1] / lambda_max), 1.0)
+    print(f'Spectral looks: {n:g} ({cell_size[0]:g} m x {cell_size[1]:g} m cell, '
+          f'{lambda_max:g} m tiles)')
+    return n
+
+
 def rotation_cutoff(HX_angles, wn_grid):
     """Precompute interpolation weights for rotating a spectrum into the bistatic frame.
 
@@ -618,7 +661,7 @@ def make_SAR_spectra(
     
     spec_samp   = getattr(par,'spec_samp')
     lambda_max  = getattr(par,'SAR_spectra_lambda_max')
-    n           = getattr(par,'SAR_spectra_looks')
+    dT          = getattr(par,'SAR_spectra_dT',0.075)
     txpol       = getattr(par,'txpol')
     rxpol       = getattr(par,'rxpolbase')
     spec_type   = getattr(par,'spec_type_imacs_cutoff')
@@ -626,6 +669,11 @@ def make_SAR_spectra(
     k_l         = getattr(par,'k_l')
     noise       = getattr(par,'SAR_spectra_noise')
     model_shp   = model["wnd_norm"].shape
+    
+    # record the values used, for the output attributes, saved config and report
+    n           = spectral_looks(par, model)
+    setattr(par,'SAR_spectra_looks',n)
+    setattr(par,'SAR_spectra_dT',dT)
     
     # Low-pass filter the input grids to compute the spectra (NaN-aware, so masked
     # pixels neither spread NaNs nor get filled). Not applied for the LUT (spec_samp = 1).
@@ -934,8 +982,9 @@ def make_SAR_spectra(
                 nord=4,
                 pol=txpol,
                 polbase=rxpol,
-                short_wave_spec_type='polar')
-            
+                short_wave_spec_type='polar',
+                dT=dT)
+
             # print(f"Memory usage line 935 spectrum_tools: {process.memory_info().rss / 1024**2:.2f} MB")
 
             # store co-spectra and cross-spectra

@@ -58,7 +58,8 @@ def run_spectra_SWB(
     pol: str = "V",
     polbase = ['m', 'M'],
     nord: Optional[int] = 5,
-    short_wave_spec_type: Optional[str] = 'polar'):
+    short_wave_spec_type: Optional[str] = 'polar',
+    dT: float = 0.075):
     """
 
     Parameters
@@ -94,6 +95,8 @@ def run_spectra_SWB(
         Number of orders in the spectral expansion.
     short_wave_spec_type : str, default='polar'
         ``'polar'`` or Cartesian short-wave spectrum.
+    dT : float, default=0.075
+        Time separation between the two looks of the cross-spectra in seconds.
 
     Returns
     -------
@@ -258,10 +261,10 @@ def run_spectra_SWB(
 
     # compute monostatic co-pol and cross-pol cross-spectra
     if cross is True:
-        II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt, dT=0.075)
+        II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TV_I, inc_m, inc_m, 0, Rt, Rt, dT=dT)
         cr_spec_mono_V_nf = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
         
-        II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt, dT=0.075)
+        II, yy, xx, Iy, yI, Ix, xI, xy, yx = corr_func_bist(long_waves, TH_I, inc_m, inc_m, 0, Rt, Rt, dT=dT)
         cr_spec_mono_H_nf = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
 
         cr_spec_mono_V = cr_spec_mono_V_nf
@@ -308,7 +311,8 @@ def run_spectra_SWB(
         nord=nord,
         magic_num=100,
         pol=pol, 
-        rxpol=polbase)
+        rxpol=polbase,
+        dT=dT)
     
     # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
     sigma_Cm = np.real(sigma_Cm)
@@ -348,7 +352,8 @@ def run_spectra_SWB(
         nord=nord,
         magic_num=100,
         pol=pol, 
-        rxpol=polbase)
+        rxpol=polbase,
+        dT=dT)
     
     # PC: There is a tiny (1e-37) imaginary component, this keeps things clean
     sigma_Dm = np.real(sigma_Dm)
@@ -394,7 +399,8 @@ def func_spectrum(
     magic_num: Optional[float] = 100,
     pol: Optional[str] = 'V', 
     rxpol: Optional[list] = ['m', 'M'],
-    short_wave_spec_type: Optional[str] = 'polar'):
+    short_wave_spec_type: Optional[str] = 'polar',
+    dT: float = 0.075):
     """Simulate SAR co- and cross-spectra for one bistatic companion.
 
     Parameters
@@ -437,6 +443,8 @@ def func_spectrum(
         Receive polarization basis.
     short_wave_spec_type : str, default='polar'
         ``'polar'`` or Cartesian short-wave spectrum.
+    dT : float, default=0.075
+        Time separation between the two looks of the cross-spectra in seconds.
 
     Returns
     -------
@@ -615,12 +623,12 @@ def func_spectrum(
     
     # compute cross-spectrum
     if cross is True:
-        _res = corr_func_bist(long_waves, Tm_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr, dT=0.075)
+        _res = corr_func_bist(long_waves, Tm_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr, dT=dT)
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
         
         Bm_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)
         
-        _res = corr_func_bist(long_waves, TM_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr, dT=0.075)
+        _res = corr_func_bist(long_waves, TM_I, inc_m, inc_b_x, bist_ang_x, Rt, Rr, dT=dT)
         II, yy, xx, Iy, yI, Ix, xI, xy, yx = _res
         
         BM_cr = SAR_spec_bist(II, yy, xx, Iy, yI, Ix, xI, xy, yx, kx, ky, ord=nord, al=1)

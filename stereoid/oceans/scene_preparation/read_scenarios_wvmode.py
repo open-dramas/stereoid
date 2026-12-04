@@ -149,6 +149,8 @@ def read_scenario_wv_mode_ifremer(par) -> Tuple[dict, float]:
         'az': np.arange(grid.shape[0], dtype=float),  # row index, not a distance
         'grg': np.arange(grid.shape[1]) * dx,
         'grid_spacing': dx,
+        # extent of one cell (azimuth, ground range): a 20 km x 20 km S1 WV imagette
+        'cell_size': (20e3, 20e3),
         'rot_angle': heading,
         'ws_station': grid,
     }

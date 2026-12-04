@@ -30,7 +30,7 @@ list_params_lut = ["incident_angle", "rx_ipc_name", "rx_cpc_name", "mode",
 list_params_fwd = ["inc_near", "rx_ipc_name", "rx_cpc_name", "mode",
                    "az_res", "b_ati", "txpol", "rxpolbase",
                    "lambda_min", "lambda_max", "n_k", "fetch", #"model",
-                   "SAR_spectra_lambda_max", "SAR_spectra_looks"]
+                   "SAR_spectra_lambda_max", "SAR_spectra_looks", "SAR_spectra_dT"]
 
 
 def set_global_attributes(fid: netCDF4.Dataset, list_params: list, par):
