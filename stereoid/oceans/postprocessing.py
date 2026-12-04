@@ -9,7 +9,7 @@ import os
 from html import escape
 from reportlab.lib.pagesizes import A4 
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Image, Table, TableStyle, PageBreak
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib import colors
 from reportlab.lib.units import cm
 import io
@@ -1148,6 +1148,51 @@ def write_report_inv(params_inv,params_fwd):
     print(f"PDF report created: {output_pdf}")
     
     
+def _wv_spectra_settings_table(params_fwd, doc, styles):
+    """Table of the settings that set the resolution and noise of the WV SAR spectra.
+
+    Shows the spatial extent of one spectrum, ``SAR_spectra_lambda_max`` with the
+    spectral resolution it gives, the number of looks and the look separation ``dT``
+    of the cross-spectra, each with a short explanation.
+
+    Returns
+    -------
+    reportlab.platypus.Table
+    """
+    small       = ParagraphStyle('small', parent=styles['BodyText'], fontSize=8, leading=10)
+    lambda_max  = float(getattr(params_fwd, 'SAR_spectra_lambda_max'))
+    n           = float(getattr(params_fwd, 'SAR_spectra_looks'))
+    dT          = float(getattr(params_fwd, 'SAR_spectra_dT', 0.075))
+    cell_size   = getattr(params_fwd, 'SAR_spectra_cell_size', None)
+    if cell_size is None:
+        extent, n_text = "n/a", "set in the configuration"
+    else:
+        extent = f"{cell_size[0] / 1e3:g} km × {cell_size[1] / 1e3:g} km (az × grg)"
+        n_text = (f"({cell_size[0] / 1e3:g} km / {lambda_max / 1e3:g} km) × "
+                  f"({cell_size[1] / 1e3:g} km / {lambda_max / 1e3:g} km)")
+    rows = [
+        ["Setting", "Value", "Meaning"],
+        ["Spatial extent", extent,
+         "Area of one spectrum: one Sentinel-1 WV imagette."],
+        ["SAR_spectra_lambda_max", f"{lambda_max:g} m",
+         f"Size of the square tile each spectrum is modelled on (longest resolved wavelength). "
+         f"Spectral resolution Δk = 2π / {lambda_max:g} m = {2 * np.pi / lambda_max:.2e} rad/m."],
+        ["Number of looks n", f"{n:g}",
+         f"Independent tiles averaged in one spectrum: {n_text}. The noise standard deviation "
+         f"of each spectral bin is the expected spectrum (with its speckle bias) divided by √n."],
+        ["SAR_spectra_dT", f"{dT:g} s",
+         "Time separation between the two looks of the cross-spectra (ICSM)."],
+    ]
+    data  = [[Paragraph(str(c), small) for c in r] for r in rows]
+    table = Table(data, colWidths=[0.25 * doc.width, 0.22 * doc.width, 0.53 * doc.width])
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    return table
+
+
 def _wv_vignette_pages(params_fwd, icsm_path, doc, styles, n_per_swath=4, k_lim=0.1):
     """Report pages for a sparse Sentinel-1 wave mode run (``wv_mode_ifremer`` reader).
 
@@ -1223,7 +1268,9 @@ def _wv_vignette_pages(params_fwd, icsm_path, doc, styles, n_per_swath=4, k_lim=
     ax.set_title(f"Simulated imagettes ({'ascending' if str(getattr(params_fwd, 'ascending')) == 'True' else 'descending'}, "
                  f"transmit {txpol})", fontsize=9)
     map_elements = [Paragraph("Simulated imagettes", styles['Heading2']),
-                    add_fig_to_pdf(fig, max_width=doc.width, max_height=doc.height / 2, adjust=False)]
+                    add_fig_to_pdf(fig, max_width=doc.width, max_height=doc.height / 2, adjust=False),
+                    Paragraph("SAR spectra settings", styles['Heading2']),
+                    _wv_spectra_settings_table(params_fwd, doc, styles)]
 
     elements = []
     for j, swath in enumerate(swaths):

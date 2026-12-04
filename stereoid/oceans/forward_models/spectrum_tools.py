@@ -257,6 +257,9 @@ def spectral_looks(par, model: dict) -> float:
     -------
     float
         Number of looks.
+    list of float or None
+        Cell extent (azimuth, ground range) in metres, ``None`` when the
+        configured ``SAR_spectra_looks`` is used.
     """
     lambda_max = getattr(par, 'SAR_spectra_lambda_max')
     if 'cell_size' in model:
@@ -267,11 +270,11 @@ def spectral_looks(par, model: dict) -> float:
     else:
         n = getattr(par, 'SAR_spectra_looks')
         print(f'Spectral looks: no cell size in the scene, using SAR_spectra_looks = {n}')
-        return n
+        return n, None
     n = max(float(cell_size[0] / lambda_max * cell_size[1] / lambda_max), 1.0)
     print(f'Spectral looks: {n:g} ({cell_size[0]:g} m x {cell_size[1]:g} m cell, '
           f'{lambda_max:g} m tiles)')
-    return n
+    return n, [float(cell_size[0]), float(cell_size[1])]
 
 
 def rotation_cutoff(HX_angles, wn_grid):
@@ -671,9 +674,10 @@ def make_SAR_spectra(
     model_shp   = model["wnd_norm"].shape
     
     # record the values used, for the output attributes, saved config and report
-    n           = spectral_looks(par, model)
+    n, cell_size = spectral_looks(par, model)
     setattr(par,'SAR_spectra_looks',n)
     setattr(par,'SAR_spectra_dT',dT)
+    setattr(par,'SAR_spectra_cell_size',cell_size)
     
     # Low-pass filter the input grids to compute the spectra (NaN-aware, so masked
     # pixels neither spread NaNs nor get filled). Not applied for the LUT (spec_samp = 1).
